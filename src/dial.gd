@@ -47,7 +47,7 @@ func _draw() -> void:
         var pt := Vector2(fposmod(grain.x+wind*.039*(.44+d),1.)*size.x,grain.y*size.y+cos(4.3*wind*grain.x+grain.y)*7.1)
         var tint := Color("ffa84b") if dark and grain.x>.47 else Color("ceeafa" if dark else "ffefba")
         tint.a = (.54+.30*sin(3.2*wind+grain.x*53.))*d
-        draw_line(pt,pt+Vector2(1.9+d*d*2.4,-.93),tint,.34+d*.98,true)
+        draw_line(pt,pt+Vector2(1.23+d*d*1.8,-.66),tint,.3+d*.86,true)
     draw_set_transform(Vector2(15,24))
     var w := 145.
     var plaque := PackedVector2Array([Vector2(32,10),Vector2(w,10),Vector2(w+9,19),Vector2(w+9,51),Vector2(w,60),Vector2(32,60),Vector2(32,10)])

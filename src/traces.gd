@@ -124,6 +124,7 @@ func update(actor: Actor, pos: Vector2, motion: Vector2, sun: float, t: float, d
 	if beat != last_step:
 		stamp(actor,(beat+1)%2)
 		last_step = beat
+		if motion.length()>2.:scatter(pos,-motion,3)
 	rest = maxf(0,rest-dt)
 	if motion.length()>1.9:
 		braking = motion
@@ -143,7 +144,7 @@ func update(actor: Actor, pos: Vector2, motion: Vector2, sun: float, t: float, d
 		if ages[i]<=0:
 			prints[i].hide()
 			continue
-		var opacity := lerpf(.55,.44,t)*smoothstep(0,2.25,ages[i])
+		var opacity := lerpf(.44,.40,t)*smoothstep(0,2.25,ages[i])
 		prints[i].material_override.set_shader_parameter("strength",opacity)
 	for i in MOTES:
 		if flight[i]<=0:continue
@@ -156,4 +157,4 @@ func update(actor: Actor, pos: Vector2, motion: Vector2, sun: float, t: float, d
 		rates[i].y -= dt*1.12
 		motes[i].scale = Vector3.ONE*(.376-.255*f)*(.53 if i%3==0 else 1.)
 		motes[i].material_override.set_shader_parameter("dusk",t)
-		motes[i].material_override.set_shader_parameter("opacity",.66*smoothstep(.0,.46,f))
+		motes[i].material_override.set_shader_parameter("opacity",.47*smoothstep(.0,.46,f))

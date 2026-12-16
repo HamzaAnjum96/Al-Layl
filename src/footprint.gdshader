@@ -6,9 +6,9 @@ uniform vec3 rim : source_color = vec3(1.,.83,.57);
 #include "res://src/sand_contact.gdshaderinc"
 
 float impression(vec2 p){
-	float toe = length((p-vec2(0.,.069))*vec2(10.,8.8));
-	float heel = length((p+vec2(0.,.109))*vec2(12.8,13.5));
-	return 1.-smoothstep(.59,1.24,min(toe,heel));
+	float toe = length((p-vec2(0.,.059))*vec2(11.3,6.8));
+	float heel = length((p+vec2(0.,.089))*vec2(14.1,11.5));
+	return 1.-smoothstep(.48,1.05,min(toe,heel));
 }
 
 void fragment(){

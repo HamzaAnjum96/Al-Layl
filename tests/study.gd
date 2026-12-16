@@ -27,13 +27,13 @@ func walk_from_door() -> void:
     game.view.follow(game.focus,0.,Vector2.ZERO,true)
     game.hero.position = game.lane.point(game.focus)
     game.hero.rotation.y=1.53
-    game.pad.value=Vector2(.85,.55)
-    for i in 76:
+    game.pad.value=Vector2(.70,.74)
+    for i in 97:
         game._process(1./60.)
     game.pad.value=Vector2.ZERO
     game.view.follow(game.focus,.0,Vector2.ZERO,true)
     print("Walking trial ",game.focus," phase ",game.view.tone)
-    if game.focus.length()>.86: failed=true
+    if game.focus.distance_to(Vector2(1.22,-1.44))>.44: failed=true
 
 func capture() -> void:
     game=load("res://street.tscn").instantiate()
@@ -48,7 +48,7 @@ func capture() -> void:
     if not game.night or game.view.tone<.999: failed=true
     walk_from_door()
     await take("night")
-    game.view.zoom=.72
+    game.view.zoom=.776
     game.view.follow(game.focus,.0,Vector2.ZERO,true)
     await take("night-close")
     toggle()
