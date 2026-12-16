@@ -47,7 +47,7 @@ func sandy(p: Vector2) -> bool:
 func point(p: Vector2) -> Vector3:
 	return Vector3(p.x,height(p),-p.y)
 
-func limit(pos:Vector2) -> Vector2:
+func limit(pos:Vector2, fallback := Vector2.INF) -> Vector2:
 	var p := pos.clamp(-EDGE,EDGE)
 	for pass_id in 5:
 		var origin := p
@@ -72,15 +72,17 @@ func limit(pos:Vector2) -> Vector2:
 				q += gap.normalized()*(RADIUS-gap.length())
 			p = shape[0]+q.rotated(a)
 		p = p.clamp(-EDGE,EDGE)
-		if origin.is_equal_approx(p): break
-	return p
+		if origin.is_equal_approx(p): return p
+	# Projection can oscillate in acute corners, particularly at the map edge.
+	# Keep the last valid substep rather than leaving the feet inside a wall.
+	return fallback if fallback.is_finite() else p
 
 func walk(start:Vector2, delta:Vector2) -> Vector2:
 	# Keep thin posts solid even after a long frame, slide along angled walls.
 	var parts := maxi(1,ceili(delta.length()/.13))
 	var p := start
 	for i in parts:
-		p = limit(p+delta/parts)
+		p = limit(p+delta/parts,p)
 	return p
 
 static func direction(delta:Vector2) -> Vector2:

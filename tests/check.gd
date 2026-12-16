@@ -85,5 +85,21 @@ func test() -> void:
 	game.focus=Vector2(.30,.53)
 	for i in 12: game._process(1./60)
 	check(game.marker.modulate.a<.05,"Locator hidden in open sand")
+	stress_walk(field)
 	print("Street checks failed: ",failures)
 	quit(int(failures>0))
+
+# Hold movement into angled walls, clustered props and tight map corners. A
+# stationary character should never need a second collision correction.
+func stress_walk(field: Lane) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 551
+	var p := Vector2(0.,-.69)
+	var worst := 0.
+	for path in 230:
+		var velocity := Vector2.RIGHT.rotated(rng.randf_range(0,TAU))*.216
+		for frame in 70:
+			p = field.walk(p,velocity)
+			worst = maxf(worst, field.limit(p).distance_to(p))
+	print("16,100 movement samples, largest secondary correction (m): ", worst)
+	check(worst<.001,"No wall penetration or jitter in tight corners")
