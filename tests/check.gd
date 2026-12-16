@@ -98,6 +98,7 @@ func test() -> void:
 	game.focus=Vector2(.30,.53)
 	for i in 12: game._process(1./60)
 	check(game.marker.modulate.a<.05,"Locator hidden in open sand")
+	test_sand(game)
 	stress_walk(field)
 	print("Street checks failed: ",failures)
 	quit(int(failures>0))
@@ -129,3 +130,34 @@ func tap_phase() -> void:
 	var centre: Vector2 = root.get_node("AlLayl").toggle.get_global_rect().get_center()
 	touch(centre,true,1)
 	touch(centre+Vector2(3,2),false,1)
+
+func test_sand(game) -> void:
+	var field = game.lane
+	var origin := Vector2(.5,-1.35)
+	game.focus = origin
+	game.velocity = Vector2.ZERO
+	game.view.follow(origin,0.,Vector2.ZERO,true)
+	var dest := Vector2(4.11,-2.45)
+	var pixel: Vector2 = game.view.screen(dest,field.height(dest))
+	touch(pixel,true)
+	touch(pixel,false)
+	for i in 95:game._process(1./60)
+	check(game.focus.distance_to(dest)<.05, "Sand tap reaches world destination")
+	for path in [[Vector2(-2.95,2.38),Vector2(-3.,10.6)], [Vector2(3.35,-7.5),Vector2(3.35,-3.8)], [Vector2(1.,-4.),Vector2(7.,-18.)], [Vector2(1.9,2.), Vector2(-9.,20.)]]:
+		var start: Vector2 = path[0]
+		var goal: Vector2 = path[1]
+		game.route.plan(start,goal)
+		var pos := start
+		for i in 700:
+			if game.route.points.is_empty():break
+			pos = game.route.advance(pos,.025)
+		print("Sand route ",start," to ",goal," arrived at ",pos)
+		check(pos.distance_to(goal)<.08,"Clear route to %s" % goal)
+	var dune := Vector2(6.3,-15.6)
+	game.view.follow(dune,0.,Vector2.ZERO,true)
+	check(game.view.sand_at(game.view.screen(dune,field.height(dune))).distance_to(dune)<.01,"Tap projection on raised dune")
+	touch(game.view.screen(dune,field.height(dune)),true)
+	touch(game.view.screen(dune,field.height(dune)),false)
+	touch(Vector2(11,133),true)
+	check(game.route.points.is_empty(),"A new finger gesture cancels tap travel")
+	touch(Vector2(11,133),false,0,true)

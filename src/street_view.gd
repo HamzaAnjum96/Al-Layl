@@ -5,6 +5,8 @@ const MOON = preload("res://art/moon.webp")
 const FRAME := Vector2(26.4, 52.8)
 const RIG := Vector3(-0.767944871, 0.366519143, 0.0)
 const PROJECTION := preload("res://src/light.gdshader")
+const Field = preload("res://src/lane.gd")
+var field: Field
 var cam: Camera3D
 var plate: ShaderMaterial
 var street := MeshInstance3D.new()
@@ -33,7 +35,20 @@ func floor_at(pixel: Vector2) -> Vector2:
 	var y := uv(Vector2.DOWN)
 	return Vector2(p.cross(y), x.cross(p)) / x.cross(y)
 
-func configure(camera: Camera3D) -> void:
+func sand_at(pixel: Vector2) -> Vector2:
+	# Intersect the orthographic ray with the surface, starting on its near side.
+	var base := floor_at(pixel)
+	var along := Vector2(sin(RIG.y),-cos(RIG.y))/tan(-RIG.x)
+	var low := -1.0
+	var high := 3.4
+	for i in 14:
+		var z := (low+high)*.5
+		if field.height(base+along*z) > z:low = z
+		else:high = z
+	return field.bounds(base+along*low)
+
+func configure(camera: Camera3D, land:Field) -> void:
+	field = land
 	cam = camera
 	cam.basis = lens
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -50,6 +65,7 @@ func configure(camera: Camera3D) -> void:
 	backdrop.transform = Transform3D(lens, -lens.z * 18.0)
 	add_child(backdrop)
 	_add_street()
+	_add_dunes()
 	var sky := WorldEnvironment.new()
 	sky.environment = Environment.new()
 	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -103,10 +119,40 @@ func follow(pos: Vector2, dt: float, shake := Vector2.ZERO, instant := false) ->
 	cam.size = clampf(12.62*zoom, 8.7, minf(19.8,52.2/ratio))
 	sx = view_size.x/cam.size
 	var target := uv(pos)
-	plate.set_shader_parameter("traveller",target)
+	plate.set_shader_parameter("traveller",uv(pos,field.height(pos)))
 	target.y += minf(1.55, .092*cam.size*ratio)
 	target.x *= .89
 	var bounds := (FRAME - Vector2(cam.size,cam.size*ratio)) * .5 - Vector2(.045,.045)
 	centre = target if instant else centre.lerp(target,1.0-exp(-dt*8))
 	centre = (centre+shake).clamp(-bounds,bounds)
 	cam.position = lens * Vector3(centre.x,centre.y,40.0)
+
+func _add_dunes() -> void:
+	# A real height mesh behind the sprite also hides objects on the far side
+	# of a ridge. Its UVs match the camera used to light the Blender scenery.
+	var v := PackedVector3Array()
+	var uv_map := PackedVector2Array()
+	var idx := PackedInt32Array()
+	const WIDTH := 109
+	for row in 273:
+		for col in WIDTH:
+			var pos := Vector2((col-54)*.25,(row-136)*.25).rotated(Field.ANGLE)
+			var p := field.point(pos)-Vector3.UP*.063
+			var q := lens.transposed()*p
+			uv_map.append(Vector2(.5,.5)+Vector2(q.x,-q.y)/FRAME)
+			var i := v.size()
+			v.append(p)
+			if row>0 and col>0:
+				idx.append_array(PackedInt32Array([i-WIDTH-1,i-WIDTH,i,i-WIDTH-1,i,i-1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_TEX_UV] = uv_map
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var ground := MeshInstance3D.new()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0,plate)
+	ground.mesh = mesh
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ground)

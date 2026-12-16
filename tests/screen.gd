@@ -78,6 +78,16 @@ func capture() -> void:
 	game.view.follow(game.focus,0.0,Vector2.ZERO,true)
 	for i in 12: game._process(1./60)
 	await picture("behind")
+	game.focus = Vector2(6.7,-14.2)
+	game.view.follow(game.focus,0.,Vector2.ZERO,true)
+	var sand := Vector2(7.35,-20.13)
+	var pixel: Vector2 = game.view.screen(sand,game.lane.height(sand))
+	touch(pixel,true)
+	touch(pixel,false)
+	for i in 80:game._process(1./60)
+	await picture("dunes")
+	for i in 65:game._process(1./60)
+	if game.focus.distance_to(sand)>.12: failed=true
 	quit(int(failed))
 
 func touch(pixel: Vector2, down: bool, finger := 0, cancelled := false) -> void:

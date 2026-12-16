@@ -1,10 +1,13 @@
 extends Control
+signal tapped(pixel:Vector2)
+signal engaged
+var dragging := false
 var id := -1
 var start: Vector2
 var tip: Vector2
 var value := Vector2.ZERO
 var fade := 0.0
-var pad_bottom := 0.0
+const TAP_RADIUS := 11.
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -20,14 +23,21 @@ func consume(event: InputEvent) -> void:
 		var touch: int = event.index if event is InputEventScreenTouch else -2
 		if event.pressed and id==-1:
 			id = touch
+			dragging = false
+			engaged.emit()
 			start = event.position
 			tip = start
 			value = Vector2.ZERO
-			fade = 1.0
+			fade = 0.0
 		elif not event.pressed and touch==id:
+			var is_tap: bool = not dragging and not event.canceled and start.distance_to(event.position) < TAP_RADIUS
 			release()
+			if is_tap:tapped.emit(event.position)
 	elif (event is InputEventScreenDrag and event.index==id) or (event is InputEventMouseMotion and id==-2):
 		tip = event.position
+		if not dragging and tip.distance_to(start)<TAP_RADIUS:return
+		dragging = true
+		fade = 1.0
 		var v := (tip-start).limit_length(70)
 		start = tip-v
 		value = v.normalized()*clampf((v.length()-5)/57,0,1)

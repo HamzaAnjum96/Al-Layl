@@ -3,11 +3,13 @@ extends RefCounted
 ## half-extents and rotation of each obstruction alongside the depth mesh.
 const ANGLE := .366519143
 const RADIUS := .31
-const EDGE := Vector2(7.58,10.26)
+# The camera-aligned limits leave a margin around the traveller at the
+# edges of the projected artwork, including on tall portrait displays.
+const EDGE := Vector2(11.5,28.5)
 const ARCH := Vector2(3.35,-5.62)
 const HOUSE := Vector2(-2.43,6.4)
-const COLS := 273
-const ROWS := 353
+const COLS := 541
+const ROWS := 793
 var shapes: Array = []
 var field: PackedByteArray
 
@@ -17,11 +19,11 @@ func _init() -> void:
 		var centre := Vector2(item[1],item[2])
 		var half := Vector2(item[3],item[4])
 		shapes.append([centre,half,float(item[5]),half.length()+RADIUS,item[0]])
-	field = FileAccess.get_file_as_bytes("res://art/surface.gz").decompress_dynamic(1048576,FileAccess.COMPRESSION_GZIP)
+	field = FileAccess.get_file_as_bytes("res://art/surface.gz").decompress_dynamic(4194304,FileAccess.COMPRESSION_GZIP)
 	assert(field.size()==COLS*ROWS*5)
 
 func _cell(p: Vector2) -> Vector2:
-	return ((p+Vector2(8.5,11.0))*16.0).clamp(Vector2.ZERO,Vector2(COLS-1.001,ROWS-1.001))
+	return ((p+Vector2(22.5,33.0))*12.0).clamp(Vector2.ZERO,Vector2(COLS-1.001,ROWS-1.001))
 
 func height(p: Vector2) -> float:
 	var uv := _cell(p)
@@ -47,8 +49,16 @@ func sandy(p: Vector2) -> bool:
 func point(p: Vector2) -> Vector3:
 	return Vector3(p.x,height(p),-p.y)
 
+func bounds(pos: Vector2) -> Vector2:
+	return pos.rotated(-ANGLE).clamp(-EDGE,EDGE).rotated(ANGLE)
+
+func slope(pos:Vector2) -> Vector2:
+	var dx := Vector2(.092,0)
+	var dy := Vector2(0,.092)
+	return Vector2(height(pos+dx)-height(pos-dx),height(pos-dy)-height(pos+dy))/.184
+
 func limit(pos:Vector2, fallback := Vector2.INF) -> Vector2:
-	var p := pos.clamp(-EDGE,EDGE)
+	var p := bounds(pos)
 	for pass_id in 5:
 		var origin := p
 		for shape in shapes:
@@ -71,7 +81,7 @@ func limit(pos:Vector2, fallback := Vector2.INF) -> Vector2:
 			else:
 				q += gap.normalized()*(RADIUS-gap.length())
 			p = shape[0]+q.rotated(a)
-		p = p.clamp(-EDGE,EDGE)
+		p = bounds(p)
 		if origin.is_equal_approx(p): return p
 	# Projection can oscillate in acute corners, particularly at the map edge.
 	# Keep the last valid substep rather than leaving the feet inside a wall.

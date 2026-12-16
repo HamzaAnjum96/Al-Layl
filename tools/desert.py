@@ -603,12 +603,12 @@ def export_street_geometry():
             for a in (vertices.astype('<f4'),uv.astype('<f4'),idx.astype('<i4')):
                 out.write(a.tobytes(order='C'))
     print('Projected street',len(v),'vertices',len(idx)//3,'triangles')
-    # Sample height, sun, footfall marks and overhead visibility at 16 points/m.
+    # Sample the full dune field at 12 points/m, including camera visibility.
     from mathutils.bvhtree import BVHTree
     tree=BVHTree.FromPolygons(verts,faces)
     to_sun=Vector((-8,-5,8.3)).normalized()
     to_camera=co.location.normalized()
-    X,Y=np.meshgrid(np.arange(273)/16-8.5,np.arange(353)/16-11)
+    X,Y=np.meshgrid(np.arange(541)/12-22.5,np.arange(793)/12-33)
     Z=terrain(X,Y)
     samples=np.zeros((*X.shape,3),dtype=np.uint8)
     for row,col in np.ndindex(X.shape):

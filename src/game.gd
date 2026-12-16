@@ -9,6 +9,7 @@ var models := preload("res://src/models.gd").new()
 var pad := preload("res://src/input_pad.gd").new()
 var hero := Actor.new()
 var lane := Lane.new()
+var route := preload("res://src/route.gd").new(lane)
 var traces := preload("res://src/traces.gd").new()
 var focus := Vector2(.16,-.69)
 var velocity := Vector2.ZERO
@@ -20,7 +21,7 @@ var elapsed := 0.0
 
 func _ready() -> void:
 	add_child(view)
-	view.configure($Camera)
+	view.configure($Camera,lane)
 	view.follow(focus,0.0,Vector2.ZERO,true)
 	add_child(hero)
 	hero.dress(models)
@@ -34,6 +35,11 @@ func _ready() -> void:
 	overlay.add_child(marker)
 	marker.modulate.a = 0.
 	overlay.add_child(pad)
+	pad.engaged.connect(route.stop)
+	pad.tapped.connect(func(pixel:Vector2):
+		velocity = Vector2.ZERO
+		route.plan(focus,view.sand_at(pixel))
+	)
 	toggle.add_theme_font_override("font",TEXT)
 	toggle.add_theme_font_size_override("font_size",21)
 	toggle.text = "Nightfall"
@@ -45,7 +51,7 @@ func _ready() -> void:
 	hint.add_theme_font_size_override("font_size",19)
 	hint.add_theme_color_override("font_outline_color",Color("1c2035"))
 	hint.add_theme_constant_override("outline_size",6)
-	hint.text = "Drag to walk"
+	hint.text = "Tap the sand or drag to walk"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(hint)
@@ -70,6 +76,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		toggle.cancel_touch()
 		pad.release()
+		route.stop()
 		velocity = Vector2.ZERO
 
 func _input(event: InputEvent) -> void:
@@ -94,8 +101,13 @@ func _process(delta: float) -> void:
 	if control.is_zero_approx():
 		control = Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	var old := focus
-	velocity = velocity.move_toward(Lane.direction(control)*3.62,delta*24)
-	focus = lane.walk(focus,velocity*delta)
+	if not control.is_zero_approx() and not route.points.is_empty():route.stop()
+	if route.points.is_empty():
+		velocity = velocity.move_toward(Lane.direction(control)*3.62,delta*24)
+		focus = lane.walk(focus,velocity*delta)
+	else:
+		velocity = Vector2.ZERO
+		focus = route.advance(focus,delta)
 	hero.position = lane.point(focus)
 	hero.pose(delta,elapsed,(focus-old)/maxf(.00001,delta))
 	view.follow(focus,delta)
