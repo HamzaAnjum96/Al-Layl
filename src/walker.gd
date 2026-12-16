@@ -1,7 +1,8 @@
 extends Node3D
 const GOLD := "ffbd49"
 const LINEN := "ffe8bb"
-const SKIN := "ae572f"
+const GLOVES := "57332a"
+const VEIL := "102139"
 const DARK := "311c2a"
 var torso: Node3D
 var head: Node3D
@@ -27,8 +28,7 @@ func dress(m, coat := "047676", scarf := "ff682d", hero := true) -> void:
 		arms.append(arm)
 		m.oval(arm,Vector3(0,-.17,0),Vector3(.24,.49,.264),coat)
 		m.tube(arm,Vector3(0,-.323,0),.076,.127,.129,GOLD)
-		m.oval(arm,Vector3(0,-.449,.035),Vector3(.202,.225,.207),SKIN)
-		m.oval(head,Vector3(.315*i,.168,0),Vector3(.157,.173,.149),SKIN)
+		m.oval(arm,Vector3(0,-.449,.035),Vector3(.202,.225,.207),GLOVES)
 	m.tube(torso,Vector3(0,.54,0),.263,.348,.247,coat)
 	m.tube(torso,Vector3(0,.416,0),.045,.35,.35,GOLD)
 	m.oval(torso,Vector3(0,.876,0),Vector3(.61,.636,.534),coat)
@@ -38,15 +38,14 @@ func dress(m, coat := "047676", scarf := "ff682d", hero := true) -> void:
 	sash = m.group(torso,Vector3(-.17,1.085,-.21))
 	m.oval(sash,Vector3(0,-.323,-.044),Vector3(.215,.74,.139),scarf)
 	m.piece(sash,m.cube,Vector3(0,-.56,-.066),Vector3(.163,.039,.117),GOLD)
-	m.oval(head,Vector3(0,.187,.017),Vector3(.654,.671,.677),SKIN)
-	m.oval(head,Vector3(0,.17,-.107),Vector3(.713,.66,.528),DARK)
-	if not hero:
-		m.oval(head,Vector3(0,.033,.16),Vector3(.55,.372,.424),DARK)
-	for i in [-1,1]:
-		m.oval(head,Vector3(.135*i,.16,.324),Vector3(.079,.115,.045),"190f22")
-		m.oval(head,Vector3(.135*i,.188,.345),Vector3(.026,.026,.016),"fff1ca")
-		var brow: Node3D = m.oval(head,Vector3(.14*i,.255,.308),Vector3(.14,.039,.052),DARK)
-		brow.rotation.z = .164*i
+	# One unbroken fabric surface for every outfit and viewing angle.
+	# Character identity comes from the wrap, sash, silhouette and gait.
+	var veil: Node3D = m.tube(head,Vector3(0,.138,0),.492,.321,.359,VEIL)
+	veil.scale.z *= .97
+	var scarf_fold: Node3D = m.oval(head,Vector3(0,-.011,.003),Vector3(.728,.269,.724),coat)
+	scarf_fold.rotation.z = -.168
+	var drape: Node3D = m.oval(head,Vector3(0,.155,-.23),Vector3(.695,.649,.377),coat)
+	drape.rotation.x = .15
 	var wrap := LINEN if hero else scarf
 	m.oval(head,Vector3(0,.464,-.028),Vector3(.826,.526,.829),wrap)
 	var fold: Node3D = m.oval(head,Vector3(0,.401,0),Vector3(.886,.263,.855),wrap)
