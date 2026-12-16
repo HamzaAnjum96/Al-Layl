@@ -29,7 +29,12 @@ func height(p: Vector2) -> float:
 	var frac := uv-uv.floor()
 	var near_h := lerpf(field.decode_s16(i),field.decode_s16(i+2),frac.x)
 	i += 2*COLS
-	return .001*lerpf(near_h,lerpf(field.decode_s16(i),field.decode_s16(i+2),frac.x),frac.y)
+	var sand := .001*lerpf(near_h,lerpf(field.decode_s16(i),field.decode_s16(i+2),frac.x),frac.y)
+	# The rug and the two shallow steps are raised above the bare terrain.
+	var entry := absf(p.x+2.90)
+	var rug := .069*(1.-smoothstep(.61,.74,entry))*(1.-smoothstep(1.02,1.14,absf(p.y-2.78)))
+	var step := (1.-smoothstep(1.04,1.20,entry))*smoothstep(3.35,3.51,p.y)*(1.-smoothstep(4.12,4.3,p.y))
+	return sand+maxf(rug,step*lerpf(.13,.17,smoothstep(3.62,3.8,p.y)))
 
 func light(p: Vector2) -> Vector3:
 	var uv := _cell(p).round()

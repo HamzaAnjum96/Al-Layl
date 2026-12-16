@@ -96,7 +96,7 @@ func scatter(pos: Vector2, velocity: Vector2, count: int) -> void:
 		var grain := motes[mote]
 		var drift := velocity.normalized().rotated(rng.randf_range(-1.3,1.3))
 		var dir := Vector3(drift.x,0,-drift.y)
-		grain.position = lane.point(pos) + dir*.124 + Vector3.UP*.055
+		grain.position = lane.point(pos) + dir*.18 + Vector3.UP*.055
 		rates[mote] = dir*rng.randf_range(.42,1.67) + Vector3.UP*rng.randf_range(.23,.98)
 		flight[mote] = rng.randf_range(.44,.68)
 		grain.show()
@@ -127,7 +127,7 @@ func update(actor: Actor, pos: Vector2, motion: Vector2, sun: float, t: float, d
 		if ages[i]<=0:
 			prints[i].hide()
 			continue
-		var opacity := lerpf(.49,.31,t)*smoothstep(0,3.48,ages[i])
+		var opacity := lerpf(.425,.31,t)*smoothstep(0,3.48,ages[i])
 		prints[i].material_override.set_shader_parameter("strength",opacity)
 	for i in MOTES:
 		if flight[i]<=0:continue
@@ -138,6 +138,6 @@ func update(actor: Actor, pos: Vector2, motion: Vector2, sun: float, t: float, d
 		var f := flight[i]
 		motes[i].position += rates[i]*dt
 		rates[i].y -= dt*1.12
-		motes[i].scale = Vector3.ONE*(.305-.239*f)*(.53 if i%3==0 else 1.)
+		motes[i].scale = Vector3.ONE*(.376-.255*f)*(.53 if i%3==0 else 1.)
 		motes[i].material_override.set_shader_parameter("dusk",t)
 		motes[i].material_override.set_shader_parameter("opacity",.66*smoothstep(.0,.46,f))

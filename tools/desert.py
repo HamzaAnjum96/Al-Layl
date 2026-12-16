@@ -229,6 +229,13 @@ def terrain(x,y):
 
 def ground(x,y):return float(terrain(np.asarray(x),np.asarray(y)))
 
+def wall_piece(label,x,y,w,d,top):
+    # Sand can come right up to the broken crown. An ankle-high stone is
+    # a step, so omit it from the solid wall instead of blocking open sand.
+    p=at((x,y,top))
+    if p.z-ground(p.x,p.y)>.175:
+        block(label,x,y,w,d)
+
 def adobe(x,y,w,d,h,c):
     # A slight batter on the outside walls catches the morning light.
     b=.11
@@ -393,7 +400,7 @@ def archway():
     star(0,-.593,3.435,.12,'276970')
     for i in range(3):
         x=2.32+.854*i
-        block('east wall',x,0,.85,.776)
+        wall_piece('east wall',x,0,.85,.776,-.17+(5-i)*.351+.1645)
         for j in range(6-i):
             with local(x,0,-.17+.351*j,R(-.07,.07)):
                 box(0,0,0,.82,.747,.329,pick(limestone),.042)
@@ -404,7 +411,7 @@ def ruin(x,y,angle,rows):
     with local(x,y,0,angle):
         for i,n in enumerate(rows):
             dx=(i-(len(rows)-1)*.5)*.814
-            block('ruin',dx,0,.80,.806)
+            wall_piece('ruin',dx,0,.80,.806,-.27+(n-1)*.347+.1685)
             for j in range(n):
                 with local(dx+R(-.041,.041),R(-.073,.073),-.27+j*.347,R(-.055,.055)):
                     box(0,0,0,.777,.754,.337,pick(limestone),R(.032,.086))

@@ -57,6 +57,12 @@ func test() -> void:
 	check(field.walk(Vector2(-6.92,3.746),Vector2(2,0)).x<=-6.44, "Palm trunk")
 	check(field.walk(Vector2(3.7,.619),Vector2(3,0)).x<4.7, "Broken column")
 	check(field.walk(Vector2(-.72,-9.85),Vector2(0,2.75)).y< -9., "Tilted carved slab")
+	# The sand reaches the three lowest wall caps. One is also beside a column.
+	for spot in [Vector2(7.3363,-6.198),Vector2(-3.6235,-9.9108)]:
+		var end:Vector2 = field.walk(spot+Vector2(0,.27),Vector2(0,-.54))
+		check(end.distance_to(spot+Vector2(0,-.27))<.002,"Low stone at %s is traversable" % spot)
+	var approach: Vector2 = field.walk(Vector2(-5.18,-10.24),Vector2(0,1.35))
+	check(approach.y > -9.85 and approach.distance_to(Vector2(-5.38,-8.97))>=.811,"Step over buried stone but stop at its column")
 	var slide: Vector2 = field.walk(Vector2(.9,5.2),Vector2(-1.65,2.1))
 	check(slide.x>.75 and slide.y>7.1,"Slide along house")
 	check(field.height(Vector2(-4.12,-2.68))>.4,"Sand drifts rise around ruins")

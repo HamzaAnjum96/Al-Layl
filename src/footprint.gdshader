@@ -10,9 +10,9 @@ void vertex(){
 }
 
 float impression(vec2 p){
-	float toe = length((p-vec2(0.,.069))*vec2(11.,9.3));
-	float heel = length((p+vec2(0.,.109))*vec2(14.,15.));
-	return 1.-smoothstep(.72,1.18,min(toe,heel));
+	float toe = length((p-vec2(0.,.069))*vec2(10.,8.8));
+	float heel = length((p+vec2(0.,.109))*vec2(12.8,13.5));
+	return 1.-smoothstep(.59,1.24,min(toe,heel));
 }
 
 void fragment(){
