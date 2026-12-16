@@ -14,7 +14,7 @@ var focus := Vector2(.16,-.69)
 var velocity := Vector2.ZERO
 
 var hint: Label
-var toggle: Button
+var toggle := preload("res://src/phase_button.gd").new()
 var marker := preload("res://src/marker.gd").new()
 var elapsed := 0.0
 
@@ -34,7 +34,6 @@ func _ready() -> void:
 	overlay.add_child(marker)
 	marker.modulate.a = 0.
 	overlay.add_child(pad)
-	toggle = preload("res://src/phase_button.gd").new()
 	toggle.add_theme_font_override("font",TEXT)
 	toggle.add_theme_font_size_override("font_size",21)
 	toggle.text = "Nightfall"
@@ -68,11 +67,21 @@ func change_light() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		get_tree().quit()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		toggle.cancel_touch()
+		pad.release()
+		velocity = Vector2.ZERO
 
 func _input(event: InputEvent) -> void:
+	if toggle.handle_touch(event):
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_N:
 		change_light()
-	if event is InputEventScreenTouch or event is InputEventMouseButton:
+	if event is InputEventMouseButton:
 		if event.pressed and toggle.get_global_rect().has_point(event.position):
 			return
 	pad.consume(event)

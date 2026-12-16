@@ -71,7 +71,17 @@ func test() -> void:
 	check(game.traces.motes[0].visible,"Stopping lifts sand")
 	var shadow = game.traces.shade.material_override
 	var day_crown: Vector2 = shadow.get_shader_parameter("crown")
-	game.change_light()
+	var button: Vector2 = game.toggle.get_global_rect().get_center()
+	touch(button,true)
+	touch(button,false,0,true)
+	check(not game.night and game.pad.id==-1,"Cancelled phase touch leaves controls alone")
+	touch(button,true)
+	touch(button+Vector2(0,-126),false)
+	check(not game.night, "Slide off cancels")
+	touch(Vector2(51,254),true,0)
+	tap_phase()
+	check(game.night and game.toggle.text=="Daybreak" and game.pad.id==0,"Second finger switches to night exactly once")
+	touch(Vector2(51,254),false,0,true)
 	for i in 90:game._process(1./60)
 	check(game.view.tone>.99,"Dusk reached night")
 	var night_crown: Vector2 = shadow.get_shader_parameter("crown")
@@ -79,6 +89,9 @@ func test() -> void:
 	for i in 220: game._process(1./60)
 	check(not game.traces.prints[0].visible,"Footprints fade")
 	check(not game.traces.motes[0].visible,"Dust settles")
+	tap_phase()
+	for i in 90:game._process(1./60)
+	check(not game.night and game.view.tone<.01 and game.toggle.text=="Nightfall","Touch returns to day")
 	game.focus=Vector2(-2.0,9.65)
 	for i in 12: game._process(1./60)
 	check(game.marker.modulate.a>.95,"Locator behind the house")
@@ -103,3 +116,16 @@ func stress_walk(field: Lane) -> void:
 			worst = maxf(worst, field.limit(p).distance_to(p))
 	print("16,100 movement samples, largest secondary correction (m): ", worst)
 	check(worst<.001,"No wall penetration or jitter in tight corners")
+
+func touch(pixel: Vector2, down: bool, finger := 0, cancelled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = pixel
+	event.index = finger
+	event.pressed = down
+	event.canceled = cancelled
+	root.push_input(event,true)
+
+func tap_phase() -> void:
+	var centre: Vector2 = root.get_node("AlLayl").toggle.get_global_rect().get_center()
+	touch(centre,true,1)
+	touch(centre+Vector2(3,2),false,1)

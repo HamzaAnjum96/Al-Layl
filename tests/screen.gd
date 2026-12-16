@@ -51,12 +51,13 @@ func capture() -> void:
 	root.add_child(game)
 	game.set_process(false)
 	await picture("day")
-	game.change_light()
-	game.view.illuminate(1.0)
-	game.traces.shadow(game.hero,1.0,1.0)
+	tap_phase()
+	for i in 90:game._process(1./60)
+	if not game.night or game.view.tone<.999: failed = true
 	await picture("night")
-	game.change_light()
-	game.view.illuminate(0.0)
+	tap_phase()
+	for i in 90:game._process(1./60)
+	if game.night or game.view.tone>.001: failed = true
 	game.hint.hide()
 	await depth_check("clear",Vector2(.21,-.48))
 	await depth_check("arch",Vector2(2.69,-3.53))
@@ -78,3 +79,16 @@ func capture() -> void:
 	for i in 12: game._process(1./60)
 	await picture("behind")
 	quit(int(failed))
+
+func touch(pixel: Vector2, down: bool, finger := 0, cancelled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = pixel
+	event.index = finger
+	event.pressed = down
+	event.canceled = cancelled
+	root.push_input(event,true)
+
+func tap_phase() -> void:
+	var centre: Vector2 = root.get_node("AlLayl").toggle.get_global_rect().get_center()
+	touch(centre,true,1)
+	touch(centre+Vector2(3,2),false,1)
