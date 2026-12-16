@@ -17,7 +17,7 @@ var fill: DirectionalLight3D
 var tone := 0.0
 var view_size: Vector2
 var sx := 0.0
-var zoom := .865
+var zoom := .903
 
 func point(pos: Vector2, height := 0.0) -> Vector3:
 	return Vector3(pos.x, height, -pos.y)

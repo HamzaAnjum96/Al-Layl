@@ -48,7 +48,7 @@ func capture() -> void:
     if not game.night or game.view.tone<.999: failed=true
     walk_from_door()
     await take("night")
-    game.view.zoom=.776
+    game.view.zoom=.829
     game.view.follow(game.focus,.0,Vector2.ZERO,true)
     await take("night-close")
     toggle()
