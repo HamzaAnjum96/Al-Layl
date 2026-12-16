@@ -3,8 +3,14 @@ const View = preload("res://src/street_view.gd")
 const TEXT = preload("res://art/Text.ttf")
 var view := View.new()
 var night := false
-var focus := Vector2(0,0)
-var finger := -1
+const Lane = preload("res://src/lane.gd")
+const Actor = preload("res://src/walker.gd")
+var models := preload("res://src/models.gd").new()
+var pad := preload("res://src/input_pad.gd").new()
+var hero := Actor.new()
+var focus := Vector2(.16,-.64)
+var velocity := Vector2.ZERO
+
 var hint: Label
 var toggle: Button
 var elapsed := 0.0
@@ -13,8 +19,13 @@ func _ready() -> void:
 	add_child(view)
 	view.configure($Camera)
 	view.follow(focus,0.0,Vector2.ZERO,true)
+	add_child(hero)
+	hero.dress(models)
+	hero.position = view.point(focus)
+	hero.rotation.y = .05
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
+	overlay.add_child(pad)
 	toggle = Button.new()
 	toggle.add_theme_font_override("font",TEXT)
 	toggle.add_theme_font_size_override("font_size",21)
@@ -35,7 +46,7 @@ func _ready() -> void:
 	hint.add_theme_font_size_override("font_size",19)
 	hint.add_theme_color_override("font_outline_color",Color("1c2035"))
 	hint.add_theme_constant_override("outline_size",6)
-	hint.text = "Drag to explore"
+	hint.text = "Drag to walk"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(hint)
@@ -61,19 +72,22 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_N:
 		change_light()
-	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
-		var id: int = event.index if event is InputEventScreenTouch else -2
-		if event.pressed and not toggle.get_global_rect().has_point(event.position):
-			finger = id
-		elif not event.pressed and finger==id:
-			finger = -1
-	elif (event is InputEventScreenDrag and event.index==finger) or (event is InputEventMouseMotion and finger == -2):
-		focus += (view.floor_at(Vector2.ZERO)-view.floor_at(event.relative))*Vector2(1.4,1.0)
-		focus = focus.clamp(Vector2(-3,-7),Vector2(3,7))
-		hint.hide()
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		if event.pressed and toggle.get_global_rect().has_point(event.position):
+			return
+	pad.consume(event)
 
 func _process(delta: float) -> void:
+	delta = minf(delta,.06)
 	elapsed += delta
 	hint.modulate.a = clampf(5-elapsed,0,1)
+	var control := pad.value
+	if control.is_zero_approx():
+		control = Input.get_vector("ui_left","ui_right","ui_up","ui_down")
+	var old := focus
+	velocity = velocity.move_toward(Lane.direction(control)*3.62,delta*24)
+	focus = Lane.limit(focus+velocity*delta)
+	hero.position = view.point(focus)
+	hero.pose(delta,elapsed,(focus-old)/maxf(.00001,delta))
 	view.follow(focus,delta)
 	view.illuminate(move_toward(view.tone,1.0 if night else 0.0,delta*.82))

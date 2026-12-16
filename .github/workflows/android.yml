@@ -67,20 +67,35 @@ jobs:
       - name: Capture the street
         if: hashFiles('tests/screen.gd') != ''
         run: |
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x1080 --script tests/screen.gd
-      - name: Reuse only the development signing key
-        uses: actions/cache@v5
+          timeout 80s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x1080 --script tests/screen.gd
+      - name: Restore the existing test identity
+        uses: actions/cache/restore@v5
         with:
           path: ~/.android/al-layl-debug.keystore
           key: al-layl-debug-1
-      - name: Export and verify a development APK
+      - name: Export an update signed for the installed street
+        env:
+          ANDROID_TEST_KEY: ${{ secrets.AL_LAYL_TEST_KEYSTORE_B64 }}
+          CERT: e51f92403cc9d2a8e4a8f28264c2a950f8bd1a4b33f42d8b72a501e62eaf7cae
         run: |
+          set -euo pipefail
           mkdir -p ~/.android
-          test -s ~/.android/al-layl-debug.keystore || keytool -genkeypair -keystore ~/.android/al-layl-debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keyfile="$HOME/.android/al-layl-debug.keystore"
+          if test -n "$ANDROID_TEST_KEY"; then
+            printf %s "$ANDROID_TEST_KEY" | base64 -d > "$keyfile"
+          fi
+          if ! test -s "$keyfile"; then
+            echo "::error::Restore the existing debug keystore via AL_LAYL_TEST_KEYSTORE_B64. A new key breaks updates."
+            exit 1
+          fi
+          keytool -exportcert -keystore "$keyfile" -storepass android -alias androiddebugkey | sha256sum | grep -F "$CERT"
           sed -i "/^keystore\/debug_user/i keystore/debug=\"$HOME/.android/al-layl-debug.keystore\"" export_presets.cfg
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
-          godot --headless --verbose --export-debug Android build/Al-Layl.apk
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk
+          godot --headless --export-debug Android build/Al-Layl.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk | tee "$RUNNER_TEMP/check.txt"
+          grep -F "certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/check.txt"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/Al-Layl.apk > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='uk.co.emptylobby.allayl.street' versionCode='$GITHUB_RUN_NUMBER'" "$RUNNER_TEMP/package.txt"
       - uses: actions/upload-artifact@v7
         with:
           archive: false
