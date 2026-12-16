@@ -94,15 +94,16 @@ jobs:
           godot --headless --export-debug Android build/Al-Layl.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk | tee "$RUNNER_TEMP/check.txt"
           grep -F "certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/check.txt"
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging build/Al-Layl.apk > "$RUNNER_TEMP/package.txt"
-          grep -F "package: name='uk.co.emptylobby.allayl.street' versionCode='$GITHUB_RUN_NUMBER'" "$RUNNER_TEMP/package.txt"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id build/Al-Layl.apk)" = uk.co.emptylobby.allayl.street
+          test "$("$analyzer" manifest version-code build/Al-Layl.apk)" = "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v7
         with:
           archive: false
           path: build/Al-Layl.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
-        if: hashFiles('build/*.png') != ''
+        if: always() && hashFiles('build/*.png') != ''
         with:
           name: Street-portraits
           path: build/*.png
