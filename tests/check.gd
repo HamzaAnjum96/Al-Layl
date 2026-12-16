@@ -13,6 +13,18 @@ func test() -> void:
 	var game = load("res://street.tscn").instantiate()
 	root.add_child(game)
 	game.set_process(false)
+	check(game.view.street.mesh != null, "Street depth mesh loaded")
+	if game.view.street.mesh != null:
+		var arrays: Array = game.view.street.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var texcoords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var worst := 0.0
+		for i in range(0,points.size(),31):
+			var p := points[i]
+			var projected: Vector2 = game.view.uv(Vector2(p.x,-p.z),p.y)
+			var offset := (texcoords[i]-Vector2(.5,.5))*Vector2(19.2,-38.4)
+			worst = maxf(worst, projected.distance_to(offset))
+		check(worst < .001,"Street UV alignment (m): %s" % worst)
 	for pos in [Vector2.ZERO,Lane.TIMBER,Lane.GATE,Lane.WELL]:
 		check(game.view.floor_at(game.view.screen(pos)).distance_to(pos)<.001, "Camera projection round trip")
 	for vec in [Vector2.UP,Vector2.LEFT,Vector2(1,1)]:

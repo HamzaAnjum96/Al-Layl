@@ -7,6 +7,7 @@ const RIG := Vector3(-0.767944871, 0.366519143, 0.0)
 const PROJECTION := preload("res://src/light.gdshader")
 var cam: Camera3D
 var plate: ShaderMaterial
+var street := MeshInstance3D.new()
 var centre := Vector2.ZERO
 var lens := Basis.from_euler(RIG)
 var key: DirectionalLight3D
@@ -48,6 +49,7 @@ func configure(camera: Camera3D) -> void:
 	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop.transform = Transform3D(lens, -lens.z * 18.0)
 	add_child(backdrop)
+	_add_street()
 	var sky := WorldEnvironment.new()
 	sky.environment = Environment.new()
 	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -61,6 +63,31 @@ func configure(camera: Camera3D) -> void:
 	fill.rotation_degrees = Vector3(-25,146,0)
 	add_child(fill)
 	illuminate(0.0)
+
+# Only the narrow overlap with the walking lane needs a full depth buffer.
+# The geometry shares the backdrop's orthographic UVs and day/night material.
+func _add_street() -> void:
+	var packed := FileAccess.get_file_as_bytes("res://art/courtyard.gz")
+	var data := packed.decompress_dynamic(16777216, FileAccess.COMPRESSION_GZIP)
+	if data.size() < 8:
+		push_error("Missing street geometry")
+		return
+	var count := data.decode_u32(0)
+	var indices := data.decode_u32(4)
+	if count == 0 or indices % 3 != 0 or data.size() != 8 + count * 20 + indices * 4:
+		push_error("Invalid street geometry")
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data.slice(8, 8 + 12 * count).to_vector3_array()
+	arrays[Mesh.ARRAY_TEX_UV] = data.slice(8 + 12 * count, 8 + 20 * count).to_vector2_array()
+	arrays[Mesh.ARRAY_INDEX] = data.slice(8 + 20 * count).to_int32_array()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, plate)
+	street.mesh = mesh
+	street.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(street)
 
 func illuminate(t: float) -> void:
 	tone = t

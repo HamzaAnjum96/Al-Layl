@@ -449,24 +449,58 @@ for c in mats:
     data.materials.append(mat)
 data.polygons.foreach_set('material_index',indices)
 data.update()
+def export_street_geometry():
+    """Bake the camera coordinates and the actual 3D silhouettes together.
+    Pass geometry as the fourth argument to rebuild without the two colour renders."""
+    import gzip, struct
+    import numpy as np
+    data.calc_loop_triangles()
+    pos=np.empty(len(data.vertices)*3,dtype=np.float32)
+    tri=np.empty(len(data.loop_triangles)*3,dtype=np.int32)
+    data.vertices.foreach_get("co",pos)
+    data.loop_triangles.foreach_get("vertices",tri)
+    pos=pos.reshape((-1,3))
+    tri=tri.reshape((-1,3))
+    xyz=pos[tri]
+    # Only structures capable of overlapping the playable corridor need depth.
+    # Exclude paving so feet and contact shadows share one continuous ground plane.
+    projected_floor=pos[:,:2]-pos[:,2:3]*np.array([[sin(radians(21)),-cos(radians(21))]])/math.tan(radians(44))
+    screen=projected_floor[tri]
+    lo,hi=screen.min(axis=1),screen.max(axis=1)
+    keep=(hi[:,0]>-4.6)&(lo[:,0]<3.75)&(hi[:,1]>-10.1)&(lo[:,1]<10.7)&(xyz[:,:,2].max(axis=1)>.19)
+    active,idx=np.unique(tri[keep].reshape(-1),return_inverse=True)
+    v=pos[active]
+    # Blender X,Y,Z -> Godot X,Z,-Y. The shader intentionally renders both sides.
+    view=v @ np.array(co.rotation_euler.to_matrix())
+    uv=view[:,:2]/np.array([[cam.ortho_scale*.5,-cam.ortho_scale]])+.5
+    vertices=v[:,[0,2,1]]*[1.0,1.0,-1.0]
+    with open(os.path.join(folder,'courtyard.gz'),'wb') as target:
+        with gzip.GzipFile(filename="",fileobj=target,mode='wb',mtime=0) as out:
+            out.write(struct.pack('<II',len(v),len(idx)))
+            for a in (vertices.astype('<f4'),uv.astype('<f4'),idx.astype('<i4')):
+                out.write(a.tobytes(order='C'))
+    print('Projected street',len(v),'vertices',len(idx)//3,'triangles')
+export_street_geometry()
+
 background.inputs['Color'].default_value=rgb('aebffa')
 background.inputs['Strength'].default_value=1.05
 def render(title):
     s.render.filepath=os.path.join(os.path.abspath(folder),title+'.png')
     bpy.ops.render.render(write_still=True)
-render('sun')
-sun.data.color=rgb('648eff')[:3]
-sun.data.energy=1.75
-sun.data.angle=.18
-direct(-6,4,9)
-s.view_settings.exposure=-.18
-background.inputs['Color'].default_value=rgb('6669d7')
-background.inputs['Strength'].default_value=.69
-glow.inputs['Emission Strength'].default_value=6
-for i,p in enumerate(lanterns):
-    if abs(p.x)<6 and abs(p.y)<11:
-        light('Amber','POINT',p+Vector((0,0,-.32)),'ffae56',83,.32)
-for x,y,z,w in [(-1.89,1.1,1.81,24),(3,-4.2,1.6,43),(0,6.58,2.4,61),(-2.9,-4.43,1.7,45),(2.67,.16,1.6,41),(-2,-9,2.9,49)]:
-    light('Lantern','POINT',(x,y,z),'ff9645',w,.44)
-render('moon')
-
+if 'geometry' not in args[3:]:
+    render('sun')
+    sun.data.color=rgb('648eff')[:3]
+    sun.data.energy=1.75
+    sun.data.angle=.18
+    direct(-6,4,9)
+    s.view_settings.exposure=-.18
+    background.inputs['Color'].default_value=rgb('6669d7')
+    background.inputs['Strength'].default_value=.69
+    glow.inputs['Emission Strength'].default_value=6
+    for i,p in enumerate(lanterns):
+        if abs(p.x)<6 and abs(p.y)<11:
+            light('Amber','POINT',p+Vector((0,0,-.32)),'ffae56',83,.32)
+    for x,y,z,w in [(-1.89,1.1,1.81,24),(3,-4.2,1.6,43),(0,6.58,2.4,61),(-2.9,-4.43,1.7,45),(2.67,.16,1.6,41),(-2,-9,2.9,49)]:
+        light('Lantern','POINT',(x,y,z),'ff9645',w,.44)
+    render('moon')
+    
