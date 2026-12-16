@@ -1,22 +1,82 @@
 extends RefCounted
-const WELL := Vector2(-2.0,1.12)
-const GATE := Vector2(0,6.25)
-const TIMBER := Vector2(1.68,-4.57)
-const MIN_Y := -7.83
-const MAX_Y := 6.95
+## World coordinates are metres east and north. The artist's build exports
+## half-extents and rotation of each obstruction alongside the depth mesh.
 const ANGLE := .366519143
+const RADIUS := .31
+const EDGE := Vector2(7.58,10.26)
+const ARCH := Vector2(3.35,-5.62)
+const HOUSE := Vector2(-2.43,6.4)
+const COLS := 273
+const ROWS := 353
+var shapes: Array = []
+var field: PackedByteArray
 
-static func limit(pos:Vector2) -> Vector2:
-	var p := pos.clamp(Vector2(-2.56,MIN_Y),Vector2(2.47,MAX_Y))
-	# Leave room for the market, rail, well and flag poles.
-	if p.y < -2.30 and p.y > -7.16:
-		p.x = maxf(p.x,-2.14)
-	for circle in [Vector3(-2,1.12,1.42), Vector3(-1.533,-2.491,.408), Vector3(1.68,-4.57,.69), Vector3(2.9,-6.05,1.56)]:
-		var diff := p-Vector2(circle.x,circle.y)
-		var d := diff.length()
-		if d<circle.z:
-			p += (diff/d if d>.00001 else Vector2.RIGHT)*(circle.z-d)
-	return p.clamp(Vector2(-2.56,MIN_Y),Vector2(2.47,MAX_Y))
+func _init() -> void:
+	var layout: Array = JSON.parse_string(FileAccess.get_file_as_string("res://art/field.json"))
+	for item in layout:
+		var centre := Vector2(item[1],item[2])
+		var half := Vector2(item[3],item[4])
+		shapes.append([centre,half,float(item[5]),half.length()+RADIUS,item[0]])
+	field = FileAccess.get_file_as_bytes("res://art/surface.gz").decompress_dynamic(1048576,FileAccess.COMPRESSION_GZIP)
+	assert(field.size()==COLS*ROWS*5)
+
+func _cell(p: Vector2) -> Vector2:
+	return ((p+Vector2(8.5,11.0))*16.0).clamp(Vector2.ZERO,Vector2(COLS-1.001,ROWS-1.001))
+
+func height(p: Vector2) -> float:
+	var uv := _cell(p)
+	var i := (int(uv.y)*COLS+int(uv.x))*2
+	var frac := uv-uv.floor()
+	var near_h := lerpf(field.decode_s16(i),field.decode_s16(i+2),frac.x)
+	i += 2*COLS
+	return .001*lerpf(near_h,lerpf(field.decode_s16(i),field.decode_s16(i+2),frac.x),frac.y)
+
+func light(p: Vector2) -> Vector3:
+	var uv := _cell(p).round()
+	var i := COLS*ROWS*2 + (int(uv.y)*COLS+int(uv.x))*3
+	return Vector3(field[i],field[i+1],field[i+2])/255.
+
+func sandy(p: Vector2) -> bool:
+	return not Rect2(-3.65,1.61,1.52,2.74).has_point(p)
+
+func point(p: Vector2) -> Vector3:
+	return Vector3(p.x,height(p),-p.y)
+
+func limit(pos:Vector2) -> Vector2:
+	var p := pos.clamp(-EDGE,EDGE)
+	for pass_id in 5:
+		var origin := p
+		for shape in shapes:
+			var v: Vector2 = p-shape[0]
+			if v.length_squared()>shape[3]*shape[3]: continue
+			var half: Vector2 = shape[1]
+			if half.y == 0.0:
+				var away := Vector2.RIGHT if v.is_zero_approx() else v.normalized()
+				p = shape[0]+away*(half.x+RADIUS)
+				continue
+			var a: float = shape[2]
+			var q := v.rotated(-a)
+			var gap := q-q.clamp(-half,half)
+			if gap.length_squared()>=RADIUS*RADIUS: continue
+			if gap.is_zero_approx():
+				# Also make invalid spawn points recoverable after a layout change.
+				var dist := half-q.abs()
+				if dist.x<dist.y: q.x=(half.x+RADIUS)*(-1 if q.x<0 else 1)
+				else: q.y=(half.y+RADIUS)*(-1 if q.y<0 else 1)
+			else:
+				q += gap.normalized()*(RADIUS-gap.length())
+			p = shape[0]+q.rotated(a)
+		p = p.clamp(-EDGE,EDGE)
+		if origin.is_equal_approx(p): break
+	return p
+
+func walk(start:Vector2, delta:Vector2) -> Vector2:
+	# Keep thin posts solid even after a long frame, slide along angled walls.
+	var parts := maxi(1,ceili(delta.length()/.13))
+	var p := start
+	for i in parts:
+		p = limit(p+delta/parts)
+	return p
 
 static func direction(delta:Vector2) -> Vector2:
 	return Vector2(delta.x,-delta.y/sin(deg_to_rad(44.0))).rotated(ANGLE).normalized()*delta.limit_length().length()

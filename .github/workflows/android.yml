@@ -94,6 +94,8 @@ jobs:
           godot --headless --export-debug Android build/Al-Layl.apk
           unzip -Z1 build/Al-Layl.apk > "$RUNNER_TEMP/apk-files"
           grep -F "art/courtyard.gz" "$RUNNER_TEMP/apk-files"
+          grep -F "art/surface.gz" "$RUNNER_TEMP/apk-files"
+          grep -F "art/field.json" "$RUNNER_TEMP/apk-files"
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk | tee "$RUNNER_TEMP/check.txt"
           grep -F "certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/check.txt"
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"

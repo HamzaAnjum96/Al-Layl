@@ -8,7 +8,8 @@ const Actor = preload("res://src/walker.gd")
 var models := preload("res://src/models.gd").new()
 var pad := preload("res://src/input_pad.gd").new()
 var hero := Actor.new()
-var focus := Vector2(.16,-.64)
+var lane := Lane.new()
+var focus := Vector2(.16,-.69)
 var velocity := Vector2.ZERO
 
 var hint: Label
@@ -21,7 +22,7 @@ func _ready() -> void:
 	view.follow(focus,0.0,Vector2.ZERO,true)
 	add_child(hero)
 	hero.dress(models)
-	hero.position = view.point(focus)
+	hero.position = lane.point(focus)
 	hero.rotation.y = .05
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
@@ -86,8 +87,8 @@ func _process(delta: float) -> void:
 		control = Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	var old := focus
 	velocity = velocity.move_toward(Lane.direction(control)*3.62,delta*24)
-	focus = Lane.limit(focus+velocity*delta)
-	hero.position = view.point(focus)
+	focus = lane.walk(focus,velocity*delta)
+	hero.position = lane.point(focus)
 	hero.pose(delta,elapsed,(focus-old)/maxf(.00001,delta))
 	view.follow(focus,delta)
-	view.illuminate(move_toward(view.tone,1.0 if night else 0.0,delta*.82))
+	view.illuminate(move_toward(view.tone,1.0 if night else 0.0,delta*.82),lane.light(focus).y)

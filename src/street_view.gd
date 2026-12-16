@@ -1,8 +1,8 @@
 extends Node3D
-## World input uses street metres: X across, Y towards the north gate.
+## World input uses street metres: X across, Y towards the house.
 const SUN = preload("res://art/sun.webp")
 const MOON = preload("res://art/moon.webp")
-const FRAME := Vector2(19.2, 38.4)
+const FRAME := Vector2(26.4, 52.8)
 const RIG := Vector3(-0.767944871, 0.366519143, 0.0)
 const PROJECTION := preload("res://src/light.gdshader")
 var cam: Camera3D
@@ -57,14 +57,14 @@ func configure(camera: Camera3D) -> void:
 	sky.environment.ambient_light_energy = .61
 	add_child(sky)
 	key = DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-53,-36,0)
+	key.rotation_degrees = Vector3(-41.4,-58.0,0)
 	add_child(key)
 	fill = DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-25,146,0)
+	fill.rotation_degrees = Vector3(-51,-124,0)
 	add_child(fill)
 	illuminate(0.0)
 
-# Only the narrow overlap with the walking lane needs a full depth buffer.
+# Only the geometry around the sand field needs a full depth buffer.
 # The geometry shares the backdrop's orthographic UVs and day/night material.
 func _add_street() -> void:
 	var packed := FileAccess.get_file_as_bytes("res://art/courtyard.gz")
@@ -89,22 +89,23 @@ func _add_street() -> void:
 	street.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(street)
 
-func illuminate(t: float) -> void:
+func illuminate(t: float, sunlight := 1.0) -> void:
 	tone = t
 	plate.set_shader_parameter("dusk", t)
 	key.light_color = Color("ffe5bd").lerp(Color("ffc599"), t)
-	key.light_energy = lerpf(1.22, .72, t)
+	key.light_energy = lerpf(1.15 * lerpf(.17,1.0,sunlight), .67, t)
 	fill.light_color = Color("ffdcac").lerp(Color("699cfe"), t)
-	fill.light_energy = lerpf(.4, 1.05, t)
+	fill.light_energy = lerpf(.33, .93, t)
 
 func follow(pos: Vector2, dt: float, shake := Vector2.ZERO, instant := false) -> void:
 	view_size = get_viewport().get_visible_rect().size
 	var ratio := view_size.y/view_size.x
-	cam.size = clampf(9.35*zoom, 7.8, minf(17.8,37.8/ratio))
+	cam.size = clampf(12.62*zoom, 8.7, minf(19.8,52.2/ratio))
 	sx = view_size.x/cam.size
 	var target := uv(pos)
+	plate.set_shader_parameter("traveller",target)
 	target.y += minf(1.55, .092*cam.size*ratio)
-	target.x *= .68
+	target.x *= .89
 	var bounds := (FRAME - Vector2(cam.size,cam.size*ratio)) * .5 - Vector2(.045,.045)
 	centre = target if instant else centre.lerp(target,1.0-exp(-dt*8))
 	centre = (centre+shake).clamp(-bounds,bounds)

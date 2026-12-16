@@ -22,10 +22,10 @@ func test() -> void:
 		for i in range(0,points.size(),31):
 			var p := points[i]
 			var projected: Vector2 = game.view.uv(Vector2(p.x,-p.z),p.y)
-			var offset := (texcoords[i]-Vector2(.5,.5))*Vector2(19.2,-38.4)
+			var offset := (texcoords[i]-Vector2(.5,.5))*Vector2(26.4,-52.8)
 			worst = maxf(worst, projected.distance_to(offset))
 		check(worst < .001,"Street UV alignment (m): %s" % worst)
-	for pos in [Vector2.ZERO,Lane.TIMBER,Lane.GATE,Lane.WELL]:
+	for pos in [Vector2.ZERO,Lane.ARCH,Lane.HOUSE,Vector2(-6.,-8.)]:
 		check(game.view.floor_at(game.view.screen(pos)).distance_to(pos)<.001, "Camera projection round trip")
 	for vec in [Vector2.UP,Vector2.LEFT,Vector2(1,1)]:
 		var xy: Vector2 = game.view.screen(Lane.direction(vec))-game.view.screen(Vector2.ZERO)
@@ -44,7 +44,23 @@ func test() -> void:
 	game._input(t)
 	for i in 15:game._process(1./60)
 	check(game.velocity.is_zero_approx(),"Finger release stopped player")
-	check(Lane.limit(Lane.WELL).distance_to(Lane.WELL)>1.4,"Well blocks movement")
+	var field = game.lane
+	check(field.shapes.size()>=40, "Blender collision layout loaded")
+	check(field.walk(Vector2(-2.88,1.0),Vector2(0,5)).y<4., "House blocks entry")
+	var exit: Vector2 = field.walk(Lane.ARCH-Vector2(0,2),Vector2(0,4))
+	check(exit.distance_to(Lane.ARCH+Vector2(0,2))<.01,"Arch opening stays clear")
+	for side in [-1,1]:
+		var start := Lane.ARCH+Vector2(side*1.457,-2).rotated(-.144)
+		var travel := Vector2(0,4).rotated(-.144)
+		check(field.walk(start,travel).distance_to(start)<1.25, "Solid arch pier")
+	check(field.walk(Vector2(-.87,1), Vector2(0,2.2)).y<2.6, "Thin canopy pole")
+	check(field.walk(Vector2(-6.92,3.746),Vector2(2,0)).x<=-6.44, "Palm trunk")
+	check(field.walk(Vector2(3.7,.619),Vector2(3,0)).x<4.7, "Broken column")
+	check(field.walk(Vector2(-.72,-9.85),Vector2(0,2.75)).y< -9., "Tilted carved slab")
+	var slide: Vector2 = field.walk(Vector2(.9,5.2),Vector2(-1.65,2.1))
+	check(slide.x>.75 and slide.y>7.1,"Slide along house")
+	check(field.height(Vector2(-4.12,-2.68))>.4,"Sand drifts rise around ruins")
+	check(not field.sandy(Vector2(-2.97,2.3)),"No tracks on rug")
 	game.change_light()
 	for i in 90:game._process(1./60)
 	check(game.view.tone>.99,"Dusk reached night")

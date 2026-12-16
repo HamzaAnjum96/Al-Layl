@@ -25,10 +25,10 @@ func changed(a: Image, b: Image, feet: Vector2) -> int:
 	return count
 
 func depth_check(label: String, pos: Vector2) -> void:
-	game.focus = Lane.limit(pos)
-	game.hero.position = game.view.point(game.focus)
+	game.focus = game.lane.limit(pos)
+	game.hero.position = game.lane.point(game.focus)
 	game.view.follow(game.focus,0.0,Vector2.ZERO,true)
-	var feet: Vector2 = game.view.screen(game.focus)
+	var feet: Vector2 = game.view.screen(game.focus,game.hero.position.y)
 	game.view.street.hide()
 	var control := await picture(label+"-control")
 	game.view.street.show()
@@ -55,8 +55,8 @@ func capture() -> void:
 	game.view.illuminate(0.0)
 	game.hint.hide()
 	await depth_check("clear",Vector2(.21,-.48))
-	await depth_check("palm",Vector2(2.23,-3.13))
-	await depth_check("well",Vector2(-2.2,2.73))
-	await depth_check("awning",Vector2(2.35,2.32))
-	await depth_check("pole",Vector2(-1.75,-1.84))
+	await depth_check("arch",Vector2(2.69,-3.53))
+	await depth_check("column",Vector2(5.1,1.77))
+	await depth_check("awning",Vector2(-2.78,3.47))
+	await depth_check("ruin",Vector2(-4.25,-1.07))
 	quit(int(failed))
