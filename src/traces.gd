@@ -38,18 +38,34 @@ func effect(mesh: Mesh, shader: Shader) -> MeshInstance3D:
 	add_child(obj)
 	return obj
 
+# One shared, linearly filtered height texture bends the decals over the dune.
+# Height is encoded over four metres so even 8-bit mobile sampling stays within 1 cm.
+func height_texture() -> ImageTexture:
+	var data := PackedByteArray()
+	data.resize(Field.COLS*Field.ROWS)
+	for i in data.size():
+		data[i] = clampi(roundi((lane.field.decode_s16(i*2)+750)*.06375),0,255)
+	var img := Image.create_from_data(Field.COLS,Field.ROWS,false,Image.FORMAT_R8,data)
+	return ImageTexture.create_from_image(img)
+
 func setup(land: Field, lens: Basis) -> void:
 	lane = land
 	rng.seed = 4109
+	var terrain := height_texture()
 	var plane := PlaneMesh.new()
+	plane.subdivide_width = 31
+	plane.subdivide_depth = 31
 	plane.size = Vector2(5.6,5.6)
 	shade = effect(plane,Shadow)
 	shade.material_override.render_priority = 1
+	shade.material_override.set_shader_parameter("terrain",terrain)
 	shade.show()
 	var sole := PlaneMesh.new()
 	sole.size = Vector2(.274,.462)
 	for i in MARKS:
-		prints.append(effect(sole,Print))
+		var print_node := effect(sole,Print)
+		print_node.material_override.set_shader_parameter("terrain",terrain)
+		prints.append(print_node)
 		ages.append(0.)
 	var dust := QuadMesh.new()
 	for i in MOTES:

@@ -9,11 +9,7 @@ uniform vec2 left_boot;
 uniform vec2 right_boot;
 uniform float strength;
 uniform vec3 ink : source_color = vec3(0.114,0.078,0.232);
-varying vec2 ground;
-
-void vertex(){
-	ground = VERTEX.xz;
-}
+#include "res://src/sand_contact.gdshaderinc"
 
 float limb(vec2 p, vec2 a, vec2 b, float r, float edge) {
 	vec2 segment = b-a;
