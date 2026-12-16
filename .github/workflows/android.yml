@@ -80,13 +80,13 @@ jobs:
           sed -i "/^keystore\/debug_user/i keystore/debug=\"$HOME/.android/al-layl-debug.keystore\"" export_presets.cfg
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
           godot --headless --verbose --export-debug Android build/Al-Layl.apk
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify build/Al-Layl.apk
-      - uses: actions/upload-artifact@v6
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk
+      - uses: actions/upload-artifact@v7
         with:
-          name: Al-Layl-Android
+          archive: false
           path: build/Al-Layl.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: hashFiles('build/*.png') != ''
         with:
           name: Street-portraits
