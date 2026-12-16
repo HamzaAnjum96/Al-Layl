@@ -1,0 +1,93 @@
+name: Al Layl Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: street-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  street:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ENGINE: 4.6.1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Get editor and Android templates
+        uses: actions/cache@v5
+        id: engine-cache
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/export_templates
+          key: godot-linux-android-${{ env.ENGINE }}-v1
+      - name: Install Godot
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          url="https://github.com/godotengine/godot-builds/releases/download/$ENGINE-stable"
+          binary="Godot_v$ENGINE-stable_linux.x86_64"
+          templates="Godot_v$ENGINE-stable_export_templates.tpz"
+          for file in "$binary.zip" "$templates" SHA512-SUMS.txt; do
+            curl -fsSL --retry 3 "$url/$file" -o "$file"
+          done
+          sha512sum --check --ignore-missing SHA512-SUMS.txt
+          unzip -q "$binary.zip"
+          install -Dm755 "$binary" "$HOME/.local/bin/godot"
+          target="$HOME/.local/share/godot/export_templates/$ENGINE.stable"
+          mkdir -p "$target"
+          unzip -qj "$templates" 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/android_source.zip' -d "$target"
+      - name: Test toolchain
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/godot" --version
+          mkdir -p ~/.config/godot build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.6.tres
+          if [ ! -e "$ANDROID_HOME/build-tools/35.0.1/apksigner" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.1" "platforms;android-35"
+          fi
+      - name: Import and test
+        run: |
+          godot --headless --import
+          if [ -f tests/check.gd ]; then
+            godot --headless --script tests/check.gd
+          fi
+      - name: Capture the street
+        if: hashFiles('tests/screen.gd') != ''
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x1080 --script tests/screen.gd
+      - name: Reuse only the development signing key
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/al-layl-debug.keystore
+          key: al-layl-debug-1
+      - name: Export and verify a development APK
+        run: |
+          mkdir -p ~/.android
+          test -s ~/.android/al-layl-debug.keystore || keytool -genkeypair -keystore ~/.android/al-layl-debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          sed -i "/^keystore\/debug_user/i keystore/debug=\"$HOME/.android/al-layl-debug.keystore\"" export_presets.cfg
+          sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
+          godot --headless --verbose --export-debug Android build/Al-Layl.apk
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify build/Al-Layl.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Al-Layl-Android
+          path: build/Al-Layl.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        if: hashFiles('build/*.png') != ''
+        with:
+          name: Street-portraits
+          path: build/*.png

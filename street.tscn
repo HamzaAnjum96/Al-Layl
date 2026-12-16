@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[node name="AlLayl" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+projection = 1
+keep_aspect = 0
+size = 11.2
+current = true
+near = 0.1
+far = 100.0
