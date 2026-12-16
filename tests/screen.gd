@@ -28,18 +28,21 @@ func depth_check(label: String, pos: Vector2) -> void:
 	game.focus = game.lane.limit(pos)
 	game.hero.position = game.lane.point(game.focus)
 	game.view.follow(game.focus,0.0,Vector2.ZERO,true)
+	game.traces.shadow(game.hero,game.lane.light(game.focus).x,0.)
 	var feet: Vector2 = game.view.screen(game.focus,game.hero.position.y)
 	game.view.street.hide()
 	var control := await picture(label+"-control")
 	game.view.street.show()
 	var on := await picture(label)
 	game.hero.hide()
+	game.traces.hide()
 	var empty := await picture()
+	game.traces.show()
 	game.hero.show()
 	var before := changed(control,empty,feet)
 	var after := changed(on,empty,feet)
 	print("Street depth ",label," at ", game.focus," visible pixels ",before," -> ",after)
-	if before < 1000 or (label == "clear" and after < before * .98):
+	if before < 1000 or (label == "clear" and after < before * .98) or (label != "clear" and after > before*.92):
 		push_error("Unexpected visibility for "+label)
 		failed = true
 
@@ -50,6 +53,7 @@ func capture() -> void:
 	await picture("day")
 	game.change_light()
 	game.view.illuminate(1.0)
+	game.traces.shadow(game.hero,1.0,1.0)
 	await picture("night")
 	game.change_light()
 	game.view.illuminate(0.0)
@@ -59,4 +63,18 @@ func capture() -> void:
 	await depth_check("column",Vector2(5.1,1.77))
 	await depth_check("awning",Vector2(-2.78,3.47))
 	await depth_check("ruin",Vector2(-4.25,-1.07))
+	game.focus = Vector2(-1.86,-6.86)
+	game.view.follow(game.focus,0.0,Vector2.ZERO,true)
+	game.hero.rotation.y = PI
+	game.pad.value = Vector2(.73,-.7).normalized()
+	for i in 103: game._process(1./60)
+	game.pad.value = Vector2(.94,.41).normalized()
+	for i in 11: game._process(1./60)
+	await picture("trail")
+	game.pad.value = Vector2.ZERO
+	game.velocity = Vector2.ZERO
+	game.focus = Vector2(-2.0,9.65)
+	game.view.follow(game.focus,0.0,Vector2.ZERO,true)
+	for i in 12: game._process(1./60)
+	await picture("behind")
 	quit(int(failed))

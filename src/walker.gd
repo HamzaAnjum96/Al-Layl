@@ -15,7 +15,6 @@ var speed := 0.0
 var action := 0.0
 
 func dress(m, coat := "047676", scarf := "ff682d", hero := true) -> void:
-	m.shade(self,.9)
 	torso = m.group(self,Vector3.ZERO)
 	head = m.group(torso,Vector3(0,1.255,0))
 	for i in [-1,1]:

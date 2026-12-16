@@ -10,6 +10,7 @@ void fragment(){
 	float sunset = 4.0*dusk*(1.0-dusk);
 	// Preserve the warm lamps as the light fades across the rooftops.
 	float lamp = smoothstep(0.07,0.35,b.r-b.b);
+	b = mix(b*vec3(.58,.78,1.21),b,smoothstep(.13,.39,b.r-b.b));
 	float t = smoothstep(0.0,1.0, dusk+sunset*(UV.y-.48)*.32);
 	vec3 street = mix(a, b,t)*mix(vec3(1.),vec3(1.21,.78,.71),sunset);
 	float shimmer = .032*sin(TIME*4.4+UV.y*67.)+.021*sin(TIME*7.7+UV.x*33.);

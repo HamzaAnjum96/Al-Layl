@@ -9,11 +9,13 @@ var models := preload("res://src/models.gd").new()
 var pad := preload("res://src/input_pad.gd").new()
 var hero := Actor.new()
 var lane := Lane.new()
+var traces := preload("res://src/traces.gd").new()
 var focus := Vector2(.16,-.69)
 var velocity := Vector2.ZERO
 
 var hint: Label
 var toggle: Button
+var marker := preload("res://src/marker.gd").new()
 var elapsed := 0.0
 
 func _ready() -> void:
@@ -24,22 +26,19 @@ func _ready() -> void:
 	hero.dress(models)
 	hero.position = lane.point(focus)
 	hero.rotation.y = .05
+	add_child(traces)
+	traces.setup(lane,view.lens)
+	traces.shadow(hero,lane.light(focus).x,0.)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
+	overlay.add_child(marker)
+	marker.modulate.a = 0.
 	overlay.add_child(pad)
-	toggle = Button.new()
+	toggle = preload("res://src/phase_button.gd").new()
 	toggle.add_theme_font_override("font",TEXT)
 	toggle.add_theme_font_size_override("font_size",21)
-	toggle.add_theme_color_override("font_color",Color("ffe7b0"))
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("102339ec")
-	box.border_color = Color("e9bc7a")
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(32)
-	for style in ["normal","hover","pressed","focus"]:
-		toggle.add_theme_stylebox_override(style,box)
 	toggle.text = "Nightfall"
-	toggle.custom_minimum_size = Vector2(178,66)
+	toggle.custom_minimum_size = Vector2(184,62)
 	toggle.pressed.connect(change_light)
 	overlay.add_child(toggle)
 	hint = Label.new()
@@ -56,7 +55,7 @@ func _ready() -> void:
 
 func layout() -> void:
 	var size := get_viewport().get_visible_rect().size
-	toggle.position = Vector2(size.x/2-89,size.y-128)
+	toggle.position = Vector2(size.x/2-92,size.y-128)
 	hint.size = Vector2(size.x,40)
 	hint.position.y = size.y-179
 
@@ -91,4 +90,8 @@ func _process(delta: float) -> void:
 	hero.position = lane.point(focus)
 	hero.pose(delta,elapsed,(focus-old)/maxf(.00001,delta))
 	view.follow(focus,delta)
-	view.illuminate(move_toward(view.tone,1.0 if night else 0.0,delta*.82),lane.light(focus).y)
+	var light := lane.light(focus)
+	view.illuminate(move_toward(view.tone,1.0 if night else 0.0,delta*.82),light.y)
+	traces.update(hero, focus,(focus-old)/maxf(.00001,delta),light.x,view.tone,delta)
+	marker.position = view.screen(focus,hero.position.y+1.0)
+	marker.modulate.a = move_toward(marker.modulate.a,smoothstep(.79,.99,light.z),delta*8.)
