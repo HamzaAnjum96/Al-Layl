@@ -1,6 +1,6 @@
 extends Button
 const GOLD := Color("f7c67e")
-const INK := Color("142439")
+const INK := Color("101c33")
 var finger := -1
 var inside := false
 
@@ -53,7 +53,7 @@ func _draw() -> void:
 	draw_colored_polygon(outline(1.5),fill)
 	draw_polyline(outline(1.5),GOLD,1.8,true)
 	draw_polyline(outline(5.6),Color("ad785dab"),.9,true)
-	var ctr := Vector2(38,size.y*.5)
+	var ctr := Vector2(32,size.y*.5)
 	draw_circle(ctr,10.,GOLD,true,-1,true)
 	if text=="Nightfall":
 		draw_circle(ctr+Vector2(5,-4),9.24,fill,true,-1,true)
@@ -65,4 +65,4 @@ func _draw() -> void:
 			var ray := Vector2.UP.rotated(i*PI*.25)
 			draw_line(ctr+ray*12.,ctr+ray*15.,GOLD,1.95,true)
 	var font := get_theme_font("font")
-	draw_string(font,Vector2(49.,size.y*.5+7.),text,HORIZONTAL_ALIGNMENT_CENTER,size.x-66.,21,Color("ffe5b6"))
+	draw_string(font,Vector2(43.,size.y*.5+6.4),text,HORIZONTAL_ALIGNMENT_CENTER,size.x-59.,18,Color("ffe5b6"))

@@ -31,8 +31,8 @@ s.render.resolution_x=width
 s.render.resolution_y=width*2
 s.render.image_settings.file_format='PNG'
 s.view_settings.view_transform='AgX'
-s.view_settings.look='AgX - Medium High Contrast'
-s.view_settings.exposure=0.04
+s.view_settings.look='AgX - High Contrast'
+s.view_settings.exposure=0.24
 s.world=bpy.data.worlds.new('Horizon')
 s.world.use_nodes=True
 background=s.world.node_tree.nodes.get('Background')
@@ -47,15 +47,15 @@ def light(name,ty,pos,c,power,r=.3):
     o.location=pos
     if ty=='POINT':data.shadow_soft_size=r
     return o
-sun=light('Sun','SUN',(0,0,15),'ffdcac',5.28)
-sun.data.angle=.082
+sun=light('Sun','SUN',(0,0,15),'ffd29a',7.35)
+sun.data.angle=.032
 def direct(x,y,z):sun.rotation_euler=Vector((x,y,z)).to_track_quat('Z','Y').to_euler()
-direct(-8.0,-5.0,8.3)
+direct(-10.0,-4.0,7.6)
 cam=bpy.data.cameras.new("Portrait")
 co=bpy.data.objects.new("Portrait",cam)
 s.collection.objects.link(co)
 s.camera=co
-co.rotation_euler=(radians(46),0,radians(21))
+co.rotation_euler=(radians(54.73561),0,radians(45))
 co.location=co.rotation_euler.to_matrix()@Vector((0,0,60))
 cam.type='ORTHO'
 cam.ortho_scale=52.8
@@ -102,7 +102,7 @@ def pole(a,b,r,c,n=8,tip=None):
 def bead(x,y,z,r,c,n=10):
     spin(x,y,z,[(sin(i*pi/6)*r,max(.001,cos(i*pi/6)*r)) for i in range(-3,4)],c,n)
 sand='ddaa75';earth='ad6845';cream='ffe2ae';plaster='f5bd82';white='fff1ce';shade='663d40';dark='35263a';wood='81432e';cedar='ac6036';teal='147172';blue='17424e';indigo='343363';turq='34b1a2';wine='a53243';red='d44739';peach='ff9262';gold='f4ae45';brass='ba6f2d'
-leaves=['26785b','4f994f','9dbc50','338459','71b447']
+leaves=['0d6056','147465','6da342','158965','6e9d48']
 def star(x,y,z,r,c,sides=8):
     sheet([(x+r*(1 if i%2==0 else .47)*cos(i*pi/sides),y,z+r*(1 if i%2==0 else .47)*sin(i*pi/sides)) for i in range(sides*2)],c)
 def band(x,y,z,w,h,c,ink=cream):
@@ -220,11 +220,11 @@ def terrain(x,y):
         off=(y+.38*x+1.59*np.sin(x*.45+j*.78)+.86*np.cos(y*.32)-j*9.85)
         z+=edge**2*1.48*np.exp(-(off/np.where(off<0,5.4,1.46))**2)
     z+=.72*hill(x,y,-4.25,-2.75,3.1,1.35,-.61)
-    z+=.90*hill(x,y,5.64,-6.06,2.38,1.34,-.4)
-    z+=.54*hill(x,y,1.46,-5.31,1.25,1.12,.58)
-    z+=.54*hill(x,y,5.78,1.71,2.48,1.07,.53)
-    z+=.61*hill(x,y,-6.33,4.69,1.39,2.95,.48)
-    yard=np.maximum(np.abs(x+2.43)-2.88,np.abs(y-5.33)-3.24)
+    z+=.90*hill(x,y,9.7,-5.41,2.38,1.34,-.4)
+    z+=.54*hill(x,y,5.94,-5.19,1.25,1.12,.58)
+    z+=.54*hill(x,y,5.75,1.5,2.48,1.07,.53)
+    z+=.61*hill(x,y,-8.17,2.05,1.39,2.95,.48)
+    yard=np.maximum(np.abs(x+4.65)-2.88,np.abs(y-3.30)-3.24)
     return z*np.clip(yard/1.65,0,1)
 
 def ground(x,y):return float(terrain(np.asarray(x),np.asarray(y)))
@@ -261,7 +261,7 @@ def vent(x,y,z,r):
 
 def window(x,y,z,w,h):
     box(x,y,z,w+.16,.15,h+.18,'f6c48d',.06)
-    box(x,y-.096,z,w,.05,h,'442533',.021)
+    box(x,y-.096,z,w,.05,h,'light',.021)
     for i in [-1,1]:
         box(x+i*w*.50,y-.167,z,.085,.116,h+.06,wood,.014)
         box(x,y-.181,z+i*h*.49,w+.14,.125,.087,'904334',.016)
@@ -277,7 +277,7 @@ def textile():
     # Goat-hair weave, alternating narrow bands and a trailing knotted hem.
     lo=-2.36; hi=1.62
     def pt(u,t):
-        return (u,-.13-1.28*t,2.99-.54*t-.25*sin(pi*t)+.076*cos(u*1.61)*t+.019*cos(u*27.)*t)
+        return (u,-.13-1.28*t,3.02-.49*t-.29*sin(pi*t)+.076*cos(u*1.61)*t+.019*cos(u*27.)*t)
     cloth=['651f31','b2392b','c0472b','bf372a','b3382e','ad352d','f0a94c','ffdc91','4c2a38','ffd38d','be3f2f','852535']
     for j in range(48):
         l=lo+(hi-lo)*j/48;r=lo+(hi-lo)*(j+1)/48
@@ -301,7 +301,7 @@ def textile():
 
 def house():
     block('house',0,2.05,5.76,4.28)
-    adobe(0,2.05,5.56,4.1,3.47,'d98f5a')
+    adobe(0,2.05,5.56,4.1,3.47,'f3b879')
     box(0,2.05,.09,5.96,4.48,.37,'a9573d',.075)
     box(0,2.05,3.25,5.79,4.32,.132,'f9c987',.031)
     box(0,2.05,3.393,5.74,4.29,.128,'e5a067',.023)
@@ -366,7 +366,7 @@ def house():
     plant(-2.92,-.34,0,.28)
     circle('pot',-2.92,-.34,.26)
 
-with local(-2.43,4.35):house()
+with local(-4.65,2.52):house()
 
 
 limestone=['d99857','e8aa6b','dd9757','f2bc79','d6874e','edb16c']
@@ -405,7 +405,7 @@ def archway():
             with local(x,0,-.17+.351*j,R(-.07,.07)):
                 box(0,0,0,.82,.747,.329,pick(limestone),.042)
     lamp(-1.479,-.706,.605,.184)
-with local(3.35,-5.62,0,-.144):archway()
+with local(7.74,-5.09,0,.125):archway()
 
 def ruin(x,y,angle,rows):
     with local(x,y,0,angle):
@@ -419,11 +419,11 @@ def ruin(x,y,angle,rows):
                 box(dx,-.4,-.27+(n-1)*.347,.742,.048,.223,'b46643',.017)
                 for k in range(4):
                     if R(0,1)>.25:box(dx+(k-1.5)*.174,-.436,-.27+(n-1)*.347,.165,.024,.177,pick(inlay))
-ruin(-4.62,-2.11,-.53,[4,5,7,6,4])
-ruin(-6.29,-.22,1.29,[5,4,3])
+ruin(-3.89,-2.57,-.53,[4,5,7,6,4])
+ruin(-6.29,-.98,1.29,[5,4,3])
 ruin(5.88,1.81,.44,[4,5,4])
-ruin(2.31,9.67,.23,[5,6,5,4])
-ruin(-4.79,-9.55,-.3,[5,4,4,3])
+ruin(-.65,9.76,.23,[5,6,5,4])
+ruin(1.16,-10.07,-.3,[5,4,4,3])
 def broken_column(x,y,tall):
     z=ground(x,y)
     circle('column',x,y,.502)
@@ -435,13 +435,13 @@ def broken_column(x,y,tall):
         spin(x,y,z+.422+tall*.426,[(0,.37),(.11,.425),(.184,.423),(.27,.484)],'edb875',8)
         for i in range(8):
             with local(x,y,z+.422+tall*.426,i*pi/4):star(0,-.411,.14,.074,teal,4)
-broken_column(-3.01,-2.89,2)
+broken_column(-2.1,-3.48,2)
 broken_column(5.45,.619,3)
-broken_column(-5.2,-7.09,1)
-broken_column(3.84,8.722,3)
-broken_column(-5.38,-8.97,2)
-palm(-5.95,3.746,4.47,1.31)
-circle('date palm',-5.95,3.746,.237)
+broken_column(2.9,-8.99,1)
+broken_column(-.36,8.22,3)
+broken_column(3.8,-9.77,2)
+palm(-8.06,1.86,5.23,1.57)
+circle('date palm',-8.06,1.86,.237)
 
 def wash(x,y,z,r,h,c,n=7):
     # Irregular wind-worn shards.
@@ -456,7 +456,7 @@ def shrub(x,y,z,r,c):
                 sheet([(0,0,-r*.086),(.52*d,w*a,h*.66),tip,(.58*d,0,h*.53)],pick(c))
 
 # Plants and chips gather against lee sides, preserving open negative space.
-garden=[(-5.92,3.75,1.34),(-4.66,3.19,.64),(.74,4.38,.97),(.83,6.33,.87),(-3.19,-2.68,.97),(-5.11,-1.52,1.09),(1.72,-5.94,.87),(5.31,-6.1,.94),(5.42,1.39,1.24),(-4.22,-8.86,1.18),(3.67,8.94,.99),(-6.74,6.12,.97),(-8.22,-4.5,1.17),(7.78,6.76,.91),(2.13,-10.96,.94),(-1.1,12.71,.87)]
+garden=[(-8.07,1.97,1.34),(-7.28,1.76,.64),(-1.54,2.53,.97),(-1.44,4.36,.87),(-2.02,-3.09,.97),(-5.11,-1.52,1.09),(6.25,-5.47,.87),(9.12,-5.17,.94),(5.42,1.39,1.24),(1.87,-9.28,1.18),(-.51,8.15,.99),(-8.46,4.06,.97),(-8.22,-4.5,1.17),(7.78,6.76,.91),(2.13,-10.96,.94),(-2.1,12.71,.87)]
 for x,y,size in garden:
     for i in range(24):
         a=R(-pi,pi); dist=size*R(.176,1.35)
@@ -497,19 +497,19 @@ def fragment(x,y,a,w,rise):
             u=R(-.46,.5)*w
             v=R(-.264,.24)
             wash(u,v,rise+.006+.31*u,.048,.019,'fdd28a')
-fragment(-.72,-8.38,.14,1.58,.647)
-fragment(-4.82,-3.46,-.67,1.58,.628)
+fragment(4.9,-9.38,.14,1.58,.647)
+fragment(-3.66,-4.2,-.67,1.58,.628)
 fragment(6.11,3.56,1.09,1.57,.95)
 fragment(-6.77,7.82,1.26,1.61,.71)
-fragment(4.82,-8.92,1.42,1.31,.63)
-for x,y in [(-.72,-8.38),(5.55,-6.64),(-4.12,-2.94),(-4.07,3.46),(.45,4.2),(-1.97,2.73),(4.8,1.54),(-3.94,-8.71),(-4.92,9.07),(4.86,-8.8)]:
+fragment(8.82,-8.89,1.42,1.31,.63)
+for x,y in [(4.9,-9.38),(9.57,-6.2),(-4.12,-2.94),(-6.29,1.39),(-1.71,2.18),(-4.19,.99),(4.8,1.54),(2.94,-8.71),(-4.92,9.07),(8.86,-8.8)]:
     for j in range(34):
         a=R(-pi,pi); r=R(.43,1.46)
         u=x+cos(a)*r; v=y+sin(a)*r
         q=R(.023,.179)
         wash(u,v,ground(u,v),q,q*.43,pick(['c06436','ce8544','d58e51','f8c16e','ffdda0','b75731','f2aa61','478283']))
 # Shallow triangular vents and exposed hand-laid brickwork in the limewash.
-with local(-2.43,4.35):
+with local(-4.65,2.52):
     for x in [-2.63,1.38,2.43]:
         for j in range(8):
             with local(x+R(-.09,.12),-.108,R(.2,2.71),0):
@@ -521,6 +521,28 @@ with local(-2.43,4.35):
         spin(0,0,-.059,[(.014,.134),(.138,.08)],'be7542',8)
         bead(0,0,.16,.078,brass)
 
+# Broken paving follows the old path into the doorway. Keep the middle clear.
+for cx,cy,theta in [(-3.6,-4.51,.2),(-4.9,-.13,-.08),(4.86,-5.75,.16),(2.87,3.06,.87)]:
+    with local(cx,cy,0,theta):
+        for k in range(-3,4):
+            for m in range(-2,3):
+                if R(0,1)>.90-math.hypot(k,m)*.16: continue
+                u=k*.47;v=m*.47
+                r=.214
+                def corner(a,b):
+                    xyz=at((u+r*a,v+r*b,0))
+                    return u+r*a,v+r*b,ground(xyz.x,xyz.y)+.009
+                sheet([corner(-1,-1),corner(1,-1),corner(1,1),corner(-1,1)],pick(['de9554','eeb774','efb26b','c1774f','256368','d09866','eba86d']))
+# A few pale bands of glazing in the cornice and a second star on the roof.
+with local(-4.65,2.52):
+    for j in range(28):
+        box(-2.68+j*.199,-.119,3.367,.187,.099,.104, '236268' if j%5 else 'e1ac67')
+    with local(2.82,2.05,0,pi/2):
+        for j in range(20):
+            box(-1.89+j*.199,-.055,3.367,.187,.082,.104, '236268' if j%5 else 'e1ac67')
+    for i in range(8):
+        with local(.99,2.46,5.665,pi/4*i):
+            sheet([(.70,0,0),(.221,.079,0),(.108,0,0),(.221,-.079,0)],'1c6366' if i%2 else 'a7532c')
 data=bpy.data.meshes.new('Waystation')
 data.from_pydata(verts,[],faces)
 scene=bpy.data.objects.new('Courtyard',data)
@@ -542,14 +564,14 @@ data.update()
 # The low sun grazes shallow wind ripples. Fading the small details in patches
 # makes the broad sweeps of sand visible at phone resolution.
 def dunes():
-    side=720
-    X,Y=np.meshgrid(np.linspace(-30,30,side),np.linspace(-44,44,side+260))
+    side=964
+    X,Y=np.meshgrid(np.linspace(-47,47,side),np.linspace(-47,47,side+260))
     Z=terrain(X,Y)
     phase=19*(Y+.385*X)+3.4*np.sin(X*2.09+.834*Y)+.32*np.sin(6.8*X)+1.442*np.sin(Y*3)
     strength=np.clip((np.sin(X*1.03+Y*.748)+.38*np.cos(Y*1.497)+.51*np.cos(Y*.84-X*.927))*.81,0,1)
-    Z+=.0132*strength*np.sin(phase)
+    Z+=.0169*strength*np.sin(phase)
     drift=np.clip(.41+.247*np.sin(Y*.77+X*.28)+.16*np.cos(Y*.35-X*.76)+.067*np.sin(X*1.34+Y*1.86)-.125*Z,0,1)
-    col=np.array(rgb('dd8333'))+(np.array(rgb('ffd278'))-np.array(rgb('dd8333')))*drift[:,:,None]
+    col=np.array(rgb('cf682b'))+(np.array(rgb('ffdb7a'))-np.array(rgb('cf682b')))*drift[:,:,None]
     coords=np.stack([X,Y,Z],axis=-1).reshape(-1,3)
     mesh=bpy.data.meshes.new('Windblown sand')
     ids=np.arange(len(coords),dtype=np.int32).reshape(X.shape)[:-1,:-1].reshape(-1)
@@ -606,7 +628,7 @@ def export_street_geometry():
     # Sample the full dune field at 12 points/m, including camera visibility.
     from mathutils.bvhtree import BVHTree
     tree=BVHTree.FromPolygons(verts,faces)
-    to_sun=Vector((-8,-5,8.3)).normalized()
+    to_sun=Vector((-10,-4,7.6)).normalized()
     to_camera=co.location.normalized()
     X,Y=np.meshgrid(np.arange(541)/12-22.5,np.arange(793)/12-33)
     Z=terrain(X,Y)
@@ -629,25 +651,25 @@ def export_street_geometry():
     with open(os.path.join(folder,'field.json'),'w') as out:
         out.write('[\n'+',\n'.join('    '+json.dumps(b) for b in bodies)+'\n]\n')
 export_street_geometry()
-background.inputs['Color'].default_value=rgb('95acfe')
-background.inputs['Strength'].default_value=1.16
+background.inputs['Color'].default_value=rgb('93a8ff')
+background.inputs['Strength'].default_value=1.35
 def render(title):
     s.render.filepath=os.path.join(os.path.abspath(folder),title+'.png')
     bpy.ops.render.render(write_still=True)
 if 'geometry' not in args[3:]:
     render('sun')
-    sun.data.color=rgb('6f9dff')[:3]
-    sun.data.energy=2.09
-    sun.data.angle=.18
-    direct(-6,4,9)
-    s.view_settings.exposure=-.18
-    background.inputs['Color'].default_value=rgb('7477ed')
+    sun.data.color=rgb('589dfa')[:3]
+    sun.data.energy=2.82
+    sun.data.angle=.085
+    direct(-7,2,7)
+    s.view_settings.exposure=.25
+    background.inputs['Color'].default_value=rgb('8283f5')
     background.inputs['Strength'].default_value=.69
-    glow.inputs['Emission Strength'].default_value=6
+    glow.inputs['Emission Strength'].default_value=8
     for i,p in enumerate(lanterns):
         if abs(p.x)<10 and abs(p.y)<11:
             light('Amber','POINT',p+Vector((0,0,-.32)),'ffae56',83,.32)
-    for x,y,z,w in [(-2.97,3.13,1.38,51),(-5.59,4.16,1.44,27),(1.88,-6.25,1.19,51),(5.46,1.01,.76,19)]:
+    for x,y,z,w in [(-1.07,3.78,1.68,32),(-1.13,5.21,1.68,31),(-5.16,1.24,1.38,51),(-7.55,2.42,1.44,27),(6.32,-5.9,1.19,51),(5.96,.88,.76,19)]:
         light('Lantern','POINT',(x,y,z),'ff9645',w,.44)
     if 'preview' not in args[3:]:render('moon')
     

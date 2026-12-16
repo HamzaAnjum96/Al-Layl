@@ -1,13 +1,13 @@
 extends RefCounted
 ## World coordinates are metres east and north. The artist's build exports
 ## half-extents and rotation of each obstruction alongside the depth mesh.
-const ANGLE := .366519143
+const ANGLE := .785398163
 const RADIUS := .31
 # The camera-aligned limits leave a margin around the traveller at the
 # edges of the projected artwork, including on tall portrait displays.
-const EDGE := Vector2(11.5,28.5)
-const ARCH := Vector2(3.35,-5.62)
-const HOUSE := Vector2(-2.43,6.4)
+const EDGE := Vector2(10.8,19.95)
+const ARCH := Vector2(7.74,-5.09)
+const HOUSE := Vector2(-4.65,4.57)
 const COLS := 541
 const ROWS := 793
 var shapes: Array = []
@@ -33,10 +33,10 @@ func height(p: Vector2) -> float:
 	i += 2*COLS
 	var sand := .001*lerpf(near_h,lerpf(field.decode_s16(i),field.decode_s16(i+2),frac.x),frac.y)
 	# The rug and the two shallow steps are raised above the bare terrain.
-	var entry := absf(p.x+2.90)
-	var rug := .069*(1.-smoothstep(.61,.74,entry))*(1.-smoothstep(1.02,1.14,absf(p.y-2.78)))
-	var step := (1.-smoothstep(1.04,1.20,entry))*smoothstep(3.35,3.51,p.y)*(1.-smoothstep(4.12,4.3,p.y))
-	return sand+maxf(rug,step*lerpf(.13,.17,smoothstep(3.62,3.8,p.y)))
+	var entry := absf(p.x+5.12)
+	var rug := .069*(1.-smoothstep(.61,.74,entry))*(1.-smoothstep(1.02,1.14,absf(p.y-.95)))
+	var step := (1.-smoothstep(1.04,1.20,entry))*smoothstep(1.52,1.68,p.y)*(1.-smoothstep(2.29,2.47,p.y))
+	return sand+maxf(rug,step*lerpf(.13,.17,smoothstep(1.79,1.97,p.y)))
 
 func light(p: Vector2) -> Vector3:
 	var uv := _cell(p).round()
@@ -44,7 +44,7 @@ func light(p: Vector2) -> Vector3:
 	return Vector3(field[i],field[i+1],field[i+2])/255.
 
 func sandy(p: Vector2) -> bool:
-	return not Rect2(-3.65,1.61,1.52,2.74).has_point(p)
+	return not Rect2(-5.87,-.22,1.52,2.74).has_point(p)
 
 func point(p: Vector2) -> Vector3:
 	return Vector3(p.x,height(p),-p.y)
@@ -96,4 +96,4 @@ func walk(start:Vector2, delta:Vector2) -> Vector2:
 	return p
 
 static func direction(delta:Vector2) -> Vector2:
-	return Vector2(delta.x,-delta.y/sin(deg_to_rad(44.0))).rotated(ANGLE).normalized()*delta.limit_length().length()
+	return Vector2(delta.x,-delta.y/sin(deg_to_rad(35.26439))).rotated(ANGLE).normalized()*delta.limit_length().length()

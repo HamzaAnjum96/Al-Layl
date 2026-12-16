@@ -2,6 +2,8 @@ extends Node3D
 const View = preload("res://src/street_view.gd")
 const TEXT = preload("res://art/Text.ttf")
 var view := View.new()
+var study := preload("res://src/look.gd").new()
+var dial := preload("res://src/dial.gd").new()
 var night := false
 const Lane = preload("res://src/lane.gd")
 const Actor = preload("res://src/walker.gd")
@@ -30,9 +32,12 @@ func _ready() -> void:
 	add_child(traces)
 	traces.setup(lane,view.lens)
 	traces.shadow(hero,lane.light(focus).x,0.)
+	add_child(study)
+	study.setup(self)
 	var overlay := CanvasLayer.new()
 	add_child(overlay)
 	overlay.add_child(marker)
+	overlay.add_child(dial)
 	marker.modulate.a = 0.
 	overlay.add_child(pad)
 	pad.engaged.connect(route.stop)
@@ -43,7 +48,7 @@ func _ready() -> void:
 	toggle.add_theme_font_override("font",TEXT)
 	toggle.add_theme_font_size_override("font_size",21)
 	toggle.text = "Nightfall"
-	toggle.custom_minimum_size = Vector2(184,62)
+	toggle.custom_minimum_size = Vector2(165,54)
 	toggle.pressed.connect(change_light)
 	overlay.add_child(toggle)
 	hint = Label.new()
@@ -60,7 +65,7 @@ func _ready() -> void:
 
 func layout() -> void:
 	var size := get_viewport().get_visible_rect().size
-	toggle.position = Vector2(size.x/2-92,size.y-128)
+	toggle.position = Vector2(size.x-190,size.y-96)
 	hint.size = Vector2(size.x,40)
 	hint.position.y = size.y-179
 
@@ -96,6 +101,8 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	delta = minf(delta,.06)
 	elapsed += delta
+	dial.tick(delta,night)
+	if dial.remaining<=0.: change_light()
 	hint.modulate.a = clampf(5-elapsed,0,1)
 	var control := pad.value
 	if control.is_zero_approx():
@@ -114,5 +121,6 @@ func _process(delta: float) -> void:
 	var light := lane.light(focus)
 	view.illuminate(move_toward(view.tone,1.0 if night else 0.0,delta*.82),light.y)
 	traces.update(hero, focus,(focus-old)/maxf(.00001,delta),light.x,view.tone,delta)
+	study.follow(self)
 	marker.position = view.screen(focus,hero.position.y+1.0)
 	marker.modulate.a = move_toward(marker.modulate.a,smoothstep(.79,.99,light.z),delta*8.)

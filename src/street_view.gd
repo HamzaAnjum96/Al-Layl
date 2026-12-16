@@ -3,7 +3,7 @@ extends Node3D
 const SUN = preload("res://art/sun.webp")
 const MOON = preload("res://art/moon.webp")
 const FRAME := Vector2(26.4, 52.8)
-const RIG := Vector3(-0.767944871, 0.366519143, 0.0)
+const RIG := Vector3(-0.615479709, 0.785398163, 0.0)
 const PROJECTION := preload("res://src/light.gdshader")
 const Field = preload("res://src/lane.gd")
 var field: Field
@@ -17,7 +17,7 @@ var fill: DirectionalLight3D
 var tone := 0.0
 var view_size: Vector2
 var sx := 0.0
-var zoom := 1.0
+var zoom := .865
 
 func point(pos: Vector2, height := 0.0) -> Vector3:
 	return Vector3(pos.x, height, -pos.y)

@@ -143,7 +143,7 @@ func update(actor: Actor, pos: Vector2, motion: Vector2, sun: float, t: float, d
 		if ages[i]<=0:
 			prints[i].hide()
 			continue
-		var opacity := lerpf(.425,.31,t)*smoothstep(0,3.48,ages[i])
+		var opacity := lerpf(.55,.44,t)*smoothstep(0,2.25,ages[i])
 		prints[i].material_override.set_shader_parameter("strength",opacity)
 	for i in MOTES:
 		if flight[i]<=0:continue
