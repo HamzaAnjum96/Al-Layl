@@ -1,5 +1,5 @@
 extends RefCounted
-## Only completed paths and the sound setting persist. Draft runs and automated
+## Only completed paths and player preferences persist. Draft runs and automated
 ## tests never write over a player's discoveries.
 const FILE := "user://layl_progress.cfg"
 var settings := ConfigFile.new()
@@ -17,7 +17,12 @@ func restore(contracts: Array, history: Dictionary) -> bool:
 	return settings.get_value("sound", "muted", false) == true
 
 
-func save(muted: bool, history: Dictionary) -> void:
+func reduced_flashes() -> bool:
+	return settings.get_value("accessibility", "reduce_flashes", false) == true
+
+
+func save(muted: bool, history: Dictionary, reduced := false) -> void:
+	settings.set_value("accessibility", "reduce_flashes", reduced)
 	settings.set_value("sound", "muted", muted)
 	for key in history:
 		for won in history[key]:

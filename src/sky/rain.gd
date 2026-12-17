@@ -72,6 +72,9 @@ var _pools := PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4
 var _steps := PackedVector4Array()
 var _support := PackedByteArray()
 var _clock := 0.
+@onready var _harbor = get_node_or_null("../Waterfront/Harbor")
+var _moon := Vector2(420.,177.)
+var _light_map
 var _drift := Vector2.ZERO
 
 func _ready() -> void:
@@ -126,6 +129,16 @@ func _refresh() -> void:
 	queue_redraw()
 
 func _light_pools() -> void:
+	# Bounce is created by the stage after this child's _ready. Bind its
+	# texture once, without copying its pixels or rebuilding the material.
+	if not _light_map:
+		var bounce := get_node_or_null("../Bounce")
+		if bounce and "light_map" in bounce and bounce.light_map:
+			_light_map = bounce.light_map
+			bank.material.set_shader_parameter("stage_glow",_light_map.texture)
+	if _harbor and _harbor.stars:
+		_moon = _harbor.moon + _harbor.stars.position
+		bank.material.set_shader_parameter("crescent",_moon)
 	var headlights := Vector3.ZERO
 	if _suspension and _car.visible:
 		var origin: Vector2 = _car.transform * _suspension.transform * V(27,-60)
@@ -142,7 +155,10 @@ func _light_pools() -> void:
 		_pools[slot] = Vector4(lamp.at.x,lamp.at.y,1./reach,power)
 		slot += 1
 	if _gate:
-		var power:float = .5*(_quay.power.x+_quay.power.y)*(1.-_quay.obstruction)
+		var power := 0.
+		for fixture in [_quay.market_lamp, _quay.gate_lamp]:
+			if fixture and fixture.visible and not fixture.smashed:
+				power += .5*(1.-_quay.obstruction)
 		_pools[3] = Vector4(_gate.position.x,_gate.position.y-93.,1./203.,power*.73)
 	bank.material.set_shader_parameter("pools",_pools)
 
@@ -220,6 +236,18 @@ func _haze() -> void:
 		glow(V(91.,-14.),281.,Color(tint,density*.54),.078)
 	draw_set_transform(Vector2.ZERO)
 
+# Match falling beads to their bank. A disturbed surface still throws
+# a wave in shade, but an incoming drop needs light to be seen.
+func _drop_light(at: Vector2) -> float:
+	var lit := 0.
+	if _light_map:
+		var c: Color = _light_map.sample(at)
+		lit = smoothstep(.055,.35,c.r-.67*c.b)
+	var dx := at.x - _moon.x
+	var arc := smoothstep(-384.,-210.,dx)*(1.-smoothstep(355.,555.,dx))
+	return maxf(lit,arc*(1.-smoothstep(770.,898.,at.x)))
+
+
 func _spray_color(at:Vector2) -> Color:
 	var warm := 0.
 	for pool in _pools:
@@ -245,7 +273,7 @@ func _runoff() -> void:
 		if t < .23:continue
 		var fall := t-.23
 		var drop := start+V(wind*79.,711.)*fall*fall+V(0.,6.+13.*fall)
-		var shade := Color(ink,.78*intensity*(1.-smoothstep(.21,.36,fall)))
+		var shade := Color(ink,.78*intensity*(1.-smoothstep(.21,.36,fall))*_drop_light(drop))
 		_ground.draw_line(drop-V(wind*.16,1.)*(2.+fall*29.),drop,shade,1.12,true)
 		_ground.dot(shade,drop.x,drop.y,1.35)
 		if fall > .08:
@@ -276,7 +304,7 @@ func _car_spray() -> void:
 			# Lead the bonnet by its travel during the remaining fall time.
 			var travel := V(wind*482.-speed_x/rate,482.)*t
 			var streak := at+travel
-			draw_line(streak-V(wind,1.)*9.,streak,Color(color,.56*intensity*smoothstep(-.14,-.03,t)),1.2,true)
+			draw_line(streak-V(wind,1.)*9.,streak,Color(color,.56*intensity*smoothstep(-.14,-.03,t)*_drop_light(streak)),1.2,true)
 		else:
 			var age := t/.26
 			var fade := (1.-age)*intensity
@@ -315,7 +343,7 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 	var spray := _spray_color(lead)
 	if age<0.:
 		# Drops near the ground and their expanding wavelets share a landing point.
-		var visible_amount := smoothstep(-.29,-.17,age)
+		var visible_amount := smoothstep(-.29,-.17,age)*_drop_light(lead)
 		_ground.draw_line(lead-V(wind,1.)*14.,lead,Color(spray,strength*.58*visible_amount),1.34,true)
 		return
 	var t := age/.39

@@ -34,6 +34,8 @@ func handle(event: InputEvent) -> void:
 					game.command("book")
 				elif game.readying:
 					game.start()
+				elif game.impact.active and not game.paused:
+					game.command("skip_impact")
 				elif game.finish > game.RESULTS_AT:
 					game.command(game.hud.primary_action())
 				elif game.paused:

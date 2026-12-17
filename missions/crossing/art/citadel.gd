@@ -75,8 +75,8 @@ func _skyline() -> void:
 	g("6577d400","7b82db",[-68,335,1666,335,1666,504,-68,504])
 	glow(V(693,352),282., "94bfff7d",.52)
 	# Pools of blue haze separate the two sentry profiles from the sky.
-	glow(V(434,232),188.,"7d9ff944",.84)
-	glow(V(1198,201),197.,"779dff58",.78)
+	glow(V(434,232),175.,"95bbff92",.72)
+	glow(V(1198,201),181.,"99bfffab",.71)
 
 
 func _place(feature: Array) -> void:
@@ -365,6 +365,12 @@ func _bridge() -> void:
 	_stone()
 	_sanctuary()
 	_awning()
+	# A broken line of shade behind the decoys quiets the windows at
+	# their shoulders. It stays on the stone when the pottery breaks.
+	g("0b0c2a00","0a0a2fc9",[-48,556,56,548,303,561,501,674,203,674,-44,675])
+	g("0c092600","0e0937af",[398,675,857,564,962,553,1243,597,1329,674])
+	glow(V(822,618),209,"09072cef",.55)
+	glow(V(1347,634),146,"090728f3",.85)
 
 
 func _stone() -> void:

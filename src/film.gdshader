@@ -6,6 +6,8 @@ uniform float scope;
 uniform float flash;
 uniform float wet;
 uniform float clock;
+// Projected impact xy, monochrome weight and flat ink switch.
+uniform vec4 strike;
 
 vec3 read_scene(vec2 p) {
 	return textureLod(scene, p, 0.0).rgb;
@@ -79,43 +81,85 @@ vec3 dew(vec2 p, vec2 uv, vec3 base, float amount) {
 	return color;
 }
 
+// The white plate replaces the lens for just two or three frames. Read
+// the live, clipped artwork once. No scene copy or full-screen bloom.
+vec3 woodcut(vec3 rgb, vec2 d) {
+	float value = luminance(rgb);
+	float paper = smoothstep(.073,.094,value) * (1.-smoothstep(.515,.575,value));
+	// Drop out midtone masonry in the light. Use broken black shapes
+	// on bright panes, lamp glass and sky, with solid black figures.
+	float radius = length(d);
+	paper *= 1.-smoothstep(.32,.46,value)*.80*smoothstep(510.,850.,radius);
+	vec3 ink = vec3(.014,.008,.019);
+	vec3 page = mix(ink,vec3(1.,.995,.972),paper);
+	float theta = atan(d.y,d.x+.00001);
+	float angle = theta*3.+.8;
+	float petals = pow(abs(cos(angle)),14.);
+	float barbs = pow(abs(cos(5.*theta+.23)),36.);
+	float speed = pow(abs(sin(theta*15.+.42)),50.);
+	float red = 1.-smoothstep(13.,16.,radius-111.*petals-74.*barbs-86.*speed);
+	float slash = abs(d.y+.215*d.x);
+	red += (1.-smoothstep(.85,2.95,slash))*(1.-smoothstep(96.,312.,radius));
+	// An ivory puncture at the exact impact, even on black targets.
+	page = mix(page,vec3(.87,.012,.022),clamp(red,0.,1.));
+	return mix(vec3(1.),page,smoothstep(4.,6.,radius));
+}
+
+vec3 red_wash(vec3 col,vec2 d) {
+	float y = luminance(col);
+	float dye = smoothstep(.09,.29,col.r-max(col.g,col.b)*1.4)*(1.-smoothstep(.26,.55,col.g));
+	float radius = length(d);
+	float pinpoint = 1.-smoothstep(16.,76.,radius);
+	vec3 print_ink = vec3(smoothstep(.026,.91,y));
+	vec3 crimson = vec3(.93,.021,.049)*(.47+.72*col.r);
+	return mix(print_ink,crimson,max(dye,pinpoint*smoothstep(.27,.81,y)));
+}
+
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec2 point = UV * vec2(1600.,900.);
-	vec3 col = smooth_edge(uv,SCREEN_PIXEL_SIZE);
-	// Indigo in the deep shadows and slightly separated gold highlights.
-	float y = luminance(col);
-	vec3 grade = col + (col-.43)*vec3(.065,.055,.03);
-	grade += vec3(.013,.02,.055)*(1.-smoothstep(.04,.25,y));
-	col = mix(grade,col,smoothstep(.68,.99,y));
-	float margin = smoothstep(.26,.71,length((UV-.5)*vec2(.98,1.08)));
-	col *= 1. - margin * vec3(.24,.19,.098);
-	if (scope > .001) {
-		vec2 d = point-centre;
-		float r = length(d);
-		float aa = max(.64,fwidth(r)*.68);
-		float rim = smoothstep(330.,534.,r);
-		float field = 1.-smoothstep(531.-aa,531.+aa,r);
-		vec3 outer = vec3(.008,.013,.049) + col*vec3(.15,.164,.252);
-		vec3 lens = col*(1.025-.38*rim*rim);
-		vec2 unit = d/max(1.,r);
-		float sky = max(0.,dot(unit,vec2(-.72,-.68)));
-		float ember = max(0.,dot(unit,vec2(.92,.35)));
-		lens += rim*rim*(vec3(.037,.113,.212)*sky+vec3(.095,.057,.016)*ember);
-		if(wet > .01 && r > 304. && r < 535.) {
-			lens = dew(d,uv,lens,wet*smoothstep(304.,417.,r)*.82);
+	vec3 col;
+	if (strike.w > .5) {
+		col = woodcut(read_scene(uv),point-strike.xy);
+	} else {
+		col = smooth_edge(uv,SCREEN_PIXEL_SIZE);
+		// Indigo in the deep shadows and slightly separated gold highlights.
+		float y = luminance(col);
+		vec3 grade = col + (col-.43)*vec3(.065,.055,.03);
+		grade += vec3(.013,.02,.055)*(1.-smoothstep(.04,.25,y));
+		col = mix(grade,col,smoothstep(.68,.99,y));
+		float margin = smoothstep(.26,.71,length((UV-.5)*vec2(.98,1.08)));
+		col *= 1. - margin * vec3(.24,.19,.098);
+		if (scope > .001) {
+			vec2 d = point-centre;
+			float r = length(d);
+			float aa = max(.64,fwidth(r)*.68);
+			float rim = smoothstep(330.,534.,r);
+			float field = 1.-smoothstep(531.-aa,531.+aa,r);
+			vec3 outer = vec3(.008,.013,.049) + col*vec3(.15,.164,.252);
+			vec3 lens = col*(1.025-.38*rim*rim);
+			vec2 unit = d/max(1.,r);
+			float sky = max(0.,dot(unit,vec2(-.72,-.68)));
+			float ember = max(0.,dot(unit,vec2(.92,.35)));
+			lens += rim*rim*(vec3(.037,.113,.212)*sky+vec3(.095,.057,.016)*ember);
+			if(wet > .01 && r > 304. && r < 535.) {
+				lens = dew(d,uv,lens,wet*smoothstep(304.,417.,r)*.82);
+			}
+			// Stepped, blackened brass housing. These glints are drawn in
+			// screen space so they retain a consistent weight at both powers.
+			vec3 barrel = vec3(.012,.013,.042);
+			float lip = (1.-smoothstep(.9,1.+aa,abs(r-532.)));
+			float thread = (1.-smoothstep(.44,.6+aa,abs(r-539.)));
+			float edge = (1.-smoothstep(.85,1.+aa,abs(r-547.)));
+			barrel += (lip+thread*.44+edge*.8) * (vec3(.22,.162,.098)
+				+ vec3(.65,.58,.39)*pow(sky,6.) + vec3(.57,.32,.13)*pow(ember,8.));
+			vec3 housing = mix(barrel,outer,smoothstep(551.-aa,551.+aa,r));
+			col = mix(col,mix(housing,lens,field),scope);
 		}
-		// Stepped, blackened brass housing. These glints are drawn in
-		// screen space so they retain a consistent weight at both powers.
-		vec3 barrel = vec3(.012,.013,.042);
-		float lip = (1.-smoothstep(.9,1.+aa,abs(r-532.)));
-		float thread = (1.-smoothstep(.44,.6+aa,abs(r-539.)));
-		float edge = (1.-smoothstep(.85,1.+aa,abs(r-547.)));
-		barrel += (lip+thread*.44+edge*.8) * (vec3(.22,.162,.098)
-			+ vec3(.65,.58,.39)*pow(sky,6.) + vec3(.57,.32,.13)*pow(ember,8.));
-		vec3 housing = mix(barrel,outer,smoothstep(551.-aa,551.+aa,r));
-		col = mix(col,mix(housing,lens,field),scope);
+		col += vec3(.35,.162,.051)*flash*(.73+margin);
+		if (strike.z > .001) {
+			col = mix(col,red_wash(col,point-strike.xy),strike.z);
+		}
 	}
-	col += vec3(.35,.162,.051)*flash*(.73+margin);
 	COLOR = vec4(col, 1.);
 }

@@ -90,7 +90,8 @@ func _reflection(layer) -> void:
 	layer.glow(V(0, 4), 48, "ff991c60", 1.29)
 	layer.glow(V(0, 1), 18, "ffbd5272", 2.1)
 	layer.p("fff3acd7", [-5, 15, -4, 4, 1, -13, 1, 0, 4, 5, 5, 13, 0, 17])
-	layer.glow(V(-20, -31), 11., "ffa33c7b", .6)
+	layer.glass_glint(V(-20, -31), 29., Color("ffbf4bb4"))
+	layer.glass_glint(V(3, 7), 63., Color("ffbd463d"))
 
 
 # Shape the additive highlight to the profile instead of masking details

@@ -63,19 +63,11 @@ var _tires: Array[Sprite2D] = []
 var _spokes: Array[Sprite2D] = []
 var _rays: Array[Sprite2D] = []
 var _lamps: Array[Sprite2D] = []
-var _halo := GradientTexture2D.new()
+const AURA := preload("res://src/lighting/aura.png")
+const HEAD_GLOW := preload("res://src/lighting/lantern.png")
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color.WHITE,Color(1,1,1,.38),Color.TRANSPARENT])
-	ramp.offsets = PackedFloat32Array([0., .38, 1.])
-	_halo.gradient = ramp
-	_halo.fill = GradientTexture2D.FILL_RADIAL
-	_halo.fill_from = Vector2(.5,.5)
-	_halo.fill_to = Vector2(1.,.5)
-	_halo.width = 128
-	_halo.height = 128
 
 	# A child CanvasItem keeps its display list until its geometry changes.
 	# Bouncing on the suspension only updates one parent transform.
@@ -91,7 +83,13 @@ func _init() -> void:
 	for i in 2:
 		var at: Vector2 = LIGHTS[i]
 		_rays.append(_sprite(_chassis, "Beam%d"%i, BEAM, at + Vector2(-141,40), Vector2(284,122)))
-		_lamps.append(_sprite(_chassis, "Light%d"%i, HEADLAMP, at, Vector2(96,72)))
+		var lens := _sprite(_chassis, "Light%d"%i, HEADLAMP, at, Vector2(96,72))
+		_lamps.append(lens)
+		# Inherit each lens's visibility and voltage ripple. Unlike the painted
+		# chassis this warm scatter disappears with just that lamp.
+		var haze := _sprite(lens, "Halo", HEAD_GLOW, Vector2.ZERO, Vector2(158,106)/lens.scale)
+		haze.show_behind_parent = true
+		haze.modulate.a = .52
 		var axle := Node2D.new()
 		_add_part(self, axle, "Wheel%d"%i)
 		_axles.append(axle)
@@ -102,7 +100,7 @@ func _init() -> void:
 		hub.scale.x = .855
 		_sprite(hub, "Chrome", RIM, Vector2.ZERO, Vector2(30,30))
 		_spokes.append(_sprite(hub, "Spokes", SPOKES, Vector2.ZERO, Vector2(26.25,26.25)))
-	_taillight = _sprite(_chassis, "Brake", _halo, Vector2(346,-69), Vector2(66,54))
+	_taillight = _sprite(_chassis, "Brake", AURA, Vector2(346,-69), Vector2(66,54))
 	_taillight.modulate = Color("ff462375")
 	_add_part(self, _exhaust, "Plumes")
 	_exhaust.draw.connect(_paint_plumes)
@@ -156,7 +154,7 @@ func _paint_cab() -> void:
 	_cab.draw_colored_polygon(_points(PANES[2]),Color("fb743511"))
 	_cab.draw_colored_polygon(_points([152,-116,194,-117,194,-115,158,-113]),Color("ffd48d"))
 	_cab.draw_line(Vector2(166,-117),Vector2(180,-117),Color("fff9ca"),2.,true)
-	_cab.draw_texture_rect(_halo,Rect2(140,-132,72,46),false,Color("ffab4855"))
+	_cab.draw_texture_rect(AURA,Rect2(140,-132,72,46),false,Color("ffab4855"))
 	_cab.draw_line(Vector2(146,-82),Vector2(194,-84),Color("ffe698"),1.25,true)
 
 func reflect_lamp(at: Vector2, intensity: float) -> void:
@@ -289,9 +287,9 @@ func _draw() -> void:
 	# The tires stay planted while the body heaves over them.
 	draw_colored_polygon(_points([14,-14,283,-30,447,4,486,18,254,11,50,-4]),Color("0a0b3687"))
 	draw_colored_polygon(_points([14,-10,293,-22,348,-3,291,2,107,3]),Color("050628da"))
-	draw_texture_rect(_halo,Rect2(-21,-26,431,47),false,Color("030521e7"))
+	draw_texture_rect(AURA,Rect2(-21,-26,431,47),false,Color("030521e7"))
 	for axle in AXLES:
-		draw_texture_rect(_halo,Rect2(axle.x-57,-7,104,16),false,Color("030419ff"))
+		draw_texture_rect(AURA,Rect2(axle.x-57,-7,104,16),false,Color("030419ff"))
 
 func _paint_damage() -> void:
 	for i in 2:
@@ -336,10 +334,10 @@ func _paint_plumes() -> void:
 			var u := fposmod(_clock*.66+i*.2,1.)
 			var drift := Vector2((88.+_plume_speed*.22)*u,-26.*u*u+5.*sin(i*7.+4.*u)*u)
 			var size := Vector2(44.,28.)*(.24+u)
-			_exhaust.draw_texture_rect(_halo,Rect2(tailpipe+drift-size*.5,size),false,Color(.63,.65,.99,.2*(1.-u)))
+			_exhaust.draw_texture_rect(AURA,Rect2(tailpipe+drift-size*.5,size),false,Color(.63,.65,.99,.2*(1.-u)))
 	if not _burning: return
 	var base := _chassis.transform*_vent
-	_exhaust.draw_texture_rect(_halo,Rect2(base-Vector2(38,17),Vector2(76,34)),false,Color(1.,.34,.12,.64+.17*sin(19.*_clock)))
+	_exhaust.draw_texture_rect(AURA,Rect2(base-Vector2(38,17),Vector2(76,34)),false,Color(1.,.34,.12,.64+.17*sin(19.*_clock)))
 	var progress := (_clock-_ignition_time)*.55
 	for i in 12:
 		var u := fposmod(progress-i/12.,1.)
@@ -347,5 +345,5 @@ func _paint_plumes() -> void:
 		var point := base+Vector2(42.*u+u*14.*sin(i+u*5.),-132.*u)
 		var radius := Vector2.ONE*(12.+37.*u)
 		var opacity := 1.-smoothstep(.1,1.,u)
-		_exhaust.draw_texture_rect(_halo,Rect2(point-radius,radius*2.),false,Color(.044,.045,.16,.89*opacity))
-		_exhaust.draw_texture_rect(_halo,Rect2(point-radius*1.21,radius*1.7),false,Color(.3,.28,.55,.36*opacity))
+		_exhaust.draw_texture_rect(AURA,Rect2(point-radius,radius*2.),false,Color(.044,.045,.16,.89*opacity))
+		_exhaust.draw_texture_rect(AURA,Rect2(point-radius*1.21,radius*1.7),false,Color(.3,.28,.55,.36*opacity))

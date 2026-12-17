@@ -7,6 +7,9 @@ uniform vec4 shade : source_color;
 uniform vec4 light : source_color;
 uniform vec4 gold : source_color;
 uniform vec4 haze : source_color = vec4(.506,.541,.871,1.);
+// The tint and amount belong to this plane. Haze carries the weather
+// of the mission through all four inks, including the sailing vessel.
+uniform vec4 fog : source_color = vec4(.51,.59,.91,0.);
 uniform float clock = 0.;
 
 void vertex() {
@@ -23,5 +26,6 @@ void vertex() {
 		float flicker = .89 + .085*sin(3.1*clock + shift) + .044*cos(7.3*clock - shift);
 		ember += vec3(.28,.162,.06) * flicker * smoothstep(.55,.95,paint.r);
 	}
-	COLOR.rgb = mix(wash,ember,warm);
+	vec3 air = fog.rgb + (haze.rgb-vec3(.506,.541,.871)) * .82;
+	COLOR.rgb = mix(mix(wash,ember,warm), air, fog.a);
 }

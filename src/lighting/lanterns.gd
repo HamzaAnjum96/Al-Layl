@@ -4,6 +4,10 @@ extends "res://src/ink.gd"
 ## bounce, the rim of the lit clothing and the projected shadows together.
 const Bounce = preload("res://src/lighting/bounce.gdshader")
 const Umbra = preload("res://src/lighting/umbra.gdshader")
+const Field = preload("res://src/lighting/light_map.gd")
+const Surface = preload("res://src/lighting/bounce_prop.gdshader")
+var light_map := Field.new()
+var _props: Array[ShaderMaterial] = []
 var _crowd
 var _wharf
 var _pier
@@ -31,9 +35,21 @@ func setup(crowd, wharf, sedan, rain := false) -> void:
 		_wet.setup(crowd, wharf, sedan)
 	add_child(_spill)
 	_spill.setup(wharf, rain)
+	var effects = get_parent().get_node_or_null("Effects")
+	if effects:
+		effects.light_map = light_map
+	for jar in wharf.jars:
+		_receiver(jar, V(29., 94.))
+	for load_item in wharf.loads:
+		if load_item.kind != "lamp":
+			_receiver(
+				load_item.get_node("Body"),
+				V(104., 67.) if load_item.kind == "cargo" else V(55., 35.)
+			)
 	for actor in crowd.actors:
 		var fill := ShaderMaterial.new()
 		fill.shader = Bounce
+		fill.set_shader_parameter("light_field", light_map.texture)
 		actor.rig.material = fill
 		_materials.append(fill)
 		_illumination.append(Vector4.ZERO)
@@ -50,10 +66,19 @@ func setup(crowd, wharf, sedan, rain := false) -> void:
 	_contacts = preload("res://src/ink.gd").new()
 	_contacts.name = "Footfalls"
 	crowd.add_child(_contacts)
-	crowd.move_child(_contacts,0)
+	crowd.move_child(_contacts, 0)
 	_contacts.draw.connect(_draw_contacts)
 	set_notify_transform(true)
 	_calibrate()
+
+
+func _receiver(surface: CanvasItem, size: Vector2) -> void:
+	var finish := ShaderMaterial.new()
+	finish.shader = Surface
+	finish.set_shader_parameter("size", size)
+	finish.set_shader_parameter("light_field", light_map.texture)
+	surface.material = finish
+	_props.append(finish)
 
 
 func _notification(what: int) -> void:
@@ -66,28 +91,35 @@ func _calibrate() -> void:
 	var view := Vector3(origin.x, origin.y, 1. / global_transform.x.length())
 	for fill in _materials:
 		fill.set_shader_parameter("view", view)
+	for finish in _props:
+		finish.set_shader_parameter("view", view)
 	_shadow.set_shader_parameter("view", view)
 
 
 func render_world(clock: float, _drift: Vector2) -> void:
 	_sources.clear()
+	light_map.clear()
 	for lamp in _wharf.loads:
-		if lamp.kind != "lamp" or not lamp.visible:
+		if lamp.kind != "lamp" or not lamp.visible or lamp.smashed:
 			continue
 		var energy := lerpf(1., lamp.intensity(), .51)
-		# Use the same quarter-second falloff as the facade after a hit.
-		if lamp.smashed:
-			if lamp == _wharf.market_lamp:
-				energy *= _wharf.power.x
-			elif lamp == _wharf.gate_lamp:
-				energy *= _wharf.power.y
-			else:
-				continue
+		light_map.pool(lamp.at, V(343, 445), Field.HONEY, .58 * energy)
+		light_map.pool(lamp.at, V(153, 175), Field.FLAME, .36 * energy)
+		var landing := V(lamp.at.x, lamp.floor_y)
+		light_map.pool(landing, V(247., 112.), Field.FLAME, .21 * energy)
 		_sources.append(Vector4(lamp.at.x, lamp.at.y, energy, 383.))
 	# Bounce from both sides of the arch. Cargo closes the lower half of
 	# this beam, though each surviving lantern still works independently.
 	var open: float = 1. - .78 * _wharf.obstruction
-	var gate_power: float = (_wharf.power.x + _wharf.power.y) * .5
+	# A burnt-out wick contributes nothing now. The architectural
+	# afterglow can fade separately without tinting a face for extra frames.
+	var gate_power := 0.
+	for fixture in [_wharf.market_lamp, _wharf.gate_lamp]:
+		if fixture and fixture.visible and not fixture.smashed:
+			gate_power += .5
+	light_map.pool(
+		_crowd.gate.position - V(0, 104), V(648, 325), Field.FLAME, .32 * gate_power * open
+	)
 	_sources.append(
 		Vector4(
 			_crowd.gate.position.x, _crowd.gate.position.y - 104., .96 * open * gate_power, 755.
@@ -98,6 +130,8 @@ func render_world(clock: float, _drift: Vector2) -> void:
 	for pane in _wharf.panes:
 		if pane.visible and not pane.broken:
 			var spot: Vector2 = pane.position + pane.projection + V(-48., 25.)
+			light_map.pool(pane.position + V(0, 57), V(67, 143), Field.HONEY, .39)
+			light_map.pool(spot, V(99., 115.), Field.HONEY, .18)
 			_sources.append(Vector4(spot.x, spot.y - 74., .235, 109.))
 	if _pier:
 		var lit: bool = _pier.visible and not _pier.smashed
@@ -105,7 +139,9 @@ func render_world(clock: float, _drift: Vector2) -> void:
 	_beam = _car.headlight_power() if _car.visible else 0.
 	if _beam > 0.:
 		var lamp: Vector2 = _car.transform * V(23., -56.)
+		light_map.pool(lamp - V(54, 0), V(243, 85), Field.LIME, .61 * _beam)
 		_sources.append(Vector4(lamp.x, lamp.y, .78 * _beam, 163. * _car.scale.x))
+	light_map.publish()
 	for i in _crowd.actors.size():
 		var actor = _crowd.actors[i]
 		if not actor.visible:
@@ -154,14 +190,19 @@ func _draw() -> void:
 		glow(V(346., 4.), 114., Color(.97, .12, .07, rear), .24)
 		glow(V(350., 8.), 77., Color(1., .28, .11, rear), .07)
 		if _wet:
-			g(Color(1.,.12,.04,rear),Color(1.,.04,.08,0.),[342,11,448,5,463,9,351,17],0)
+			g(
+				Color(1., .12, .04, rear),
+				Color(1., .04, .08, 0.),
+				[342, 11, 448, 5, 463, 9, 351, 17],
+				0
+			)
 		if _beam > 0.:
 			glow(V(-59., 0.), 173., Color(1., .64, .26, .42 * _beam), .24)
 			glow(V(-21., -2.), 128., Color(1., .75, .38, .35 * _beam), .08)
 			if _wet:
-				var head := Color(1.,.85,.47,.64*_beam)
-				g(Color(head,0.),head,[-185,11,-27,2,4,6,-91,11],0)
-				g(Color(head,0.),head,[-109,18,-51,9,-25,9,-60,14],0)
+				var head := Color(1., .85, .47, .64 * _beam)
+				g(Color(head, 0.), head, [-185, 11, -27, 2, 4, 6, -91, 11], 0)
+				g(Color(head, 0.), head, [-109, 18, -51, 9, -25, 9, -60, 14], 0)
 		draw_set_transform(Vector2.ZERO)
 
 
@@ -173,19 +214,19 @@ func _draw_contacts() -> void:
 		var light := _illumination[i]
 		var scale_xy: Vector2 = actor.scale
 		var at: Vector2 = actor.position
-		_contacts.glow(at,54.*scale_xy.x,Color(.046,.031,.165,.48*light.w),.205)
+		_contacts.glow(at, 54. * scale_xy.x, Color(.046, .031, .165, .48 * light.w), .205)
 		for foot in 2:
 			var sole: Vector2 = actor.rig.sole(foot) * scale_xy
-			var up := maxf(0.,-sole.y)
-			var grounded := 1.-smoothstep(.1,21.,up)
+			var up := maxf(0., -sole.y)
+			var grounded := 1. - smoothstep(.1, 21., up)
 			if grounded > .001:
-				var point := at + V(sole.x,1.+maxf(0.,sole.y))
+				var point := at + V(sole.x, 1. + maxf(0., sole.y))
 				var level := light.w
 				var edge: float = _crowd.floor_limit(actor)
 				if is_finite(edge):
-					level = 1. - smoothstep(edge-20.,edge,point.x)
-				var color := Color(.017,.009,.086,.96*level*grounded)
-				_contacts.glow(point,25.*scale_xy.x,color,.19)
+					level = 1. - smoothstep(edge - 20., edge, point.x)
+				var color := Color(.017, .009, .086, .96 * level * grounded)
+				_contacts.glow(point, 25. * scale_xy.x, color, .19)
 
 
 func draw_cast(canvas: Node2D) -> void:
@@ -202,7 +243,7 @@ func draw_cast(canvas: Node2D) -> void:
 		var edge := clampf((791. - .044 * at.x - at.y) / 212., .085, .36)
 		# Moonlight comes from the left. A warm source takes over as
 		# the actor walks into its pool, preserving a continuous bearing.
-		var key := smoothstep(.025,.67,light.x)
+		var key := smoothstep(.025, .67, light.x)
 		var x := lerpf(.98, -light.y * 1.44, key)
 		var y := minf(edge, .27 + .11 * light.x)
 		var right := V(actor.scale.x * actor.rig.scale.x, 0.)

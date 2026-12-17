@@ -6,10 +6,14 @@ render_mode unshaded;
 uniform float market : hint_range(0.,1.) = 1.;
 uniform float gate : hint_range(0.,1.) = 1.;
 uniform float obstruction : hint_range(0.,1.) = 0.;
+// Thin traces of mist gather against the masonry. Above the front lip
+// of the quay the air is clear, leaving the performers in strong relief.
+uniform vec4 fog : source_color = vec4(.19,.24,.53,.055);
 varying vec2 wall;
 
 void vertex() {
 	wall = VERTEX;
+	COLOR.rgb = mix(COLOR.rgb, fog.rgb, fog.a*(1.-smoothstep(471.,732.,wall.y)));
 }
 
 void fragment() {

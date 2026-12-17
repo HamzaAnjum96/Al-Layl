@@ -1,6 +1,10 @@
 extends "res://src/runtime/stage.gd"
 ## A single protected route. Stage facts describe the world; the contract
 ## decides which ways of changing that world are wins.
+const Field = preload("res://src/lighting/light_map.gd")
+const Surface = preload("res://src/lighting/bounce_prop.gdshader")
+var light_map := Field.new()
+var _receivers: Array[ShaderMaterial] = []
 @export var lock_time := 1.32
 @export var right_jamb := 77.
 @export var run_delay := .98
@@ -28,9 +32,20 @@ var _pick_up := false
 
 
 func _ready() -> void:
+	fx.light_map = light_map
+	_receivers.append(runner.rig.material)
+	for lamp in lamps:
+		var body := ShaderMaterial.new()
+		body.shader = Surface
+		body.set_shader_parameter("size", Vector2(110., 80.))
+		lamp._guard.material = body
+		_receivers.append(body)
 	for pot in pots:
 		pot.material = ShaderMaterial.new()
 		pot.material.shader = left.Reflect
+		_receivers.append(pot.material)
+	for receiver in _receivers:
+		receiver.set_shader_parameter("light_field", light_map.texture)
 	cast.draw.connect(_shadow)
 	set_notify_transform(true)
 	super()
@@ -45,7 +60,9 @@ func _clip() -> void:
 	var plane: float = to_global($Arch.position + Vector2(right_jamb, 0.)).x
 	runner.rig.material.set_shader_parameter("jamb", plane)
 	var magnification := global_transform.y.length()
-	runner.rig.material.set_shader_parameter("world_scale", global_transform.x.length())
+	var view := Vector3(global_position.x, global_position.y, 1. / magnification)
+	for receiver in _receivers:
+		receiver.set_shader_parameter("view", view)
 	_penumbra.set_shader_parameter("magnification", magnification)
 	_penumbra.set_shader_parameter(
 		"floor_line", Vector2(to_global(runner.position).y, 1. / magnification)
@@ -68,6 +85,21 @@ func start() -> void:
 		pot.reset()
 	_clip()
 	_relight()
+
+
+func present(drift: Vector2) -> void:
+	# One update per displayed frame, independent of simulation substeps.
+	light_map.clear()
+	light_map.pool($Arch.position - Vector2(0, 86), Vector2(222., 287.), Field.FLAME, .48)
+	for lamp in lamps:
+		if lamp.off:
+			continue
+		var color := Field.LIME.lerp(Color(1., .24, .069), lamp._alert)
+		var end := Vector2(lamp.position.x + lamp.aim, lamp.deck)
+		light_map.pool(lamp.position, Vector2(179., 143.), color, .69)
+		light_map.cone(lamp.position, end, lamp.BEAM_RADIUS, color)
+	light_map.publish()
+	super(drift)
 
 
 func exposure_fraction() -> float:
@@ -106,7 +138,9 @@ func shoot(at: Vector2) -> String:
 			_observe()
 			return "pot"
 	var kind := super(at)
-	if kind not in ["lamp", "operator"]:
+	if kind in ["lamp", "operator"]:
+		_relight()
+	else:
 		if kind == "air" and (at.y > 626. or at.x < 160. or at.x > 1390.):
 			kind = "stone"
 		_flinch = .42

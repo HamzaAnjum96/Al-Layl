@@ -79,6 +79,14 @@ jobs:
             --resolution 1600x900 --script tests/planes.gd 2>&1 | tee "$RUNNER_TEMP/planes.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/planes.log"; then exit 1; fi
           test -s build/lanes-1x.png && test -s build/lanes-4x.png
+      - name: Check target contrast in phone-size grayscale frames
+        run: |
+          set -euo pipefail
+          timeout 90s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 780x360x24" \
+            godot --audio-driver Dummy --rendering-method gl_compatibility \
+            --resolution 780x360 --script tests/squint.gd 2>&1 | tee "$RUNNER_TEMP/squint.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/squint.log"; then exit 1; fi
+          for id in ferry blackout crossing; do test -s "build/squint-$id.png"; done
       - name: Restore the existing test identity
         uses: actions/cache/restore@v5
         with:

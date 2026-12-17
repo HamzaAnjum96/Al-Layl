@@ -5,6 +5,22 @@ extends Node2D
 const Plate = preload("res://missions/crossing/art/citadel.gd")
 const Dust = preload("res://missions/crossing/art/sirocco.gd")
 const Night = preload("res://missions/crossing/art/moon.gdshader")
+const Airlight = preload("res://src/sky/airlight.gdshader")
+# Far ridges lose their small contrasts first. The blue settles down to a
+# trace on the playable bridge. Tint RGB and layer strength share one swatch.
+const FOG := {
+	Plate.STARS: Color(.79, .85, 1., .58),
+	Plate.RIDGES: Color(.45, .57, .92, .47),
+	Plate.SKYLINE: Color(.43, .56, .88, .42),
+	Plate.TOWERS: Color(.34, .48, .84, .305),
+	Plate.ROOFS: Color(.24, .34, .72, .135),
+	Plate.BRIDGE: Color(.145, .19, .50, .035),
+}
+const AIR := {
+	Dust.BIRDS: Color(.34, .49, .87, .34),
+	Dust.WIND: Color(.29, .38, .81, .22),
+	Dust.MOTES: Color(.23, .25, .62, .05),
+}
 const Paper = preload("res://src/paper.gdshader")
 var _sky: Node2D
 var _stars: Plate
@@ -47,9 +63,17 @@ func _cover(panel: Node2D) -> void:
 	panel.draw_rect(Rect2(-84., -52., 1768., 1020.), Color.WHITE)
 
 
+func _wash(tint: Color) -> ShaderMaterial:
+	var wash := ShaderMaterial.new()
+	wash.shader = Airlight
+	wash.set_shader_parameter("fog", tint)
+	return wash
+
+
 func _plate(depth: int) -> Plate:
 	var paint := Plate.new()
 	paint.depth = depth
+	paint.material = _wash(FOG[depth])
 	add_child(paint)
 	return paint
 
@@ -57,6 +81,7 @@ func _plate(depth: int) -> Plate:
 func _air(band: int) -> Dust:
 	var breeze := Dust.new()
 	breeze.band = band
+	breeze.material = _wash(AIR[band])
 	add_child(breeze)
 	return breeze
 

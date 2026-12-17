@@ -82,6 +82,8 @@ var _hits: Array[Hit] = []
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.
 var _wet := false
+const Field = preload("res://src/lighting/light_map.gd")
+var light_map: Field
 var _halo := GradientTexture2D.new()
 var _fog := GradientTexture2D.new()
 
@@ -419,6 +421,10 @@ func _snuff(h: Hit) -> void:
 	var heat := 1.-smoothstep(.04,.33,t)
 	var body := Color("151337").lerp(Color("ee602e"),heat)
 	var rim := Color("9ea6dd").lerp(SUN,heat)
+	if light_map:
+		var glow := light_map.sample(h.point-Vector2(0,60.*u))
+		body += glow*.19
+		rim += glow*.67
 	var span := 80.*(1.-exp(-5.*u))
 	var climb := 36.*u*u
 	draw_set_transform(h.point)
@@ -525,8 +531,13 @@ func _dust(h:Hit) -> void:
 		var radius := (5.+spread*25.+7.*cos(phase))*spread_scale
 		draw_set_transform(h.point+pos*spread_scale,.29*sin(phase+u*3.),Vector2(1.23,.86)*radius)
 		var tint := a.lerp(b,.31+.26*sin(phase))
+		var edge := b
+		if light_map:
+			var at := h.point+pos*spread_scale
+			tint += light_map.sample(at)*.23
+			edge += light_map.sample(at-Vector2.ONE*radius*.63)*.74
 		draw_texture_rect(_fog,Rect2(-1.,-1.,2.,2.),false,Color(tint,.52*density))
-		draw_texture_rect(_fog,Rect2(-.93,-1.07,1.39,1.27),false,Color(b,.17*density))
+		draw_texture_rect(_fog,Rect2(-.93,-1.07,1.39,1.27),false,Color(edge,.25*density))
 
 func _splash(h:Hit) -> void:
 	# Thin broken rings on the plane of the water survive the initial spray.

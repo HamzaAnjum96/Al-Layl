@@ -40,6 +40,13 @@ func _paint_plane() -> void:
 	market()
 	gate()
 	deck()
+	# The overhang and its cross-brace cast a low-key band behind the
+	# narrow rigging. Carry that cool shadow into the shop behind the seal.
+	g("0d113aaf","11154200",[874,201,1047,186,1046,318,1015,389,776,405])
+	g("0c0b32a2","0c0b3218",[1046,194,1417,171,1414,287,1045,362])
+	glow(V(1249,263),196,"090724ea",.83)
+	glow(V(897,565),207,"080723c4",.58)
+	glow(V(818,650),79,"0c0a27ac",.57)
 	gantry()
 	brackets()
 
@@ -664,6 +671,9 @@ func brackets() -> void:
 	_pin(35,557)
 	for x in [1084,1525]:
 		var y:float = 354 if x<1200 else 510
+		# A thin wash of cool plaster behind the short dark links. Unlike
+		# the moving flame this is just reflected light from the sky.
+		glow(V(x-67,y+17),64,"93b5ff9d",.64)
 		p("181034",[x,y,x-76,y-6,x-76,y+6,x-45,y+8,x,y+57])
 		p("532447",[x-70,y-4,x-9,y-1,x-20,y+4,x-68,y+2])
 		p("401d43",[x-23,y+22,x,y+31,x-7,y+45])

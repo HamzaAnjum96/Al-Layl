@@ -22,6 +22,11 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 
 ## Light and exits
 
+Build one `src/lighting/light_map.gd` per stage. Clear it at presentation, stamp each working lamp with `pool()` or `cone()`, then call `publish()` once. Bind the same texture to the materials and share the map with Effects. Use stage coordinates for both the stamps and the receivers so zooming cannot slide the light across a costume. Check that shadows, light catches on rain and the corresponding puddle streak vanish when a fixture breaks.
+
+Choose a separate fog tint and strength for each distance layer. Compare the three `build/squint-*.png` frames at native size after changing the backdrop. If a target blends into the skyline, quiet the shapes behind it.
+
+
 Keep each NPC on one plane until the whole silhouette, including loose cloth, leaves the full frame. A pillar, car door or edge of the scope can cover a character without changing its plane. Only after a complete screen exit may a new entrance use a different height or scale. Animate crouches, turns and boarding through the joints.
 
 - Move a lamp in `Rigging/Wharf` to move its halo, pool, nearby insects and light on the cast. Set **Projection** on a window to position the lattice pattern on the pavement. In play, break one pane and check that the other pattern stays lit.
@@ -49,6 +54,7 @@ Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path wi
 
 - Each success rule has a stable ID. Saved progress is keyed by contract and rule. Give success rules distinct titles and a **Clue** that hints at the route. Put a specific route before a broader one that would also match it.
 - **Motif** selects a drawing for the book and briefing. The shipped options are `letter`, `lantern` and `watch`. The watch motif also selects the rooftop wind mix. The book paginates after three missions.
+- **Decisive Fact** can name a fact that becomes true on a route-clearing shot before the mission ends. For example, The Crossing uses `clear`. The impact panel plays only on a shot that changes this fact, while the courier must still reach cover to win. For immediate wins or delayed load impacts leave the field blank. The 0.36-second effect runs alongside the game and never changes the rule clock.
 - **Skip To** is an optional time in seconds. **Skip Label** names the button. Use it for a quiet period with no essential player input. The simulation runs every intermediate step with incidental sounds suppressed. The button disappears after a shot. In Blackout the skip lands just before the transfer.
 - A stage can expose a nonmutating `sight(point)` for the reticle, `quiet_deadline()` for a shorter escape clock or `exposure_fraction()` for a danger meter. For physical effects already in motion, set `pending` until they settle. Firing stops at the contract deadline and resolution can wait up to 1.5 seconds for a committed shot.
 

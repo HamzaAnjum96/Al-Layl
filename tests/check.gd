@@ -44,6 +44,8 @@ func run() -> void:
 	test_workshop()
 	test_crossing()
 	test_cutoff()
+	test_impact()
+	test_scene_lights()
 	game.sound.mute(true)
 	game.queue_free()
 	for frame in 6:
@@ -931,3 +933,100 @@ func test_wet_quay() -> void:
 	follow_lanes(wet, wet.crowd.actors, 6., 60, "Rainy departure")
 	check(wet.crowd.escaped and not wet.crowd.actors[1].visible, "Buyer clears the rainy arch")
 	wet.queue_free()
+
+
+func test_impact() -> void:
+	game.load_contract(game.catalog[0], false)
+	shoot(SKY, "air")
+	check(not game.impact.active, "A miss gets no ink")
+	tick(44)
+	shoot(CABLE, "rope")
+	tick(40)
+	check(not game.impact.active, "An ordinary landing gets no ink")
+	game.reset()
+	shoot(WHEEL, "wheel")
+	tick(43)
+	shoot(CABLE, "rope")
+	check(not game.impact.active, "The chain is not the winning event")
+	tick(39)
+	check(game.won() and game.impact.active, "The decisive cargo landing earns ink")
+	for rate in [30., 60., 120.]:
+		game.reset()
+		tick(159)
+		shoot(game.stage.crowd.letter, "paper")
+		var frames := 0
+		var ink := 0
+		while frames < rate and game.impact.active:
+			game._process(1. / rate)
+			frames += 1
+			ink += int(game.impact.ink)
+		check(ink == 2 and frames / rate < .5, "Two inverted ticks and short wash at %d Hz" % rate)
+	game.reset()
+	game.command("flashes")
+	game.reset()
+	tick(159)
+	shoot(game.stage.crowd.letter, "paper")
+	check(
+		(
+			game.impact.active
+			and game.impact.reduced
+			and not game.impact.ink
+			and game.film.get_shader_parameter("flash") == 0.
+		),
+		"Reduced flashes survive restart"
+	)
+	game.command("flashes")
+	game.load_contract(game.catalog[2], false)
+	shoot(game.stage.left.position, "lamp")
+	check(not game.impact.active, "First light out does not clear the route")
+	tick(41)
+	shoot(game.stage.right.operator_at, "operator")
+	check(
+		game.impact.active and not game.won(),
+		"Clearance starts the panel without awarding early success"
+	)
+	tick(44)
+	shoot(SKY, "air")
+	check(not game.impact.active, "An extra shot cannot repeat the effect")
+
+
+func test_scene_lights() -> void:
+	for i in 2:
+		game.load_contract(game.catalog[i], false)
+		tick(354)
+		var quay = game.stage
+		var light = quay.get_node("Bounce").light_map
+		var tex: Texture2D = light.texture
+		var fixture = quay.tackle.market_lamp
+		var buyer = quay.crowd.actors[1]
+		var point: Vector2 = buyer.position - Vector2(0, 103)
+		var lit: Color = light.sample(point)
+		check(
+			(
+				buyer.rig.material.get_shader_parameter("light_field") == tex
+				and quay.fx.light_map == light
+				and quay.get_node("Rain").bank.material.get_shader_parameter("stage_glow") == tex
+			),
+			"People, vapor and rain share one map"
+		)
+		check(
+			quay.tackle.jars[0].material.get_shader_parameter("light_field") == tex,
+			"Nearby pottery receives the same map"
+		)
+		shoot(fixture.at, "lamp")
+		check(light.sample(point).r < lit.r - .15, "Light leaves the buyer in the shot frame")
+		game.reset()
+		check(
+			light.texture == tex and light.sample(fixture.at).r > .45,
+			"Replay reuses and restores the field"
+		)
+	game.load_contract(game.catalog[2], false)
+	tick(207)
+	var watch = game.stage
+	var chest: Vector2 = watch.runner.position - Vector2(0, 103)
+	var before: Color = watch.light_map.sample(chest)
+	shoot(watch.left.position, "lamp")
+	check(
+		watch.light_map.sample(chest).r < before.r - .25,
+		"A broken searchlight releases the courier immediately"
+	)

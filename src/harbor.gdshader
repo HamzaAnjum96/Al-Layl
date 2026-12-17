@@ -11,6 +11,10 @@ uniform float moon_size = 61.;
 uniform vec4 zenith: source_color = vec4(.0627,.0745,.239,1.);
 uniform vec4 sky_blue: source_color = vec4(.21,.306,.686,1.);
 uniform vec4 haze: source_color = vec4(.51,.541,.87,1.);
+// Independent air at the horizon and on the near channel. The sky wash
+// builds from the waterline so the zenith keeps the ink of a night sky.
+uniform vec4 sky_fog : source_color = vec4(.62,.71,.95,.33);
+uniform vec4 channel_fog : source_color = vec4(.32,.46,.79,.19);
 uniform bool deck_light = true;
 uniform float horizon = 503.;
 uniform float squall = .28;
@@ -34,6 +38,8 @@ vec3 air(vec2 p, float pixel) {
 	ambient += vec3(.04,.144,.178)*exp(-.089*r*r);
 	float west = (1.-smoothstep(80.,810.,p.x))*smoothstep(150.,375.,altitude);
 	ambient += vec3(.208,.043,.024)*west;
+	vec3 night_air = sky_fog.rgb + (haze.rgb - vec3(.51,.541,.87)) * .80;
+	ambient = mix(ambient, night_air, sky_fog.a*smoothstep(159.,460.,altitude));
 	float phase = max(r-1.,.943-length(d-vec2(.409,-.352)));
 	float halo = max(0.,phase);
 	ambient += vec3(.162,.156,.15)*exp(-halo*2.56);
@@ -109,6 +115,8 @@ vec3 water(vec2 p, float pixel) {
 	// Cooler green sky in the rain carries into the water.
 	sea += (sky_blue.rgb-vec3(.212,.306,.686))*vec3(.18,.72,.29)*(1.-.74*near);
 	sea *= .73+.27*moonlit;
+	vec3 river_mist = channel_fog.rgb + (sky_blue.rgb - vec3(.212,.306,.686)) * .58;
+	sea = mix(sea, river_mist, channel_fog.a*(1.-near));
 	float channel = shore-420.;
 	float swell = .23*sin(channel*.017-8.1*band+t*.87) +
 			.12*sin(channel*.024+15.3*band-.51*t);

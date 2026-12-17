@@ -94,5 +94,6 @@ stage = ExtResource("3")
 rounds = 3
 recovery = 0.56
 deadline = 15.0
+decisive_fact = "clear"
 endings = Array[ExtResource("2")]([SubResource("injured"), SubResource("spotted"), SubResource("watch"), SubResource("ghost"), SubResource("safe"), SubResource("timeout")])
 hints = Array[ExtResource("2")]([SubResource("exposed"), SubResource("run"), SubResource("east"), SubResource("west"), SubResource("distracted")])

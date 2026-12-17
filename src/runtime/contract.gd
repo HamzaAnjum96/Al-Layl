@@ -22,6 +22,9 @@ const Rule = preload("res://src/runtime/rule.gd")
 @export_range(.1, 10., .05) var recovery: float = .62
 @export_group("Rules")
 ## First match wins. Put safety conditions above wins, and timeouts below.
+## Optional point of no return for an escort. Trigger the panel when
+## a shot makes this fact true, instead of waiting for the arrival.
+@export var decisive_fact := ""
 @export var endings: Array[Rule]
 ## First matching hint replaces the objective while the round runs.
 @export var hints: Array[Rule]

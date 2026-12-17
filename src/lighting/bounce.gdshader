@@ -6,6 +6,8 @@ render_mode unshaded;
 #include "res://src/actors/cover.gdshaderinc"
 uniform vec4 source = vec4(0.0, 1.0, 0.5, 1.0);
 uniform vec2 stance;
+uniform bool silhouette = false;
+uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform float cabin = 0.;
 varying vec2 stage;
 varying vec4 ink;
@@ -21,12 +23,16 @@ void fragment() {
 	COLOR = ink * texture(TEXTURE, UV, -.40);
 	vec2 dx = dFdx(UV) / view.z;
 	vec2 dy = dFdy(UV) / view.z;
+	vec3 spill = texture(light_field,stage/vec2(1600.,900.)).rgb;
+	float weight = smoothstep(.012,.69,spill.r);
+	vec3 ember = spill/max(.16,spill.r);
 	float side = source.y;
 	float height = clamp((stance.y-stage.y)*.005, 0., 1.);
 	float bounce = source.z*(1.-smoothstep(.0,.58,height));
 	float facing = (stage.x-stance.x)*side;
 	float key = smoothstep(-22., 35., facing + 15.*height - 6.);
-	float warm = source.x * (.18+.82*key);
+	float strength = mix(.68*source.x,1.,weight);
+	float warm = strength * (.13+.87*key);
 	vec2 ray = dx * side - dy * (.85-.65*bounce);
 	float gold = 1.-texture(TEXTURE,UV + 2.44*ray).a;
 	float moon = 1.-texture(TEXTURE,UV - dx*1.13 - dy*1.54).a;
@@ -40,7 +46,10 @@ void fragment() {
 	vec3 dye = base * mix(shade,lit,warm);
 	dye += vec3(1.,.43,.104) * (.125*warm+.21*bounce) * (.14+.86*cloth);
 	dye += vec3(.42,.69,1.) * moon * (.13+.39*height) * (1.-.80*warm);
-	dye += vec3(1.,.61,.18) * gold * (.2+.64*key) * (source.x+.25*bounce);
+	// The local pool sets the colour and strength of the narrow
+	// sunward rim. Preserve the face as one continuous black profile.
+	dye += spill * (.065+.12*key) * cloth;
+	dye += mix(vec3(.92,.51,.19),ember,.75) * gold * (.19+.78*key) * (strength+.17*bounce);
 	// A slant of light through the gate catches cloth, leaving a broken
 	// wedge of violet on the lee side. The cut is fixed to the street,
 	// so it travels over the folds when a character walks through it.
@@ -62,4 +71,5 @@ void fragment() {
 	// through the two layers of tinted glass as the courtesy light dies.
 	COLOR.rgb += cabin * (base * vec3(.54,.45,.17) + vec3(.54,.23,.09) * moon);
 	if (covered(stage)) discard;
+	if (silhouette) { COLOR.rgb = vec3(0.); }
 }

@@ -15,6 +15,8 @@ const PREV := Rect2(1186, 20, 116, 100)
 const LIBRARY := Rect2(33, 20, 311, 100)
 const OPEN_BOOK := Rect2(908, 19, 260, 101)
 const SKIP := Rect2(30, 127, 260, 82)
+const FLASHES := Rect2(395, 19, 366, 101)
+const PAUSE_FLASHES := Rect2(607, 616, 386, 105)
 const SOUND := Rect2(788, 19, 106, 101)
 const RETURN := Rect2(45, 23, 322, 100)
 var game
@@ -37,6 +39,8 @@ func _brief_action(at: Vector2) -> String:
 	else:
 		if RESUME.has_point(at):
 			return "start"
+		if FLASHES.has_point(at):
+			return "flashes"
 		if SOUND.has_point(at):
 			return "mute"
 		if OPEN_BOOK.has_point(at) and not game.preview:
@@ -54,6 +58,8 @@ func button_at(at: Vector2) -> String:
 		return _brief_action(at)
 	if game.paused:
 		return _pause_action(at)
+	if game.impact.active:
+		return "pause" if at.distance_to(PAUSE) < 59. else "skip_impact"
 	if game.result != "":
 		return _menu_action(at)
 	return _play_action(at)
@@ -64,6 +70,8 @@ func _pause_action(at: Vector2) -> String:
 		return "pause" if game.pending_action == "" else "cancel"
 	if game.pending_action != "":
 		return "confirm" if ACCEPT.has_point(at) else ""
+	if PAUSE_FLASHES.has_point(at):
+		return "flashes"
 	if RESTART.has_point(at):
 		return "replay"
 	if LEAVE.has_point(at) and not game.preview:
@@ -277,10 +285,28 @@ func _book_icon() -> void:
 	label("Contracts", c + V(28, 10), 29, GOLD, FONT)
 
 
+func _flash_setting(at: Vector2) -> void:
+	var enabled: bool = game.impact.reduced
+	var color := GOLD if enabled else SKY
+	var fill := Color("383354") if game.held == "flashes" else BLUE
+	plate(Rect2(at - V(179, 35), V(358, 70)), 14., color, fill)
+	var mark := at - V(135, 0)
+	panel(Rect2(mark - V(16, 16), V(32, 32)), 4., ACCENT if enabled else INK, color, 2.)
+	if enabled:
+		draw_polyline(
+			PackedVector2Array([mark + V(-9, 0), mark + V(-2, 7), mark + V(10, -8)]),
+			DARK,
+			3.8,
+			true
+		)
+	label("Reduce flashes", at + V(24, 10), 27, PALE, FONT)
+
+
 func intro() -> void:
 	shade(true, .74)
 	crest(V(82, 74), 1.1)
 	left("Al Layl", 146, 94, 58)
+	_flash_setting(FLASHES.get_center())
 	socket(SOUND.get_center(), 35., GOLD, game.held == "mute")
 	_sound_icon(SOUND.get_center())
 	if not game.preview:
@@ -595,6 +621,7 @@ func pause_panel() -> void:
 	_secondary(Rect2(1028, 764, 218, 77), "Restart", "replay", PALE)
 	if not game.preview:
 		_secondary(Rect2(353, 764, 218, 77), "Contracts", "brief", PALE)
+	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
 
 
@@ -643,7 +670,7 @@ func summary_panel() -> void:
 func _draw() -> void:
 	if not game or not game.session:
 		return
-	if not game.readying and not game.paused and game.result != "":
+	if not game.readying and not game.paused and game.result != "" and not game.impact.active:
 		modulate.a = smoothstep(.9, 1.24, game.finish)
 	if game.ledger_open:
 		ledger()
@@ -651,6 +678,10 @@ func _draw() -> void:
 		intro()
 	elif game.paused:
 		pause_panel()
+	elif game.impact.active:
+		socket(PAUSE, 32., GOLD, game.held == "pause")
+		for x in [-7, 7]:
+			box(CREAM, PAUSE.x + x - 3., PAUSE.y - 11, 6, 22)
 	elif game.finish >= game.RESULTS_AT - .24:
 		var appear := smoothstep(game.RESULTS_AT - .24, game.RESULTS_AT + .18, game.finish)
 		draw_set_transform(V(0., 36. * (1. - appear)))

@@ -16,6 +16,8 @@ uniform float strength;
 uniform float speed;
 uniform vec4 pools[4];
 uniform vec3 headlights;
+uniform sampler2D stage_glow : hint_default_black, filter_linear, repeat_disable;
+uniform vec2 crescent = vec2(420.,177.);
 varying float heat;
 varying float blur;
 
@@ -24,6 +26,17 @@ varying float blur;
 float catch_light(vec2 head, vec4 pool) {
 	vec2 q = (head-pool.xy) * vec2(1.,.86) * pool.z;
 	return (1.-smoothstep(.015,1.,dot(q,q))) * pool.w;
+}
+
+// Silver light enters through the open arc of sky to the left of the
+// gatehouse. The palm, the roof and the face of the quay stay dark.
+float moonlight(vec2 at) {
+	vec2 p = at-crescent;
+	float arc = smoothstep(-384.,-210.,p.x)*(1.-smoothstep(355.,555.,p.x));
+	float lid = smoothstep(-225.,-87.,p.y+p.x*.21);
+	float roof = 1.-smoothstep(770.,898.,at.x);
+	float quay = 1.-smoothstep(733.,782.,at.y+.053*at.x);
+	return arc*lid*roof*quay;
 }
 
 void vertex() {
@@ -57,14 +70,22 @@ void vertex() {
 	vec2 ray = headlights.xy-head;
 	float lamp = smoothstep(-9., 12., ray.x) * (1.-smoothstep(65.,256.,ray.x));
 	lamp *= headlights.z * (1.-smoothstep(4.,54.,abs(ray.y+.12*ray.x)));
-	heat = smoothstep(.02,.85,lantern+lamp) * (1.-.85*near_field);
+	// One vertex tap per corner instead of shading every pixel in a
+	// streak. It samples the same windows and pools as the cast.
+	vec3 light = textureLod(stage_glow, clamp(head/extent,vec2(0.),vec2(1.)),0.).rgb;
+	float amber = max(0.,light.r-.67*light.b);
+	float warm = max(lantern+lamp,amber);
+	float silver = moonlight(head);
+	float visible = max(silver, smoothstep(.055,.35,warm));
+	visible *= 1.-smoothstep(736.,788.,head.y+.053*head.x);
+	heat = smoothstep(.06,.86,warm) * (1.-.7*near_field);
 	float flare = pow(.5+.5*sin(clock*2.21 + phase*37.+fract(fall)*7.1),6.);
 	blur = near_field + .24 * (1.-smoothstep(.06,.38,depth));
 	float opacity = mix(.32,.65,depth) * (.53+.57*phase+.38*flare) * (1.-.69*near_field);
 	// On a long lens foreground streaks soften, keeping the letter legible.
 	float focus = smoothstep(1.,4.,length(MODEL_MATRIX[0].xy));
 	opacity *= mix(1.,.72-.34*near_field,focus);
-	COLOR = vec4(ink.rgb,ink.a*(opacity+heat*.27)*strength);
+	COLOR = vec4(ink.rgb,ink.a*visible*(opacity*1.19+heat*.29)*strength);
 }
 
 void fragment() {

@@ -36,6 +36,9 @@ var stage
 var session: RoundSession
 var controls := Controls.new()
 var profile := preload("res://src/runtime/record.gd").new()
+var impact := preload("res://src/runtime/impact.gd").new()
+var _landing := Vector2.INF
+var _impact_flash := false
 var persistent := true
 var lead := 0.
 var solutions: Dictionary = {}
@@ -109,6 +112,7 @@ func _ready() -> void:
 	persistent = persistent and not preview
 	if persistent:
 		muted = profile.restore(catalog, record)
+		impact.reduced = profile.reduced_flashes()
 		sound.mute(muted)
 	var completed := false
 	if not preview:
@@ -142,6 +146,7 @@ func load_contract(definition: Contract, briefing := true) -> void:
 	_danger = stage.has_method("exposure_fraction")
 	stage.fact.connect(_on_fact)
 	stage.impact.connect(_land)
+	impact.bind(stage)
 	stage.cue.connect(_cue)
 	if not record.has(contract.id):
 		record[contract.id] = {}
@@ -155,6 +160,9 @@ func reset(briefing := false) -> void:
 	pending_action = ""
 	ledger_open = false
 	discovered = false
+	impact.clear()
+	_landing = Vector2.INF
+	_impact_flash = false
 	brief_time = 0.
 	sight = ""
 	resisted = 0.
@@ -218,6 +226,7 @@ func _cue(kind: String, at: Vector2) -> void:
 
 
 func _land(at: Vector2, kind: String) -> void:
+	_landing = at
 	stage.burst(at, kind)
 	var cue := "crate" if kind == "crate" else "glass" if kind == "lamp" else "wood"
 	_cue(cue, at)
@@ -236,7 +245,15 @@ func _outcome(rule) -> void:
 		discovered = not solutions.has(rule.id)
 		solutions[rule.id] = true
 		if persistent:
-			profile.save(muted, record)
+			profile.save(muted, record, impact.reduced)
+		# A rope may settle the puzzle several steps after its bullet.
+		# Do not give a later miss credit for the landing.
+		if contract.decisive_fact.is_empty() and not session.shots.is_empty():
+			var shot: Dictionary = session.shots.back()
+			if _landing.is_finite():
+				impact.strike(_landing)
+			elif shot.time == session.elapsed and shot.kind != "air":
+				impact.strike(shot.position)
 	finish = 0.
 	message_time = 0.
 	controls.clear()
@@ -256,10 +273,13 @@ func fire(at: Vector2) -> String:
 			resisted = minf(cooldown, .28)
 			hud.queue_redraw()
 		return ""
+	_impact_flash = false
 	flash_left = .32
 	shake = 1.
 	sound.play("shot")
 	vibrate(21)
+	var key := contract.decisive_fact
+	var previously_clear: bool = not key.is_empty() and session.facts.get(key, false)
 	var kind: String = stage.shoot(at)
 	last_impact = at
 	last_kind = kind
@@ -271,6 +291,13 @@ func fire(at: Vector2) -> String:
 	message = FEEDBACK.get(kind, "")
 	message_time = 1.15
 	session.advance(0., stage.pending)
+	if (
+		not key.is_empty()
+		and not previously_clear
+		and session.facts.get(key, false)
+		and kind != "air"
+	):
+		impact.strike(at)
 	# Capture the muzzle flash even on slow displays.
 	refresh()
 	return kind
@@ -281,6 +308,7 @@ func _process(delta: float) -> void:
 		return
 	# Advance the clock in bounded steps. Render and move the optics only once.
 	var frame := minf(delta, .12)
+	impact.advance(frame)
 	var dt := frame
 	if not readying:
 		lead = minf(1., lead + frame * 2.3)
@@ -314,8 +342,10 @@ func _process(delta: float) -> void:
 		var before := cooldown
 		while remaining > 0. and not session.outcome:
 			var step := minf(remaining, .03333334)
+			_landing = Vector2.INF
 			stage.advance(step)
 			session.advance(step, stage.pending)
+			_landing = Vector2.INF
 			remaining -= step
 		if before > .33 and cooldown <= .33 and rounds > 0 and not session.outcome:
 			sound.play("bolt")
@@ -393,7 +423,11 @@ func refresh() -> void:
 	front.raise = smoothstep(0., 1., lead) * (1. - smoothstep(.44, 1.24, finish))
 	hud.modulate.a = 1. if readying or paused else smoothstep(0., .75, lead)
 	film.set_shader_parameter("scope", smoothstep(1.05, 1.62, zoom))
-	film.set_shader_parameter("flash", smoothstep(.72, 1., shake))
+	_impact_flash = _impact_flash or impact.active
+	film.set_shader_parameter(
+		"flash", 0. if impact.reduced or _impact_flash else smoothstep(.72, 1., shake)
+	)
+	impact.paint(film, screen(impact.point))
 	film.set_shader_parameter("centre", screen(aim))
 	film.set_shader_parameter("clock", time)
 	hud.queue_redraw()
@@ -419,7 +453,7 @@ func change_power(dir := 1) -> void:
 
 
 func pause(value: bool) -> void:
-	if result != "" or readying:
+	if readying or (result != "" and not impact.active and not paused):
 		return
 	controls.clear()
 	if value == paused:
@@ -457,7 +491,7 @@ func _back() -> void:
 		pending_action = ""
 		controls.clear()
 		hud.queue_redraw()
-	elif result != "":
+	elif result != "" and not impact.active:
 		reset(true)
 	else:
 		pause(not paused)
@@ -524,7 +558,7 @@ func command(cmd: String) -> void:
 		if cmd == "confirm" and pending_action != "":
 			cmd = pending_action
 			pause(false)
-		elif cmd not in ["pause", "mute"]:
+		elif cmd not in ["pause", "mute", "flashes"]:
 			return
 	if cmd.begins_with("pick_") and ledger_open:
 		pick(int(cmd.get_slice("_", 1)))
@@ -571,9 +605,20 @@ func command(cmd: String) -> void:
 			muted = not muted
 			sound.mute(muted)
 			if persistent:
-				profile.save(muted, record)
+				profile.save(muted, record, impact.reduced)
 			hud.queue_redraw()
-	if cmd in ["pause", "replay", "mute", "next", "prev", "brief"]:
+		"flashes":
+			impact.reduced = not impact.reduced
+			if persistent:
+				profile.save(muted, record, impact.reduced)
+			# Never reintroduce the white plate halfway through a pause.
+			if impact.active:
+				impact.clear()
+			refresh()
+		"skip_impact":
+			impact.clear()
+			refresh()
+	if cmd in ["pause", "replay", "mute", "flashes", "next", "prev", "brief"]:
 		sound.play("click")
 
 

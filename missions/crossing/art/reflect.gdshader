@@ -6,9 +6,13 @@ uniform vec4 hinge; // x, y, aim, height in the receiver's coordinates
 uniform float spill;
 uniform float radius;
 uniform float alert;
+uniform sampler2D light_field : filter_linear, repeat_disable;
+uniform vec3 view;
+varying vec2 stage;
 varying vec2 local;
 void vertex() {
 	local = VERTEX;
+	stage = ((MODEL_MATRIX * vec4(VERTEX,0.,1.)).xy - view.xy)*view.z;
 }
 
 void fragment() {
@@ -27,5 +31,6 @@ void fragment() {
 	gleam = (.06 + .37 * flank + .31 * stripe) * (.43 + .64 * height);
 	gleam += .17 * smoothstep(61., 79., -local.y);
 	gleam *= step(local.y, -.1);
-	COLOR.rgb += glow * (light * gleam);
+	vec3 reflected = texture(light_field,stage/vec2(1600.,900.)).rgb;
+	COLOR.rgb += mix(glow*light,reflected*1.32,.61)*gleam;
 }

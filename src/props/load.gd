@@ -4,6 +4,8 @@ extends "res://src/props/fibre.gd"
 ## payload swings about it. Floor and drop length are in stage coordinates.
 signal landed(at:Vector2,kind:String)
 
+const WICK := preload("res://src/lighting/lantern.png")
+
 @export_enum("cargo","lamp","basket") var kind := "lamp":
 	set(value):
 		kind = value
@@ -206,10 +208,10 @@ func _paint_plane() -> void:
 			var base := Color(1.,.59,.31,.075 if position.x > 800 else .012)
 			g(tint,base,[at.x-6,at.y,at.x+12,at.y,at.x+beam+tilt,floor_y+18,at.x-1+tilt,floor_y+21])
 			g(tint,base,[at.x-12,at.y,at.x-8,at.y,at.x-18+tilt,floor_y+21,at.x-beam+tilt,floor_y+24])
-		glow(at,272.*scale.x,Color(1.,.245,.052,.80*light),1.11)
-		glow(at,143.*scale.x,Color(1.,.47,.12,.93*light))
-		glow(at,74.*scale.x,Color(1.,.83,.34,.85*light))
-		glow(at,42.*scale.x,Color(1.,.98,.55,.72*light))
+		# A single warm, multi-radius halo stays anchored to the moving flame.
+		_flush()
+		var reach_xy := V(272.,302.)*scale.x
+		draw_texture_rect(WICK, Rect2(at-reach_xy,reach_xy*2.), false, Color(1.,1.,1.,light))
 		# Glow and near-floor reflection converge as a lit lantern drops.
 		glow(V(at.x,floor_y+17),138.*scale.x,Color(1.,.37,.09,light*.31*reach),.34)
 		glow(V(at.x,floor_y+24),74.*scale.x,Color(1.,.83,.34,light*.31*reach),.28)

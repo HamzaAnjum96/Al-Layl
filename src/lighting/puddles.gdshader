@@ -20,7 +20,11 @@ void fragment() {
 	vec3 run = texture(grain,p/vec2(2820.,183.)).rgb;
 	vec3 tooth = texture(grain,p/vec2(1160.,104.)+vec2(clock*.024,clock*.004)).rgb;
 	float water = stone.g*.73 + run.g*.27;
-	float film = smoothstep(.30,.51,water);
+	float film = smoothstep(.28,.54,water);
+	// In standing water the mirror stays intact between rain impacts.
+	// On rough wet flagstones the moving surface smears each lamp into
+	// a stack of horizontal brush marks. Both use the same strip texture.
+	float puddle = smoothstep(.47,.62,water);
 	float lip = 1.-smoothstep(.007,.036,abs(water-.38));
 	// Thin facets form at a grazing angle, leaving the large shapes clean.
 	vec2 stroke = p * vec2(.022,.245);
@@ -30,7 +34,9 @@ void fragment() {
 	float nick = 1.-smoothstep(width-.095,width+.095,facet.y);
 	float crack = smoothstep(.57,.72,run.r*.62+tooth.r*.38);
 	vec2 d = (run.rb-.5)*vec2(3.,1.) + (tooth.bg-.5)*vec2(4.,1.5);
-	d += (tooth.rb-.5)*vec2(45.,8.)*crack + (run.br-.5)*vec2(23.,5.)*nick;
+	d += (tooth.rb-.5)*vec2(47.,8.)*crack + (run.br-.5)*vec2(26.,5.)*nick;
+	d *= mix(1.,.14,puddle);
+	d.x += (tooth.g-.5) * mix(17.,1.4,puddle) * (.36+.64*nick);
 	// A rain strike briefly refracts just the reflected inks. Each cell
 	// reserves enough room for a whole ellipse, so waves cannot tile at
 	// a cell boundary. A second, dimmer crest follows the first.
@@ -45,14 +51,18 @@ void fragment() {
 	float wake = (1.-smoothstep(.008,.04,abs(front+.072)))*energy;
 	d += (crest-.47*wake)*delta*vec2(38.,19.);
 	vec3 paint = texture(TEXTURE,UV+d/vec2(1600.,200.)).rgb;
+	float warm = smoothstep(.19,.53,paint.r-paint.b);
 	paint *= vec3(1.04,1.,1.1);
+	paint *= 1. - .14 * (1.-warm) * (1.-puddle);
 	float spec = smoothstep(.68,.86,run.g*.51+tooth.b*.49);
 	spec += nick*smoothstep(.52,.82,tooth.g*.44+run.b*.56);
 	// A puddle picks up the colour of its own source. Reserve the
 	// brightest strokes for the silver crescent and the oil lamps.
 	float rim = (crest+.58*wake)*smoothstep(.02,.16,abs(delta.y));
-	spec += rim*.68 + lip*tooth.g*.56;
+	spec = spec*mix(.91,.33,puddle) + rim*.68 + lip*tooth.g*.56;
+	// Little warm notches appear only within a lit reflection.
+	spec += warm * (.38*nick + .4*crest + .2*tooth.r) * (1.-.71*puddle);
 	vec3 sheen = mix(vec3(.19,.32,.47),vec3(.54,.27,.046),smoothstep(.08,.56,paint.r-paint.b));
 	paint += (paint*1.2 + sheen)*spec;
-	COLOR = vec4(paint, shore*(.31+.59*film)*(.97-.54*crack));
+	COLOR = vec4(paint, shore*(.32+.54*film+.12*puddle)*(1.-.56*crack*(1.-puddle)));
 }

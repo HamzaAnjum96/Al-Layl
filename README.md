@@ -4,6 +4,8 @@ Three fixed-camera 2D puzzles about a courier, a sealed letter and a city under 
 
 ## Play
 
+A decisive shot briefly turns the scene into black silhouettes on white, then monochrome with red accents. Choose **Reduce flashes** on the briefing or pause screen to disable the white frames and the full-screen muzzle flash. The setting carries across sessions. Tap the scene to dismiss the effect. The pause button still freezes it.
+
 Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are eight to discover.
 
 | Contract | Objective |
@@ -40,13 +42,16 @@ godot --headless --import
 godot --headless --script tests/check.gd
 godot --resolution 1600x900 --script tests/screen.gd
 godot --resolution 1600x900 --script tests/planes.gd
+godot --resolution 780x360 --script tests/squint.gd
 ```
 
 The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all eight paths through the same UI a player uses.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
-On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before each of the last two commands. All suites disable writes to player progress.
+The phone test renders all three contracts directly at 780×360, including the landscape margins. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
+
+On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before each of the last three commands. All suites disable writes to player progress.
 
 ## Android
 
@@ -63,6 +68,8 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 ## Weather and optics
 
 Both harbor contracts play in rain. **The Last Ferry** has silver rain, low mist and moonlight. **Blackout** has a faster crosswind and a heavier downpour. **The Crossing** stays clear so the two rooftop searchlights lead the eye.
+
+Each stage shares one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 
 The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
 

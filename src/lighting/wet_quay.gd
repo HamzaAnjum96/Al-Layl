@@ -91,6 +91,66 @@ func _streak(x: float, y: float, width: float, light: Color) -> void:
 		[x-width*.38,y-28,x+width*.38,y-28,x+width*.6,y+53,x-width*.62,y+53])
 
 
+# The pillars run from the back of the lane to the water's edge. Only
+# their light centre is sharp. Uneven stone breaks them into slivers in
+# the material, leaving the reflected ribs intact in deeper standing water.
+func _pillar(at: Vector2, w: float, colour: Color, power: float) -> void:
+	var x := at.x
+	var front := 793.-.053*x
+	var back := 628. if x<830. else 648.
+	var veil := Color(colour, .74*power)
+	var tip := Color(colour, .27*power)
+	_wash.glow(at, w*3.4, Color(colour, .86*power), 1.55)
+	_wash.g(tip, veil, [x-w*.42,back,x+w*.56,back,x+w*1.75,front,x-w*1.64,front])
+	_wash.g(Color(colour,.51*power), Color("ffe79d",.93*power),
+		[x-w*.32,back,x+w*.18,back,x+w*.49,front,x-w*.61,front])
+	_wash.g(tip,Color("ffb04e",.64*power),
+		[x+w*.44,back,x+w*.76,back+6.,x+w*1.41,front,x+w,front])
+	_wash.g(tip,Color("ffb766",.47*power),
+		[x-w*.8,back,x-w*.42,back+9.,x-w*.9,front,x-w*1.24,front])
+
+
+func _reflected_lamp(lamp) -> void:
+	# Compress the reflected silhouette around the contact line. A falling
+	# lantern's reflection moves up toward the falling glass until it breaks.
+	var y: float = lamp.floor_y + maxf(9.,lamp.floor_y-lamp.at.y)*.305
+	var at := Vector2(lamp.at.x, y)
+	var power: float = lamp.intensity()
+	_pillar(at, 23.*lamp.scale.x, Color("ff7422"), power)
+	_wash.draw_set_transform(at, -lamp.angle*.4, lamp.scale*Vector2(1.,-.52))
+	_wash.p(Color("602136",.87*power),[-32,-23,-8,-41,7,-41,32,-23,18,29,0,50,-18,29])
+	_wash.g(Color("ff9235",power), Color("fff197",power),[-25,-17,25,-17,14,26,-14,26])
+	_wash.box(Color("ffefd0",power),-5,-16,10,41)
+	for side in [-1.,1.]:
+		_wash.l(Color("7c2833",power), [side*11,-17,side*7,25], 3.)
+	_wash.box(Color("ffb447",power),-31,-24,62,4.)
+	_wash.draw_set_transform(Vector2.ZERO)
+
+
+func _reflected_windows() -> void:
+	for pane in _wharf.panes:
+		if not pane.visible or pane.broken:
+			continue
+		# Two paths. A narrow pillar at the physical source and a fainter
+		# reflected fragment where the projected lattice meets the water.
+		var base := Vector2(pane.position.x,701.)
+		var tint := Color("ff8e30")
+		var strength := .88+.075*sin(_wharf.clock*2.4 + base.x)
+		_pillar(base, 9., tint, strength)
+		_wash.g(Color("ffce65",strength), Color("fff1bc",strength),
+			[base.x-7,684,base.x+7,684,base.x+6,700,base.x,709,base.x-6,700])
+		var pool: Vector2 = pane.position + pane.projection + Vector2(-57,34)
+		_pillar(pool, 11., tint, strength*.91)
+		# The pointed window is upside down in the puddle. Leave its
+		# near edge dark enough to separate from the glowing threshold.
+		_wash.draw_set_transform(pool)
+		_wash.g(Color("ffaf34",strength), Color("fff2b2",strength),
+			[-9,-28,-8,6,0,14,8,6,9,-28])
+		_wash.p(Color("8d3631",strength*.83),[-11,-29,-10,8,0,15,-6,5,-6,-28])
+		_wash.box(Color("fff5cc",strength),-2,-25,5,26)
+		_wash.draw_set_transform(Vector2.ZERO)
+
+
 func _plane(line_y: float) -> Transform2D:
 	return Transform2D(Vector2.RIGHT, Vector2(0.,-.39), Vector2(0.,1.39*line_y))
 
@@ -133,18 +193,16 @@ func _paint() -> void:
 	_wash.g("182249","343461",[816,616,1130,624,1084,805,779,809])
 	_wash.g("120f31","574974",[1394,622,1604,605,1604,756,1351,790])
 	_wash.glow(Vector2(1235,697),234., Color(1.,.35,.15,_arch),.74)
-	_wash.g(Color("ffcb66",_arch),Color("df4d33",_arch),
+	_wash.g(Color("ffcb66",_arch),Color("a93431",_arch),
 		[1161,635,1344,635,1361,757,1104,773])
-	for x in [1190.,1226.,1287.]:
-		_wash.box(Color("ffeb92",.62*_arch),x,651,16,95)
+	_reflected_windows()
 	for light in _wharf.loads:
 		if not light.visible or light.smashed:
 			continue
 		if light.kind != "lamp":
 			_load_reflection(light)
 			continue
-		var y: float = light.floor_y + maxf(9., light.floor_y-light.at.y)*.31
-		_streak(light.at.x, y, 24.*light.scale.x, Color(1.,.49,.12,light.intensity()))
+		_reflected_lamp(light)
 	for jar in _wharf.jars:
 		if jar.broken or not jar.visible:
 			continue
