@@ -30,5 +30,5 @@ void fragment() {
 	lit += vec3(1.,.86,.45)*beam*.52*incidence;
 	lit += vec3(1.,.15,.03)*exposure*.18;
 	COLOR.rgb = lit * mix(vec3(1.),vec3(.24,.18,.29),arch);
-	if (projected > jamb) discard;
+	if (projected >= jamb) discard;
 }

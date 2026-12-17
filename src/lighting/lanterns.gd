@@ -166,7 +166,11 @@ func _draw_contacts() -> void:
 			var grounded := 1.-smoothstep(.1,21.,up)
 			if grounded > .001:
 				var point := at + V(sole.x,1.+maxf(0.,sole.y))
-				var color := Color(.017,.009,.086,.96*light.w*grounded)
+				var level := light.w
+				var edge: float = _crowd.floor_limit(actor)
+				if is_finite(edge):
+					level = 1. - smoothstep(edge-20.,edge,point.x)
+				var color := Color(.017,.009,.086,.96*level*grounded)
 				_contacts.glow(point,25.*scale_xy.x,color,.19)
 
 

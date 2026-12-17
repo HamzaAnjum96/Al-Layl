@@ -156,8 +156,8 @@ func test_escape() -> void:
 	)
 	tick(180)
 	check(
-		game.result == "escaped" and not game.won() and game.stage.crowd.escaped,
-		"Open gate allows escape"
+		game.result == "escaped" and not game.won() and game.stage.crowd.past_gate,
+		"Open gate commits the escape before the scarf clears"
 	)
 	restart()
 	shoot(CABLE, "rope")
@@ -169,10 +169,10 @@ func test_escape() -> void:
 	check(game.stage.tackle.gate_blocked and not game.stage.tackle.falling, "The crate lands")
 	check(
 		game.stage.crowd.exit == "car" and game.result == "",
-		"Blocked gate diverts the buyer to the car"
+		"Blocked gate diverts the courier to the car"
 	)
 	tick(150)
-	check(game.stage.crowd.riding and game.stage.car.position.x < parked.x, "Buyer drives away")
+	check(game.stage.crowd.riding and game.stage.car.position.x < parked.x, "Courier drives away")
 	tick(180)
 	check(
 		game.result == "escaped" and not game.won() and game.stage.crowd.escaped,
@@ -180,28 +180,106 @@ func test_escape() -> void:
 	)
 
 
+# Follow roots in stage space. Turning, sitting, and running move the joints
+# within the costume, never the foot line or the size of the whole rig.
+func follow_lanes(stage, actors: Array, seconds: float, hz: int, route: String) -> void:
+	var sizes: Array[Vector2] = []
+	for actor in actors:
+		sizes.append(actor.scale)
+	var change := ""
+	for frame in roundi(seconds * hz):
+		stage.advance(1. / hz)
+		for i in actors.size():
+			var actor = actors[i]
+			if not actor.visible:
+				continue
+			if (
+				not is_equal_approx(actor.position.y, actor.spawn.y)
+				or not actor.scale.is_equal_approx(sizes[i])
+				or not actor.rig.scale.is_equal_approx(Vector2.ONE)
+				or actor.modulate.a != 1.
+			):
+				if change.is_empty():
+					change = "%s at frame %d" % [actor.role, frame]
+	check(change.is_empty(), "%s stays on one plane at %d Hz %s" % [route, hz, change])
+
+
+# Test the actual remnant of the animated scarf, including its second tail.
+# Checking the root alone misses an early hide by most of a body length.
+func scarf_cleared(actor, jamb: float) -> bool:
+	var rig = actor.rig
+	var placement: Transform2D = actor.transform * rig.transform
+	for ribbon in [rig._silk, rig._under, rig._welt]:
+		for tip in ribbon:
+			if (placement * tip).x < jamb:
+				return false
+	return true
+
+
 func test_exits() -> void:
-	# Test moving occluders and the exit threshold at different update rates.
 	var stage = game.stage
 	var crowd = stage.crowd
 	var car = stage.car
+	var courier = crowd.actors[0]
+	var buyer = crowd.actors[1]
+	var jamb: float = crowd.gate.position.x + crowd.jamb_offset
+	stage.start()
+	# A reversed half-plane can erase the driver in the last frames of
+	# closing the door even when the separate glass hit test still works.
+	var center: Vector2 = car.position + Vector2(169, -103)
+	var window_clear := true
+	for percent in range(51, 101):
+		var frame: PackedVector3Array = car.cabin_mask(percent * .01)
+		if frame.is_empty():
+			window_clear = false
+		for edge in frame:
+			if edge.dot(Vector3(center.x, center.y, 1.)) < 0.:
+				window_clear = false
+	check(window_clear, "The passenger window stays open to view as the door closes")
+
 	for hz in [30, 60, 120]:
-		var dt: float = 1. / hz
 		stage.start()
-		for i in roundi(18.33 * hz):
-			stage.advance(dt)
-		var buyer = crowd.actors[1]
-		check(crowd.target(crowd.letter) != crowd.actors.size(), "Stone covers the letter")
+		follow_lanes(stage, crowd.actors, 18.33, hz, "Approach and departure")
+		check(
+			crowd.letter.x > jamb and crowd.target(crowd.letter) != crowd.actors.size(),
+			"Stone covers the letter"
+		)
 		check(crowd.target(buyer.position - Vector2(0, 57)) == 1, "Buyer still visible in arch")
 		check(
-			crowd.outdoors(buyer) == 0. and buyer.scale.x < .57 and buyer.modulate.a == 1.,
-			"Recede without fading"
+			crowd.outdoors(buyer) == 0. and crowd.post.scale.is_equal_approx(Vector2.ONE),
+			"Arch shades the carrier and preserves the letter size"
 		)
 		check(crowd.post.modulate.a == 1., "Letter remains opaque until occluded")
+		follow_lanes(stage, crowd.actors, 3., hz, "Last steps past the pillar")
+		var back_foot := minf(buyer.rig.sole(0).x, buyer.rig.sole(1).x)
+		check(
+			not buyer.visible and buyer.position.x + back_foot * buyer.scale.x > jamb,
+			"Both feet clear the jamb before hiding the buyer"
+		)
+
+		stage.start()
+		stage.shoot(SKY)
+		follow_lanes(stage, crowd.actors, 6., hz, "Alarm before the handoff")
+		check(
+			crowd.escaped and not courier.visible and scarf_cleared(courier, jamb),
+			"The courier and scarf pass fully behind the pillar"
+		)
+		stage.start()
+		follow_lanes(stage, crowd.actors, 8., hz, "Watch the exchange")
+		stage.shoot(SKY)
+		follow_lanes(stage, crowd.actors, 5., hz, "Alarm after the handoff")
+		check(crowd.escaped and not buyer.visible, "The buyer takes the open gate")
+
 		stage.start()
 		stage.shoot(CABLE)
-		for i in roundi(2.26 * hz):
-			stage.advance(dt)
+		follow_lanes(stage, crowd.actors, .8, hz, "Approach a blocked gate")
+		stage.shoot(WHEEL)
+		follow_lanes(stage, crowd.actors, 1., hz, "Trap before boarding")
+		check(crowd.exit == "trapped" and crowd.board == 0., "Cannot enter a disabled car")
+
+		stage.start()
+		stage.shoot(CABLE)
+		follow_lanes(stage, crowd.actors, 2.26, hz, "Panic and boarding")
 		var local: Vector2 = car._chassis.transform * (car._door.transform * Vector2(178, -55))
 		check(car._door.visible and crowd.board > 0., "Carrier steps into the sedan")
 		check(
@@ -209,13 +287,37 @@ func test_exits() -> void:
 			"Car door shields carrier"
 		)
 		stage.shoot(WHEEL)
-		for i in hz:
-			stage.advance(dt)
+		follow_lanes(stage, crowd.actors, 1., hz, "Step back out")
 		check(
 			not car._door.visible and crowd.board == 0. and not crowd.riding,
 			"Stop engine mid-entry"
 		)
-		check(crowd.post.visible and crowd.actors[0].visible, "Carrier steps back out with letter")
+		check(crowd.post.visible and courier.visible, "Carrier steps back out with letter")
+
+		stage.start()
+		stage.shoot(CABLE)
+		follow_lanes(stage, crowd.actors, 3., hz, "Drive away")
+		var window: Vector2 = car.position + Vector2(169, -103)
+		check(crowd.riding and courier.visible and courier.hit(window), "Same actor behind glass")
+		check(
+			crowd.target(window) == -1 and car.hit(window - car.position) == "glass",
+			"Window shields the passenger"
+		)
+		var seat: float = courier.position.x - car.position.x
+		follow_lanes(stage, crowd.actors, .32, hz, "Travel with the sedan")
+		check(
+			is_equal_approx(courier.position.x - car.position.x, seat) and car.position.x < parked.x,
+			"The passenger travels with the car"
+		)
+		stage.shoot(car.position + WHEEL - parked)
+		follow_lanes(stage, crowd.actors, 1., hz, "Climb out of the stopped car")
+		check(
+			(
+				car.disabled and not crowd.riding and crowd.board == 0.
+				and courier.visible and crowd.post.visible
+			),
+			"Stop during the drive and recover the same carrier"
+		)
 
 
 func test_ammo() -> void:
@@ -592,6 +694,16 @@ func test_crossing() -> void:
 		not stage.left.off and not stage.right.off and game.result == "ghost", "Divert both beams"
 	)
 	check(game.solutions.size() == 2, "Discover both rooftop paths")
+	for hz in [30, 60, 120]:
+		stage.start()
+		stage.shoot(stage.left.position)
+		stage.shoot(stage.right.position)
+		follow_lanes(stage, [stage.runner], 8., hz, "Rooftop sprint through the arch")
+		var jamb: float = stage.get_node("Arch").position.x + stage.right_jamb
+		check(
+			not stage.runner.visible and scarf_cleared(stage.runner, jamb),
+			"The whole scarf clears the rooftop arch"
+		)
 
 
 func test_cutoff() -> void:
@@ -735,4 +847,8 @@ func test_wet_quay() -> void:
 	wet.start()
 	wet.present(Vector2.ZERO)
 	check(road._arch == 1. and mist._pools[3].w > .7, "Replay restores rain and wet paving")
+	follow_lanes(wet, wet.crowd.actors, 8., 60, "Rainy handoff")
+	wet.shoot(SKY)
+	follow_lanes(wet, wet.crowd.actors, 6., 60, "Rainy departure")
+	check(wet.crowd.escaped and not wet.crowd.actors[1].visible, "Buyer clears the rainy arch")
 	wet.queue_free()

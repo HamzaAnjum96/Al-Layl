@@ -71,6 +71,14 @@ jobs:
             godot --audio-driver Dummy --rendering-method gl_compatibility \
             --resolution 1600x900 --script tests/screen.gd 2>&1 | tee "$RUNNER_TEMP/screen.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/screen.log"; then exit 1; fi
+      - name: Check fixed-plane exits and capture contact sheets
+        run: |
+          set -euo pipefail
+          timeout 120s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --audio-driver Dummy --rendering-method gl_compatibility \
+            --resolution 1600x900 --script tests/planes.gd 2>&1 | tee "$RUNNER_TEMP/planes.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/planes.log"; then exit 1; fi
+          test -s build/lanes-1x.png && test -s build/lanes-4x.png
       - name: Restore the existing test identity
         uses: actions/cache/restore@v5
         with:

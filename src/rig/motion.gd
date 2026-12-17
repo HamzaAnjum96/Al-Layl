@@ -150,23 +150,22 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			# Reach the door latch with the free hand. Keep the letter
 			# close to the chest as the carrier lowers into the seat.
 			var latch := smoothstep(.0,.45,p)
-			var seat := smoothstep(.43,1.,p)
+			var seat := smoothstep(.40,.82,p)
 			var bend := sin(smoothstep(.13,.91,p) * PI)
-			hip = hip.lerp(Vector2(0,-60),seat) + Vector2(-5.,6.) * bend
-			lean = .54*bend+.22*seat
-			nod = .77*bend+.14*seat
-			hands[0] = hands[0].lerp(Vector2(22,-79),latch).lerp(Vector2(41,-81),seat)
+			hip = hip.lerp(Vector2(-5,-25),seat) + Vector2(-5.,6.) * bend
+			lean = .68*bend+.11*seat
+			nod = 1.05*bend+.12*seat
+			hands[0] = hands[0].lerp(Vector2(22,-79),latch).lerp(Vector2(54,-64),seat)
 			palms[0] = .1+.69*bend
-			hands[1] = hip + Vector2(31.+9.*bend,-24.+9.*seat)
+			hands[1] = hip + Vector2(31.+6.*bend,-24.-5.*seat)
 			palms[1] = -.4*seat
-			soles[1].x += 14.*latch
-			soles[0].x += 31.*seat
-			soles[0].y -= 12.*bend
+			soles[1] = soles[1].lerp(Vector2(48,-45),smoothstep(.4,.68,p))
+			soles[0] = soles[0].lerp(Vector2(36,-45),smoothstep(.53,.78,p))
 			hand_shape = PINCH
 			rear_shape = GRIP
 			fold = .66*seat
-			tuck = smoothstep(.62,.84,p)
-			skirt = Vector2(1.-.67*tuck,1.-.41*seat-.24*tuck)
+			tuck = smoothstep(.52,.74,p)
+			skirt = Vector2(1.-.67*tuck,1.-.72*seat-.18*tuck)
 		"down":
 			hip = hip.lerp(Vector2(-10,-17),u)
 			lean = lerpf(lean,-1.54,u)

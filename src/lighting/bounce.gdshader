@@ -3,10 +3,9 @@ render_mode unshaded;
 
 // Use the same stage-space light across cloth, gloves and the face silhouette.
 // The actor can move through a light even when the scope is stationary.
-uniform vec3 view = vec3(0.0, 0.0, 1.0);
+#include "res://src/actors/cover.gdshaderinc"
 uniform vec4 source = vec4(0.0, 1.0, 0.5, 1.0);
 uniform vec2 stance;
-uniform float exit_jamb = 9999.0;
 varying vec2 stage;
 varying vec4 ink;
 
@@ -53,5 +52,10 @@ void fragment() {
 	dye += vec3(.17,.042,.009)*silk*source.z*gate*(1.-.91*cut);
 	dye += vec3(.08,.39,.53)*moon*sky*(.12+.55*height);
 	COLOR.rgb = dye * mix(vec3(.39,.43,.68),vec3(1.),source.w);
-	if(stage.x>=exit_jamb) discard;
+	if (covered(stage)) discard;
+	if (in_cab) {
+		// A sliver of reflected sky slides over the closing pane.
+		float stripe = dot(cab[1],vec3(stage,1.));
+		COLOR.rgb += vec3(.18,.13,.115)*glass*(1.-smoothstep(1.,6.,abs(stripe-17.)));
+	}
 }

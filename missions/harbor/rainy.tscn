@@ -33,7 +33,7 @@ visible = false
 position = Vector2(323,689)
 
 [node name="Courier" parent="Company/People" index="10"]
-position = Vector2(573,719)
+position = Vector2(573,701)
 
 [node name="Sailor" parent="Company/People" index="14"]
 position = Vector2(191,710)

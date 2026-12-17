@@ -32,19 +32,19 @@ position = Vector2(734, 701)
 position = Vector2(962, 701)
 
 [node name="GuardMark" type="Marker2D" parent="."]
-position = Vector2(1093, 656)
+position = Vector2(1093, 634)
 
 [node name="PorterMark" type="Marker2D" parent="."]
-position = Vector2(1304, 694)
+position = Vector2(1304, 695)
 
 [node name="SailorMark" type="Marker2D" parent="."]
-position = Vector2(264, 703)
+position = Vector2(264, 706)
 
 [node name="Gate" type="Marker2D" parent="."]
 position = Vector2(1266, 652)
 
 [node name="Cover" type="Marker2D" parent="."]
-position = Vector2(1019, 652)
+position = Vector2(1019, 634)
 
 [node name="West" type="Marker2D" parent="."]
 position = Vector2(-156, 741)
@@ -53,7 +53,7 @@ position = Vector2(-156, 741)
 position = Vector2(1760, 690)
 
 [node name="Courier" parent="." instance=ExtResource("2")]
-position = Vector2(643, 708)
+position = Vector2(643, 701)
 scale = Vector2(1.03, 1.03)
 role = "courier"
 job = "deliver"
@@ -62,7 +62,7 @@ sprint = 207.0
 reflex = 0.08
 
 [node name="Buyer" parent="." instance=ExtResource("2")]
-position = Vector2(989, 715)
+position = Vector2(989, 701)
 scale = Vector2(1.03, 1.03)
 role = "buyer"
 job = "receive"

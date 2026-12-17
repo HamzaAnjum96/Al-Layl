@@ -14,7 +14,7 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 
 ## Layout and timing
 
-- In the **2D** view, expand `Company/People`. Drag a person to change their spawn. The Station and Fallback properties point to markers. Move the markers to change the route. Set Exchange Time, Departure Time and Deadline on People in increasing order. Its deadline controls when the buyer reaches the gate undisturbed. The contract deadline is the absolute limit, including a chase.
+- In the **2D** view, expand `Company/People`. Drag a person to change their spawn. The Station and Fallback properties point to markers. Move the markers horizontally to change the route. Each actor keeps the ground height and scale of its spawn. Place both participants at the same height for the handoff. Set Exchange Time, Departure Time and Deadline on People in increasing order. Its deadline controls when the buyer reaches the gate undisturbed. The contract deadline is the absolute limit, including a chase.
 - Place instances of `src/actors/person.tscn` under People. Select the wardrobe with Role and the behavior with Job. A port exchange needs one deliverer and one receiver. Add patrols with independent speeds, dwell times and reaction delays.
 - Expand `Rigging/Wharf` to move or duplicate a load, pot or pane. A hanging load's origin is the payload. Drop Length locates its anchor, Tether sets the other end of the line and Floor Y sets the impact height. Keep MarketLight and GateLight for the two architectural light sources.
 - Move `Transport/Sedan` to change both the parked and boarding positions. Adjust the surface polygons for water, wood and masonry when changing the set. Those polygons are hidden during play.
@@ -22,13 +22,15 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 
 ## Light and exits
 
+Keep each NPC on one plane until the whole silhouette, including loose cloth, leaves the full frame. A pillar, car door or edge of the scope can cover a character without changing its plane. Only after a complete screen exit may a new entrance use a different height or scale. Animate crouches, turns and boarding through the joints.
+
 - Move a lamp in `Rigging/Wharf` to move its halo, pool, nearby insects and light on the cast. Set **Projection** on a window to position the lattice pattern on the pavement. In play, break one pane and check that the other pattern stays lit.
 - Adjust **Per Lamp** on `Fireflies` to control swarm size. **Banks** places small independent groups over the water. Rain removes those groups and reduces the number at each lamp. Keep the center of the exchange clear of bright points.
 - In the harbor, the stage’s **Rain** switch also enables [reflections](src/lighting/wet_quay.gd). Start from `missions/harbor/rainy.tscn` to get the streaks and splashes. The sky and arch are painted into a 1024 × 128 strip. The current costumes, pottery, car and lights supply the moving parts. If you change the shape of the quay, adjust the painted masses in `_paint()` and the front and rear boundaries in [puddles.gdshader](src/lighting/puddles.gdshader) together.
 - Check the exchange at 1× and 4× in grayscale. The brightest small shape between the hands should be the envelope. Use the `shade`, `light` and `gold` settings on each [distant plane](src/sky/harbor.tscn) to quiet competing highlights. Leave the interactive objects in the foreground legible.
 - Break each lamp in turn and pause after the first impact. Check the air, clothing, reflections and shadows against the same frame on resume. Rain and surface motion follow the stage clock.
 - Move the **Gate** marker with the arch and set **Jamb Offset** on People to the horizontal distance from the marker to the inside edge of the right pillar. A single plane clips the carrier, letter and hit region when they pass behind that edge. Check at 1× and 4×.
-- Set **Door Offset** on People relative to the sedan origin. Cut the hoist before the handoff and watch the carrier board. Repeat with a wheel hit while the door is open. The carrier should step back out.
+- Set **Door Offset** on People to the horizontal distance from the sedan origin to the door. Align the car sill with the actors’ lane. The same rig sits behind the window and travels with the car. Cut the hoist before the handoff and watch the carrier board. Repeat with a wheel hit while the door is open. The carrier should step back out.
 - Sample the supplied mission clock for animation and shader parameters. The game pauses the world subtree, but the pause menu still receives input. A shader using global `TIME` would keep moving behind the menu.
 
 ## Rooftop escort

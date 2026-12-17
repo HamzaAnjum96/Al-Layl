@@ -94,6 +94,26 @@ func frame_pixels() -> PackedByteArray:
 	return root.get_texture().get_image().get_data()
 
 
+# Make sure the live rig survives clipping in the rendered window. The
+# window can still pass the glass hit test even when its occupant vanishes.
+func check_passenger() -> void:
+	var actor = game.stage.crowd.actors[0]
+	var car = game.stage.car
+	var lit := root.get_texture().get_image()
+	var ratio: Vector2 = Vector2(lit.get_size()) / game.SIZE
+	var top_left: Vector2 = game.screen(car.position + Vector2(155, -113)) * ratio
+	var pane := Rect2i(Vector2i(top_left), Vector2i(Vector2(32, 25) * ratio))
+	actor.rig.hide()
+	await RenderingServer.frame_post_draw
+	var empty := root.get_texture().get_image()
+	actor.rig.show()
+	await RenderingServer.frame_post_draw
+	var restored := root.get_texture().get_image()
+	var driver := lit.get_region(pane).get_data()
+	check(driver != empty.get_region(pane).get_data(), "The seated actor is visible through glass")
+	check(driver == restored.get_region(pane).get_data(), "Window mask is stable at rest")
+
+
 func check_pause() -> void:
 	var ui = game.hud
 	var before := state()
@@ -275,6 +295,7 @@ func main() -> void:
 	tick(51)
 	check(not game.stage.car._door.visible and game.stage.crowd.riding, "Seated in moving sedan")
 	await snap("departed")
+	await check_passenger()
 	tick(259)
 	check(game.result == "escaped", "Left in the sedan")
 	tap(ui.RESUME.get_center())

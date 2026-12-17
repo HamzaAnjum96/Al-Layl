@@ -1,7 +1,8 @@
 @tool
 extends Node2D
 ## A performer is placed at the start of its route. Its station and fallback
-## are sibling Marker2Ds, so editing the route never moves the actor's origin.
+## select horizontal destinations. Spawn Y and scale define one fixed plane.
+## A new plane requires a new entrance from completely off screen.
 signal preview_changed
 
 @export_enum("courier","buyer","guard","porter","sailor") var role := "sailor":
@@ -38,7 +39,6 @@ var danger := Vector2.ZERO
 var direction := 1.
 var _yaw := 1.
 var _step_span := 68.
-var _slope := 0.
 var _pace_x := 0.
 var _dt := 0.
 var _clock := 0.
@@ -62,14 +62,16 @@ func _preview() -> void:
 		rig.pose(role,"offer" if job == "deliver" else "idle",0.,.43,facing)
 		preview_changed.emit()
 
+func on_lane(point: Vector2) -> Vector2:
+	return Vector2(point.x,spawn.y)
+
 func reset() -> void:
 	position = spawn
-	mark = get_node(station).position if not station.is_empty() else spawn
-	shelter = get_node(fallback).position if not fallback.is_empty() else spawn
+	mark = on_lane(get_node(station).position) if not station.is_empty() else spawn
+	shelter = on_lane(get_node(fallback).position) if not fallback.is_empty() else spawn
 	direction = float(facing)
 	heading = facing
 	_yaw = direction
-	_slope = 0.
 	_pace_x = 0.
 	# Scale the step to the patrol. A short stroll needs shorter steps
 	# instead of a single slow-motion stride.
@@ -100,7 +102,7 @@ func pose(next: String, u := 0., face := 0) -> void:
 	var speed_of_turn := 6.9 if reaction >= 0. else 4.8
 	_yaw = move_toward(_yaw, float(heading), _dt * speed_of_turn)
 	direction = sin(_yaw * PI * .5)
-	rig.pose(role, action, _clock, u, heading, direction, _step_span, _slope, _pace_x, position, scale)
+	rig.pose(role, action, _clock, u, heading, direction, _step_span, 0., _pace_x, position, scale)
 
 func hand_point(offset := 0.) -> Vector2:
 	var reach: Vector2 = rig.hand + Vector2(offset * direction, 0.)
@@ -112,10 +114,8 @@ func hit(point: Vector2) -> bool:
 func _travel(to: Vector2, motion: String) -> void:
 	var delta := to - position
 	var step := 144. if motion in ["run","sprint"] else _step_span
-	if absf(delta.x) > .0001:
-		_slope = clampf(delta.y / absf(delta.x), -.39, .39)
 	_pace_x = delta.x / maxf(.001,_dt)
-	var travel := maxf(absf(delta.x), absf(delta.y))
+	var travel := absf(delta.x)
 	stride = fposmod(stride + travel/(step*scale.x),1.)
 	position = to
 	pose(motion,stride,int(signf(delta.x)))
@@ -126,10 +126,11 @@ func arrive(from: Vector2, to: Vector2, fraction: float, motion: String) -> void
 	var t := clampf(fraction,0.,1.)
 	var a := minf(t,1.-t)
 	var d := (a*a/.24 if a < .12 else a-.06)/.88
-	_travel(from.lerp(to, d if t < .5 else 1.-d),motion)
+	_travel(on_lane(from.lerp(to, d if t < .5 else 1.-d)),motion)
 
 func advance(to: Vector2, target_speed: float, motion: String) -> bool:
-	var distance := position.distance_to(to)
+	to = on_lane(to)
+	var distance := absf(position.x-to.x)
 	var acceleration := target_speed*4.4
 	var braking := sqrt(distance*2.*acceleration)
 	speed = move_toward(speed,minf(braking,target_speed),acceleration*_dt)

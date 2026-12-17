@@ -23,13 +23,11 @@ var _safe := false
 var _wound := -1.
 var _flinch := 0.
 var _step := 0
-var _base := Vector2.ONE
 var _sun := 0.
 var _pick_up := false
 
 
 func _ready() -> void:
-	_base = runner.scale
 	for pot in pots:
 		pot.material = ShaderMaterial.new()
 		pot.material.shader = left.Reflect
@@ -64,7 +62,6 @@ func start() -> void:
 	_flinch = 0.
 	_step = 0
 	_pick_up = false
-	runner.scale = _base
 	runner.reset()
 	runner.pose("look", .71)
 	for pot in pots:
@@ -132,8 +129,8 @@ func advance(dt: float) -> void:
 		_wound += dt
 		runner.pose("down", _wound * 1.74)
 	elif _safe:
-		if runner.advance($Arch.position + Vector2(right_jamb + 148., -21.), runner.sprint, "run"):
-			runner.hide()
+		if runner.visible:
+			_run_through_arch()
 	elif _caught:
 		runner.pose("duck", 1.)
 	elif left.locked or right.locked:
@@ -150,21 +147,32 @@ func advance(dt: float) -> void:
 		elif clock < run_delay:
 			runner.pose("look", .74 + .16 * sin(4. * t))
 		else:
-			var clear: bool = right.off and (left.off or runner.position.x > left.position.x + 235.)
-			var pace: float = runner.sprint * (1.32 if clear else 1.)
-			if not _pick_up:
-				_pick_up = true
-				cue.emit("cloth", runner.position)
-			if runner.advance($Arch.position, pace, "run"):
-				_safe = true
-				cue.emit("cloth", runner.position)
-			var step := floori(runner.stride * 2.)
-			if step != _step:
-				_step = step
-				cue.emit("step", runner.position)
+			_run_through_arch()
 	_relight()
 	_observe()
 	fx.update_scene(dt, t)
+
+
+func _run_through_arch() -> void:
+	var clear: bool = right.off and (left.off or runner.position.x > left.position.x + 235.)
+	var pace: float = runner.sprint * (1.32 if clear else 1.)
+	if not _pick_up:
+		_pick_up = true
+		cue.emit("cloth", runner.position)
+	# Reach the refuge at full stride. Braking at the threshold and
+	# restarting behind it made the courier hitch while still in view.
+	var end := Vector2($Arch.position.x + right_jamb + 197. * runner.scale.x, runner.spawn.y)
+	var beyond: bool = runner.advance(end, pace, "run")
+	if not _safe and runner.position.x >= $Arch.position.x:
+		_safe = true
+		cue.emit("cloth", runner.position)
+	var step := floori(runner.stride * 2.)
+	if step != _step and runner.position.x < $Arch.position.x + right_jamb:
+		_step = step
+		cue.emit("step", runner.position)
+	if beyond:
+		# Keep walking behind the clipped edge until the scarf clears too.
+		runner.hide()
 
 
 func idle(dt: float, t: float) -> void:
@@ -200,7 +208,6 @@ func _relight() -> void:
 	var at: Vector2 = runner.position
 	var center := at - Vector2(0, 102)
 	_sun = smoothstep($Arch.position.x - 140., $Arch.position.x + 53., at.x)
-	runner.scale = _base * (1. - .24 * _sun)
 	# Light comes from each fixed hinge, not from the travelling spot.
 	# A skirt or raised knee can cross the edge before the shoulder does.
 	var beam := 0.

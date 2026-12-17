@@ -39,9 +39,14 @@ mkdir -p build
 godot --headless --import
 godot --headless --script tests/check.gd
 godot --resolution 1600x900 --script tests/screen.gd
+godot --resolution 1600x900 --script tests/planes.gd
 ```
 
-The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and moving car door at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all seven paths through the same UI a player uses. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command. Both suites disable writes to player progress.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and moving car door at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all seven paths through the same UI a player uses.
+
+The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
+
+On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before each of the last two commands. All suites disable writes to player progress.
 
 ## Android
 

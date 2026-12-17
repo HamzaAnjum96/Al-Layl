@@ -10,6 +10,8 @@ var _car
 var _arch := 0.
 var _strip := SubViewport.new()
 var _wash := Ink.new()
+var _threshold := Control.new()
+var _passing := Node2D.new()
 
 
 func setup(crowd, wharf, sedan) -> void:
@@ -28,6 +30,13 @@ func setup(crowd, wharf, sedan) -> void:
 	_wash.position = -AREA.position * _wash.scale
 	_strip.add_child(_wash)
 	_wash.draw.connect(_paint)
+	# Keep the mirrored trailing foot on the same side of the jamb as
+	# the real one. Clip this costume only, leaving the other lanes free.
+	_threshold.clip_contents = true
+	_threshold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wash.add_child(_threshold)
+	_threshold.add_child(_passing)
+	_passing.draw.connect(_paint_passing)
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://src/lighting/puddles.gdshader")
 	# Three uncorrelated channels of tileable data. Linear filtering between
@@ -50,6 +59,15 @@ func _draw() -> void:
 func reflect(clock: float, arch: float) -> void:
 	_arch = arch
 	material.set_shader_parameter("clock", clock)
+	_threshold.hide()
+	for actor in _crowd.actors:
+		var edge: float = _crowd.floor_limit(actor)
+		if actor.visible and is_finite(edge):
+			_threshold.size = Vector2(edge, AREA.end.y)
+			_threshold.show()
+			_passing.modulate = Color("6571ac").lerp(Color.WHITE,_crowd.outdoors(actor))
+			_passing.queue_redraw()
+			break
 	_wash.queue_redraw()
 	_strip.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -100,7 +118,17 @@ func _paint() -> void:
 				_streak(at.x+_car.LIGHTS[i].x, at.y+37., 13., Color(1.,.65,.22,.91))
 		_streak(at.x+346.,at.y+32.,10.,Color(1.,.06,.04,.32 if _car.disabled else .86))
 	for actor in _crowd.actors:
-		if actor.visible and _crowd.outdoors(actor) > .0:
-			var mirrored := Transform2D(Vector2(actor.scale.x*actor.rig.scale.x,0.),
-				Vector2(.013,-.39)*actor.scale.y,actor.position)
-			actor.rig.draw_costume(_wash,mirrored)
+		if actor.visible and is_inf(_crowd.floor_limit(actor)) and _crowd.outdoors(actor) > 0.:
+			_mirror(actor,_wash)
+
+
+func _paint_passing() -> void:
+	for actor in _crowd.actors:
+		if actor.visible and is_finite(_crowd.floor_limit(actor)):
+			_mirror(actor,_passing)
+
+
+func _mirror(actor, canvas: Node2D) -> void:
+	var mirrored := Transform2D(Vector2(actor.scale.x*actor.rig.scale.x,0.),
+		Vector2(.013,-.39)*actor.scale.y,actor.position)
+	actor.rig.draw_costume(canvas,mirrored)

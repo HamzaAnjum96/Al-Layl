@@ -12,7 +12,6 @@ signal immobilized(part: String)
 		headlights = enabled
 		_set_lights()
 @export var engine_running := true
-@export var boarding_point := Vector2(165,10)
 @export var paint := Color.WHITE:
 	set(tint):
 		paint = tint
@@ -56,10 +55,8 @@ var _vent := Vector2.ZERO
 var _chassis := Node2D.new()
 var _damage := Node2D.new()
 var _exhaust := Node2D.new()
-var _driver := Node2D.new()
 var _door := Node2D.new()
 var _cab := Node2D.new()
-var _driver_role := ""
 const PANEL := [130,-83,199,-85,199,-26,151,-23,144,-53]
 const SASH := [127,-80,152,-121,199,-121,199,-82]
 const HINGE := Vector2(139.,-79.)
@@ -95,8 +92,6 @@ func _init() -> void:
 	# Letter and actor pass behind the near side of the open door.
 	_door.z_index = 3
 	_door.draw.connect(_paint_door)
-	_add_part(_chassis, _driver, "Driver")
-	_driver.draw.connect(_paint_driver)
 	_add_part(_chassis, _damage, "Damage")
 	_damage.draw.connect(_paint_damage)
 	for i in 2:
@@ -155,7 +150,7 @@ func reset() -> void:
 	_exhaust.queue_redraw()
 	_suspension(0.,0.)
 
-func board(progress: float, role := "") -> void:
+func board(progress: float) -> void:
 	var swing := smoothstep(.4,.635,progress)*(1.-smoothstep(.776,.985,progress))
 	if _door.visible != (swing > .001) and not _door_marks.is_empty():
 		_damage.queue_redraw()
@@ -167,10 +162,32 @@ func board(progress: float, role := "") -> void:
 		var angle := 1.03*swing
 		var axis := Vector2(cos(angle)-.13*sin(angle),.39*sin(angle))
 		_door.transform = Transform2D(axis,Vector2.DOWN,HINGE-axis*HINGE.x-Vector2.DOWN*HINGE.y)
-	_driver.visible = progress >= .855
-	if role != _driver_role:
-		_driver_role = role
-		_driver.queue_redraw()
+
+## Six inward-facing half planes bound the roof, raked windscreen, sill
+## and door jambs. Both drawing and picking use the same moving aperture,
+## including suspension roll and the reverse motion after a tyre hit.
+func cabin_mask(progress: float) -> PackedVector3Array:
+	if progress <= .5: return PackedVector3Array()
+	var tuck := smoothstep(.5,.77,progress)
+	var close := smoothstep(.775,.985,progress)
+	var sill := lerpf(-25.,-83.,close)
+	var edge := PackedVector2Array([
+		Vector2(133,-85), Vector2(153,-118), Vector2(194,-118),
+		Vector2(196,sill), Vector2(145,sill), Vector2(133,minf(-75.,sill))
+	])
+	var wide := PackedVector2Array([
+		Vector2(-60,-124), Vector2(0,-235), Vector2(383,-235),
+		Vector2(383,64), Vector2(12,64), Vector2(-60,5)
+	])
+	var pose := transform * _chassis.transform
+	for i in edge.size():
+		edge[i] = pose * wide[i].lerp(edge[i],tuck)
+	var planes := PackedVector3Array()
+	for i in edge.size():
+		var a := edge[i-1]
+		var normal := (a-edge[i]).orthogonal().normalized()
+		planes.append(Vector3(normal.x,normal.y,-normal.dot(a)))
+	return planes
 
 func door_hit(local: Vector2) -> bool:
 	if not _door.visible: return false
@@ -328,19 +345,6 @@ func _draw() -> void:
 	draw_texture_rect(_halo,Rect2(-21,-26,431,47),false,Color("030521e7"))
 	for axle in AXLES:
 		draw_texture_rect(_halo,Rect2(axle.x-57,-7,104,16),false,Color("030419ff"))
-
-func _paint_driver() -> void:
-	_driver.draw_colored_polygon(_points([164,-106,177,-104,175,-94,184,-88,186,-83,154,-82,166,-92,161,-92,159,-102]),Color("090b21"))
-	_driver.draw_colored_polygon(_points([157,-85,166,-95,170,-92,161,-84]),Color("e2c6b3"))
-	_driver.draw_circle(Vector2(169,-103),8.,Color("090b21"),true,-1.,true)
-	_driver.draw_colored_polygon(_points([158,-82,169,-91,175,-88,180,-83]),Color("fff1de"))
-	_driver.draw_colored_polygon(_points([164,-88,168,-89,174,-87,177,-83,167,-83]),Color("60435a"))
-	_driver.draw_colored_polygon(_points([159,-83,148,-93,145,-92,152,-83]),Color("171630"))
-	if _driver_role == "courier":
-		_driver.draw_colored_polygon(_points([154,-83,167,-94,177,-91,184,-83]),Color("16566a"))
-		_driver.draw_colored_polygon(_points([163,-94,178,-94,186,-90,173,-90,163,-92]),Color("e32338"))
-		_driver.draw_colored_polygon(_points([157,-106,160,-112,171,-116,181,-110,178,-105,161,-102]),Color("ffdfa6"))
-		_driver.draw_line(Vector2(158,-106),Vector2(175,-114),Color("a56858"),1.7,true)
 
 func _paint_damage() -> void:
 	for i in 2:
