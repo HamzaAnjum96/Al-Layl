@@ -7,11 +7,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: street-${{ github.ref }}
+  group: android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  street:
+  android:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -60,20 +60,23 @@ jobs:
           fi
       - name: Import and test
         run: |
+          set -euo pipefail
           godot --headless --import
-          if [ -f tests/check.gd ]; then
-            godot --headless --script tests/check.gd
-          fi
-      - name: Capture the street
-        if: hashFiles('tests/screen.gd') != ''
+          timeout 120s godot --headless --script tests/check.gd 2>&1 | tee "$RUNNER_TEMP/check.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/check.log"; then exit 1; fi
+      - name: Capture landscape screenshots
         run: |
-          timeout 80s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 540x1080 --script tests/screen.gd
+          set -euo pipefail
+          timeout 120s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --audio-driver Dummy --rendering-method gl_compatibility \
+            --resolution 1600x900 --script tests/screen.gd 2>&1 | tee "$RUNNER_TEMP/screen.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/screen.log"; then exit 1; fi
       - name: Restore the existing test identity
         uses: actions/cache/restore@v5
         with:
           path: ~/.android/al-layl-debug.keystore
           key: al-layl-debug-1
-      - name: Export an update signed for the installed street
+      - name: Export and verify a signed Android update
         env:
           ANDROID_TEST_KEY: ${{ secrets.AL_LAYL_TEST_KEYSTORE_B64 }}
           CERT: e51f92403cc9d2a8e4a8f28264c2a950f8bd1a4b33f42d8b72a501e62eaf7cae
@@ -92,15 +95,50 @@ jobs:
           sed -i "/^keystore\/debug_user/i keystore/debug=\"$HOME/.android/al-layl-debug.keystore\"" export_presets.cfg
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
           godot --headless --export-debug Android build/Al-Layl.apk
-          unzip -Z1 build/Al-Layl.apk > "$RUNNER_TEMP/apk-files"
-          grep -F "art/courtyard.gz" "$RUNNER_TEMP/apk-files"
-          grep -F "art/surface.gz" "$RUNNER_TEMP/apk-files"
-          grep -F "art/field.json" "$RUNNER_TEMP/apk-files"
+          "$ANDROID_HOME/build-tools/35.0.1/zipalign" -c -P 16 4 build/Al-Layl.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk | tee "$RUNNER_TEMP/check.txt"
           grep -F "certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/check.txt"
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           test "$("$analyzer" manifest application-id build/Al-Layl.apk)" = uk.co.emptylobby.allayl.street
           test "$("$analyzer" manifest version-code build/Al-Layl.apk)" = "$GITHUB_RUN_NUMBER"
+          "$analyzer" manifest print build/Al-Layl.apk > "$RUNNER_TEMP/manifest.xml"
+      - name: Check landscape launcher, scripts and imported resources
+        run: |
+          python3 - "$RUNNER_TEMP/manifest.xml" <<'PY'
+          import re, sys
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          from zipfile import ZipFile
+
+          android = '{http://schemas.android.com/apk/res/android}'
+          root = ET.parse(sys.argv[1]).getroot()
+          app = root.find('application')
+          launch = next(a for a in app if any(c.get(android+'name') == 'android.intent.category.LAUNCHER'
+                        for c in a.findall('intent-filter/category')))
+          target = launch.get(android+'targetActivity', launch.get(android+'name'))
+          activity = next(a for a in app.findall('activity') if a.get(android+'name') == target)
+          assert activity.get(android+'screenOrientation') in ('0', 'landscape'), 'Expected landscape'
+          metadata = {m.get(android+'name'): m.get(android+'value') for m in app.findall('meta-data')}
+          assert metadata.get('org.godotengine.rendering.method') == 'gl_compatibility'
+          assert any(int(f.get(android+'glEsVersion', '0'), 0) == 0x30000 for f in root.findall('uses-feature'))
+
+          with ZipFile('build/Al-Layl.apk') as apk:
+              assert apk.testzip() is None
+              assert {n.split('/')[1] for n in apk.namelist() if n.startswith('lib/')} == {'arm64-v8a'}
+              for script in ('game', 'cast', 'sound'):
+                  assert apk.getinfo(f'assets/src/{script}.gdc').file_size > 0
+              for license in ('OFL', 'GODOT-LICENSE', 'GODOT-COPYRIGHT'):
+                  name = f'art/{license}.txt'
+                  assert apk.read('assets/'+name) == Path(name).read_bytes(), name
+              audio = sorted(Path('audio').rglob('*.ogg'))
+              assert audio, 'Audio files missing'
+              resources = ['art/Head.ttf', 'art/Text.ttf', 'art/emblem.svg', *audio]
+              for name in ['main.tscn.remap', *(f'{r}.import' for r in resources)]:
+                  mapping = apk.read('assets/'+name).decode()
+                  paths = re.findall(r'^path(?:\.[\w-]+)?="res://([^"]+)"', mapping, re.M)
+                  assert paths and all(apk.getinfo('assets/'+p).file_size > 0 for p in paths), name
+              print(f'Checked Al Layl landscape APK with {len(audio)} audio clips')
+          PY
       - uses: actions/upload-artifact@v7
         with:
           archive: false
@@ -109,5 +147,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && hashFiles('build/*.png') != ''
         with:
-          name: Street-portraits
+          name: Al-Layl-screenshots
           path: build/*.png
