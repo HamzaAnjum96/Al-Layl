@@ -18,7 +18,7 @@ func configure(index: int, tint: Color) -> void:
 		[Vector2.ZERO, Vector2(EXTENT.x, 0), EXTENT, Vector2(0, EXTENT.y)]
 	)
 	_width = [13., 23., 6., 10., 12., 16., 32., 14.][index % 8]
-	if index in [1, 9, 11, 17, 22]:
+	if index in [1, 9, 11, 17]:
 		_width = 54.
 	if index in [19, 10, 3, 16]:
 		_width = 10.

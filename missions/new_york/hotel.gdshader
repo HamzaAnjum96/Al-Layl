@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform vec4 lamps[24];
+uniform vec4 lamps[18];
 uniform float hand;
 uniform float lightning;
 uniform float clock;
@@ -18,14 +18,19 @@ void vertex(){
  float val=dot(ink,vec3(.29,.60,.11));
  float raised=smoothstep(.07,.48,val);
  if(inked>.5){
-  if(p.y<433. && p.x>45.){
+  if(p.y<433. && p.x>39. && p.x<900.){
    vec2 cell=vec2((p.x-100.)/140.,(p.y-86.)/142.);
-   if(p.x>900.)cell.x=6.+(p.x-970.)/140.;
-   vec2 i=clamp(floor(cell+.5),vec2(0.),vec2(7.,2.));
-   vec3 warmth=lamps[int(i.x)+8*int(i.y)].rgb;
+   vec2 i=clamp(floor(cell+.5),vec2(0.),vec2(5.,2.));
+   vec3 warmth=lamps[int(i.x)+6*int(i.y)].rgb;
    vec2 d=(cell-i)*vec2(140.,142.);
    float edge=1.-smoothstep(41.,52.,abs(d.x));
    float sill=1.-smoothstep(.0,5.,abs(d.y-48.));
+   // Jamb bounce falls off towards the face of the stone. Each room
+   // supplies its own colour. Cutting a single lamp also cools its reveal.
+   float return_wall = smoothstep(-54.,-42.,d.x)*(1.-smoothstep(-41.,-39.,d.x));
+   float height = smoothstep(-48.,-21.,d.y)*(1.-smoothstep(42.,48.,d.y));
+   float back = 1.-smoothstep(.9,3.,abs(d.x-41.));
+   ink += warmth*(return_wall*.62+back*.46)*height;
    float head=1.-smoothstep(2.,11.,abs(d.y+49.));
    ink+=warmth*edge*(sill*(.16+.34*raised)+head*.084);
    ink+=vec3(.18,.32,.53)*raised*sill*smoothstep(.61,.96,sin(p.x*.083-p.y*.87+clock*1.8));

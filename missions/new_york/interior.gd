@@ -77,6 +77,7 @@ var _off_hook := false
 var _nail := Vector2.INF
 var _fallen := false
 var _light := ShaderMaterial.new()
+var _wall_paint := false
 var _old := Vector4(-1., 0., 0., 0.)
 var _step := -1
 var _damage_time := -1.
@@ -265,8 +266,42 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 		axis = next
 
 
+func depth(drift: Vector2, anchor: Vector2) -> void:
+	_light.set_shader_parameter("view", Vector4(drift.x, drift.y, anchor.x, anchor.y))
+
+
+func _flush() -> void:
+	if not _wall_paint or _tri.is_empty():
+		super()
+		return
+	# Only the back plaster and wainscot have parallax. The foreground
+	# furniture, silhouettes, clues and their collision polygons stay put.
+	var tag := PackedVector2Array()
+	tag.resize(_xy.size())
+	tag.fill(V(2., 0.))
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri, _xy, _tints, tag)
+	_xy = PackedVector2Array()
+	_tints = PackedColorArray()
+	_tri = PackedInt32Array()
+
+
 func _paint_plane() -> void:
+	_wall_paint = true
 	_wall()
+	_flush()
+	_wall_paint = false
+	# A single soft cast on the back wall. Keeping this behind the fixtures
+	# avoids projecting the guest onto the lamp, the birdcage or the glass.
+	var tag := PackedVector2Array()
+	tag.resize(4)
+	tag.fill(V(3., 0.))
+	RenderingServer.canvas_item_add_triangle_array(
+		get_canvas_item(),
+		PackedInt32Array([0, 1, 2, 0, 2, 3]),
+		pts([0, 0, 108, 0, 108, 88, 0, 88]),
+		PackedColorArray([Color.WHITE]),
+		tag
+	)
 	if poster.is_finite() and _set != EASEL:
 		_print()
 	elif _nail.is_finite():
@@ -344,6 +379,7 @@ func _wall() -> void:
 				p(Color(_halo, .16), [42, 0, 68, 0, 28, 71, 14, 71])
 				p(Color(INK, .18), [82, 0, 105, 0, 77, 71, 62, 71])
 	_paneling()
+	_corner()
 
 	if _motif == "lamp" and _index == OBSERVATORY:
 		# Individual constellations above the telescope.
@@ -390,6 +426,36 @@ func _wall() -> void:
 		if _index % 5 in [0, 4] or _set == STAGE:
 			_drape(true)
 	box(_panel, 0, 82, 108, 6)
+
+
+func _corner() -> void:
+	# See across the inside of the left wall, then along the back wall.
+	# The picture rail, dado and ceiling turn the same corner, behind props.
+	var end := 23. + 3. * (_index % 3)
+	var rail := 58. if _motif == "suite" else 62.
+	var ceiling := 16. - 3. * (_index / 8)
+	var c := _panel.lerp(spill, .25)
+	g(Color(_shade, .94), Color(c, .61), [0, 0, end, ceiling, end, rail, 0, rail - 13], 0)
+	g(
+		Color(_shade, .35),
+		Color(_shade, .0),
+		[end, ceiling, end + 15, ceiling, end + 12, rail, end, rail],
+		0
+	)
+	g(Color(INK, .8), Color(_shade, .47), [0, 0, 108, 0, 108, ceiling, end, ceiling])
+	p(Color(_panel, .77), [0, rail - 13, end, rail, end, 88, 0, 88])
+	for h in [ceiling, rail]:
+		l(Color(INK, .84), [0, h - 13, end, h, 108, h], 2.4)
+		l(Color(_halo, .53), [0, h - 12, end, h + 1, 108, h + 1], .76)
+		l(Color(_panel, .57), [0, h - 11, end, h + 2, 108, h + 2], .52)
+	l(Color(_halo, .29), [end, ceiling, end, rail], .72)
+	p(Color(INK, .26), [0, ceiling - 12, end, ceiling + 1, end, ceiling + 4, 0, ceiling - 4])
+	l(
+		Color(_panel, .68),
+		[7, ceiling - 4, end - 4, ceiling + 4, end - 4, rail - 7, 7, rail - 16, 7, ceiling - 4],
+		.91
+	)
+	l(Color(_halo, .36), [8, ceiling - 3, end - 4, ceiling + 5], .52)
 
 
 func _paneling() -> void:

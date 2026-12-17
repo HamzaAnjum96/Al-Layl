@@ -2,7 +2,9 @@ extends RefCounted
 ## The building is drawn on two elevations in architectural coordinates.
 ## Horizontals above the observer's eye converge, jambs stay nearly plumb.
 const WIDTH := 900.
-const COLUMNS := 8
+const COLUMNS := 6
+const FLOORS := 3
+const COUNT := COLUMNS * FLOORS
 const APERTURE := Vector2(80, 92)
 
 
@@ -33,6 +35,11 @@ static func pose(topleft: Vector2, size: Vector2, local: Vector2) -> Transform2D
 
 
 static func opening(i: int) -> Vector2:
-	var col := i % COLUMNS
-	var x := 100 + 140 * col if col < 6 else 970 + 140 * (col - 6)
-	return Vector2(x - 40, 40 + 142 * (i / COLUMNS))
+	# Architectural coordinates at the rear of the stone reveal. Only the
+	# glass area contributes a sight line to a room on the front elevation.
+	return Vector2(60 + 140 * (i % COLUMNS), 40 + 142 * (i / COLUMNS))
+
+
+static func dressing(i: int) -> int:
+	# Preserve the existing sets, costumes and timing as the side rooms close.
+	return i + 2 * (i / COLUMNS)

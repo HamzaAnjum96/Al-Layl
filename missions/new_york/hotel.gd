@@ -9,9 +9,14 @@ const IVORY := "fff4cb"
 const DIRS := [-1., 1.]
 const LAMPS := [28., 294., 606., 859.]
 const SIGN := [205, 452, 257, 435, 594, 435, 687, 453, 687, 481, 598, 501, 296, 501, 205, 480]
-const SALONS := [102., 688., 795., 970., 1110.]
+const SALONS := [102., 688., 795.]
+const SIDE := [970., 1110.]
+const Shutters = preload("res://missions/new_york/shutters.gd")
 const FIRST_SHADE := 20
-const FIRST_PANE := 23
+const FIRST_PANE := FIRST_SHADE + 1
+var _shutters := Shutters.new()
+var _wood: Array[PackedVector2Array] = []
+var _splinters := PackedVector2Array()
 var _steel := PackedVector2Array()
 var _steel_colors := PackedColorArray()
 var _steel_triangles := PackedInt32Array()
@@ -37,7 +42,7 @@ func _project(a: Array) -> PackedVector2Array:
 func _init() -> void:
 	_stone.shader = Stone
 	material = _stone
-	spills.resize(24)
+	spills.resize(P.COUNT)
 	spills.fill(Color.BLACK)
 	_footprint = _project([0, -21, 900, -21, 1200, -21, 1200, 670, 900, 670, 0, 670])
 	for x in LAMPS:
@@ -57,6 +62,10 @@ func _init() -> void:
 	for x in SALONS:
 		_fixtures.append(_project([x - 39, 497, x + 39, 497, x + 39, 601, x - 39, 601]))
 	_scars.resize(_fixtures.size())
+	for x in SIDE:
+		for y in [40., 182., 324., 497.]:
+			var b: float = y + (100. if y > 400. else 92.)
+			_wood.append(_project([x - 40, y, x + 40, y, x + 40, b, x - 40, b]))
 	# Carry the actual ironwork into picking, including sky through the rails.
 	_escape()
 	_steel_uv = _project_batch()
@@ -72,7 +81,8 @@ func contains(at: Vector2) -> bool:
 
 
 func reset() -> void:
-	if _dead or not _mains:
+	if _dead or not _mains or not _splinters.is_empty():
+		_splinters.clear()
 		_mains = true
 		_dead = 0
 		blade_power = 1.
@@ -104,6 +114,12 @@ func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 
 
 func strike(at: Vector2) -> String:
+	if at.x > 1420.:
+		for panel in _wood:
+			if Geometry2D.is_point_in_polygon(at, panel):
+				_splinters.append(at)
+				queue_redraw()
+				return "wood"
 	if at.x > 441. and at.x < 590. and at.y < 675.:
 		for j in range(0, _steel_triangles.size(), 3):
 			var a := _steel[_steel_triangles[j]]
@@ -180,6 +196,11 @@ func _paint_plane() -> void:
 	RenderingServer.canvas_item_add_triangle_array(
 		get_canvas_item(), _steel_triangles, _steel, _steel_colors, _steel_uv
 	)
+	for pos in _splinters:
+		for i in 4:
+			var v := Vector2.from_angle(.56 + i * 1.56) * (6. if i % 2 == 0 else 2.8)
+			draw_line(pos, pos + v, Color("ae795c"), .97, true)
+		draw_circle(pos, 2.1, Color("08091c"), true, -1, true)
 	for i in _scars.size():
 		if _dead & (1 << i):
 			var pos := _scars[i]
@@ -234,9 +255,11 @@ func _wall() -> void:
 		box("4e3f61", end, -5, w, 2.)
 	for i in 3:
 		var b := 142. * i
-		for c in 8:
-			var x := 100. + 140. * c if c < 6 else 970. + (c - 6) * 140.
-			_opening(x, b + 40.)
+		for col in P.COLUMNS:
+			var pane := P.opening(i * P.COLUMNS + col)
+			_opening(pane.x + P.APERTURE.x * .5, pane.y)
+		for x in SIDE:
+			_closed(x, b + 40., 92.)
 		for j in 5:
 			_pier(170. + j * 140., b, 5 + i * 5 + j)
 		for x in [21., 877., 1040.]:
@@ -256,39 +279,117 @@ func _quoin(x: float, b: float) -> void:
 		box("150c21", x - 18, y + 18, 38, 1.)
 
 
+func _closed(x: float, y: float, height: float) -> void:
+	box("120d24", x - 46, y - 6, 92, height + 12)
+	box("4d3549", x - 47, y - 11, 94, 5.)
+	box("7e6172", x - 48, y - 11, 96, 1.5)
+	box("301e32", x - 45, y - 4, 4, height + 4)
+	box("793e48", x - 45, y - 4, .95, height + 4)
+	_shutters.paint(self, x, y, height)
+	box("120d24", x - 45, y + height, 92, 7.)
+	box("50344c", x - 47, y + height, 97, 4.2)
+	box("aa7373", x - 47, y + height, 97, 1.)
+
+
 func _opening(x: float, y: float) -> void:
-	# Three distinct recesses, from pale stone to lacquered wood.
-	box("120b20", x - 47, y - 11, 94, 104)
-	g("261630", "09091e", [x - 46, y - 8, x + 45, y - 8, x + 45, y + 92, x - 46, y + 92], 0)
-	p("6b4452", [x - 46, y - 4, x - 41, y, x - 41, y + 91, x - 46, y + 94])
-	box("ba7b63", x - 46, y, 1., 91)
-	box("151025", x - 43, y - 2, 86, 94.5)
-	box("4c2d37", x + 41, y, 1.4, 91)
-	box("130919", x - 41, y - 1, 82, 94)
-	# Projecting stepped lintel and its diagonal shadow.
-	p("150c219d", [x - 51, y - 14, x + 47, y - 10, x + 46, y + 4, x - 51, y + 8])
-	box("2e1c36", x - 47, y - 7, 93, 3)
-	box("281329", x - 45, y - 5, 91, 4)
-	box("6c474b", x - 45, y - 4, 91, .8)
-	for d in DIRS:
-		var a: float = x + 46. * d
-		p("87566a", [a, y - 8, x + 5 * d, y - 7, x + 12 * d, y - 18, x + 48 * d, y - 18])
-		p("644052", [a, y - 8, x + 8 * d, y - 7, x + 16 * d, y - 10, x + 47 * d, y - 13])
-		l("c58a8b", [x + 12 * d, y - 18, x + 48 * d, y - 18], 1.)
-		p("25132c", [x + 8 * d, y - 6, x + 14 * d, y - 7, x + 26 * d, y - 22, x + 15 * d, y - 19])
-		p("875769", [x + 7 * d, y - 7, x + 14 * d, y - 8, x + 23 * d, y - 19, x + 13 * d, y - 19])
-		l("a16e7a", [x + 8 * d, y - 8, x + 21 * d, y - 19], 1.)
-	p("381d31", [x - 13, y - 23, x + 14, y - 24, x + 9, y - 6, x - 9, y - 5])
-	g("ac7a82", "614057", [x - 10, y - 25, x + 12, y - 25, x + 7, y - 7, x - 7, y - 7])
-	box("d9968c", x - 10, y - 25, 22, 1.)
-	p("a36465", [x - 8, y - 23, x - 6, y - 22, x - 3, y - 9, x - 5, y - 9])
-	var b := y + 92.
-	box("100a1f", x - 47, b, 94, 8)
-	p("684150", [x - 48, b, x + 46, b, x + 43, b + 6, x - 48, b + 6])
-	box("d48c75", x - 47, b, 94, 1.42)
-	box("30223a", x - 47, b + 4.8, 94, 1.2)
-	p("a69baf", [x - 22, b, x + 22, b, x + 27, b + .72, x - 13, b + 1.2, x - 36, b + .9])
-	box("f4d6be", x - 7, b + .23, 13, .5)
+	# The window sits roughly a foot behind the brick. Looking up from the
+	# street, we see the left return and the underside of the lintel. Use
+	# the same receding direction as the side elevation at this height.
+	var lip := x - 53.
+	var back := x - 41.
+	var right := x + 44.
+	var bottom := y + 92.
+	var rise := clampf((P.p(919., y) - P.p(900., y)).y * .84, 3., 13.)
+	var top := y - rise
+	# Contact of projecting units with the face of the building.
+	p(
+		"110920a0",
+		[
+			lip - 2,
+			top - 6,
+			right + 3,
+			top - 9,
+			right + 10,
+			top - 2,
+			right + 10,
+			bottom,
+			lip + 3,
+			bottom
+		]
+	)
+	box("0b091b", lip - 1., top - 1., right - lip + 3., bottom - top + 2.)
+	g("634154", "311b38", [lip - 2., top, lip + 1., top, lip + 1., bottom, lip - 2., bottom])
+	# Broad angled masonry. Mortar joints run into the opening and become
+	# less steep near the street. The room's light tints its inner edge.
+	g("814e55", "2a162a", [lip, top, back, y, back, bottom, lip, bottom - 1.], 0)
+	g("171024e6", "17092200", [lip, top, back, y, back, y + 31, lip, y + 14])
+	for i in range(1, 5):
+		var z: float = y - 1. + (bottom - y) * .2 * i
+		var dy := rise * (670. - z) / (670. - y)
+		l("28152d", [lip, z - dy, back, z], 1.27)
+		l("c4857257", [lip, z - dy + 1., back, z + 1.], .65)
+	g("aa7160", "ed926e", [lip, top + 8, lip + 1.14, top + 9, lip + 1.14, bottom, lip, bottom])
+	l("f8d2bb84", [lip, top + 17, lip, bottom - 23], .55)
+	# Overhead stone, iron retaining strip and the lacquered inner stop.
+	g("0c081c", "381b32", [lip, top, right, top, right, y, back, y])
+	l("ce83664e", [lip + .7, top + 1., back, y + .9], .82)
+	p("130a22", [back - 2.5, y - 3., right, y - 3., right, bottom, back - 2.5, bottom])
+	l("584056", [back - 2.5, bottom, back - 2.5, y - 3., right, y - 3.], 1.05)
+	box("31203a", back - 1.67, y - 1.5, 1.78, bottom - y + 1.5)
+	box("ae6557", back - .75, y - .5, .75, bottom - y + .5)
+	box("795164", x + 41.75, y - 2., 1.28, bottom - y + 2.)
+	box("201027", x + 43., top, 2.6, bottom - top)
+	box("ae6a5d", x + 45.6, top, 1., bottom - top)
+	box("0d081d", back + .3, y - .86, 82., 1.13)
+	# The eye sees the end of each projecting stone. The lintel above an
+	# upstairs room shows more of its underside than the one over the lobby.
+	_lintel(x - 4., top - 2., rise)
+	_sill(x, bottom, rise)
+
+
+func _lintel(x: float, y: float, rise: float) -> void:
+	var d := rise * .36
+	p("130b22", [x - 52, y, x + 47, y, x + 53, y + d, x - 46, y + d])
+	p("4c2743", [x + 47, y - 11, x + 53, y - 11 + d, x + 53, y + d, x + 47, y])
+	l("aa6873", [x + 47, y - 11, x + 53, y - 11 + d], .8)
+	l("624159", [x - 52, y, x + 47, y], 1.)
+	for side in DIRS:
+		var a: float = x + 49. * side
+		g("a16a72", "603949", [a, y, x + 5 * side, y, x + 13 * side, y - 11, x + 52 * side, y - 11])
+		p("c886875a", [a, y - 4, x + 9 * side, y - 3, x + 13 * side, y - 10, x + 51 * side, y - 10])
+		l("e3a6a1", [x + 12 * side, y - 11, x + 52 * side, y - 11], .94)
+		p(
+			"2c172f",
+			[x + 7 * side, y + 1, x + 14 * side, y, x + 28 * side, y - 14, x + 16 * side, y - 12]
+		)
+		p(
+			"945b69",
+			[x + 7 * side, y, x + 14 * side, y - 1, x + 23 * side, y - 13, x + 14 * side, y - 13]
+		)
+		l("d99a91", [x + 8 * side, y, x + 22 * side, y - 13], .9)
+	p("371832", [x - 8, y + 1, x + 8, y + 1, x + 11, y + d + 1, x - 4, y + d + 1])
+	g("b98385", "6b384b", [x - 11, y - 17, x + 11, y - 17, x + 7, y + 1, x - 7, y + 1])
+	p("e0a296", [x - 11, y - 17, x - 8, y - 15, x - 6, y, x - 7, y + 1])
+	p("2d173181", [x + 8, y - 15, x + 11, y - 17, x + 7, y + 1, x + 5, y])
+	box("ffb899", x - 11, y - 17, 22, .97)
+
+
+func _sill(x: float, b: float, rise: float) -> void:
+	var lft := x - 55.
+	var rgt := x + 45.
+	var drop := rise * .36
+	# Black underside, copper drip channel, then the wet face and one
+	# broken reflection. A cast shadow attaches the slab to the facade.
+	p("0c081fbc", [lft + 2, b + 2, rgt + 4, b + 1, rgt + 11, b + 10, lft + 12, b + 10])
+	p("180e27", [lft, b + 5, rgt, b + 5, rgt + 6, b + 5 + drop, lft + 6, b + 5 + drop])
+	p("533046", [rgt, b, rgt + 6, b + drop, rgt + 6, b + 5 + drop, rgt, b + 5])
+	l("c9877b", [rgt, b, rgt + 6, b + drop], 1.)
+	g("9a5c5e", "49233f", [lft, b, rgt, b, rgt, b + 5, lft, b + 5])
+	box("271734", lft, b + 4., 100, .91)
+	box("dd8e80", lft, b, 100, 1.21)
+	p("edc1ae", [x - 38, b, x + 21, b, x + 25, b + .71, x - 8, b + 1.17, x - 31, b + .81])
+	box("fff0c8", x - 28, b + .18, 17, .59)
+	l("433249", [lft, b + 5., lft + 6, b + 5. + drop], .94)
 
 
 func _pier(x: float, b: float, index: int) -> void:
@@ -512,6 +613,8 @@ func _lobby() -> void:
 			box("57374b", b + 2., 620, .8, 41)
 	for x in SALONS:
 		_salon(x)
+	for x in SIDE:
+		_closed(x, 497., 100.)
 	# Heavy stone piers and glazed tiles frame the recessed porte cochere.
 	for x in [28., 178., 294., 606., 742., 859.]:
 		g("261331", "694057", [x - 25, 435, x + 24, 435, x + 24, 661, x - 25, 661], 0)
@@ -554,7 +657,7 @@ func _lobby() -> void:
 
 func _salon(x: float) -> void:
 	_opening(x, 495.)
-	box("140c21", x - 45, 492, 90, 122)
+	box("140c21", x - 41, 495, 83, 112)
 	g("8b3d2e", "e17d42", [x - 39, 497, x + 39, 497, x + 39, 605, x - 39, 605])
 	g("fb9c44", "ffd588", [x - 26, 512, x + 23, 508, x + 24, 599, x - 23, 599])
 	p("ffca65", [x - 37, 501, x - 9, 507, x - 30, 552, x - 38, 588])
@@ -588,7 +691,7 @@ func _salon(x: float) -> void:
 	if x > 760.:
 		box("4e2831", x - 2, 552, 4, 40)
 		box("7a4538", x - 10, 590, 20, 3)
-		var lit := _active(FIRST_SHADE + SALONS.find(x) - 2)
+		var lit := _active(FIRST_SHADE)
 		p("ffde7e" if lit else "654246", [x - 8, 540, x + 9, 540, x + 17, 561, x - 16, 561])
 		p("ffffc9" if lit else "462339", [x - 4, 540, x + 3, 540, x + 9, 561, x - 7, 561])
 		if lit:
@@ -642,9 +745,6 @@ func _salon(x: float) -> void:
 			fill_shape(PackedVector2Array([mid + normal, mid - normal, tip]), Color("24172d"))
 		box("2a1226", x - 32, 574, 22, 18)
 		box("bf6331", x - 30, 575, 1., 16)
-	if x == 970.:
-		for i in 9:
-			box("120f25a8", x - 40, 502. + i * 7., 80, 4.)
 	box("241227", x - 42, 521, 84, 4)
 	box("673131", x - 42, 525, 84, 1.3)
 	box("20102a", x - 42, 601, 84, 8)

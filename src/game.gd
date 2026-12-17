@@ -591,7 +591,7 @@ func command(cmd: String) -> void:
 			return
 	if cmd.begins_with("suite_") and contract.motif == "city" and not readying and result == "":
 		var i := int(cmd.get_slice("_", 1))
-		if i >= 0 and i < 24:
+		if i >= 0 and i < stage.rooms.size():
 			tap_aim(screen(stage.center(i)))
 			refresh()
 		return

@@ -26,6 +26,7 @@ var _previous := Transform2D.IDENTITY
 var guest = Actor.new()
 var mark
 var index: int
+var _set_id: int
 var motif: String
 var role: String
 var broken := false
@@ -53,17 +54,12 @@ var _bell := -100.
 func _place_actor(person: Node2D) -> void:
 	person.scale = FIGURE_SCALE
 	person.material = _mask
-	# Guests walk on the same slope as the sill. Counter most of the
-	# return wall shear across their shoulders so they keep their balance.
-	if index % P.COLUMNS >= 6:
-		var axes := P.pose(P.opening(index), P.APERTURE, SIZE)
-		var pose := person.transform
-		pose.x = Vector2(1.91, -1.91 * .9 * axes.x.y / axes.y.y)
-		person.transform = pose
 
 
-func furnish(n: int, style: String, who: String) -> void:
-	index = n
+func furnish(address: int, style: String, who: String) -> void:
+	index = address
+	_set_id = P.dressing(index)
+	var n := _set_id
 	motif = style
 	role = who
 	size = SIZE
@@ -71,7 +67,7 @@ func furnish(n: int, style: String, who: String) -> void:
 	# Control scissor is aligned to the viewport and would cut off corners.
 	_mask.shader = Mask
 	if style.is_empty():
-		level = .06 if n in [1, 4, 6, 9, 11, 15, 17, 22] else .85
+		level = .06 if n in [1, 4, 9, 11, 17] else .85
 	elif style == "bird" and n != 8:
 		level = .56
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -96,7 +92,7 @@ func furnish(n: int, style: String, who: String) -> void:
 	glass.high_blinds = style == "suite"
 	_shift = fposmod(n * 7.789, 21.)
 	_dark_at = 31. + fposmod(n * 16.31, 46.) if style == "" else SHUT
-	vacant = n in [1, 6, 9, 11, 17, 22] and style.is_empty()
+	vacant = n in [1, 9, 11, 17] and style.is_empty()
 	guest.visible = not vacant
 
 
@@ -206,8 +202,8 @@ func _tenant(t: float) -> void:
 		return
 	var cycle := fposmod(t + _shift, 24.)
 	guest.show()
-	var x := 54. + 7. * sin(index * 4.2)
-	var side := 1. if index % 2 == 0 else -1.
+	var x := 54. + 7. * sin(_set_id * 4.2)
+	var side := 1. if _set_id % 2 == 0 else -1.
 	var action := "idle"
 	var phase := 0.
 	if mark:
@@ -232,17 +228,17 @@ func _tenant(t: float) -> void:
 		x = lerpf(ENTRY if side > 0 else EXIT, x, a)
 		x = lerpf(x, EXIT if side > 0 else ENTRY, b)
 		action = "walk"
-	elif index % 3 == 1 and cycle < 9.:
+	elif _set_id % 3 == 1 and cycle < 9.:
 		action = "phone"
 		phase = (cycle - 3.) / 6.
-	elif (index % 2 == 0 or index % 5 == 1) and cycle > 9.:
+	elif (_set_id % 2 == 0 or _set_id % 5 == 1) and cycle > 9.:
 		open = smoothstep(9., 10.4, cycle) * (1. - smoothstep(14.5, 16., cycle))
 		if cycle < 10.4 or cycle > 14.5:
 			action = "open"
 			phase = open
 	var fright := _now - _startle
 	if fright >= 0. and fright < 6.6:
-		var wait := 3. + .36 * (index % 7)
+		var wait := 3. + .36 * (_set_id % 7)
 		if fright < .38:
 			action = "shock"
 			phase = fright / .38
@@ -255,7 +251,9 @@ func _tenant(t: float) -> void:
 	guest.present(t, action, phase, _edge(), side)
 
 
-func present(now: float, t: float, power: bool, flash: float, sweep: float) -> void:
+func present(
+	now: float, t: float, power: bool, flash: float, sweep: float, drift := Vector2.ZERO
+) -> void:
 	if get_global_transform() != _previous:
 		_previous = get_global_transform()
 		var inv := get_global_transform().affine_inverse()
@@ -281,6 +279,11 @@ func present(now: float, t: float, power: bool, flash: float, sweep: float) -> v
 		_tenant(t)
 		if mark:
 			_enter(t)
+	var actor = mark if mark and mark.visible else guest
+	var anchor := Vector2(-200., -200.)
+	if actor.visible:
+		anchor = actor.shadow_anchor()
+	interior.depth(drift, anchor)
 	interior.off_hook(guest.on_call() or (mark != null and mark.on_call()))
 	# Carry the light from the striking hand to the cigarette. Use the
 	# same local coordinates for the wall bounce and the rain on the sash.

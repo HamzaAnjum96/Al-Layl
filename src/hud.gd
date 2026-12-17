@@ -107,7 +107,8 @@ func _play_action(at: Vector2) -> String:
 			return "pause"
 		if game.zoom > 1.8 and DIRECTORY.has_point(at):
 			var grid: Vector2 = (at - DIRECTORY.position) / DIRECTORY.size
-			return "suite_%d" % (floori(grid.y * 3) * 8 + floori(grid.x * 8))
+			var cols: int = game.stage.COLUMNS
+			return "suite_%d" % (floori(grid.y * 3) * cols + floori(grid.x * cols))
 	if game.can_skip() and SKIP.has_point(at):
 		return "skip"
 	var objective := _objective()
@@ -715,25 +716,28 @@ func _surveillance() -> void:
 	var suite = game.stage.suite_at(game.aim)
 	panel(Rect2(1147, 114, 428, 238), 14., Color("070b22ed"), Color("b49162"), 1.7)
 	label(loc, V(1361, 151), 26, PALE, HEAD)
-	l("765347", [1463, 169, 1463, 337], 1.3)
-	for i in 24:
-		var origin := DIRECTORY.position + V(51 * (i % 8), 59 * (i / 8))
+	var cols: int = game.stage.COLUMNS
+	var pitch := DIRECTORY.size.x / cols
+	for i in game.stage.rooms.size():
+		var origin := DIRECTORY.position + V(pitch * (i % cols), 59 * (i / cols))
 		var r = game.stage.rooms[i]
 		var active: bool = r == suite
 		var lit: bool = r.lit and r.level > .2
 		var col := Color("d2a36a") if lit else Color("656892")
 		if active:
 			col = CREAM
-		var at := origin + V(7., 6.)
-		draw_rect(Rect2(at, V(37, 47)), Color(col, .43 if active else .16))
-		draw_rect(Rect2(at, V(37, 47)), col, false, 1.75)
-		draw_line(at + V(0, 10), at + V(37, 10), col, 1.32)
+		var at := origin + V(10., 6.)
+		var w := pitch - 20.
+		draw_rect(Rect2(at, V(w, 47)), Color(col, .43 if active else .16))
+		draw_rect(Rect2(at, V(w, 47)), col, false, 1.75)
+		draw_line(at + V(0, 10), at + V(w, 10), col, 1.32)
+		var center := at + V(w * .5, 28)
 		if active:
-			star(CREAM, at.x + 18.5, at.y + 28, 10.)
+			star(CREAM, center.x, center.y, 10.)
 		elif lit:
-			draw_line(at + V(12, 28), at + V(25, 28), col, 2.)
+			draw_line(center - V(7, 0), center + V(7, 0), col, 2.)
 		else:
-			draw_line(at + V(10, 35), at + V(26, 18), col, 2.)
+			draw_line(center - V(9, -9), center + V(9, -9), col, 2.)
 
 
 func _dossier() -> void:

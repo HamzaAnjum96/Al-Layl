@@ -7,15 +7,33 @@ uniform vec4 state = vec4(1., 0., 0., 0.); // mains, lightning, sweep, match
 uniform vec2 bulb;
 uniform vec2 flame;
 uniform vec2 phase; // local flicker, picture roll
+uniform vec4 view; // lens drift (xy), guest head in aperture space (zw)
 varying vec2 xy;
+varying float cast_pass;
 
 void vertex() {
+	cast_pass=step(2.5,UV.x);
+	if (UV.x>1.5 && UV.x<2.5) {
+		// Slight overscan behind the jambs keeps the painted edge hidden.
+		VERTEX=(VERTEX-vec2(54.,44.))*1.052+vec2(54.,44.)+view.xy*vec2(2.3,1.8);
+	}
 	pane = local_point(MODEL_MATRIX * vec4(VERTEX,0.,1.));
 	xy = pane;
 }
 
 void fragment() {
 	if(covered(pane)) discard;
+	if (cast_pass>.5) {
+		// The practical light casts up and away from the guest. The softer,
+		// broader shadow is visible only on the far wall, behind the desk.
+		vec2 cast = view.zw + clamp((view.zw-bulb)*vec2(.55,.34),vec2(-23.,-18.),vec2(23.,12.));
+		vec2 a = xy-cast;
+		float head = 1.-smoothstep(.58,1.44,length(a/vec2(11.,13.)));
+		float shoulder=1.-smoothstep(.56,1.46,length(vec2(a.x,max(21.-a.y,0.))/vec2(22.,13.)));
+		float density=max(head,shoulder)*.39*state.x;
+		density *= 1.-smoothstep(85.,96.,view.w);
+		COLOR=vec4(.035,.013,.064,density);
+	} else {
 	vec3 lit = COLOR.rgb;
 	float value = dot(lit, vec3(.32,.53,.15));
 	vec2 q = (xy - bulb) * vec2(.024,.023);
@@ -58,4 +76,5 @@ void fragment() {
 	paint *= 1.-.23*edge-.21*shade_top;
 	paint += state.x * (1.-enamel) * (1.-edge) * vec3(.11,.044,.012)*warmth;
 	COLOR.rgb = paint;
+	}
 }

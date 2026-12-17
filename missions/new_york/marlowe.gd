@@ -1,10 +1,10 @@
 extends "res://src/runtime/stage.gd"
-## Three courses of eight windows. Windows seven and eight wrap round the corner.
+## Only the street elevation has playable rooms. The return is shuttered.
 const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
-const REGISTER := [19, 10, 3, 16]
-const VISITORS := [10, 3, 16, 19]
+const REGISTER := [15, 8, 3, 12]
+const VISITORS := [8, 3, 12, 15]
 const COLUMNS := P.COLUMNS
 const CABIN := Rect2(Vector2.ZERO, Room.SIZE)
 var skyline = preload("res://missions/new_york/skyline.gd").new()
@@ -41,7 +41,7 @@ func _ready() -> void:
 	for layer in [skyline, hotel, suites, service, street, sidewalk, bridge, shower, gutters, fx]:
 		add_child(layer)
 	shower.bank.material.set_shader_parameter("avenue", true)
-	for i in 24:
+	for i in P.COUNT:
 		# A Node2D parent retains both axes of the projected window, including
 		# shear. Control.size and actor bones remain in the illustrator's units.
 		var frame := Node2D.new()
@@ -59,7 +59,7 @@ func start() -> void:
 		r.queue_free()
 	rooms.clear()
 	shades.clear()
-	for i in 24:
+	for i in P.COUNT:
 		var r := Room.new()
 		var style := ""
 		var who := "guest"
@@ -70,9 +70,9 @@ func start() -> void:
 		elif i == VISITORS[variant % 4]:
 			who = "guard"
 			style = "suite"
-		elif i in [5, 12, 18]:
+		elif i in [5, 10, 14]:
 			style = "lamp"
-		elif i in [8, 13, 21]:
+		elif i in [6, 11, 17]:
 			style = "bird"
 		r.furnish(i, style, who)
 		rooms.append(r)
@@ -214,8 +214,10 @@ func present(drift: Vector2) -> void:
 	skyline.present(t, drift, flash)
 	for r in rooms:
 		var beam := .45 * (1. - smoothstep(0., 155., absf(center(r.index).x - sweep)))
-		r.present(clock, t, service.powered, flash, beam)
-		hotel.spills[r.index] = r.interior.spill * r.level if r.lit else Color.BLACK
+		r.present(clock, t, service.powered, flash, beam, drift)
+		hotel.spills[r.index] = (
+			r.interior.spill * r.level if r.lit else Color(1., .35, .08) * r._flare * .64
+		)
 	hotel.present(t, flash, sweep, service.powered)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.present(t, drift, flash)

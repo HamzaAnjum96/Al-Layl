@@ -47,8 +47,8 @@ func run_for(seconds: float) -> void:
 
 func select_room(n: int) -> void:
 	var rect: Rect2 = game.hud.DIRECTORY
-	var cell := Vector2(n % 8 + .5, n / 8 + .5)
-	tap(rect.position + cell * rect.size / Vector2(8, 3))
+	var cell := Vector2(n % P.COLUMNS + .5, n / P.COLUMNS + .5)
+	tap(rect.position + cell * rect.size / Vector2(P.COLUMNS, P.FLOORS))
 	check(game.aim.distance_to(game.stage.center(n)) < .01, "Directory pans to %s" % n)
 
 
@@ -58,14 +58,15 @@ func room_point(room, local: Vector2) -> Vector2:
 
 func check_opening(s, room) -> void:
 	# Cross-check projectile coordinates against the actual canvas transform,
-	# including the skews on the two sides of the building.
+	# including the sloping sill of each recessed opening.
 	var i: int = room.index
 	var center: Vector2 = s.center(i)
 	var middle: Vector2 = P.opening(i) + P.APERTURE * .5
-	var side := i % 8 >= 6
 	check(center.distance_to(P.point(middle)) < .25, "Room %d centered in the masonry" % i)
 	var slope := room_point(room, Vector2(96, 82)) - room_point(room, Vector2(12, 82))
-	check(slope.y > 10. if side else slope.y < -1., "Sill %d follows the wall" % i)
+	check(slope.y < -1., "Sill %d follows the wall" % i)
+	var address := "Room %d0%d" % [4 - i / P.COLUMNS, 1 + i % P.COLUMNS]
+	check(s.focus_label(center) == address, "Correct front room address " + address)
 	var top := Vector2(54, 1)
 	var bottom := Vector2(54, 87)
 	for local in [Vector2(1, 44), Vector2(107, 44), top, bottom, Vector2(54, 44)]:
@@ -124,7 +125,7 @@ func check_outage(s) -> void:
 		street.marquee == 0. and street.blade == 0. and street.dark_lamps == 15,
 		"No reflection from unpowered fixtures"
 	)
-	for i in 24:
+	for i in P.COUNT:
 		check(not s.rooms[i].lit and not s.shades[i].lit, "Suite %d and curtain are dark" % i)
 
 
@@ -134,7 +135,7 @@ func check_repair(s) -> void:
 		s.hotel.marquee_power == 1. and s.hotel.blade_power == 1. and s.hotel.dark_lamps() == 0,
 		"Replay restores all entrance lights"
 	)
-	for i in 24:
+	for i in P.COUNT:
 		check(s.rooms[i].lit and s.shades[i].lit, "Suite %d and curtain have power again" % i)
 
 
@@ -227,25 +228,61 @@ func check_pedestrians(s) -> void:
 		game.reset()
 
 
-func check_side_window(s) -> void:
-	# The return wall has a much steeper slope than the street elevation.
-	# Follow the guest through the scope and tap the chest in its actual pose.
-	run_for(1.15)
-	var wing = s.rooms[14]
-	var chest: Vector2 = wing.guest.transform * Vector2(0, -48)
-	var world := room_point(wing, chest)
-	check(wing.is_visible_at(wing.guest, chest), "A guest is visible on the return wall")
-	tap(game.screen(world))
+func check_corner(s) -> void:
+	# All six upstairs and both lower side windows are shuttered. Hit
+	# each one in a live round so a stale room or fixture cannot mask it.
+	for x in [970, 1110]:
+		for y in [86, 228, 370, 560]:
+			var point := P.p(x, y)
+			check(
+				s.room_at(point) == null and s.suite_at(point) == null,
+				"Closed shutter at %s has no suite" % point
+			)
+			check(not s.focus_label(point).begins_with("Room "), "No address at %s" % point)
+			check(
+				game.fire(point) == "wood" and game.result == "",
+				"Shutter at %s takes the impact" % point
+			)
+			check(point in s.hotel._splinters, "Impact stays on the shutter at %s" % point)
+			run_for(.85)
+		game.reset()
+		check(s.hotel._splinters.is_empty(), "Retry repairs shutter damage")
+	# Check actual impacts immediately outside the four inner edges.
+	# Even at the shallowest part, masonry must protect the glass.
+	var slot = s.rooms[11]
+	for edge in [Vector2(-3, 44), Vector2(111, 44), Vector2(54, -3), Vector2(54, 91)]:
+		var point := room_point(slot, edge)
+		check(
+			game.fire(point) == "stone" and slot.glass.marks.is_empty() and not slot.drape.torn,
+			"Shot on the reveal stops before the opening at %s" % edge
+		)
+		run_for(.85)
+	game.reset()
+	# Show a lit opening and a shutter together, then inspect the room
+	# through the long lens. Hit the guest in their actual pose.
+	run_for(10.3)
+	var corner = s.rooms[11]
+	tap(P.p(860, 242))
 	for i in 2:
 		tap(game.hud.SCOPE)
-	check_moving_lens(wing)
+	check_moving_lens(corner)
 	await snap("nyc-angle")
-	chest = wing.guest.transform * Vector2(0, -48)
-	tap(game.screen(room_point(wing, chest)))
+	select_room(corner.index)
+	for i in 2:
+		tap(game.hud.SCOPE)
+	check_moving_lens(corner)
+	var chest: Vector2 = corner.guest.transform * Vector2(0, -48)
+	check(corner.is_visible_at(corner.guest, chest), "A guest is at the last front window")
+	tap(game.screen(room_point(corner, chest)))
 	tap(game.hud.FIRE)
 	check(
-		game.last_kind == "body" and wing._dead == wing.guest and game.result == "innocent",
-		"Touch hits a guest in the angled opening"
+		(
+			game.zoom == 12.
+			and game.last_kind == "body"
+			and corner._dead == corner.guest
+			and game.result == "innocent"
+		),
+		"Touch hits a guest in the recessed opening at 12×"
 	)
 
 
@@ -259,15 +296,23 @@ func main() -> void:
 	run_for(.75)
 	check(game.selection == 2 and game.contract.id == "new_york", "Third contract")
 	var s = game.stage
+	check(
+		P.COLUMNS == 6 and P.FLOORS == 3 and P.COUNT == 18,
+		"Only the front elevation contains rooms"
+	)
+	check(s.suites.get_child_count() == P.COUNT, "No actors behind side shutters")
 	var t = s.target
 	var cues: Array[String] = []
 	s.cue.connect(func(id, _at): cues.append(id))
 	await snap("nyc-brief")
 	tap(game.hud.RESUME.get_center())
-	check(not game.readying and s.rooms.size() == 24 and game.rounds == 5, "Start with 24 suites")
+	check(
+		not game.readying and s.rooms.size() == 18 and game.rounds == 5,
+		"Start with 18 front suites"
+	)
 	check(not t.mark.visible and not t.guest.visible, "Target starts behind the jamb")
 	var a: int = t.index
-	check(s.shades.size() == 24, "Each opening has fabric")
+	check(s.shades.size() == 18, "Each opening has fabric")
 	var rooms := 0
 	for r in s.rooms:
 		if r.motif == "suite":
@@ -331,7 +376,7 @@ func main() -> void:
 		check(drop > .07, label + " visibly darkens when the feed trips")
 	tap(game.hud.SCOPE)
 	run_for(.65)
-	for i in 24:
+	for i in P.COUNT:
 		select_room(i)
 	select_room(a)
 	tap(game.hud.SCOPE)
@@ -400,10 +445,10 @@ func main() -> void:
 		"Clear space under the carriage does not stop a shot"
 	)
 	run_for(.95)
-	check(s.street.train_at(s.center(17)) and "rail" in cues, "Train arrives after warning")
+	check(s.street.train_at(s.center(13)) and "rail" in cues, "Train arrives after warning")
 	await snap("nyc-train")
 	check(
-		game.fire(s.center(17)) == "train" and s.rooms[17].glass.marks.is_empty(),
+		game.fire(s.center(13)) == "train" and s.rooms[13].glass.marks.is_empty(),
 		"Steel stops the shot"
 	)
 	run_for(7.65)
@@ -436,7 +481,7 @@ func main() -> void:
 	game.reset()
 	check_street(s)
 	check_pedestrians(s)
-	await check_side_window(s)
+	await check_corner(s)
 	game.reset()
 	t = s.target
 	run_for(5.3)
@@ -461,7 +506,7 @@ func main() -> void:
 		),
 		"Cut a curtain without puncturing the clear area"
 	)
-	for i in 24:
+	for i in P.COUNT:
 		check(s.shades[i].torn == (i == s.target.index), "Curtain damage stays local")
 	game.reset()
 	check(not s.shades[s.target.index].torn, "Retry repairs the curtains")

@@ -43,6 +43,60 @@ func crack(at: Vector2) -> void:
 	queue_redraw()
 
 
+func _reflections(cut: float) -> void:
+	# The glass moves with its beads of water. Far-bank glints only appear
+	# on the strip of glass that still covers the opening.
+	var fade := .68 if _lit else 1.
+	var cold := Color("9edbff")
+	var y := 35. + fposmod(index * 23.5, 24.)
+	for i in 6:
+		var x := 3. + 18. * i
+		var roof := y + 9. * sin(index * 27. + i * 1.9)
+		if cut < roof + 3.:
+			continue
+		var strength := fade * (.072 + _glint * .09)
+		var base := minf(cut - 1., roof + 26.)
+		g(
+			Color(cold, strength),
+			Color(cold, 0.),
+			[x, roof, x + 16, roof - .6, x + 15, base, x, base]
+		)
+		if x < 27. or x > 70.:
+			for j in 3:
+				var h := roof + 3. + j * 4.
+				if h < base - 1.:
+					var px := x + 2. + fposmod((i + j + index) * 4.999, 11.)
+					box(Color(cold, .24 * fade), px, h, 1.12, 1.3)
+	for i in 9:
+		var x := 4. + fposmod(i * 42.87 + index * 26.19, 100.)
+		if x > 29. and x < 82.:
+			continue
+		var h := 5. + fposmod(i * 17.36 + index * 7.56, 77.) - _rise
+		if h < 1.:
+			continue
+		var size := .39 + .52 * fposmod(i * .471 + index * .372, 1.)
+		draw_arc(V(x, h), size, -2.7, -.6, 7, Color("0914378a"), .41, true)
+		draw_arc(V(x, h), size, .86, 2.55, 7, Color(cold, .39 + _glint * .23), .42, true)
+		l(Color(cold, .2), [x - .25, h - size, x - .55, h - size * (2. + i * .68)], .23)
+
+
+func _stops() -> void:
+	# Shadows fall behind the outer stop. A fine reflected edge runs along
+	# the wet wood, leaving the central line of sight clear for the player.
+	g("050420aa", "100c2000", [0, 0, 108, 0, 108, 9., 0, 19.])
+	g("09051993", "10091d00", [0, 0, 14, 0, 8, 88, 0, 88], 0)
+	g("0a072200", "06031c86", [98, 0, 108, 0, 108, 88, 103, 88], 0)
+	g("0c061d00", "070818b5", [0, 77, 108, 83, 108, 88, 0, 88])
+	var rim := Color("ffb36699") if _lit else Color("587bcf72")
+	for x in [0., 106.]:
+		box("0c081c", x, 0, 2., 88)
+		box("513141" if _lit else "161735", x, 0, .82, 88)
+		box(rim, x + 1.5, 6, .42, 76)
+	box("0b081e", 0, 85.9, 108, 2.1)
+	l(rim, [2, 85.8, 43, 85.8, 79, 85.4, 105, 85.8], .68)
+	p("dbeaff66", [18, 86., 26, 85.56, 41, 85.91, 27, 86.29])
+
+
 func _draw() -> void:
 	var blue := Color("7fc4ff")
 	var glass := Color(blue, .045 + .055 * _glint)
@@ -59,6 +113,7 @@ func _draw() -> void:
 		Color(blue, .05 + _glint * .19),
 		[shift + 17, 0, shift + 20, 0, shift + 20 - cut * .56, cut, shift + 17 - cut * .56, cut]
 	)
+	_reflections(cut)
 	if index % 4 == 0:
 		g("ff974514", "ff802400", [0, 4, 6, 4, 6, cut, 0, cut], 0)
 		l("ffc07867", [2., 3, 2, cut], .9)
@@ -99,7 +154,7 @@ func _draw() -> void:
 			)
 		draw_circle(pt, 2.3, Color("080620"), true, -1., true)
 		draw_arc(pt, 3.1, .28, 4.11, 17, Color("fffce6"), .6, true)
-	box("09071bcc", 0, 86, 108, 2)
+	_stops()
 	if _ring >= 0. and _ring < 2.1:
 		var k := fposmod(_ring * 2.4, 1.)
 		var pt := V(77, 64)

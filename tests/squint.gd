@@ -2,6 +2,7 @@ extends SceneTree
 ## godot --resolution 780x360 --script tests/squint.gd
 ## Render gameplay and the HUD directly at phone resolution. Thin ropes
 ## can disappear at 360p even when they survive resizing a desktop image.
+const P = preload("res://missions/new_york/projection.gd")
 const PHONE := Vector2i(780, 360)
 const FIELD := Vector2i(640, 360)
 var game
@@ -100,6 +101,10 @@ func run() -> void:
 		probe_color("Green lamp", lamp, true)
 		# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
 		probe(suite, "Bird silhouette", bird, 3, 42, true, 9)
+		# The stone lip should separate from the shadow under it, even on
+		# a phone. Sample away from the vertical hairline of the reticle.
+		var lip: Vector2 = hotel.room_point(room.index, Vector2(79, 89))
+		probe(suite, "Wet sill at 4×", lip, 4, 40)
 	game.fire(hotel.service.box_at(0))
 	for i in 170:
 		game._process(.05)
@@ -111,6 +116,18 @@ func run() -> void:
 		var spark: Vector2 = hotel.room_point(room.index, flame_at)
 		probe(flame, "Match", spark, 7, 40)
 		probe_color("Match", spark, false)
+	# With a fresh circuit, the return wall must stay closed and dark.
+	game.reset()
+	game.power = 4
+	game.aim = P.p(860, 242)
+	for i in 64:
+		game._process(.05)
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var corner := capture("corner")
+	if corner:
+		var bolt := P.p(967, 239)
+		probe(corner, "Side shutter latch at 4×", bolt, 4, 16)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")
 	game.queue_free()
 	await create_timer(.35).timeout

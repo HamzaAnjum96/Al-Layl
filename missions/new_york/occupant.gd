@@ -1190,6 +1190,11 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	queue_redraw()
 
 
+func shadow_anchor() -> Vector2:
+	# A point near the jaw, in room coordinates, even when bending down.
+	return transform * (_reflect * (_joint[HEAD] * V(.5, -4.)))
+
+
 func ignition_point() -> Vector2:
 	return transform * (_spark if _action == "match" else _tip)
 
