@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://missions/harbor/stage.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://src/sky/rain.tscn" id="2"]
+
+[node name="SilverQuay" instance=ExtResource("1")]
+rain = true
+
+[node name="Rain" parent="." index="11" instance=ExtResource("2")]
+z_index = 3
+drops = 418
+intensity = 0.92
+wind = -0.24
+speed = 0.81
+tint = Color(0.818, 0.853, 1.0, 1)
+ripples = 30
+
+[editable path="Rigging/Wharf"]
+[editable path="Company/People"]

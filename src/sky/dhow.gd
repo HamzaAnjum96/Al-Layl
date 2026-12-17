@@ -149,9 +149,11 @@ func _paint_plane() -> void:
 	p("202145",[322,308,327,306,342,486,331,486])
 	p("9898db",[322,307,324,307,332,452])
 	if released<0.:l("151639",[326,310,351,342],1.45)
-	l(TAR,[331,438,352,438,347,438,347,448],2.2)
+	l(TAR,[331,438,352,438],2.2)
+	l(TAR,[347,438,347,448],1.6)
 	if lantern_on:
 		glow(LAMP,102.,"f7782f9c")
+		p("382141",[346,436,348,436,348,445,346,445])
 		p("382141",[347,445,356,449,353,463,347,469,341,463,338,449])
 		g("ffdd8a","ff8b31",[340,450,354,450,351,462,343,462])
 		box("ffffc7",345.,450.,4.,12.)
@@ -325,8 +327,13 @@ func _hull() -> void:
 		p("a74449",[244,478,304,479,385,474,325,482])
 		glow(V(329,475),102.,"d857346f",.49)
 		for x in [254.,276.,298.,320.,342.,364.]:
-			dot("f8a558",x,501.-(x-308.)*.032,1.72)
-			dot("ffce7d",x,500.-(x-308.)*.032,.62)
+			var y: float = 501.-(x-308.)*.032
+			dot("f8a558",x,y,1.72)
+			dot("ffce7d",x,y-1.,.62)
+			# Soft traces on the wet hull beneath the cabin lights.
+			g("ff8a473c","ff8a4700",[x-2,y+2,x+2,y+2,x+3,y+10,x-3,y+10])
+		p("fff1ae",[279,474,309,473,365,471,337,474,291,475])
+		p("fff4bc",[437,462,465,457,451,461,441,462])
 
 func _duck(i:int) -> float:
 	return smoothstep(.12,.62,clock-startled-.115*i) if startled>=0. else 0.
@@ -396,7 +403,30 @@ func _pennant() -> void:
 	top.append_array(lit)
 	crew.draw_colored_polygon(top,Color("ff4e39"))
 
+# Overtopping wavelets interrupt the straight waterline. Only the near lip
+# is painted over the hull, the trailing wake runs on the channel plane.
+func _wash() -> void:
+	for i in 7:
+		var phase := 1.89*clock + 2.39*i
+		var pulse := .5 + .5*sin(phase)
+		var x := 222. + 42.*i + 8.*cos(phase)
+		var y := 534. - 2.*pulse + 1.1*sin(.74*phase)
+		var width := 13. + 20.*pulse
+		var crest := 1.4 + 2.5*pulse
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(x-width,y+1),V(x-4.,y-crest),V(x+2.,y-crest*.4),
+			V(x+width,y-.4),V(x+4.,y+2.5)
+		]),Color("233882",.20+.48*pulse))
+		if i == 3 or i == 5: continue
+		var glint := Color("ffbc71") if i == 1 and lantern_on else Color("abcaff")
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(x-width*.74,y+.1),V(x-4.,y-crest),V(x-1.,y-crest*.67),
+			V(x+width*.59,y-.5),V(x-4.,y-crest*.38)
+		]),Color(glint,pulse*.64))
+
+
 func _sailors() -> void:
+	_wash()
 	_pennant()
 	for i in 2:
 		var home := _station(i)

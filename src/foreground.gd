@@ -1,6 +1,6 @@
 extends "res://src/ink.gd"
 ## Each foreground layer is a cached batch of cut-paper shapes. Move the
-## cutouts as units. Only the short-lived muzzle flash needs new geometry.
+## cutouts as units. A handful of beads and recoil accents follow the steel.
 class Cutout extends "res://src/batch/plane.gd":
 	var illustrate: Callable
 
@@ -15,6 +15,7 @@ class Cutout extends "res://src/batch/plane.gd":
 
 const CROWN := Vector2(65,101)
 const TIP := Vector2(413,-1)
+const BEAD_ROW := [-35.,-31.,-31.,-16.,-17.,-21.,-24.]
 const INK := "090a20"
 const BLACK := "060619"
 enum {MOON, RAIN, ROOFS}
@@ -37,6 +38,8 @@ var _kick := 0.
 var _focus := 0.
 var _shot := -10.
 var _smoke := Vector2.ZERO
+var _breech := Vector2.ZERO
+var _wet := false
 var _glow := GradientTexture2D.new()
 
 func _init() -> void:
@@ -72,7 +75,8 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	var scene := get_parent()
 	var light := MOON
 	if scene and "contract" in scene and scene.contract:
-		light = ROOFS if scene.contract.motif == "watch" else (RAIN if scene.stage.rain else MOON)
+		_wet = scene.stage.rain
+		light = ROOFS if scene.contract.motif == "watch" else (RAIN if scene.contract.motif == "lantern" else MOON)
 	if light != _sky:
 		_sky = light
 		for piece in get_children():
@@ -80,16 +84,19 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	var previous := _clock - _shot
 	if time < _clock:
 		_shot = -10.
-	if kick > _kick + .14 and zoom < 1.29:
+	# A heavy crate landing also shakes the view. Only a fresh shot
+	# gets a muzzle flash and a spent casing.
+	if kick>.95 and _kick<.95 and zoom < 1.29:
 		_shot = time
 		_smoke = _stock() + TIP.rotated(_pitch())
+		_breech = _stock() + Vector2(86,-31).rotated(_pitch())
 	_clock = time
 	_aim = drift
 	_kick = kick
 	_focus = smoothstep(1.,1.3,zoom)
 	visible = _focus < 1.
 	modulate.a = 1. - _focus
-	if previous <= 1.16 or _clock - _shot <= 1.16:
+	if (_wet and visible) or previous <= 1.16 or _clock - _shot <= 1.16:
 		queue_redraw()
 	if visible:
 		_pose_palm()
@@ -290,6 +297,78 @@ func _draw_glint(a: Cutout) -> void:
 	a.p(accent,[-39,-10,-32,-15,-34,-12])
 	a.oval("fff9d8",-40,-14,1.9,1.9)
 
+# Rain beads cling to the edges of the optic, briefly streak down
+# the housing and run off. Keep them attached in local coordinates.
+func _beads() -> void:
+	draw_set_transform(_optic.position,_optic.rotation)
+	for i in 7:
+		var t := fposmod(i*.459+_clock*(.42+.05*(i%4)),1.)
+		var alpha := smoothstep(0.,.26,t)*(1.-smoothstep(.82,1.,t))
+		var x := 8.+i*32.
+		var y: float = BEAD_ROW[i]
+		var slip := smoothstep(.55,1.,t)
+		var lead := V(x-slip*4.,y+slip*32.)
+		var tail := V(-.94, -1.-slip*8.)
+		var tint := Color("acebff",alpha*.79)
+		draw_line(lead+tail,lead,Color("55749b",.76*alpha),1.42,true)
+		draw_circle(lead,1.42,Color("080a2a",alpha),true,-1.,true)
+		draw_circle(lead+V(-.36,-1.1),1.09,tint,true,-1.,true)
+	draw_set_transform(_barrel.position,_barrel.rotation)
+	for i in 4:
+		var phase := fposmod(i*.37+_clock*.678,1.)
+		var alpha := smoothstep(0.,.17,phase)*(1.-smoothstep(.74,1.,phase))
+		var x := 267.+i*38.-phase*14.
+		var y := -11.+i*.42
+		p(Color("badbff",alpha*.79),[x-4.,y,x-1.,y-1.5,x+9.,y,x,y+.68])
+
+
+# A single spinning case follows the same presentation clock as the
+# weapon. Its launch point remains fixed when the view tracks a target.
+func _eject(age: float) -> void:
+	var t := age-.062
+	if t<=0. or t>.52: return
+	var drift := Vector2(-381.*t,-910.*t+2010.*t*t)
+	var roll := .57+15.6*t
+	var glint := .5+.5*sin(roll*2.32)
+	var size := 1.-.24*t
+	draw_set_transform(_breech+drift,-roll,Vector2(size,size*(.81+.21*glint)))
+	p("100d2a",[-20,-7,10,-6,14,-4,20,-4,20,4,14,4,10,6,-20,7])
+	g("ffd388","a15532",[-18,-6,9,-5,14,-3,19,-3,19,3,14,3,9,5,-18,6])
+	p("592438",[-16,2,7,2,12,1,16,2,9,5,-16,6])
+	p("8a4241",[-19,-6,-15,-6,-15,6,-19,6])
+	var y := -4.+glint*4.
+	p("ffedbf",[-14,y,-10,y-1.5,10,y-1.,11,y,-14,y+1.])
+	l("ffda84",[-19,-5,-19,4],1.45)
+	l("8e5337",[-13,-4,-13,4],1.3)
+	l("f6ba69",[18,-2,18,2],1.25)
+	if glint>.68:
+		var gleam := (glint-.68)/.32
+		draw_texture_rect(_glow,Rect2(-38,-24,48,48),false,Color(1,1,1,gleam*.74))
+		star(Color("fff1bd",gleam),-14,y,6.)
+
+
+# Trailing threads break into separate strokes as the initial gas
+# jet fans out. The recoil of the barrel never drags old smoke with it.
+func _curl(u: float, opacity: float) -> void:
+	if opacity<.01: return
+	var height := (1.-exp(-4.*u))*69.
+	draw_set_transform(_smoke+Vector2(-101.*u*u,-93.*u))
+	for band in 2:
+		var a := PackedVector2Array()
+		var b := PackedVector2Array()
+		for i in 14:
+			var t := i/13.
+			var phase := t*7.2+u*5.1+band*.87
+			var x := (31.+19.*band)*t+sin(phase)*t*(15.+31.*u)-u*t*t*71.
+			var y := -height*t
+			var width := .48+sin(t*PI)*(2.+3.*band+7.*u)*(.6+.4*cos(phase+.3))
+			a.append(V(x-width,y))
+			b.append(V(x+width,y))
+		b.reverse()
+		a.append_array(b)
+		draw_colored_polygon(a,Color("d3d8ff",opacity*(.29-.14*band)))
+
+
 func _blast() -> void:
 	var age := _clock-_shot
 	if age < 0. or age > 1.16:
@@ -311,6 +390,8 @@ func _blast() -> void:
 		p(Color("fff8df"),[0,-5,52,1,0,6])
 	var u := age/1.16
 	var fade := smoothstep(.01,.18,u)*(1.-smoothstep(.22,1.,u))
+	_eject(age)
+	_curl(u,fade)
 	var shift := Vector2(-126.*u*u, -115.*u)
 	draw_set_transform(_smoke+shift, .34*sin(5.*u), Vector2.ONE*(.49+u*1.18))
 	p(Color(.92,.72,.75,.235*fade),[-15,17,12,4,16,-14,51,-36,16,-4,21,6,2,17,-36,22])
@@ -326,4 +407,5 @@ func _blast() -> void:
 
 func _draw() -> void:
 	if raise > 0.:
+		if _wet: _beads()
 		_blast()

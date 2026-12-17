@@ -871,11 +871,39 @@ func test_wet_quay() -> void:
 	root.add_child(dry)
 	check(not dry.has_node("Bounce/WetQuay"), "Clear weather allocates no reflection strip")
 	dry.queue_free()
-	var wet = preload("res://missions/harbor/rainy.tscn").instantiate()
+	# Exercise the actual contract scenes. The reusable workshop stage stays dry.
+	var ferry = game.catalog[0].stage.instantiate()
+	root.add_child(ferry)
+	ferry.start()
+	var shower = ferry.get_node("Rain")
+	var paving = ferry.get_node("Bounce/WetQuay")
+	check(ferry.rain and shower.intensity > 0. and shower.drops > 0, "Rain on The Last Ferry")
+	for i in 120:
+		ferry.advance(1. / 60.)
+		ferry.present(Vector2.ZERO)
+		if not shower._steps.is_empty():
+			break
+	check(not shower._steps.is_empty(), "Walking on wet paving throws up a splash")
+	check(
+		shower._clock > 0.
+		and is_equal_approx(shower._clock, paving.material.get_shader_parameter("clock")),
+		"Rain and its reflections advance together"
+	)
+	ferry.start()
+	ferry.present(Vector2.ZERO)
+	check(shower._steps.is_empty() and shower._clock == 0., "Replay clears old splashes")
+	var wet = game.catalog[1].stage.instantiate()
 	root.add_child(wet)
 	wet.start()
 	var road = wet.get_node("Bounce/WetQuay")
 	var mist = wet.get_node("Rain")
+	check(
+		wet.rain and mist.intensity > shower.intensity and mist.drops > shower.drops
+		and absf(mist.wind) > absf(shower.wind),
+		"Blackout has heavier, more wind-driven rain"
+	)
+	check(mist.bank.material != shower.bank.material, "Each contract owns its rain shader state")
+	ferry.queue_free()
 	var lamp = wet.tackle.market_lamp
 	for i in 5:
 		wet.advance(1./60.)

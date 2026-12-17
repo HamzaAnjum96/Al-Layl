@@ -76,6 +76,7 @@ var resisted := 0.
 var highlight := 0.
 var limit := 0.
 var brief_time := 0.
+var _rain_strength := 0.
 var _can_inspect := false
 var _danger := false
 var result: String:
@@ -181,7 +182,12 @@ func reset(briefing := false) -> void:
 	message_time = 0.
 	controls.clear()
 	sound.reset()
-	sound.set_rain(stage.rain)
+	var shower = stage.get_node_or_null("Rain")
+	_rain_strength = (
+		shower.intensity if stage.rain and shower and "intensity" in shower else float(stage.rain)
+	)
+	sound.set_rain(stage.rain, _rain_strength)
+	film.set_shader_parameter("wet", _rain_strength)
 	sound.set_rooftop(contract.motif == "watch")
 	stage.start()
 	_process(0.)
@@ -389,6 +395,7 @@ func refresh() -> void:
 	film.set_shader_parameter("scope", smoothstep(1.05, 1.62, zoom))
 	film.set_shader_parameter("flash", smoothstep(.72, 1., shake))
 	film.set_shader_parameter("centre", screen(aim))
+	film.set_shader_parameter("clock", time)
 	hud.queue_redraw()
 
 

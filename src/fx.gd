@@ -13,6 +13,7 @@ const CELLS := {
 	"sheet":0, "scrap":2, "seal":3, "slice":6,
 	"leaf":7, "cloth":8, "sliver":9, "chip":10, "steel":10
 }
+const Fixture = preload("res://src/props/load.gd")
 const Vessel = preload("res://src/props/pot.gd")
 const GLASS_CUTS := [4, 13, 14]
 const AMBER_CUTS := [5, 15, 16]
@@ -75,21 +76,26 @@ class Hit:
 	var life := .45
 	var phase: float
 	var pieces: Array[Fragment] = []
+	var floor_y: float
 
 var _hits: Array[Hit] = []
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.
+var _wet := false
 var _halo := GradientTexture2D.new()
 var _fog := GradientTexture2D.new()
 
 # Remember the local prop instances once. A broken jar keeps its original
 # profile, so even an overlapping pair can supply the correct glaze.
 var _vessels: Array[Vessel] = []
+var _lamps: Array[Fixture] = []
 
 func _ready() -> void:
 	if get_parent() is Node2D:
+		_wet = "rain" in get_parent() and get_parent().rain
 		for child in get_parent().find_children("*", "Node2D"):
 			if child is Vessel: _vessels.append(child)
+			if child is Fixture and child.kind=="lamp": _lamps.append(child)
 
 func _broken_vessel(at: Vector2) -> Vessel:
 	var world := to_global(at)
@@ -143,14 +149,31 @@ func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 	deck = maxf(deck, at.y)
 	var clay := AMBER_CUTS
 	var scale_factor := 1.
+	var amber := false
+	if kind == "lamp":
+		# Match the actual suspension so a rooftop lens stays silver
+		# regardless of weather. Sparks land on the fixture’s own deck.
+		for lamp in _lamps:
+			if not is_instance_valid(lamp) or not lamp.smashed: continue
+			var apron: Node2D = lamp.get_parent()
+			var stride := lamp.scale.abs()
+			var local := (apron.to_local(to_global(at))-lamp.at).rotated(-lamp.angle)/stride
+			if (local*Vector2(1.,.66)).length_squared()>34.*34.: continue
+			amber = true
+			scale_factor = stride.x
+			if floor_y==INF:
+				var foot := Vector2(lamp.at.x,lamp.floor_y)
+				deck = maxf(at.y,to_local(apron.to_global(foot)).y)
+			break
 	if kind == "pot":
 		var jar := _broken_vessel(at)
 		if jar:
 			if not jar.glaze: clay = COBALT_CUTS
-			scale_factor = clampf(jar.scale.x,.61,1.18)
+			scale_factor = clampf(absf(jar.scale.x),.61,1.18)
 			if floor_y == INF: deck = to_local(jar.global_position).y
 	var hit := Hit.new()
 	hit.point = at
+	hit.floor_y = deck
 	hit.kind = kind if SPRAY.has(kind) else "stone"
 	hit.phase = _rng.randf()*TAU
 	match hit.kind:
@@ -171,6 +194,7 @@ func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 			f.spin = _rng.randf_range(5.,14.)*(-1. if i%2 else 1.)
 			f.size = layer[3]*_rng.randf_range(.54,1.36)
 			if f.style == "clay": f.size *= scale_factor
+			if f.style=="glass" and amber: f.size *= 1.61*scale_factor
 			var speed: float = layer[2]*_rng.randf_range(.56,1.24)
 			var angle: float = ((i+_rng.randf())/layer[1]-.5)*4.05
 			f.velocity = Vector2.UP.rotated(angle)*speed
@@ -210,6 +234,7 @@ func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 					f.gravity *= 1.41
 					f.land_on(deck-at.y,_rng.randf_range(.13,.32))
 				"juice": f.life *= .68
+			if f.style=="glass" and amber: f.style = "amber"
 			hit.pieces.append(f)
 			hit.life = maxf(hit.life,f.life)
 	if _hits.size()>=MAX_HITS: _hits.pop_front()
@@ -223,6 +248,10 @@ func _draw() -> void:
 			"air": _tracer(hit)
 			"water": _splash(hit)
 			"crate", "pot", "stone", "wood", "lamp": _dust(hit)
+		if _wet:
+			if hit.kind=="crate": _wash(hit)
+			if hit.kind in ["metal","lamp","glass"]: _skate(hit)
+		if hit.kind=="lamp": _snuff(hit)
 		for f in hit.pieces:
 			if hit.age<f.life: _piece(hit.point,hit.age,f)
 		if hit.kind not in ["air","water","body"]: _flash(hit)
@@ -324,16 +353,24 @@ func _piece(origin:Vector2, age:float, f:Fragment) -> void:
 		var direction := (f.velocity+Vector2.DOWN*f.gravity*age).normalized()
 		if bounce>0.: direction = Vector2(direction.x,-absf(direction.y)).normalized()
 		if f.style=="spark":
-			_glow(Vector2.ZERO,size*2.65,fade*.87)
-			_blade(-direction*size*(4.-3.*u),direction*size*.38,size*.243,Color(EMBER,fade))
-			_blade(-direction*size*1.36,direction*size*.5,size*.137,white)
+			var speed := (f.velocity+Vector2.DOWN*f.gravity*age).length()
+			var trail := minf(age,.061)*speed*(1.-u)
+			_glow(Vector2.ZERO,size*2.9,fade*.8)
+			var tail := -direction*(trail+size*.7)
+			_blade(tail,direction*size*.38,size*.227,Color(EMBER,fade))
+			_blade(tail*.58,direction*size*.5,size*.137,white)
+			# One reflected cut on the glaze when sparks skim wet stone.
+			if _wet and p.y>origin.y+f.ground-23.:
+				var gleam := fade*smoothstep(-23.,0.,p.y-origin.y-f.ground)
+				draw_set_transform(Vector2(p.x,2.*(origin.y+f.ground)-p.y+5.))
+				_blade(Vector2(-9.,1.),Vector2(6.,-1.),1.,Color(SUN,.71*gleam))
 		else:
 			var spray := white if f.style=="drop" else Color(EMBER,fade)
 			_blade(-direction*size,direction*size*.45,size*.31,spray)
 		return
 	# A glint follows a rolling bevel. Shards stop catching light as they land.
 	var tilt := sin(f.phase+elapsed*f.spin)
-	if f.style=="glass" and size>9.:
+	if f.style in ["glass","amber"] and size>9.:
 		var flash := smoothstep(.922,1.,absf(tilt))*fade*(1.-landed)
 		if flash>.02:
 			draw_set_transform(p,.27)
@@ -345,10 +382,25 @@ func _piece(origin:Vector2, age:float, f:Fragment) -> void:
 	var stretch := Vector2(lerpf(width,.87,landed),1.-.61*landed)
 	if f.style == "fiber":
 		stretch = Vector2(1.48-.64*u,.55+.22*tilt)
-	elif f.style == "glass":
+	elif f.style in ["glass","amber"]:
 		stretch.x = lerpf(.55+.45*absf(tilt),.96,landed)
 	elif f.style == "clay":
 		stretch.x = maxf(.64,stretch.x)
+	if f.style=="amber":
+		# Thin gilt trim and a satin reverse. Shards cool as they tumble.
+		var hot := 1.-smoothstep(.04,.57,age)
+		if hot>.04:
+			draw_set_transform(p)
+			_glow(Vector2.ZERO,size*1.8,.55*hot*fade)
+		draw_set_transform(p,roll,stretch*size)
+		var edge := Color("91627b").lerp(IVORY,.26+.74*hot)
+		var face := Color("4c2746").lerp(Color("ff9d28"),hot)
+		if tilt>0.: face=face.lerp(SUN,.19+.28*hot)
+		var tip := .45*sin(f.phase)
+		_cut(Color(face,.89*fade),[-.39,-.75,.43,-.46,tip,.92,-.28,-.14])
+		_cut(Color(edge,fade),[-.39,-.75,.43,-.46,.34,-.31,-.22,-.48])
+		_cut(Color(edge,fade),[.43,-.46,tip,.92,.23,-.27])
+		return
 	draw_set_transform(p,roll,stretch*size)
 	var index := f.cell
 	if f.style=="sheet" and tilt<0.: index = 1
@@ -357,6 +409,93 @@ func _piece(origin:Vector2, age:float, f:Fragment) -> void:
 	var color := tint if f.style in ["steel","chip","cloth"] else Color(Color.WHITE,fade)
 	draw_texture_rect_region(FRAGMENTS,Rect2(-1.,-1.,2.,2.),rect,color)
 
+# A bent double ribbon over the wick. Build a single strip in age
+# coordinates so every frame shows the same curl at the same time.
+func _snuff(h: Hit) -> void:
+	var t := h.age
+	if t<.042 or t>1.04: return
+	var u := (t-.042)/.998
+	var fade := smoothstep(0.,.09,u)*(1.-smoothstep(.38,1.,u))
+	var heat := 1.-smoothstep(.04,.33,t)
+	var body := Color("151337").lerp(Color("ee602e"),heat)
+	var rim := Color("9ea6dd").lerp(SUN,heat)
+	var span := 80.*(1.-exp(-5.*u))
+	var climb := 36.*u*u
+	draw_set_transform(h.point)
+	for strand in 2:
+		var poly := PackedVector2Array()
+		var other := PackedVector2Array()
+		for i in 14:
+			var s := i/13.
+			var y := climb+s*span
+			var phase := h.phase+8.2*s-5.7*t+strand*.65
+			var x := sin(phase)*(3.+s*13.)-wind*y*y*.006
+			var width := (.6+sin(s*PI)*(.58+.42*cos(phase))*(10.+8.*u))
+			x += strand*width*.36
+			poly.append(Vector2(x-width,-y))
+			other.append(Vector2(x+width*(1.-strand*1.65),-y))
+		other.reverse()
+		poly.append_array(other)
+		draw_colored_polygon(poly,Color(body,fade*.67) if strand==0 else Color(rim,fade*.55))
+	# The last few flecks rise with the smoke instead of exploding outward.
+	for i in 4:
+		var q := (t-.04-i*.067)/.6
+		if q<=0. or q>=1.: continue
+		var pos := Vector2(18.*q*sin(h.phase+i*4.+q*3.)-wind*31.*q*q,-q*(52.+i*12.))
+		var alpha := sin(q*PI)
+		_glow(pos,9.,alpha)
+		_blade(pos+Vector2(-1.,3.),pos+Vector2(1.,-2.),1.,Color(SUN,alpha))
+
+
+# Animate a broken glint on the plane of the quay. A hit against a
+# lantern above this plane is wider and weaker than a strike on a tire.
+func _skate(h: Hit) -> void:
+	if h.age>.28 or h.point.y<260.: return
+	var u := h.age/.28
+	var level := clampf((h.floor_y-h.point.y)/355.,0.,1.)
+	var alpha := (1.-smoothstep(.03,1.,u))*(1.-.35*level)
+	var origin := Vector2(h.point.x,h.floor_y+5.+21.*level)
+	draw_set_transform(origin, -.038,Vector2(1.,.19))
+	_glow(Vector2.ZERO,102.-31.*u,alpha*.89)
+	draw_set_transform(origin,-.038)
+	for i in 7:
+		var seed_value := h.phase+i*13.7
+		var offset := Vector2(sin(seed_value)*(27.+3.*i),i*4.-11.)
+		var width := (19.+15.*cos(seed_value*6.1))*(1.-u*.88)
+		_blade(offset-Vector2.RIGHT*width,offset+Vector2.RIGHT*width,1.8-i*.11,Color(SUN,alpha*.74))
+
+
+# The load displaces water at the two corners of its base. Horizontal
+# sheets break into a few droplets, then into a thin ring on the ground.
+func _wash(h: Hit) -> void:
+	if h.age>.65: return
+	var u := h.age/.65
+	var reach := 1.-(1.-u)*(1.-u)
+	for side in [-1.,1.]:
+		draw_set_transform(h.point+Vector2(80.*side,0.),-.042,Vector2(side,1.))
+		var fade := 1.-smoothstep(.09,.63,u)
+		if fade>.001:
+			var lip := 10.+71.*reach
+			# Scale the whole crest together. Fixed troughs would cross
+			# the angled tips as the sheet settles in its last few frames.
+			var height := 4.+22.*sin(u*PI/.62)
+			_cut(Color(SEA,.61*fade),[-20,2,0,-height*.12,lip*.46,-height*.36,lip*.86,-height,
+				lip*.69,-height*.37,lip,-height*.57,lip*.76,-height*.12,lip*1.24,-height*.17,lip*.85,3])
+			_blade(Vector2(-20,0),Vector2(lip*1.55,1.),2.15,Color(IVORY,.88*fade))
+			_blade(Vector2(-8,-1),Vector2(lip*.8,-height*.88),1.34,Color(SEA,fade))
+		for i in 7:
+			var k: float = h.phase+i*4.31+side
+			var t := u/(.67+.22*sin(k))
+			if t>=1.: continue
+			var p := Vector2(t*(72.+48.*cos(k*1.46)),4.*t*(t-1.)*(21.+19.*sin(k)))
+			var trail := Vector2(3.,(2.*t-1.)*5.)
+			_blade(p-trail,p+trail,1.55,Color(IVORY,.85*(1.-t*t)))
+		var r := reach*84.
+		var rim := Color(SEA,.71*(1.-u))
+		_blade(Vector2(0.,6.),Vector2(r+52.,9.),1.27,rim)
+		_blade(Vector2(r*.2,-1.),Vector2(r+71.,2.),.86,rim)
+
+
 func _dust(h:Hit) -> void:
 	# Heavy boxes kick up rolling banks along the ground. Plaster and clay
 	# leave a smaller rising puff. An extinguished lamp trails dark smoke.
@@ -364,8 +503,11 @@ func _dust(h:Hit) -> void:
 	var smoke := h.kind=="lamp"
 	var lifetime := 1.04 if heavy or smoke else .68
 	if h.age>=lifetime: return
-	var a := Color("1a1744") if smoke else Color("5e548d")
+	var a := Color("1a1744") if smoke else Color("706a9b")
 	var b := Color("514c78") if smoke else Color("ec976d")
+	if _wet and heavy:
+		a = Color("374178")
+		b = Color("a2a4c9")
 	var spread_scale := 1. if heavy else (.46 if h.kind=="wood" else .65)
 	for i in (11 if heavy else 6):
 		var u := (h.age-.013*i)/(lifetime-.013*i)
@@ -378,7 +520,7 @@ func _dust(h:Hit) -> void:
 			pos.x = (i-5)*spread*16.
 			pos.y = -u*(31.+30.*cos(phase))
 		if smoke:
-			pos.x *= .32
+			pos.x = pos.x*.32-wind*58.*u*u
 			pos.y -= 85.*u
 		var radius := (5.+spread*25.+7.*cos(phase))*spread_scale
 		draw_set_transform(h.point+pos*spread_scale,.29*sin(phase+u*3.),Vector2(1.23,.86)*radius)

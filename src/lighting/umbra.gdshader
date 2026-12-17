@@ -13,8 +13,11 @@ void vertex() {
 
 void fragment() {
 	vec2 p = SCREEN_UV;
-	vec2 v = SCREEN_PIXEL_SIZE * (.36+.39/view.z);
-	vec3 mask = textureLod(silhouettes,p,0.0).rgb * .4;
+	// Flatten first, then soften the penumbra in stage units. A planted
+	// foot stays sharp even at high magnification.
+	vec3 core = textureLod(silhouettes,p,0.0).rgb;
+	vec2 v = SCREEN_PIXEL_SIZE * (.33+.61/view.z);
+	vec3 mask = core * .4;
 	mask += .15 * (textureLod(silhouettes,p + vec2(v.x,-v.y),0.0).rgb +
 		textureLod(silhouettes,p - vec2(v.x,-v.y),0.0).rgb +
 		textureLod(silhouettes,p + v,0.0).rgb +
@@ -23,6 +26,7 @@ void fragment() {
 	float warmth = mask.g / coverage;
 	float distance = max(0.,y - (mask.b/coverage * 300. + 500.));
 	float spread = smoothstep(.0,69.,distance);
-	vec3 shade = mix(vec3(.039,.022,.151),vec3(.197,.038,.152),warmth);
-	COLOR = vec4(shade + vec3(.064,.027,.05)*spread,mask.r*(1.-.51*spread));
+	mask = mix(core,mask,.54+.46*spread);
+	vec3 shade = mix(vec3(.021,.017,.128),vec3(.142,.019,.118),warmth);
+	COLOR = vec4(shade + vec3(.064,.027,.05)*spread,mask.r*(1.-.41*spread));
 }

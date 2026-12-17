@@ -10,6 +10,7 @@ rain = true
 [node name="Harbor" parent="Waterfront" index="0"]
 moon = Vector2(421,162)
 radius = 39.0
+storm = 1.0
 zenith = Color(0.026,0.052,0.136,1)
 lapis = Color(0.063,0.346,0.48,1)
 haze = Color(0.38,0.73,0.72,1)
@@ -40,6 +41,11 @@ position = Vector2(191,710)
 
 [node name="Rain" parent="." index="11" instance=ExtResource("3")]
 z_index = 3
+drops = 494
+intensity = 1.12
+wind = -0.43
+speed = 1.03
+ripples = 39
 
 [editable path="Rigging/Wharf"]
 [editable path="Company/People"]

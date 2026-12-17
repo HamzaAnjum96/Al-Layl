@@ -27,6 +27,10 @@ const BOW := Ship.BOW
 	set(value):
 		haze = value
 		_preview()
+@export_range(0.,1.) var storm := .28:
+	set(value):
+		storm = value
+		_preview()
 @export_group("Depth")
 @export_range(0.,2.) var parallax := .68
 @export var berth := Vector2.ZERO:
@@ -34,6 +38,8 @@ const BOW := Ship.BOW
 		berth = value
 		_preview()
 
+@onready var front = $StormFront
+@onready var rays = $MoonRays
 @onready var stream: Node2D = $SkyAndWater
 @onready var stars: Node2D = $Stars
 @onready var wind: Node2D = $Ribbons
@@ -66,6 +72,11 @@ func _background() -> void:
 
 func _preview() -> void:
 	if not is_instance_valid(dhow):return
+	front.squall = storm
+	rays.squall = storm
+	stars.modulate.a = 1. - .82 * storm
+	wind.modulate = Color.WHITE.lerp(Color("8ec6ff8a"),storm)
+	sky.set_shader_parameter("squall",storm)
 	stars.set("exclusion", Vector3(moon.x,moon.y,radius+19.))
 	sky.set_shader_parameter("zenith",zenith)
 	sky.set_shader_parameter("sky_blue",lapis)
@@ -81,16 +92,25 @@ func update_scene(time:float, drift:Vector2) -> void:
 	if not is_instance_valid(dhow):return
 	drift *= parallax
 	var breeze := Vector2(-51.*sin(time*.039),0.)
+	front.update_scene(time,drift)
+	rays.update_scene(time,drift)
+	for plane in [district,shore,dhow]:
+		plane.material.set_shader_parameter("clock",time)
 	stars.position = drift*Vector2(26.,10.)
 	wind.position = breeze + drift*Vector2(24.,9.)
 	mist.position = drift*Vector2(21.,0.)
 	district.position = drift*Vector2(15.,0.)
 	shore.position = drift*Vector2(9.,0.)
-	dhow.position = berth + drift*Vector2(5.,1.)+Vector2(5.5*sin(.4*time),1.72*sin(1.23*time))
+	# Pitch around the waterline so the hull doesn't skate across its
+	# reflection. The rigging and both crew inherit this same transform.
+	var keel := Vector2(345.,534.)
+	var swell := berth + drift*Vector2(5.,1.) + Vector2(5.5*sin(.4*time),1.72*sin(1.23*time))
+	var pitch := (.004+.001*storm)*sin(1.28*time) + .0017*sin(2.46*time)
+	dhow.transform = Transform2D(pitch,swell + keel - keel.rotated(pitch))
 	birds.position = drift*Vector2(14.,4.)
 	sky.set_shader_parameter("seconds",time)
 	sky.set_shader_parameter("moon",moon+stars.position)
-	sky.set_shader_parameter("mooring",dhow.position)
+	sky.set_shader_parameter("mooring",swell)
 	sky.set_shader_parameter("arcade_shift",shore.position.x)
 	dhow.update_scene(time)
 	if startled < 0. or clock - startled < 3.:birds.queue_redraw()
@@ -106,10 +126,10 @@ func reset() -> void:
 	birds.queue_redraw()
 
 func boat_hit(point:Vector2) -> bool:
-	return not dhow.hit(point-dhow.position).is_empty()
+	return not dhow.hit(dhow.transform.affine_inverse()*point).is_empty()
 
 func strike(point:Vector2) -> String:
-	var kind := dhow.strike(point-dhow.position)
+	var kind := dhow.strike(dhow.transform.affine_inverse()*point)
 	if kind=="lamp":sky.set_shader_parameter("deck_light",false)
 	return kind
 

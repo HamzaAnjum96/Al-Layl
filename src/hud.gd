@@ -1,11 +1,5 @@
-extends "res://src/ui/heraldry.gd"
+extends "res://src/ui/drawing.gd"
 ## The dial and buttons stay outside the magnified world.
-const HEAD = preload("res://art/Head.ttf")
-const FONT = preload("res://art/Text.ttf")
-const GOLD := Color("ffe2a2")
-const PALE := Color("ffedc6")
-const BLUE := Color("100e29f5")
-const RED := Color("ff5141")
 const FIRE := Vector2(1512, 813)
 const SCOPE := Vector2(1369, 825)
 const PAUSE := Vector2(1541, 54)
@@ -23,7 +17,6 @@ const OPEN_BOOK := Rect2(908, 19, 260, 101)
 const SKIP := Rect2(30, 127, 260, 82)
 const SOUND := Rect2(788, 19, 106, 101)
 const RETURN := Rect2(45, 23, 322, 100)
-const ACCENT := Color("ffbc57")
 var game
 
 
@@ -101,65 +94,16 @@ func _menu_action(at: Vector2) -> String:
 func _play_action(at: Vector2) -> String:
 	if game.can_skip() and SKIP.has_point(at):
 		return "skip"
-	if at.distance_to(PAUSE) < 59. or _objective().grow(8.).has_point(at):
+	var objective := _objective()
+	if at.distance_to(PAUSE) < 59. or objective.grow(8.).has_point(at):
+		return "pause"
+	if _timer_visible() and at.distance_to(_timer_position(objective)) < 40.:
 		return "pause"
 	if at.distance_to(FIRE) < 80.:
 		return "fire"
 	if at.distance_to(SCOPE) < 70.:
 		return "zoom"
 	return "aim"
-
-
-func label(
-	msg: String, at: Vector2, size: int, c: Color = PALE, font: Font = HEAD, shadow := false
-) -> void:
-	var where := at - V(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x * .5, 0)
-	if shadow:
-		draw_string_outline(
-			font, where, msg, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color("140e26ad")
-		)
-	draw_string(font, where, msg, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
-
-
-func panel(bounds: Rect2, cut: float, fill: Color, stroke: Color, w := 2.) -> void:
-	var a := bounds.position.x
-	var b := bounds.position.y
-	var x := bounds.end.x
-	var y := bounds.end.y
-	var line := pts(
-		[
-			a + cut,
-			b,
-			x - cut,
-			b,
-			x,
-			b + cut,
-			x,
-			y - cut,
-			x - cut,
-			y,
-			a + cut,
-			y,
-			a,
-			y - cut,
-			a,
-			b + cut
-		]
-	)
-	draw_colored_polygon(line, fill)
-	line.append(line[0])
-	draw_polyline(line, stroke, w, true)
-
-
-func circle(at: Vector2, r: float, c: Color, w: float = 2.) -> void:
-	draw_arc(at, r, 0., TAU, 160, c, w, true)
-
-
-func diamond(at: Vector2, s: float, c: Color) -> void:
-	var a := at.x
-	var b := at.y
-	l(c, [a - s, b, a, b - s, a + s, b, a, b + s, a - s, b], 1.8)
-	star(c, a, b, s * .56)
 
 
 func reticle() -> void:
@@ -206,16 +150,27 @@ func reticle() -> void:
 				true
 			)
 	if z > .001:
-		var ink := Color(.03, .019, .069, z)
+		var ink := Color(.018, .018, .061, .94 * z)
+		var hint := Color(.91, .82, .61, .53 * z)
+		var inner: float = 15. + game.shake * 12.
 		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			draw_line(at + dir * 11., at + dir * 541., ink, 2.45, true)
-			var normal: Vector2 = dir.orthogonal()
+			var n: Vector2 = dir.orthogonal()
+			var tip: Vector2 = at + dir * inner
+			draw_line(tip + n * 1.22, at + dir * 516. + n * 1.2, hint, 1., true)
+			draw_line(tip, at + dir * 530., ink, 2., true)
 			for i in range(1, 10):
-				var mark: Vector2 = at + dir * 56. * i
-				var span := 10. if i % 2 == 0 else 6.
-				draw_line(mark + normal * span, mark - normal * span, ink, 2., true)
-		draw_circle(at, 7.7, Color(.18, .02, .06, z), true, -1, true)
-		draw_circle(at, 5.8, Color(1., .06, .053, z), true, -1, true)
+				var mark: Vector2 = at + dir * 52. * i
+				var span := 9. if i % 2 == 0 else 5.
+				draw_line(mark + n * span, mark - n * span, ink, 2., true)
+			var bar: Vector2 = at + dir * 508.
+			draw_colored_polygon(
+				PackedVector2Array([bar - dir * 123., bar + n * 4., bar - n * 4.]), ink
+			)
+			for k in [-1., 1.]:
+				draw_line(bar + dir * 18. + n * k * 7., bar + n * k * 7., hint, 1.5, true)
+		draw_circle(at, 6.3, ink, true, -1, true)
+		draw_circle(at, 4.6, Color(1., .10, .06, z), true, -1, true)
+		draw_circle(at - V(.8, 1.), 1.55, Color(1., .87, .48, z), true, -1, true)
 	if z < 1.:
 		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var a: Vector2 = at + dir * (9. + game.shake * 16.)
@@ -225,87 +180,77 @@ func reticle() -> void:
 		draw_circle(at, 1.75, Color(1., .91, .71, 1. - z), true, -1, true)
 
 
-func left(
-	msg: String, x: float, y: float, size: int, color: Color = PALE, font: Font = HEAD, width := -1.
-) -> void:
-	draw_string(font, V(x, y), msg, HORIZONTAL_ALIGNMENT_LEFT, width, size, color)
-
-
-func shade(top: bool, strength := 1.) -> void:
-	var y := 0. if top else 900.
-	var edge := 206. if top else 590.
-	var middle := 70. if top else 750.
-	var solid := Color("060922")
-	var a := Color(solid, strength)
-	var b := Color(solid, strength * .84)
-	var c := Color(solid, 0.)
-	if top:
-		g(a, b, [0, y, 1600, y, 1600, middle, 0, middle])
-	else:
-		g(b, a, [0, middle, 1600, middle, 1600, y, 0, y])
-	if top:
-		g(b, c, [0, middle, 1600, middle, 1600, edge, 0, edge])
-	else:
-		g(c, b, [0, edge, 1600, edge, 1600, middle, 0, middle])
-
-
-func crest(at: Vector2, size: float) -> void:
-	for i in 2:
-		draw_set_transform(at, i * PI / 4., Vector2.ONE * size)
-		l(GOLD, [-28, -28, 28, -28, 28, 28, -28, 28, -28, -28], 1.8)
-	draw_set_transform(at, 0., Vector2.ONE * size)
-	var outer := PackedVector2Array()
-	for i in 37:
-		outer.append(Vector2.from_angle(lerpf(-1.83, .31, i / 36.) - TAU * i / 36.) * 20.)
-	var a := outer[0]
-	var b := outer[-1]
-	for i in range(1, 24):
-		var u := i / 24.
-		outer.append(b.lerp(a, u) + V(-7., 7.) * (4. * u * (1. - u)))
-	draw_colored_polygon(outer, GOLD)
-	star(GOLD, 9, -10, 6.)
-	draw_set_transform(Vector2.ZERO)
-
-
-func chevron(at: Vector2, s: float, color: Color) -> void:
-	draw_polyline(
-		PackedVector2Array([at + V(-6 * s, -12), at + V(6 * s, 0), at + V(-6 * s, 12)]),
-		color,
-		3.,
-		true
-	)
-
-
 func primary(text: String, action: String) -> void:
 	var r := CONTINUE if game.paused else RESUME
 	var held: bool = game.held == action
-	var tint := Color("edac54") if held else GOLD
-	panel(r, 18., tint, PALE, 2.)
-	panel(r.grow(-7.), 14., Color.TRANSPARENT, Color("a45f33a3"), 1.5)
-	label(text, r.get_center() + V(-11., 11.), 31, BLUE)
-	chevron(r.end - V(37, 44), 1., BLUE)
+	var t: float = game.brief_time if game.readying else game.finish
+	var center := r.get_center()
+	glow(center, r.size.x * .95, "ffb22f25", .37)
+	panel(Rect2(r.position + V(0, 5), r.size), 19., Color("6f331d"), Color("070819ef"), 4.)
+	if held:
+		r.position.y += 4.
+	var x := r.position.x
+	var y := r.position.y
+	var b := r.end
+	plate(r, 19., CREAM, Color("eba353") if held else Color("ffc367"), false)
+	g(
+		"fff4c6",
+		"ffd98d12",
+		[
+			x + 1,
+			y + 19,
+			x + 19,
+			y + 1,
+			b.x - 19,
+			y + 1,
+			b.x - 1,
+			y + 19,
+			b.x - 1,
+			b.y - 19,
+			b.x - 19,
+			b.y - 1,
+			x + 19,
+			b.y - 1,
+			x + 1,
+			b.y - 19
+		]
+	)
+	panel(r.grow(-7.), 15., Color.TRANSPARENT, Color("98532db0"), 1.7)
+	if not held:
+		var q := V(x + 22. + (r.size.x - 44.) * (.5 + .5 * sin(t * 1.15 - 1.1)), y + 1.)
+		glow(q, 43., "fff7c592", .44)
+		star(Color("fffade"), q.x, q.y, 7.)
+	label(text, r.get_center() + V(-11., 12.), 36, DARK)
+	chevron(V(b.x - 37, r.get_center().y), 1., BLUE)
 
 
-func _fitted(msg: String, x: float, y: float, size: int, c: Color, font: Font, w: float) -> void:
-	var pixels := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	left(msg, x, y, mini(size, floori(w * size / maxf(1., pixels))), c, font, w)
+func _secondary(rect: Rect2, title: String, action: String, tint := GOLD, back := false) -> void:
+	var focus: bool = game.held == action
+	plate(rect, 15., tint if focus else Color(tint, .68), Color("353051") if focus else BLUE)
+	var c := rect.get_center()
+	if back:
+		chevron(V(rect.position.x + 29., c.y), -1., tint)
+	label(title, c + V(14. if back else 0., 10.), 28, tint, FONT)
 
 
 func _band() -> void:
-	shade(false, 1.)
-	g("0c0c2d4a", "07071af9", [0, 720, 1130, 708, 1600, 685, 1600, 900, 0, 900])
-	l("ebbf735c", [0, 735, 141, 735, 169, 711, 1077, 711, 1112, 732, 1600, 732], 1.7)
-	g("d9b76b88", "d9b76b00", [187, 710, 1100, 710, 1100, 712, 187, 712], 0)
+	shade(false, .89)
+	g("0e14386b", "060821fc", [0, 718, 147, 718, 169, 702, 1600, 702, 1600, 900, 0, 900])
+	l("e5b76d88", [0, 718, 147, 718, 169, 702, 1600, 702], 1.7)
+	filigree(184., 702., 470.)
+	filigree(1530., 702., -271.)
+	glow(V(110, 805), 195., "3453bd40", .56)
 
 
 func _arrows(n: int, total: int) -> void:
+	socket(PREV.get_center(), 35., GOLD, game.held == "prev")
+	socket(NEXT.get_center(), 35., GOLD, game.held == "next")
 	chevron(PREV.get_center(), -1., GOLD)
 	chevron(NEXT.get_center(), 1., GOLD)
 	label("%02d  /  %02d" % [n, total], V(1376, 80), 28, PALE, FONT)
 
 
-func _sound_icon() -> void:
-	var c := SOUND.get_center()
+func _sound_icon(c: Vector2) -> void:
 	draw_set_transform(c)
 	p(GOLD, [-22, -6, -13, -6, -2, -16, -2, 16, -13, 6, -22, 6])
 	if game.muted:
@@ -319,6 +264,12 @@ func _sound_icon() -> void:
 
 func _book_icon() -> void:
 	var c := OPEN_BOOK.get_center()
+	plate(
+		Rect2(c - V(128, 35), V(256, 70)),
+		14.,
+		GOLD,
+		Color("373558") if game.held == "book" else BLUE
+	)
 	for i in [-1., 1.]:
 		draw_set_transform(c + V(-83., 0.), 0., V(i, 1))
 		l(GOLD, [0, 16, 0, -12, 7, -15, 20, -15, 20, 12, 8, 12, 0, 16], 2.4)
@@ -327,22 +278,23 @@ func _book_icon() -> void:
 
 
 func intro() -> void:
-	shade(true, .83)
-	crest(V(84, 75), 1.1)
-	left("Al Layl", 145, 94, 56)
-	_sound_icon()
+	shade(true, .74)
+	crest(V(82, 74), 1.1)
+	left("Al Layl", 146, 94, 58)
+	socket(SOUND.get_center(), 35., GOLD, game.held == "mute")
+	_sound_icon(SOUND.get_center())
 	if not game.preview:
 		_book_icon()
 		if game.catalog.size() > 1:
 			_arrows(game.selection + 1, game.catalog.size())
 	_band()
 	var slide := 1. - smoothstep(0., .39, game.brief_time)
-	insignia(V(109, 802), .92 - .18 * slide, game.contract.motif, game.brief_time)
-	_fitted(game.contract.title, 217 + 48. * slide, 792, 65, PALE, HEAD, 718.)
-	_fitted(game.contract.brief, 219, 849 + 19. * slide, 29, Color("f6f0eb"), FONT, 994.)
-	var n: int = game.contract.solution_count()
-	for i in mini(n, 6):
-		tick_mark(V(1184. - (mini(n, 6) - 1 - i) * 39., 773), i < game.solutions.size())
+	insignia(V(110, 801), .98 - .19 * slide, game.contract.motif, game.brief_time)
+	_fitted(game.contract.title, 216 + 48. * slide, 793, 64, PALE, HEAD, 737.)
+	_fitted(game.contract.brief, 218, 849 + 19. * slide, 30, Color("fcf1de"), FONT, 997.)
+	var n: int = mini(game.contract.solution_count(), 6)
+	for i in n:
+		tick_mark(V(1181. - (n - 1 - i) * 44., 772), i < game.solutions.size(), 1.14)
 	primary("Begin", "start")
 
 
@@ -356,6 +308,31 @@ func _caption(mission, found: Dictionary) -> String:
 	return mission.objective
 
 
+# Tiny weather loops over each print are tied to book time only.
+func _print_weather(top: Vector2, motif: String) -> void:
+	var t: float = game.book_age
+	if motif == "watch":
+		for i in 11:
+			var at := top + V(73 + posmod(i * 131, 315), 18 + posmod(i * 97, 67))
+			var value := .5 + .5 * sin(2.6 * t + i * 1.7)
+			star(Color(CREAM, .25 + value * .62), at.x, at.y, 1.3 + value * 4.2)
+	else:
+		var heavy := motif == "lantern"
+		for i in 38 if heavy else 26:
+			var f := fposmod(t * (1.41 if heavy else 1.17) * (1. + i % 4 * .19) + i * .756, 1.)
+			var start := (
+				top
+				+ V(
+					14. + fposmod(415. * i * .618 - 212. * f * (.49 if heavy else .26), 415.),
+					4. + f * 205.
+				)
+			)
+			var a := (.21 + .28 * (i % 3) * .5) * sin(PI * f)
+			draw_line(
+				start, start + V(-8. if heavy else -4., 16.), Color(.76, .9, 1., a), 1.55, true
+			)
+
+
 func _book_entry(index: int, found: Dictionary) -> void:
 	var bounds := tile_rect(index % 3)
 	var delay: float = (index % 3) * .04
@@ -364,35 +341,50 @@ func _book_entry(index: int, found: Dictionary) -> void:
 	var mission = game.catalog[index]
 	var chosen: bool = game.held == "pick_%d" % index
 	var border := GOLD if chosen or index == game.selection else Color("9c896b")
-	panel(bounds.grow(5.), 13., Color("24204b") if chosen else Color("0b0c28"), border, 2.)
+	var center := top + V(224., 0.)
+	if index == game.selection:
+		glow(center + V(0, 200), 441., "5573ea5a")
+	plate(bounds.grow(6.), 14., border, Color("24204b") if chosen else Color("090c26"), false)
+	g(
+		"232851",
+		"14103200",
+		[top.x, top.y + 235, top.x + 448, top.y + 235, top.x + 448, top.y + 570, top.x, top.y + 570]
+	)
+	filigree(top.x + 194, top.y + 565, -121., Color(border, .7))
+	filigree(top.x + 254, top.y + 565, 121., Color(border, .7))
+	star(border, center.x, top.y + 565, 9.)
 	panorama(top, mission.motif)
+	_print_weather(top, mission.motif)
+	glow(center + V(0, 233), 144., "ff872830")
 	box(border, top.x, top.y + 233, 448, 2)
 	insignia(top + V(224, 233), .71, mission.motif, game.brief_time)
-	var center := top + V(224, 0)
+
 	var state := (
 		"MASTERED"
 		if found.size() == mission.solution_count()
 		else "CLEARED" if not found.is_empty() else "CONTRACT"
 	)
-	label("%s   %02d" % [state, index + 1], center + V(0, 338), 24, ACCENT, FONT)
+	label("%s   %02d" % [state, index + 1], center + V(0, 333), 25, ACCENT, FONT)
 	var w := HEAD.get_string_size(mission.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 49).x
-	label(mission.title, center + V(0, 405), mini(49, floori(410. * 49. / maxf(w, 1.))))
+	label(mission.title, center + V(0, 396), mini(49, floori(410. * 49. / maxf(w, 1.))))
 	var n: int = mission.solution_count()
 	if n <= 8:
 		for j in n:
-			tick_mark(center + V((j - (n - 1) * .5) * 47., 454), j < found.size(), 1.19)
+			tick_mark(center + V((j - (n - 1) * .5) * 47., 443), j < found.size(), 1.19)
 	else:
 		label("%d / %d" % [found.size(), n], center + V(0, 462), 26, GOLD, FONT)
 	var caption := _caption(mission, found)
 	draw_multiline_string(
-		FONT, top + V(27, 522), caption, HORIZONTAL_ALIGNMENT_CENTER, 394., 25, 2, Color("e1d9cf")
+		FONT, top + V(27, 504), caption, HORIZONTAL_ALIGNMENT_CENTER, 394., 26, 2, Color("e1d9cf")
 	)
 
 
 func ledger() -> void:
-	box("060720eb", 0, 0, 1600, 900)
-	chevron(V(60, 70), -1., GOLD)
-	left("Back", 87, 81, 30, GOLD, FONT)
+	box("060720f0", 0, 0, 1600, 900)
+	glow(V(800, 30), 735., "524bb644", .47)
+	_secondary(Rect2(46, 39, 176, 68), "Back", "book", GOLD, true)
+	filigree(563, 94, -276.)
+	filigree(1037, 94, 276.)
 	label("Contracts", V(800, 116), 64)
 	diamond(V(592, 94), 15., GOLD)
 	diamond(V(1008, 94), 15., GOLD)
@@ -426,40 +418,46 @@ func ledger() -> void:
 
 func aim_buttons() -> void:
 	var hold: bool = game.held == "fire"
-	dot("070922c2", FIRE.x, FIRE.y, 62.)
-	circle(FIRE, 61., PALE, 2.25)
-	var gold := (
-		Color("ff734a")
-		if game.resisted > 0.
-		else (
-			Color("ada6a5")
-			if game.cooldown > 0. or game.rounds == 0
-			else GOLD if not hold else Color("ff985b")
-		)
-	)
-	circle(FIRE, 51., Color(gold, .57), 1.5)
-	circle(FIRE, 24., gold, 1.8)
-	for dir in [Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT]:
-		draw_line(FIRE + dir * 10, FIRE + dir * 35, gold, 2.8, true)
-	draw_circle(FIRE, 3., gold)
-	if game.cooldown > 0:
+	var cycling: bool = game.cooldown > 0.
+	var empty: bool = game.rounds == 0
+	var tint := Color("a59183") if empty else Color("fff3ca")
+	if game.resisted > 0. or game.sight == "body":
+		tint = Color("ff8364")
+	var radius := 61. if hold else 66.
+	var charge := clampf(1. - game.cooldown / maxf(.001, game.contract.recovery), 0., 1.)
+	socket(FIRE, radius, COPPER if cycling else tint, hold)
+	draw_set_transform(FIRE)
+	_ring(radius - 10., Color("ab7b4b"), 1.5)
+	if cycling:
+		draw_arc(Vector2.ZERO, radius - 4., -PI * .5, TAU * charge - PI * .5, 66, ACCENT, 5.4, true)
+	for i in 4:
+		var angle := float(i) * PI * .5
+		draw_arc(Vector2.ZERO, 25., angle + .24, angle + 1.33, 18, tint, 2., true)
 		draw_arc(
-			FIRE,
-			56.,
-			-PI / 2,
-			TAU * (1. - game.cooldown / game.contract.recovery) - PI / 2,
-			72,
-			RED,
-			4.,
-			true
+			Vector2.ZERO, radius - 5., angle - .16, angle + .16, 12, Color(tint, .71), 2.1, true
 		)
-	dot("060822d2", SCOPE.x, SCOPE.y, 45.)
-	circle(SCOPE, 45., GOLD)
-	label("%d×" % game.power, SCOPE + V(0, 10.), 31, GOLD)
-	dot("070821aa", PAUSE.x, PAUSE.y, 29.)
-	circle(PAUSE, 29., GOLD)
-	for x in [-6, 6]:
-		box(GOLD, PAUSE.x + x - 2.5, PAUSE.y - 11, 5, 22)
+		var axis := Vector2.from_angle(angle)
+		var n := axis.orthogonal()
+		draw_colored_polygon(
+			PackedVector2Array([axis * 11., axis * 39. - n * 2.6, axis * 39. + n * 2.6]), tint
+		)
+	if not empty:
+		glow(Vector2.ZERO, 30., Color(1., .21, .08, .85 * charge))
+		dot("ff7753", 0, 0, 4.5)
+		dot(CREAM, -.7, -.8, 1.7)
+	draw_set_transform(Vector2.ZERO)
+	socket(SCOPE, 47., GOLD, game.held == "zoom")
+	label("%d×" % game.power, SCOPE + V(1., 9.), 32, CREAM)
+	for i in 3:
+		var pos := SCOPE + Vector2.DOWN.rotated((1 - i) * .41) * 34.
+		var active: bool = game.power == 1 << i
+		if active:
+			star(ACCENT, pos.x, pos.y, 6.)
+		else:
+			dot("958675", pos.x, pos.y, 2.25)
+	socket(PAUSE, 32., GOLD, game.held == "pause")
+	for x in [-7, 7]:
+		box(CREAM, PAUSE.x + x - 3., PAUSE.y - 11, 6, 22)
 
 
 func _headline() -> String:
@@ -467,52 +465,82 @@ func _headline() -> String:
 
 
 func _objective() -> Rect2:
-	var width := HEAD.get_string_size(_headline(), HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x + 107.
-	return Rect2(34, 27, width, 68)
+	var width := HEAD.get_string_size(_headline(), HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x
+	return Rect2(27, 26, minf(557., width + 121.), 72)
 
 
-func status() -> void:
-	var bounds := _objective()
+func _limit() -> float:
+	return game.contract.deadline if game.session.facts.get("alarm", false) else game.limit
+
+
+func _timer_visible() -> bool:
+	if game.exposure() > .001:
+		return false
+	return not game.session.facts.get("alarm", false) or _limit() - game.session.elapsed < 5.
+
+
+func _timer_position(objective: Rect2) -> Vector2:
+	return V(objective.end.x + 51., 62.)
+
+
+func _mission_plate() -> void:
+	var r := _objective()
 	var c := GOLD.lerp(
-		Color("ff931d"), (.5 - .5 * cos(game.highlight * 11.)) * smoothstep(0., .35, game.highlight)
+		ACCENT, (.5 - .5 * cos(game.highlight * 11.)) * smoothstep(0., .35, game.highlight)
 	)
-	panel(bounds, 15., Color("070a24ec"), c, 1.8)
-	diamond(V(72, 61), 17., c)
-	left(_headline(), 108, 73, 34)
-	var remain: float = maxf(0., game.limit - game.session.elapsed)
-	if game.session.facts.get("alarm", false):
-		remain = maxf(0., game.contract.deadline - game.session.elapsed)
-	# Once the chase starts the carrier may leave before the hard limit.
-	if (not game.session.facts.get("alarm", false) or remain < 5.) and game.exposure() <= .001:
-		var tint := Color("ff8a66") if remain <= 5. else CREAM
-		var at := V(bounds.end.x + 54., 61.)
-		panel(Rect2(at - V(42, 29), V(84, 58)), 13., Color("080923e9"), Color("b8996c"), 1.4)
-		label("%ds" % ceili(remain), at + V(0, 10), 28, tint, FONT)
+	plate(r, 16., c)
+	var center := V(71, 62)
+	draw_set_transform(center, 0., V(.52, .52))
+	_emblem(game.contract.motif)
+	draw_set_transform(Vector2.ZERO)
+	l(Color(c, .58), [111, 40, 111, 84], 1.4)
+	_fitted(_headline(), 129, 74, 34, PALE, HEAD, r.size.x - 117.)
+	if _timer_visible():
+		var deadline := _limit()
+		var remain := maxf(0., deadline - game.session.elapsed)
+		var tint := Color("ff956a") if remain <= 5. else PALE
+		var at := _timer_position(r)
+		dot("090d29f5", at.x, at.y, 37.)
+		circle(at, 35., Color("70627b"), 2.)
+		var ratio := clampf(remain / maxf(.01, deadline), 0., 1.)
+		draw_arc(at, 35., -PI * .5, TAU * ratio - PI * .5, 78, tint, 3., true)
+		label("%ds" % ceili(remain), at + V(0, 9.), 26, tint, FONT)
 	if game.can_skip():
 		var fill := Color("443054") if game.held == "skip" else Color("090d29d9")
-		panel(SKIP, 15., fill, Color("e4c584bb"))
+		plate(SKIP, 17., Color("e3c786bb"), fill)
 		chevron(V(60, 168), 1., GOLD)
 		chevron(V(74, 168), 1., GOLD)
 		_fitted(game.contract.skip_label, 99, 179, 30, PALE, FONT, 178.)
+
+
+func _warning(danger: float) -> void:
+	var warn := Color("ffca6d").lerp(RED, danger)
+	plate(Rect2(607, 27, 386, 74), 15., warn, Color("170c26ed"))
+	label("IN THE LIGHT", V(800, 66), 26, CREAM, FONT)
+	box("563545", 631, 80, 338, 7)
+	box(warn, 631, 80, 338. * danger, 7)
+	var head := V(631. + 338. * danger, 83.)
+	glow(head, 38., Color(warn, .88), .51)
+	star(PALE, head.x, head.y, 9.)
+
+
+func status() -> void:
+	_mission_plate()
 	var danger: float = game.exposure()
 	if danger > .001:
-		var warn := Color("ffbf52").lerp(RED, danger)
-		panel(Rect2(598, 30, 404, 80), 15., Color("160a23ed"), warn)
-		label("IN THE LIGHT", V(800, 69), 26, CREAM, FONT)
-		box("53333d", 622, 84, 356, 9)
-		box(warn, 622, 84, 356. * danger, 9)
+		_warning(danger)
+	var end: float = 51. + 30. * game.contract.rounds
+	g("08091b00", "070918ee", [0, 738, end + 12, 773, end + 76, 900, 0, 900])
 	for i in game.contract.rounds:
-		var xx: float = 60. + i * 26.
-		var brass := GOLD if i < game.rounds else Color("685978")
-		p(brass, [xx - 5, 824, xx - 4, 814, xx, 805, xx + 4, 814, xx + 5, 824])
-		p(brass, [xx - 6, 856, xx - 5, 825, xx + 5, 825, xx + 6, 856])
-		box(brass, xx - 7, 859, 14, 3)
+		cartridge(55. + i * 30., 828., i < game.rounds)
+	l(Color(GOLD, .54), [40, 870, end - 16, 870], 1.4)
 	if game.resisted > 0.:
 		label("Cycling", V(1512, 715), 26, GOLD, FONT, true)
 	if game.message_time > .0 and not game.message.is_empty():
-		label(
-			game.message, V(800, 844), 26, Color(PALE, minf(game.message_time * 4., 1.)), FONT, true
-		)
+		var alpha := minf(game.message_time * 4., 1.)
+		var rise := 11. * smoothstep(.91, 1.15, game.message_time)
+		glow(V(800, 831 + rise), 280., Color(INK, .91 * alpha), .22)
+		label(game.message, V(800, 841 + rise), 29, Color(PALE, alpha), FONT, true)
 	elif (
 		game.rounds == game.contract.rounds
 		and danger <= .001
@@ -523,73 +551,89 @@ func status() -> void:
 	):
 		var mobile := OS.has_feature("mobile") or OS.has_feature("web")
 		var guide := (
-			"Tap to aim      ·      Pinch to zoom      ·      Tap the trigger to fire"
+			"Tap to aim    ·    Pinch to zoom    ·    Tap the trigger"
 			if mobile
-			else "Click to aim      ·      Z to zoom      ·      Space to fire"
+			else "Click to aim    ·    Z to zoom    ·    Space to fire"
 		)
-		label(guide, V(814, 842), 26, PALE, FONT, true)
+		var alpha := (
+			smoothstep(.55, .92, game.session.elapsed)
+			* (1. - smoothstep(4., 4.6, game.session.elapsed))
+		)
+		glow(V(812, 831), 490., Color(INK, .79 * alpha), .14)
+		label(guide, V(812, 844), 26, Color(PALE, alpha), FONT, true)
 
 
 func pause_panel() -> void:
-	# Keep the last scoped frame and sight position visible behind the menu.
 	if game.zoom > 1.01:
 		reticle()
-	shade(true, .82)
-	shade(false, .97)
-	if game.pending_action != "":
+	box("05082252", 0, 0, 1600, 900)
+	shade(true, .96)
+	shade(false, .99)
+	var confirm: bool = game.pending_action != ""
+	if confirm:
 		var replay: bool = game.pending_action == "replay"
-		left("Restart this attempt?" if replay else "Leave this attempt?", 61, 86, 44)
-		left("This will discard the current round.", 605, 80, 25, PALE, FONT)
-		panel(ACCEPT, 14., BLUE, Color("ffb083"))
-		label("Restart" if replay else "Leave", ACCEPT.get_center() + V(0, 10), 28, PALE)
+		left("Restart this attempt?" if replay else "Leave this attempt?", 60, 84, 47)
+		_secondary(ACCEPT, "Restart" if replay else "Leave", "confirm", Color("ffb692"))
+		label("This discards the current round.", V(800, 713), 29, PALE, FONT, true)
 		primary("Cancel", "cancel")
+		socket(PAUSE, 32., GOLD)
+		for s in [-1., 1.]:
+			draw_line(PAUSE + V(-11, 11 * s), PAUSE + V(11, -11 * s), GOLD, 3., true)
 		return
-	dot("080b28ec", PAUSE.x, PAUSE.y, 32.)
-	circle(PAUSE, 32., GOLD, 2.)
+	socket(PAUSE, 32., GOLD, game.held == "pause")
 	p(GOLD, [1533, 40, 1555, 54, 1533, 68])
-	label("Unmute" if game.muted else "Mute", MUTE.get_center() + V(0, 9), 26, GOLD, FONT)
-	left("Paused", 56, 83, 45)
-	left(game.contract.title, 259, 80, 29, Color("c5cbe3"), FONT, 410.)
-	label("Restart", RESTART.get_center() + V(0, 10), 28, PALE, FONT)
-	if not game.preview:
-		label("Contracts", LEAVE.get_center() + V(0, 10), 28, PALE, FONT)
+	plate(Rect2(1183, 22, 241, 70), 14., GOLD, Color("31345c") if game.held == "mute" else BLUE)
+	_sound_icon(V(1226, 57))
+	label("Unmute" if game.muted else "Mute", V(1328, 67), 27, PALE, FONT)
+	crest(V(77, 72), .98)
+	left("Paused", 143, 92, 53)
+	l("a28869", [355, 39, 355, 97], 1.7)
+	_fitted(game.contract.title, 392, 83, 33, PALE, FONT, 410.)
 	var n: int = game.rounds
 	var ammo := "1 round left" if n == 1 else "%d rounds left" % n
-	label(ammo + "   ·   %d×" % game.power, V(833, 74), 24, Color("d8dcf6"), FONT)
+	label(ammo + "    ·    %d×" % game.power, V(942, 77), 26, SKY, FONT)
+	_secondary(Rect2(1028, 764, 218, 77), "Restart", "replay", PALE)
+	if not game.preview:
+		_secondary(Rect2(353, 764, 218, 77), "Contracts", "brief", PALE)
 	primary("Resume", "pause")
 
 
 func summary_panel() -> void:
-	shade(true, .79)
+	shade(true, .84)
 	_band()
 	if not game.preview:
-		chevron(V(67, 70), -1., GOLD)
-		left("Contracts", 103, 81, 29, PALE, FONT)
+		_secondary(Rect2(40, 35, 252, 73), "Contracts", "book", GOLD, true)
 	var outcome = game.session.outcome
 	var tone := GOLD if outcome.success else Color("ff9c75")
-	var u := smoothstep(.93, 1.22, game.finish)
-	var scale_in := 1.27 - .36 * u + .05 * sin(PI * u)
-	insignia(V(108, 802), scale_in, "won" if outcome.success else "miss", game.time)
+	var u := smoothstep(.93, 1.30, game.finish)
+	var scale_in := 1.27 - .31 * u + .05 * sin(PI * u)
+	var seal := V(108, 801)
+	if game.discovered and game.finish < 1.84:
+		var t := smoothstep(.94, 1.84, game.finish)
+		for i in 18:
+			var dir := Vector2.from_angle(i * TAU / 18.)
+			var at := seal + dir * (45. + t * (73. + i % 3 * 26.)) + V(0, 36. * t * t)
+			star(Color(GOLD, 1. - t), at.x, at.y, lerpf(8., 1.7, t))
+	insignia(seal, scale_in, "won" if outcome.success else "miss", game.time)
 	_fitted(outcome.title, 214, 790, 56, tone, HEAD, 747.)
-	_fitted(outcome.description, 217, 849, 27, PALE, FONT, 775.)
+	_fitted(outcome.description, 217, 849, 28, PALE, FONT, 775.)
 	var top_line := (
 		"NEW SOLUTION" if game.discovered else "CLEARED" if outcome.success else "ATTEMPT FAILED"
 	)
-	label(top_line, V(1374, 65), 27, tone, FONT)
+	plate(Rect2(1186, 25, 373, 108), 19., tone)
+	label(top_line, V(1373, 67), 28, tone, FONT)
 	var count: int = game.contract.solution_count()
 	var stat: String = (
-		"%d / %d solutions" % [game.solutions.size(), count]
+		("%d / %d solutions" % [game.solutions.size(), count])
 		if outcome.success
 		else game.contract.title
 	)
-	label(stat, V(1374, 104), 25, PALE, FONT)
+	label(stat, V(1373, 108), 26, PALE, FONT)
 	if not game.preview:
-		label(
+		_secondary(
+			Rect2(1030, 764, 196, 80),
 			"Replay" if outcome.success else "Briefing",
-			AGAIN.get_center() + V(0, 10),
-			29,
-			GOLD,
-			FONT
+			"replay" if outcome.success else "briefing"
 		)
 	var act := primary_action()
 	var title := "Next" if act == "next" else "Finish" if act == "book" else "Retry"

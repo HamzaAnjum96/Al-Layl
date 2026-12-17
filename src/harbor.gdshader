@@ -13,6 +13,7 @@ uniform vec4 sky_blue: source_color = vec4(.21,.306,.686,1.);
 uniform vec4 haze: source_color = vec4(.51,.541,.87,1.);
 uniform bool deck_light = true;
 uniform float horizon = 503.;
+uniform float squall = .28;
 // The near wall and deck occlude the rest of the channel. Extend these
 // limits when instancing the waterfront behind a wider opening.
 uniform vec2 channel_corner = vec2(906.,714.);
@@ -37,7 +38,12 @@ vec3 air(vec2 p, float pixel) {
 	float halo = max(0.,phase);
 	ambient += vec3(.162,.156,.15)*exp(-halo*2.56);
 	ambient += vec3(.24,.126,.058)*exp(-halo*9.8);
-	vec3 ivory = mix(vec3(1.,.99,.927),vec3(1.,.801,.483),smoothstep(.39,1.,d.y));
+	// A broad silver aureole and a faint second edge in the mist.
+	vec3 lunar = mix(vec3(.59,.68,1.),vec3(.45,.86,1.),squall);
+	float bow = max(0.,1.-abs(r-1.88)*4.4);
+	float drift = .78 + .21*sin(seconds*.76 + .43);
+	ambient += lunar * (.033*bow*bow + .105*exp(-halo*.91)) * drift;
+	vec3 ivory = mix(vec3(1.,1.,.978),vec3(.91,.88,.72),smoothstep(.39,1.,d.y));
 	return mix(ambient,ivory,1.-smoothstep(-pixel/moon_size,pixel/moon_size,phase));
 }
 
@@ -66,6 +72,27 @@ vec2 crest(vec2 coord, float t, float row_size) {
 	float side = max(profile - 1., abs(d.y) - height*(1.-profile));
 	float aa = clamp(row_size*.56,.023,.139);
 	return vec2(1. - smoothstep(-aa,aa,side),n);
+}
+
+// A strike on the water briefly draws two arcs, leaving open ends.
+// Work only within the visible harbour strip. Each cell hosts one drop.
+float rain_ring(vec2 p, float pixel) {
+	vec2 cell = floor(p / vec2(75.,18.));
+	float seed = rand1(mod(cell.x*41. + cell.y*13., 347.));
+	float pulse = seconds * (.62 + .57*seed) + seed*16.;
+	float age = fract(pulse);
+	float stage = floor(pulse) + seed*24.;
+	// Perspective compresses the ring vertically on the water.
+	vec2 center = vec2(.5,.5) + (vec2(rand1(stage),rand1(stage+21.))-.5)*.47;
+	vec2 d = (fract(p / vec2(75.,18.)) - center)*vec2(75.,88.);
+	float distance_from_hit = length(d);
+	float radial = abs(distance_from_hit - (1.+16.*age*(2.-age)));
+	float arc = 1.-smoothstep(.3,1.,abs(d.x)*.055);
+	float aa = max(pixel * 1.85,.23);
+	float life = 1. - smoothstep(.055,.65,age);
+	float rim = 1.-smoothstep(1.35-aa,1.35+aa,radial);
+	float lens = 1. - smoothstep(.0,4.+aa,distance_from_hit);
+	return (rim*arc + lens*max(0.,1.-age*13.))*life*(.29+.71*seed);
 }
 
 vec3 water(vec2 p, float pixel) {
@@ -116,6 +143,33 @@ vec3 water(vec2 p, float pixel) {
 	float wake = 1.-smoothstep(0.,11.,abs(keel.y-4.+1.4*swell));
 	float bow = smoothstep(0.,.75, 1.-abs(abs(keel.x-7.)-133.)*.024);
 	sea += vec3(.172,.302,.48)*wake*(.22+.78*bow)*(a.x+.55*b.x);
+
+	// Translate and break up a compressed reflection of the hull.
+	// The long disturbance follows the same mooring offset as the boat.
+	float depth = max(0.,keel.y);
+	float chop = 11.*a.x - 18.*b.x + 12.*lip.x + curve*.76;
+	float hull = (1.-smoothstep(119.,166.,abs(keel.x+chop))) *
+			(1.-smoothstep(10.,53.,depth + chop*.18));
+	float reflected = smoothstep(-2.,4.,keel.y);
+	sea = mix(sea,vec3(.037,.058,.192),.65*hull*reflected*(1.-lip.x*.74));
+	// The blue edge of the bow and the golden rail catch opposite slopes.
+	float slice = smoothstep(.22,.72,lip.x + a.x*.37 + b.x*.22);
+	float rail = 1.-smoothstep(2.,10.,abs(depth-22.-chop*.27));
+	vec3 trim = deck_light ? vec3(.68,.286,.072) : vec3(.32,.37,.79);
+	sea += trim * hull*reflected*rail*slice;
+	if(deck_light) {
+		float glimmer = .93+.08*sin(seconds*4.);
+		float hot = max(0.,1.-abs(keel.x-2.+chop)*.030);
+		hot += .88*max(0.,1.-abs(keel.x+111.+chop)*.026);
+		hot *= (1.-smoothstep(29.,124.,depth)) * reflected;
+		sea += vec3(.87,.385,.086)*glimmer*hot*(.12+.84*slice+.25*a.x);
+	}
+	// A shorter trail leads towards the yellow arcade lights.
+	float torch = max(0.,1.-abs(shore-639.+chop*.36)*.053);
+	sea += vec3(.79,.34,.061)*torch*colonnade*(.073+slice+.2*b.x);
+	float drops = rain_ring(vec2(p.x,z),pixel);
+	vec3 silver = mix(vec3(.51,.68,.99),vec3(.92,.58,.35),min(1.,amber));
+	sea += silver * drops * (.29 + .19*squall);
 	return sea;
 }
 

@@ -1,6 +1,7 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://src/sky/rain.gd" id="1"]
+[ext_resource type="Script" path="res://src/ink.gd" id="2"]
 
 [sub_resource type="Shader" id="Drops"]
 code = "shader_type canvas_item;
@@ -8,62 +9,78 @@ render_mode unshaded, blend_premul_alpha;
 
 uniform vec2 extent = vec2(1600.,900.);
 uniform vec4 ink : source_color = vec4(.65,.83,1.,1.);
-uniform float clock = 0.;
+uniform float clock;
 uniform vec2 parallax;
 uniform float breeze;
 uniform float strength;
 uniform float speed;
 uniform vec4 pools[4];
+uniform vec3 headlights;
 varying float heat;
+varying float blur;
 
-// Evaluate four pools on each tiny quad, never over the full viewport.
-// A drop catches light at its head so the streak travels as one stroke.
+// All of a streak's vertices sample the same scene-space lights. The
+// copper section therefore travels along with the drop as it crosses a lamp.
 float catch_light(vec2 head, vec4 pool) {
-	vec2 q = (head-pool.xy) * vec2(1.,.84) * pool.z;
-	return (1.-smoothstep(.025,1.,dot(q,q))) * pool.w;
+	vec2 q = (head-pool.xy) * vec2(1.,.86) * pool.z;
+	return (1.-smoothstep(.015,1.,dot(q,q))) * pool.w;
 }
 
 void vertex() {
-	// All four corners of a drop carry its fixed origin. Rotation, velocity
-	// and wind shear vary as a continuous function of the shared stage clock.
 	float id = VERTEX.x + VERTEX.y * 3.41;
 	float phase = fract(id * .56213);
 	float depth = fract(id * .02579);
-	float rate = speed * mix(.59,1.33,depth) * (.8+.35*phase);
+	float near_field = smoothstep(.875,1.,depth);
+	float rate = speed * mix(.60,1.35,depth) * (.88+.24*phase);
 	float fall = VERTEX.y/extent.y + clock*rate;
-	float height = fract(fall);
-	float flight = height * (extent.y+144.) - 72.;
-	float gust = breeze + .032*sin(clock*1.12) + .021*(phase-.5);
-	float span = mix(14.,60.,depth*depth)*(.87+.39*phase);
-	float width = mix(6.1,12.9,depth*depth);
-	float last = (1.-UV.y)*span;
+	// Keep even the tail of the longest foreground blade outside the
+	// frame at the instant its head wraps back up to the sky.
+	float travel = extent.y + 204.;
+	float flight = fract(fall) * travel - 80.;
+	// Integrating each gust from the moment the drop entered avoids
+	// the whole sheet pivoting about its top edge as the wind changes.
+	float elapsed = fract(fall) / rate;
+	float wobble = clock*1.74 + .84*phase;
+	float gust = breeze + .043*(phase-.5) + .032*(depth-.5);
+	float curl = .038*travel*rate*(cos(wobble-1.74*elapsed)-cos(wobble))/1.74;
 	float spread = extent.x+174.;
-	float x = mod(VERTEX.x + floor(fall) * (267.+143.*phase) + flight*gust,spread)-87.;
-	// Wrap whole drops at the margins, never the two ends separately.
-	vec2 head = vec2(x,flight) + parallax*(1.-depth*1.7);
-	VERTEX = head + vec2((UV.x-.5)*width-last*gust,-last);
-	float light = catch_light(head,pools[0]) + catch_light(head,pools[1])
+	float x = mod(VERTEX.x + floor(fall)*(267.+143.*phase) + flight*gust + curl,spread)-87.;
+	vec2 head = vec2(x,flight) + parallax*(1.-depth*depth*2.56);
+	// Fine silver threads in the distance, sharp blades on the playing
+	// plane and just a few soft, longer strokes close to the scope.
+	float span = (mix(18.,57.,depth*depth) + near_field*35.) * (.84+.35*phase);
+	float width = mix(6.5,11.5,depth) + near_field*10.;
+	float last = (1.-UV.y)*span;
+	VERTEX = head + vec2((UV.x-.5)*width-last*(gust+.038*sin(wobble)),-last);
+	float lantern = catch_light(head,pools[0]) + catch_light(head,pools[1])
 		+ catch_light(head,pools[2]) + catch_light(head,pools[3]);
-	// A few drops pass close to the viewer, outside the bright plume.
-	heat = smoothstep(.025,.78,light) * (1.-.91*smoothstep(.84,1.,depth));
-	float flare = pow(.5+.5*sin(clock*2.21+phase*37.+height*7.1),6.);
-	float opacity = mix(.27,.54,depth) * (.53+.51*phase+.57*flare);
-	COLOR = vec4(ink.rgb,ink.a*(opacity+heat*.38)*strength);
+	vec2 ray = headlights.xy-head;
+	float lamp = smoothstep(-9., 12., ray.x) * (1.-smoothstep(65.,256.,ray.x));
+	lamp *= headlights.z * (1.-smoothstep(4.,54.,abs(ray.y+.12*ray.x)));
+	heat = smoothstep(.02,.85,lantern+lamp) * (1.-.85*near_field);
+	float flare = pow(.5+.5*sin(clock*2.21 + phase*37.+fract(fall)*7.1),6.);
+	blur = near_field + .24 * (1.-smoothstep(.06,.38,depth));
+	float opacity = mix(.32,.65,depth) * (.53+.57*phase+.38*flare) * (1.-.69*near_field);
+	// On a long lens foreground streaks soften, keeping the letter legible.
+	float focus = smoothstep(1.,4.,length(MODEL_MATRIX[0].xy));
+	opacity *= mix(1.,.72-.34*near_field,focus);
+	COLOR = vec4(ink.rgb,ink.a*(opacity+heat*.27)*strength);
 }
 
 void fragment() {
-	// Tapered steel-blue stroke, sharp ivory tip and a wider copper edge
-	// where the rain crosses a flame. All three fit in the original draw.
+	// Pixel-footprint filtering keeps moving needles from aliasing into
+	// dashed lines on a phone. Width and sharpness vary across the field.
 	float edge = abs(UV.x-.5)*2.;
-	float blade = 1.-smoothstep(.025,.135+.172*UV.y,edge);
-	float tail = smoothstep(.02,.83,UV.y)*(1.-smoothstep(.87,1.,UV.y));
-	float bead = 1.-smoothstep(.02,.19,abs(UV.y-.83));
-	float fringe = heat*(1.-smoothstep(.13,1.,edge))*(.095+.24*bead);
-	vec3 stroke = mix(COLOR.rgb,vec3(1.,.63,.21),heat);
+	float radius = .052 + .122*UV.y + .076*blur;
+	float soft = max(.045,fwidth(UV.x)) + .032 + .22*blur;
+	float blade = 1.-smoothstep(radius-soft,radius+soft,edge);
+	float tail = smoothstep(.01,.79,UV.y)*(1.-smoothstep(.88,.985,UV.y));
+	float bead = 1.-smoothstep(.024,.157,abs(UV.y-.83));
+	float fringe = (1.-smoothstep(.10,1.,edge)) * (.058+.17*blur+heat*(.16+.29*bead));
+	vec3 stroke = mix(COLOR.rgb,vec3(1.,.60,.20),heat);
 	vec3 tip = mix(vec3(.91,.97,1.),vec3(1.,.98,.72),heat);
-	// A little additive colour keeps the rain clear over bright paving.
-	float alpha = min(1.,COLOR.a*tail*(blade+fringe));
-	COLOR = vec4(mix(stroke,tip,bead*blade)*alpha,alpha*(.81-.13*heat));
+	float alpha = min(.94,COLOR.a*tail*(blade+fringe));
+	COLOR = vec4(mix(stroke,tip,bead*blade)*alpha,alpha*(.82-.16*heat));
 }
 "
 
@@ -73,6 +90,10 @@ shader = SubResource("Drops")
 
 [node name="Rain" type="Node2D"]
 script = ExtResource("1")
+
+[node name="Impacts" type="Node2D" parent="."]
+z_index = -1
+script = ExtResource("2")
 
 [node name="Streaks" type="MeshInstance2D" parent="."]
 material = SubResource("Rainfall")

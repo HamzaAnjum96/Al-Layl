@@ -150,12 +150,18 @@ func _draw() -> void:
 	# Reflections on the painted paving travel with the moving sedan.
 	if _car.visible:
 		draw_set_transform_matrix(_car.transform)
-		var rear := .11 if _car.disabled else .27
-		glow(V(346., 4.), 95., Color(.97, .12, .07, rear), .24)
-		glow(V(350., 8.), 53., Color(1., .28, .11, rear), .07)
+		var rear := .095 if _car.disabled else .34
+		glow(V(346., 4.), 114., Color(.97, .12, .07, rear), .24)
+		glow(V(350., 8.), 77., Color(1., .28, .11, rear), .07)
+		if _wet:
+			g(Color(1.,.12,.04,rear),Color(1.,.04,.08,0.),[342,11,448,5,463,9,351,17],0)
 		if _beam > 0.:
-			glow(V(-59., 0.), 165., Color(1., .64, .26, .32 * _beam), .24)
-			glow(V(-21., -2.), 112., Color(1., .75, .38, .29 * _beam), .08)
+			glow(V(-59., 0.), 173., Color(1., .64, .26, .42 * _beam), .24)
+			glow(V(-21., -2.), 128., Color(1., .75, .38, .35 * _beam), .08)
+			if _wet:
+				var head := Color(1.,.85,.47,.64*_beam)
+				g(Color(head,0.),head,[-185,11,-27,2,4,6,-91,11],0)
+				g(Color(head,0.),head,[-109,18,-51,9,-25,9,-60,14],0)
 		draw_set_transform(Vector2.ZERO)
 
 
@@ -201,7 +207,7 @@ func draw_cast(canvas: Node2D) -> void:
 		var y := minf(edge, .27 + .11 * light.x)
 		var right := V(actor.scale.x * actor.rig.scale.x, 0.)
 		var projected := Transform2D(right, V(-x, -y) * scale_y, at)
-		var opacity := (.66 + .19 * light.x) * light.w
+		var opacity := (.73 + .18 * light.x) * light.w
 		var ink := Color(1., light.x, clampf((at.y - 500.) / 300., 0., 1.)) * opacity
 		ink.a = 1.
 		actor.rig.draw_shadow(canvas, projected, ink)

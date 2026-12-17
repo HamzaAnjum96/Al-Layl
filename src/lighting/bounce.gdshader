@@ -27,20 +27,20 @@ void fragment() {
 	float facing = (stage.x-stance.x)*side;
 	float key = smoothstep(-22., 35., facing + 15.*height - 6.);
 	float warm = source.x * (.18+.82*key);
-	vec2 ray = dx * side - dy * (.70-.58*bounce);
-	float gold = 1.-texture(TEXTURE,UV + 2.18*ray).a;
-	float moon = 1.-texture(TEXTURE,UV - dx*1.02 - dy*1.36).a;
+	vec2 ray = dx * side - dy * (.85-.65*bounce);
+	float gold = 1.-texture(TEXTURE,UV + 2.44*ray).a;
+	float moon = 1.-texture(TEXTURE,UV - dx*1.13 - dy*1.54).a;
 	vec3 base = COLOR.rgb;
 	float value = dot(base,vec3(.24,.58,.18));
 	float cloth = smoothstep(.046,.39,value);
 	// Keep the shadow side in violet. Let reflected fire catch dark hems
 	// without washing out the black profiles or clipping the ivory suit.
-	vec3 shade = vec3(.68,.74,.99) + height*vec3(.096,.088,.035);
-	vec3 lit = vec3(1.18,.98,.76);
+	vec3 shade = vec3(.61,.68,.97) + height*vec3(.096,.088,.035);
+	vec3 lit = vec3(1.19,1.,.76);
 	vec3 dye = base * mix(shade,lit,warm);
-	dye += vec3(1.,.43,.104) * (.135*warm+.235*bounce) * (.14+.86*cloth);
-	dye += vec3(.36,.56,1.) * moon * (.08+.32*height) * (1.-.80*warm);
-	dye += vec3(1.,.575,.17) * gold * (.16+.55*key) * (source.x+.25*bounce);
+	dye += vec3(1.,.43,.104) * (.125*warm+.21*bounce) * (.14+.86*cloth);
+	dye += vec3(.42,.69,1.) * moon * (.13+.39*height) * (1.-.80*warm);
+	dye += vec3(1.,.61,.18) * gold * (.2+.64*key) * (source.x+.25*bounce);
 	// A slant of light through the gate catches cloth, leaving a broken
 	// wedge of violet on the lee side. The cut is fixed to the street,
 	// so it travels over the folds when a character walks through it.
@@ -52,6 +52,11 @@ void fragment() {
 	dye *= mix(vec3(1.),vec3(.78,.85,1.03),sky*silk);
 	dye += vec3(.17,.042,.009)*silk*source.z*gate*(1.-.91*cut);
 	dye += vec3(.08,.39,.53)*moon*sky*(.12+.55*height);
+	// Narrow catches of colour on the wet side of the hems. A cool,
+	// dry hem stays violet when the lamp or gate is out.
+	float fold = smoothstep(-.12,.09,side*(stage.x-stance.x)*.053 + height-.39);
+	float reflectance = cloth * (1.-smoothstep(.45,.94,value));
+	dye += vec3(.17,.087,.034) * bounce * reflectance * (.38+.62*fold);
 	COLOR.rgb = dye * mix(vec3(.39,.43,.68),vec3(1.),source.w);
 	// A dashboard edge and a cooler strip of headcloth remain legible
 	// through the two layers of tinted glass as the courtesy light dies.

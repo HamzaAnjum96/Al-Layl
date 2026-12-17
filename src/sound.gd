@@ -59,6 +59,7 @@ var _music: AudioStreamPlayer
 var _location: AudioStreamPlayer
 var _drums: AudioStreamPlayer
 var _rain: AudioStreamPlayer
+var _rain_level := 0.
 var _wet := false
 var _effects: Array[AudioStreamPlayer2D] = []
 var _next := 0
@@ -148,7 +149,11 @@ func set_rooftop(active: bool) -> void:
 
 
 ## A mission can request rain before the browser's first touch unlocks audio.
-func set_rain(enabled: bool) -> void:
+func set_rain(enabled: bool, strength := 1.) -> void:
+	# Moving between rainy contracts changes the mix without restarting
+	# the bed or interrupting the current bar.
+	_rain_level = clampf((strength - 1.) * 16., -9., 2.)
+	_rain.pitch_scale = clampf(1. + (strength - 1.) * .43, .87, 1.1)
 	if enabled == _wet:
 		return
 	_wet = enabled
@@ -183,7 +188,7 @@ func _process(delta: float) -> void:
 	var ambient := linear_to_db(maxf(_entry, .0001)) - 2. * _tension - 4. * _duck - 3. * _resolve
 	_location.volume_db = ambient - (4. if _wet else 1.)
 	if _wet:
-		_rain.volume_db = ambient + .6
+		_rain.volume_db = ambient + .6 + _rain_level
 	_drums.volume_db = linear_to_db(maxf(_tension * _fade, .0001)) - 1.7 - 4. * _duck
 
 

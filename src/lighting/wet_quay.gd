@@ -8,6 +8,10 @@ var _crowd
 var _wharf
 var _car
 var _arch := 0.
+var _sky := Color("364eaf")
+var _silver := Color("818ade")
+var _moon_x := 420.
+
 var _strip := SubViewport.new()
 var _wash := Ink.new()
 var _threshold := Control.new()
@@ -19,6 +23,11 @@ func setup(crowd, wharf, sedan) -> void:
 	_crowd = crowd
 	_wharf = wharf
 	_car = sedan
+	var harbor = wharf.get_node_or_null("../../Waterfront/Harbor")
+	if harbor:
+		_sky = harbor.lapis
+		_silver = harbor.haze
+		_moon_x = harbor.moon.x
 	_strip.name = "ReflectedInks"
 	_strip.size = RASTER
 	_strip.disable_3d = true
@@ -76,21 +85,51 @@ func _streak(x: float, y: float, width: float, light: Color) -> void:
 	# A diffuse halo surrounds a narrower blade of reflected light.
 	_wash.glow(Vector2(x,y),width*6.,Color(light,light.a*.78),1.)
 	_wash.g(Color(light,0.),light,[x-width,y-85,x+width,y-85,x+width*1.6,y+57,x-width*1.5,y+57])
-	_wash.g(Color(light,.16), Color(light,.63),
+	_wash.g(Color(light,.16*light.a), Color(light,.63*light.a),
 		[x-width*2.25,y-38,x-width*1.56,y-29,x-width*.85,y+48,x-width*1.74,y+48])
 	_wash.g(Color("fff7b9",light.a),Color(light,light.a*.52),
 		[x-width*.38,y-28,x+width*.38,y-28,x+width*.6,y+53,x-width*.62,y+53])
+
+
+func _plane(line_y: float) -> Transform2D:
+	return Transform2D(Vector2.RIGHT, Vector2(0.,-.39), Vector2(0.,1.39*line_y))
+
+
+# Paint just the broad, high-contrast cuts in the reflection. The inverse
+# scale goes on the *outside* of the transform to mirror the swing and the
+# whole fall about a single fixed contact line in stage coordinates.
+func _load_reflection(prop) -> void:
+	var cargo: bool = prop.kind == "cargo"
+	var floor_y: float = prop.floor_y + (67.*prop.scale.y if cargo else 0.)
+	var mirror := _plane(floor_y)
+	_wash.draw_set_transform_matrix(mirror * prop.transform * prop.get_node("Body").transform)
+	if cargo:
+		_wash.p("211336",[-104,-60,-75,-68,102,-67,104,55,80,67,-104,67])
+		_wash.g("7a3149","361736",[-102,-58,79,-58,79,65,-102,65])
+		_wash.p("bb5139",[-103,39,37,-55,73,-55,-72,51])
+		_wash.box("c86238",-103,47,181,14)
+		_wash.box("eb7538",-103,-58,181,9)
+		_wash.star("ffb84e",-15,1,18)
+	else:
+		_wash.p("411537",[-51,-19,51,-20,34,27,-34,27])
+		_wash.box("eba949",-51,-21,102,6)
+		_wash.box("d16730",-37,16,74,7)
+		for x in [-29,0,26]:
+			_wash.dot("f48934",x,-24,13)
+	_wash.draw_set_transform(Vector2.ZERO)
 
 
 func _paint() -> void:
 	# The distant sky, moon path and arcade are broad paint shapes. Only
 	# the parts that can move or go out need their live silhouette.
 	_wash.box("101738",-10,608,1620,210)
-	_wash.g("17284c","467caa",[0,625,800,613,878,800,0,811])
-	_wash.g("112253","4d9ab5",[229,636,376,635,359,802,168,812])
-	_wash.glow(Vector2(433,767),233.,"9fdfffda",.75)
+	_wash.g("101839",_sky,[0,625,800,613,878,800,0,811])
+	_wash.g("131c49",_silver,[229,636,376,635,359,802,168,812])
+	_wash.glow(Vector2(_moon_x,776),288.,_silver,.75)
+	_wash.glow(Vector2(_moon_x,777),123.,"bdedff",1.3)
+	_wash.g("2f477700","dcf7ff",[_moon_x-28,635,_moon_x+23,636,_moon_x+31,804,_moon_x-42,805])
 	_wash.p("131a3cb8",[522,618,702,618,670,824,504,825])
-	_wash.p("344b88",[709,617,788,613,832,809,690,805])
+	_wash.p(_sky.darkened(.21),[709,617,788,613,832,809,690,805])
 	_wash.g("182249","343461",[816,616,1130,624,1084,805,779,809])
 	_wash.g("120f31","574974",[1394,622,1604,605,1604,756,1351,790])
 	_wash.glow(Vector2(1235,697),234., Color(1.,.35,.15,_arch),.74)
@@ -99,7 +138,10 @@ func _paint() -> void:
 	for x in [1190.,1226.,1287.]:
 		_wash.box(Color("ffeb92",.62*_arch),x,651,16,95)
 	for light in _wharf.loads:
-		if light.kind != "lamp" or not light.visible or light.smashed:
+		if not light.visible or light.smashed:
+			continue
+		if light.kind != "lamp":
+			_load_reflection(light)
 			continue
 		var y: float = light.floor_y + maxf(9., light.floor_y-light.at.y)*.31
 		_streak(light.at.x, y, 24.*light.scale.x, Color(1.,.49,.12,light.intensity()))
@@ -113,6 +155,12 @@ func _paint() -> void:
 	for actor in _crowd.actors:
 		if actor.visible and is_inf(_crowd.floor_limit(actor)) and _crowd.outdoors(actor) > 0.:
 			_mirror(actor,_wash)
+	var staff = _crowd.staff
+	if staff.visible:
+		_wash.draw_set_transform_matrix(_plane(staff.position.y) * staff.transform)
+		_wash.box("101334",-2.3,-199.,4.6,200.)
+		_wash.p("758cc4",[-7,-196,0,-222,7,-196,0,-186])
+		_wash.draw_set_transform(Vector2.ZERO)
 	if _car.visible:
 		var at: Vector2 = _car.position
 		_car.draw_reflection(_wash,Transform2D(Vector2.RIGHT*_car.scale.x,Vector2(0.,-.55)*_car.scale.y,at))
@@ -132,3 +180,10 @@ func _mirror(actor, canvas: Node2D) -> void:
 	var mirrored := Transform2D(Vector2(actor.scale.x*actor.rig.scale.x,0.),
 		Vector2(.013,-.39)*actor.scale.y,actor.position)
 	actor.rig.draw_costume(canvas,mirrored)
+	# Include the seal with its carrier, including the fall, retrieval
+	# and clipping at the arch. The contact line stays on that lane.
+	var post = _crowd.post
+	if post.visible and actor.role == _crowd.carrier:
+		canvas.draw_set_transform_matrix(_plane(actor.position.y) * post.transform)
+		canvas.draw_texture_rect(post.SEAL,Rect2(-23.,-14.,46.,29.),false)
+		canvas.draw_set_transform(Vector2.ZERO)

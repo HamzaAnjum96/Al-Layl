@@ -60,6 +60,14 @@ godot --headless --export-debug Android build/Al-Layl.apk
 
 The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub build uses the existing application ID and signing identity. Al Layl Preview uses a separate package and signing key. The editor plugin and tests stay outside the APK.
 
+## Weather and optics
+
+Both harbor contracts play in rain. **The Last Ferry** has silver rain, low mist and moonlight. **Blackout** has a faster crosswind and a heavier downpour. **The Crossing** stays clear so the two rooftop searchlights lead the eye.
+
+The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
+
+The brass ring beside the objective counts down the quiet approach. The trigger ring shows when the next shot is ready. A red cross warns when a protected person blocks your shot.
+
 ## Artwork and audio
 
 The skyline, weather, props and lighting are layered Godot scenes. Repeated static shapes use [indexed vector batches](src/batch/plane.gd) so zoom preserves their outlines. The five performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.

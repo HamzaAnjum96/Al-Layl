@@ -225,6 +225,13 @@ func main() -> void:
 	tap(game.hud.RESUME.get_center())
 	tick(354)
 	await snap("quay")
+	var shower: float = game.film.get_shader_parameter("wet")
+	var rain_level: float = game.sound._rain_level
+	check(
+		shower > 0. and is_equal_approx(shower, game.stage.get_node("Rain").intensity)
+		and game.sound._wet and game.sound._rain.playing,
+		"The first contract starts the rain track and wets the scope"
+	)
 	var ui = game.hud
 	tap(game.stage.crowd.letter)
 	tap(ui.SCOPE)
@@ -234,11 +241,19 @@ func main() -> void:
 	tick(21)
 	check(game.power == 4 and game.screen(game.aim).distance_to(game.MID) < 1., "Letter in centre")
 	await snap("seal")
+	var wet_scope: PackedByteArray = await frame_pixels()
+	tap(ui.PAUSE)
+	tick(88)
+	check(game.paused and game.sound._rain.stream_paused, "Pause suspends the shower audio")
+	tap(ui.PAUSE)
+	check(await frame_pixels() == wet_scope, "Resume at 4× restores every drop and the sight")
+	check(not game.sound._rain.stream_paused, "Resume restores the shower audio")
 	tap(ui.FIRE)
 	check(game.result == "paper", "Sealed letter destroyed at 4x")
 	tick(8)
 	await snap("shards")
 	tick(110)
+	await snap("success")
 	tap(ui.AGAIN.get_center())
 	check(game.rounds == 3 and game.result == "" and game.power == 1, "Replay")
 	var cable := Vector2(1253, 269)
@@ -331,6 +346,11 @@ func main() -> void:
 	tap(ui.RESUME.get_center())
 	tick(400)
 	await snap("rain")
+	check(
+		game.film.get_shader_parameter("wet") > shower and game.sound._rain_level > rain_level
+		and game.sound._rain.playing,
+		"The second contract increases the scope rain and storm mix"
+	)
 	var strip: SubViewport = game.stage.get_node("Bounce/WetQuay/ReflectedInks")
 	var lit_arch := strip.get_texture().get_image().get_pixelv(strip.size * Vector2i(8, 4) / 10)
 	check(lit_arch.r > lit_arch.b + .2, "Wet stone reflects amber at the gate")
@@ -414,6 +434,11 @@ func main() -> void:
 	tap(ui.RESUME.get_center())
 	tick(86)
 	await snap("crossing")
+	check(
+		not game.stage.rain and not game.stage.has_node("Rain")
+		and game.film.get_shader_parameter("wet") == 0. and not game.sound._rain.playing,
+		"Leaving the harbor clears the scope and silences the storm"
+	)
 	tick(121)
 	check(game.exposure() > 0., "Courier exposed by first beam")
 	await snap("beams")

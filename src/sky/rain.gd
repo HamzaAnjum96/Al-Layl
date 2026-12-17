@@ -34,19 +34,19 @@ extends "res://src/ink.gd"
 @export var wet_edge := Vector2(42,744):
 	set(v):
 		wet_edge = v
-		queue_redraw()
+		_redraw_impacts()
 @export var far_edge := Vector2(1560,693):
 	set(v):
 		far_edge = v
-		queue_redraw()
+		_redraw_impacts()
 @export_range(0.,92.) var depth := 31.:
 	set(v):
 		depth = v
-		queue_redraw()
+		_redraw_impacts()
 @export_range(0,42) var ripples := 27:
 	set(v):
 		ripples = v
-		queue_redraw()
+		_redraw_impacts()
 @export var mist_centers := PackedVector2Array([Vector2(319,513), Vector2(653,297), Vector2(842,514)]):
 	set(v):
 		mist_centers = v
@@ -56,16 +56,36 @@ extends "res://src/ink.gd"
 @export_group("Light catches")
 @export_node_path("Node2D") var wharf := ^"../Rigging/Wharf"
 @export_node_path("Marker2D") var gate := ^"../Company/People/Gate"
+@export_node_path("Node2D") var sedan := ^"../Transport/Sedan"
+@export_node_path("Node2D") var company := ^"../Company/People"
+@onready var _car = get_node_or_null(sedan)
+@onready var _suspension = _car.get_node_or_null("Suspension") if _car else null
+@onready var _crowd = get_node_or_null(company)
 @onready var _quay = get_node_or_null(wharf)
 @onready var _gate = get_node_or_null(gate)
 # Lamp centres, reciprocal range, power. The last slot is the open arch.
 var _pools := PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 @onready var bank:MeshInstance2D = $Streaks
+@onready var _ground = $Impacts
+# Every heel splash records its original wet-stone contact. Keeping it in
+# stage coordinates lets the runner carry on without dragging the ripple.
+var _steps := PackedVector4Array()
+var _support := PackedByteArray()
 var _clock := 0.
 var _drift := Vector2.ZERO
 
 func _ready() -> void:
+	_ground.draw.connect(_impacts)
 	_build()
+
+func _redraw_impacts() -> void:
+	if is_instance_valid(_ground):_ground.queue_redraw()
+
+func begin_round() -> void:
+	_steps.clear()
+	_support.clear()
+	_clock = 0.
+	_ground.queue_redraw()
 
 func _build() -> void:
 	if not is_instance_valid(bank):return
@@ -102,9 +122,15 @@ func _refresh() -> void:
 	m.set_shader_parameter("speed",speed)
 	m.set_shader_parameter("breeze",wind)
 	m.set_shader_parameter("strength",intensity)
+	_redraw_impacts()
 	queue_redraw()
 
 func _light_pools() -> void:
+	var headlights := Vector3.ZERO
+	if _suspension and _car.visible:
+		var origin: Vector2 = _car.transform * _suspension.transform * V(27,-60)
+		headlights = Vector3(origin.x,origin.y,_car.headlight_power())
+	bank.material.set_shader_parameter("headlights",headlights)
 	if not _quay:return
 	var slot := 0
 	for lamp in _quay.loads:
@@ -123,16 +149,54 @@ func _light_pools() -> void:
 func render_world(clock:float,drift:Vector2) -> void:
 	# An impact can change a light before the next clock tick.
 	_light_pools()
+	_footfalls(clock)
 	_clock = clock
 	_drift = drift
 	var m := bank.material as ShaderMaterial
 	m.set_shader_parameter("clock",clock)
-	m.set_shader_parameter("parallax",drift*Vector2(16.,4.))
+	m.set_shader_parameter("parallax",drift*Vector2(19.,7.))
+	_ground.queue_redraw()
 	queue_redraw()
+
+func _footfalls(clock:float) -> void:
+	if not _crowd:return
+	var restart:bool = _support.size() != _crowd.actors.size() or clock < _clock or clock - _clock > .21
+	if restart:
+		_support.resize(_crowd.actors.size())
+		_steps.clear()
+	while not _steps.is_empty() and clock - _steps[0].z >= .39:
+		_steps.remove_at(0)
+	for i in _crowd.actors.size():
+		var actor = _crowd.actors[i]
+		# The rig plants foot one at the start of the cycle, zero at halfway.
+		var foot := 1 - floori(actor.stride*2.) % 2
+		var changed := _support[i] != foot
+		_support[i] = foot
+		if restart or not changed or not actor.visible or actor.position.y < 655.:
+			continue
+		if actor.action not in ["carry","walk","run","sprint"]:
+			continue
+		var at: Vector2 = actor.transform * actor.rig.sole(foot)
+		var power:float = _crowd.outdoors(actor)
+		if at.x >= _crowd.floor_limit(actor) or power < .15:
+			continue
+		var size := 1.36 if actor.action in ["run","sprint"] else .79
+		_steps.append(Vector4(at.x,at.y,clock,size*power))
 
 func _draw() -> void:
 	if intensity < .001:return
 	_haze()
+	if _suspension and _car.visible and _car.position.x > -490.:
+		_car_spray()
+
+func _impacts() -> void:
+	if intensity < .001:return
+	# This layer sits under the sedan. A ring cannot appear on a door
+	# when a pedestrian passes behind it or the car drives over a puddle.
+	for step in _steps:
+		_splash(V(step.x,step.y),maxf(0.,_clock-step.z),step.w)
+	if _quay:
+		_runoff()
 	for i in ripples:
 		var rate := .64+.094*(i%4)
 		var phase := _clock*speed*rate + i*.3984
@@ -143,6 +207,7 @@ func _draw() -> void:
 		var u := fposmod(float(i)*.61803+wave*.2437,1.)
 		var site := wet_edge.lerp(far_edge,u)
 		site.y += depth*sin(i*2.7+wave*19.15)
+		site.y = minf(site.y,776.-site.x*.053)
 		_splash(site,age,.79+.22*sin(i*2.34))
 
 func _haze() -> void:
@@ -155,24 +220,107 @@ func _haze() -> void:
 		glow(V(91.,-14.),281.,Color(tint,density*.54),.078)
 	draw_set_transform(Vector2.ZERO)
 
+func _spray_color(at:Vector2) -> Color:
+	var warm := 0.
+	for pool in _pools:
+		var delta := (at-V(pool.x,pool.y))*V(1.,.39)*pool.z
+		warm += pool.w*(1.-smoothstep(.03,.87,delta.length_squared()))
+	return tint.lerp(Color("ffbd5c"),smoothstep(0.,.65,warm))
+
+func _runoff() -> void:
+	# Water gathers on low points of the scalloped market canopy, stretches
+	# to a bead and drops. The shorter tail follows it under gravity.
+	for panel in 5:
+		var start := V(789.+37.*panel,470.-8.8*panel)
+		var period := 1.16+fposmod(panel*.37,.91)
+		var t := fposmod(_clock*speed + panel*.71,period)
+		if t > .59:continue
+		var ink := _spray_color(start).lerp(Color.WHITE,.32)
+		var fraction := smoothstep(.0,.23,t) * (1.-smoothstep(.23,.28,t))
+		if fraction > .01:
+			var glint := Color(ink,.78*intensity*fraction)
+			_ground.draw_line(start-V(7,3),start+V(4,-1),Color(ink,glint.a*.5),1.2,true)
+			_ground.draw_line(start,start+V(0,6*fraction),glint,1.5,true)
+			_ground.dot(glint,start.x,start.y+5*fraction,1.7*fraction)
+		if t < .23:continue
+		var fall := t-.23
+		var drop := start+V(wind*79.,711.)*fall*fall+V(0.,6.+13.*fall)
+		var shade := Color(ink,.78*intensity*(1.-smoothstep(.21,.36,fall)))
+		_ground.draw_line(drop-V(wind*.16,1.)*(2.+fall*29.),drop,shade,1.12,true)
+		_ground.dot(shade,drop.x,drop.y,1.35)
+		if fall > .08:
+			_ground.dot(shade,drop.x,drop.y-5.-fall*37.,.96)
+
+func _car_spray() -> void:
+	# These three ranges follow the drawn top edges of bonnet, roof and
+	# boot in suspension space, including chassis pitch on a flat tyre.
+	var pose: Transform2D = _car.transform * _suspension.transform
+	var speed_x: float = _car._last_speed
+	for i in 13:
+		var rate := speed*(1.33+i*.052)
+		var phase := _clock*rate + .382*i
+		var t := fposmod(phase+.14,1.)-.14
+		if t > .26:continue
+		var part := fposmod(float(i)*.618+floorf(phase+.14)*.447,1.)
+		var x := lerpf(115.,227.,part)
+		var y := -129.+6.1*(part-.5)*(part-.5)
+		if i%4==1:
+			x = lerpf(14.,75.,part)
+			y = -78.-8.*part
+		elif i%4==2:
+			x = lerpf(281.,345.,part)
+			y = -87.-2.*part
+		var at: Vector2 = pose * V(x,y)
+		var color := _spray_color(at).lerp(Color.WHITE,.37)
+		if t < 0.:
+			# Lead the bonnet by its travel during the remaining fall time.
+			var travel := V(wind*482.-speed_x/rate,482.)*t
+			var streak := at+travel
+			draw_line(streak-V(wind,1.)*9.,streak,Color(color,.56*intensity*smoothstep(-.14,-.03,t)),1.2,true)
+		else:
+			var age := t/.26
+			var fade := (1.-age)*intensity
+			var slip := age*(wind*1.8-speed_x*.014)
+			var high := 4.*age*(1.-age)
+			draw_line(at-V(8*age,0),at+V(8*age,0),Color(color,.75*fade),1.3,true)
+			glow(at,17.,Color(color,.5*fade),.17)
+			for side in [-1.,1.]:
+				var arc := at+V(slip+side*8.*age,-high*(6.+2.*side))
+				draw_line(arc,arc+V(side*1.17,1.91*(2.*age-1.)),Color(color,fade),1.28,true)
+	var motion := smoothstep(25.,235.,absf(speed_x))
+	if motion < .01:return
+	var direction := -signf(speed_x)
+	for axle in _car.AXLES:
+		var contact:Vector2 = _car.transform * V(axle.x,0.)
+		var base := contact+V(direction*15.,0.)
+		var shade := _spray_color(base).lerp(Color.WHITE,.29)
+		glow(base,58.,Color(shade,motion*.57*intensity),.12)
+		# Offset the two fans of backwash. Beads break away from a sheet
+		# then follow a shallow arc back down to the road.
+		for i in 10:
+			var t := fposmod(_clock*(3.48+.31*(i%3))+.383*i+axle.x*.018,1.)
+			var span := V(direction*(31.+7.3*i)*motion, -(24.+23.*(i%5))*motion)
+			var tip := base+V(t,t*(1.-t))*span
+			var start := maxf(0.,t-.073-.027*(i%2))
+			var tail := base+V(start,start*(1.-start))*span
+			var opacity := motion*smoothstep(0.,.09,t)*(1.-t)*intensity
+			draw_line(tail,tip,Color(shade,opacity*.64),1.46,true)
+			if i%3==1:dot(Color(shade,opacity),tip.x,tip.y,1.58)
+
 func _splash(at:Vector2,age:float,size:float) -> void:
 	var strength := intensity*size
 	# Skim the same pools at ankle height. The lamp high on the pier casts
 	# a more diffuse patch on the street than the lantern beside the gate.
 	var lead := at+V(wind,1.)*minf(age,0.)*902.
-	var warm := 0.
-	for pool in _pools:
-		var delta := (lead-V(pool.x,pool.y))*V(1.,.32)*pool.z
-		warm += pool.w*(1.-smoothstep(.03,.87,delta.length_squared()))
-	var spray := tint.lerp(Color("ffbd5c"),smoothstep(0.,.65,warm))
+	var spray := _spray_color(lead)
 	if age<0.:
 		# Drops near the ground and their expanding wavelets share a landing point.
 		var visible_amount := smoothstep(-.29,-.17,age)
-		draw_line(lead-V(wind,1.)*14.,lead,Color(spray,strength*.58*visible_amount),1.34,true)
+		_ground.draw_line(lead-V(wind,1.)*14.,lead,Color(spray,strength*.58*visible_amount),1.34,true)
 		return
 	var t := age/.39
 	var r := lerpf(2.,26.,1.-(1.-t)*(1.-t))*size
-	var fade := (1.-t)*(1.-.65*t)*strength
+	var fade := (1.-t)*(1.-.49*t)*minf(1.,strength)
 	# The ellipse is built in local space. The line keeps the same weight at
 	# the narrow ends as along the broad arc, even through a 4x scope.
 	var front := PackedVector2Array()
@@ -181,15 +329,20 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 		var unit := Vector2.from_angle(.19+2.75*k/10.)*V(r,r*.21)
 		front.append(at+unit)
 		back.append(at-unit)
-	draw_polyline(front, Color(spray,fade*.98),1.11,true)
-	draw_polyline(back, Color(spray,fade*.62),1.05,true)
+	_ground.draw_polyline(front, Color(spray,fade*.98),1.11,true)
+	_ground.draw_polyline(back, Color(spray,fade*.62),1.05,true)
+	if t>.09 and size>.87:
+		var arc := PackedVector2Array()
+		for k in range(2,9):
+			arc.append(at + (front[k]-at)*.62)
+		_ground.draw_polyline(arc,Color(spray,fade*.62*smoothstep(.09,.22,t)),1.,true)
 	if t<.51:
 		var hop := t/.51
 		var shade := spray.lerp(Color.WHITE,.53)
 		var shine := Color(shade,fade*.96)
-		var height := -4.*hop*(1.-hop)*size
-		draw_line(at-V(6.,0.),at+V(5.,0.),shine,1.22,true)
-		if t<.24:glow(at,27.,Color(spray,fade*.76*(1.-t/.24)),.27)
+		var height := -5.5*hop*(1.-hop)*size
+		_ground.draw_line(at-V(6.,0.),at+V(5.,0.),shine,1.22,true)
+		if t<.24:_ground.glow(at,27.,Color(spray,fade*.76*(1.-t/.24)),.27)
 		for side in [-1.,1.]:
 			var pos := at+V((side*11.+wind*7.)*hop,height*(7.+side*2.))
-			draw_line(pos,pos+V(side*1.32,-2.+3.3*hop),shine,1.48,true)
+			_ground.draw_line(pos,pos+V(side*1.32,-2.+3.3*hop),shine,1.48,true)
