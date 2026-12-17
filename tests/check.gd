@@ -510,69 +510,54 @@ func test_missions() -> void:
 	check(game.rounds == 1 and game.result == "timeout", "Designer can change the clock")
 	check(game.catalog[0].rounds == 3 and game.catalog[0].deadline > 10, "Template untouched")
 	game.command("next")
-	check(game.contract.id == "blackout" and game.readying, "A second ruleset with the same stage")
-	parked = game.stage.car.position
+	check(game.contract.id == "crossing" and game.readying, "Next opens The Crossing")
 	tick(144)
+	check(game.stage.clock == 0. and game.session.elapsed == 0., "Ambient clock is independent")
+	var ids := ["last_ferry", "crossing", "new_york"]
+	check(game.catalog.size() == ids.size(), "Three missions in the ledger")
+	for i in mini(game.catalog.size(), ids.size()):
+		var mission = game.catalog[i]
+		check(mission.id == ids[i] and mission.solution_count() == 3, ids[i] + " has three routes")
+	game.command("prev")
+	check(game.contract == game.catalog[0] and game.readying, "Previous returns to the quay")
+	var rehearsal = game.catalog[0].duplicate(true)
+	rehearsal.id = "skip_rehearsal"
+	rehearsal.skip_to = 6.5
+	game.load_contract(rehearsal, false)
+	check(game.can_skip(), "An authored opening can be skipped")
+	game.command("skip")
 	check(
-		game.stage.crowd.clock == 0. and game.session.elapsed == 0., "Ambient clock is independent"
+		is_equal_approx(game.session.elapsed, rehearsal.skip_to) and not game.can_skip()
+		and game.rounds == 3 and not game.session.facts.has("passed"),
+		"Skip leaves a live handoff window"
 	)
-	game.start()
-	shoot(Vector2(1019, 433), "lamp")
-	check(game.result == "alarm", "Premature shot fails stakeout")
-	restart()
-	tick(459)
-	shoot(game.stage.crowd.letter, "paper")
-	check(game.result == "lost", "Same impact has a different outcome")
-	for order in [[2, 3], [3, 2]]:
-		restart()
-		tick(460)
-		for i in order:
-			shoot(game.stage.tackle.loads[i].at, "lamp")
-			tick(85)
-		check(game.result == "dark" and game.won(), "Extinguish gate lanterns in either order")
-		check(game.stage.tackle.power == Vector2.ZERO, "Both pools of light are gone")
-		check(
-			game.stage.crowd.visible_letter and game.stage.crowd.injured == -1,
-			"Protect the exchange"
-		)
-	restart()
-	tick(460)
-	shoot(Vector2(1019, 380), "rope")
-	tick(65)
-	shoot(Vector2(1457, 515), "rope")
-	tick(75)
-	check(game.result == "chains" and game.won(), "Cutting both chains earns a second solution")
+	tick(60)
+	check(game.session.facts.get("passed", false), "Transfer continues after skipping")
+	game.reset()
+	shoot(SKY, "air")
+	game.command("skip")
+	check(game.session.elapsed == 0. and not game.can_skip(), "Firing locks out skip")
 
 
 func test_workshop() -> void:
 	var source = game.catalog[0]
-	var second = game.catalog[1]
 	var copy = source.duplicate(true)
 	copy.endings[0].id = ""
 	check(
 		not copy.validate().is_empty() and source.endings[0].id == "innocent",
 		"Copies have independent rules"
 	)
-	copy.stage = load("res://src/props/festoon.tscn")
+	copy.stage = load("res://src/props/pot.tscn")
 	copy.endings[0].id = "innocent"
 	check(not copy.validate().is_empty(), "Reject an individual prop as a level")
 	copy.stage = source.stage
 	copy.endings[0].excludes = copy.endings[0].requires
 	check(not copy.validate().is_empty(), "Reject contradictory outcomes")
-	game.load_contract(second, false)
-	var line = game.stage.get_node("Pennants")
-	var mid: Vector2 = line.position + line.vertices[10]
-	var cable: Vector2 = line.vertices[10]
-	check(not game.stage.tackle.loads[0].visible, "Blackout has a different prop layout")
-	shoot(mid, "rope")
-	check(line.gaps.has(9) or line.gaps.has(10), "Visible segment takes the shot")
-	check(game.session.facts.get("bunting.cut", false), "A new prop publishes its own signal")
-	tick(56)
-	check(line.vertices[10].distance_to(cable) > 44., "Cut end falls")
-	restart()
-	check(line.gaps.is_empty() and line.vertices[10].is_equal_approx(cable), "Fresh line on replay")
+	game.load_contract(source, false)
+	game.stage.tackle.loads[0].hide()
 	shoot(CABLE, "stone")
 	check(not game.stage.tackle.falling, "Hidden winch is not targetable")
+	game.stage.tackle.loads[0].show()
 	restart()
 	tick(463)
 	shoot(game.stage.tackle.loads[2].at, "lamp")
@@ -585,15 +570,35 @@ func test_workshop() -> void:
 		game.result == "innocent" and not game.stage.tackle.loads[3].smashed,
 		"Foreground takes precedence"
 	)
-	restart()
-	tick(467)
-	shoot(game.stage.tackle.loads[2].at, "lamp")
-	tick(94)
-	shoot(game.stage.tackle.loads[3].at, "lamp")
-	check(game.result == "dark" and game.session.shots.size() == 2, "Waiting allows a safe shot")
 	var rule = game.session.outcome
 	tick(220)
 	check(game.session.outcome == rule, "Aftermath cannot overwrite a terminal result")
+	for order in [[2, 3], [3, 2]]:
+		restart()
+		tick(460)
+		for i in order:
+			shoot(game.stage.tackle.loads[i].at, "lamp")
+			tick(85)
+		check(
+			game.result == "" and not game.impact.active and game.session.shots.size() == 2,
+			"Extinguishing the lamps does not complete the ferry contract"
+		)
+		check(game.stage.tackle.power == Vector2.ZERO, "Both pools of light are gone")
+		check(
+			game.stage.crowd.visible_letter and game.stage.crowd.injured == -1,
+			"Protect the exchange"
+		)
+	restart()
+	tick(460)
+	shoot(Vector2(1019, 380), "rope")
+	tick(65)
+	shoot(Vector2(1457, 515), "rope")
+	tick(75)
+	check(
+		game.stage.tackle.market_lamp.cut and game.stage.tackle.gate_lamp.cut
+		and game.stage.tackle.power == Vector2.ZERO and game.result == "",
+		"Both chains release their lanterns without ending the round"
+	)
 
 
 func test_motion() -> void:
@@ -894,45 +899,37 @@ func test_wet_quay() -> void:
 	ferry.start()
 	ferry.present(Vector2.ZERO)
 	check(shower._steps.is_empty() and shower._clock == 0., "Replay clears old splashes")
-	var wet = game.catalog[1].stage.instantiate()
-	root.add_child(wet)
-	wet.start()
-	var road = wet.get_node("Bounce/WetQuay")
-	var mist = wet.get_node("Rain")
-	check(
-		wet.rain and mist.intensity > shower.intensity and mist.drops > shower.drops
-		and absf(mist.wind) > absf(shower.wind),
-		"Blackout has heavier, more wind-driven rain"
-	)
-	check(mist.bank.material != shower.bank.material, "Each contract owns its rain shader state")
-	ferry.queue_free()
-	var lamp = wet.tackle.market_lamp
+	var other = game.catalog[0].stage.instantiate()
+	root.add_child(other)
+	check(other.get_node("Rain").bank.material != shower.bank.material, "Independent rain shaders")
+	other.queue_free()
+	var lamp = ferry.tackle.market_lamp
 	for i in 5:
-		wet.advance(1./60.)
-		wet.present(Vector2.ZERO)
-	var pool: Vector4 = mist._pools[1]
+		ferry.advance(1./60.)
+		ferry.present(Vector2.ZERO)
+	var pool: Vector4 = shower._pools[1]
 	check(Vector2(pool.x, pool.y).is_equal_approx(lamp.at), "Rain light follows the swinging lamp")
-	check(pool.w > .7 and road._arch == 1., "Intact lights reach the air and paving")
-	check(wet.tackle.strike(lamp.at) == "lamp", "Break one lamp")
-	wet.present(Vector2.ZERO)
-	check(mist._pools[1].w == 0. and mist._pools[2].w > .7, "Rain loses only the broken source")
+	check(pool.w > .7 and paving._arch == 1., "Intact lights reach the air and paving")
+	check(ferry.tackle.strike(lamp.at) == "lamp", "Break one lamp")
+	ferry.present(Vector2.ZERO)
+	check(shower._pools[1].w == 0. and shower._pools[2].w > .7, "Rain loses only the broken source")
 	for i in 18:
-		wet.advance(1./60.)
-		wet.present(Vector2.ZERO)
-	check(is_equal_approx(road._arch,.5), "Arch reflection fades to half power")
-	wet.tackle.strike(wet.tackle.gate_lamp.at)
+		ferry.advance(1./60.)
+		ferry.present(Vector2.ZERO)
+	check(is_equal_approx(paving._arch,.5), "Arch reflection fades to half power")
+	ferry.tackle.strike(ferry.tackle.gate_lamp.at)
 	for i in 18:
-		wet.advance(1./60.)
-		wet.present(Vector2.ZERO)
-	check(road._arch == 0. and mist._pools[3].w == 0., "No amber spill after blackout")
-	wet.start()
-	wet.present(Vector2.ZERO)
-	check(road._arch == 1. and mist._pools[3].w > .7, "Replay restores rain and wet paving")
-	follow_lanes(wet, wet.crowd.actors, 8., 60, "Rainy handoff")
-	wet.shoot(SKY)
-	follow_lanes(wet, wet.crowd.actors, 6., 60, "Rainy departure")
-	check(wet.crowd.escaped and not wet.crowd.actors[1].visible, "Buyer clears the rainy arch")
-	wet.queue_free()
+		ferry.advance(1./60.)
+		ferry.present(Vector2.ZERO)
+	check(paving._arch == 0. and shower._pools[3].w == 0., "No amber spill after both lamps break")
+	ferry.start()
+	ferry.present(Vector2.ZERO)
+	check(paving._arch == 1. and shower._pools[3].w > .7, "Replay restores rain and wet paving")
+	follow_lanes(ferry, ferry.crowd.actors, 8., 60, "Rainy handoff")
+	ferry.shoot(SKY)
+	follow_lanes(ferry, ferry.crowd.actors, 6., 60, "Rainy departure")
+	check(ferry.crowd.escaped and not ferry.crowd.actors[1].visible, "Buyer clears the rainy arch")
+	ferry.queue_free()
 
 
 func test_impact() -> void:
@@ -976,7 +973,7 @@ func test_impact() -> void:
 		"Reduced flashes survive restart"
 	)
 	game.command("flashes")
-	game.load_contract(game.catalog[2], false)
+	game.load_contract(game.catalog[1], false)
 	shoot(game.stage.left.position, "lamp")
 	check(not game.impact.active, "First light out does not clear the route")
 	tick(41)
@@ -991,36 +988,35 @@ func test_impact() -> void:
 
 
 func test_scene_lights() -> void:
-	for i in 2:
-		game.load_contract(game.catalog[i], false)
-		tick(354)
-		var quay = game.stage
-		var light = quay.get_node("Bounce").light_map
-		var tex: Texture2D = light.texture
-		var fixture = quay.tackle.market_lamp
-		var buyer = quay.crowd.actors[1]
-		var point: Vector2 = buyer.position - Vector2(0, 103)
-		var lit: Color = light.sample(point)
-		check(
-			(
-				buyer.rig.material.get_shader_parameter("light_field") == tex
-				and quay.fx.light_map == light
-				and quay.get_node("Rain").bank.material.get_shader_parameter("stage_glow") == tex
-			),
-			"People, vapor and rain share one map"
-		)
-		check(
-			quay.tackle.jars[0].material.get_shader_parameter("light_field") == tex,
-			"Nearby pottery receives the same map"
-		)
-		shoot(fixture.at, "lamp")
-		check(light.sample(point).r < lit.r - .15, "Light leaves the buyer in the shot frame")
-		game.reset()
-		check(
-			light.texture == tex and light.sample(fixture.at).r > .45,
-			"Replay reuses and restores the field"
-		)
-	game.load_contract(game.catalog[2], false)
+	game.load_contract(game.catalog[0], false)
+	tick(354)
+	var quay = game.stage
+	var light = quay.get_node("Bounce").light_map
+	var tex: Texture2D = light.texture
+	var fixture = quay.tackle.market_lamp
+	var buyer = quay.crowd.actors[1]
+	var point: Vector2 = buyer.position - Vector2(0, 103)
+	var lit: Color = light.sample(point)
+	check(
+		(
+			buyer.rig.material.get_shader_parameter("light_field") == tex
+			and quay.fx.light_map == light
+			and quay.get_node("Rain").bank.material.get_shader_parameter("stage_glow") == tex
+		),
+		"People, vapor and rain share one map"
+	)
+	check(
+		quay.tackle.jars[0].material.get_shader_parameter("light_field") == tex,
+		"Nearby pottery receives the same map"
+	)
+	shoot(fixture.at, "lamp")
+	check(light.sample(point).r < lit.r - .15, "Light leaves the buyer in the shot frame")
+	game.reset()
+	check(
+		light.texture == tex and light.sample(fixture.at).r > .45,
+		"Replay reuses and restores the field"
+	)
+	game.load_contract(game.catalog[1], false)
 	tick(207)
 	var watch = game.stage
 	var chest: Vector2 = watch.runner.position - Vector2(0, 103)

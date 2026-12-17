@@ -1,0 +1,263 @@
+extends Control
+## One shallow playing plane per suite. Clip shoulders at the actual jambs.
+## A guest has to clear a side of the window before the next one can enter.
+const Interior = preload("res://missions/new_york/interior.gd")
+const Actor = preload("res://missions/new_york/occupant.gd")
+const Glass = preload("res://missions/new_york/sash.gd")
+const SIZE := Vector2(108, 88)
+const CALL_LENGTH := 11.8
+const SHUT := 10000.
+var interior = Interior.new()
+var glass = Glass.new()
+var guest = Actor.new()
+var mark
+var index: int
+var motif: String
+var role: String
+var broken := false
+var vacant := false
+var lit := true
+var open := 0.
+var reveal_at := SHUT
+var route := ""
+var _moved := false
+var _now := 0.
+var _last := -100.
+var _startle := -100.
+var _down := -100.
+var _dead
+var _depart := 0.
+var _guard_exit := SHUT
+var _door := -100.
+var _dark_at := SHUT
+var _shift := 0.
+var _flare := 0.
+var _bell := -100.
+
+
+func furnish(n: int, style: String, who: String) -> void:
+	index = n
+	motif = style
+	role = who
+	size = SIZE
+	clip_contents = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	interior.configure(n, style)
+	add_child(interior)
+	# A visitor in the correct room is still not proof of identity.
+	guest.configure(n, "guard" if who in ["target", "guard"] else "guest")
+	add_child(guest)
+	if who == "target":
+		mark = Actor.new()
+		mark.configure(n, "smoker")
+		add_child(mark)
+		mark.hide()
+	add_child(glass)
+	glass.index = n
+	_shift = fposmod(n * 7.789, 21.)
+	_dark_at = 31. + fposmod(n * 16.31, 46.) if style == "" else SHUT
+	vacant = n in [0, 11, 18, 22] and style.is_empty()
+	guest.visible = not vacant
+
+
+func blackout(now: float) -> void:
+	_startle = now
+	if mark:
+		draw_out(now, "match")
+
+
+func draw_out(now: float, how: String) -> void:
+	# The alert guest exits on foot. A forced entrance uses the same
+	# window and plane, even when a switch is shot during a smoke break.
+	if not mark or _dead:
+		return
+	if how == "phone":
+		_bell = now
+	if mark.visible and now - _door >= 1.52:
+		_last = now
+		route = how
+		reveal_at = now - 1.41
+		_depart = mark.position.x
+		_moved = true
+		return
+	_guard_exit = now if guest.visible else -100.
+	reveal_at = now + 1.52
+	route = how
+	_moved = false
+	_last = now
+
+
+func react(now: float, close: bool) -> void:
+	if _dead:
+		return
+	_startle = now
+	if close and mark and mark.visible and now - _door > 1.52:
+		_door = now
+		_depart = mark.position.x
+		reveal_at = SHUT
+		# Keep credit if the player catches him before he clears the jamb.
+
+
+func advance(now: float) -> void:
+	if not mark or _dead:
+		return
+	# A missed visit is recoverable, including after a blackout.
+	if now >= reveal_at + CALL_LENGTH:
+		reveal_at = SHUT
+		route = ""
+	if reveal_at == SHUT and now >= 19.8 and now > _last + 16. and now > _door + 7.:
+		_last = now
+		reveal_at = now
+		_moved = false
+		route = "wait" if lit else "match"
+
+
+func _enter(t: float) -> void:
+	var elapsed := _now - reveal_at
+	if _now - _door < 1.52:
+		var run := smoothstep(0., 1.5, _now - _door)
+		mark.visible = run < 1.
+		mark.position = Vector2(lerpf(_depart, 142., run), 94)
+		mark.present(t, "walk", run, _edge(), 1.)
+		return
+	mark.visible = elapsed >= 0. and elapsed < CALL_LENGTH
+	if not mark.visible:
+		return
+	var direction := 1.
+	var action := "smoke"
+	var u := 0.
+	var x := 54.
+	if elapsed < 1.4 and not _moved:
+		u = smoothstep(0., 1.4, elapsed)
+		x = lerpf(-31., 54., u)
+		action = "walk"
+	elif _moved and elapsed < 2.25:
+		x = lerpf(_depart, 54., smoothstep(1.4, 2.25, elapsed))
+	if elapsed >= 1.4:
+		var beat := elapsed - 1.4
+		open = maxf(open, smoothstep(0., .88, beat) * (1. - smoothstep(9.6, 10.35, beat)))
+		if beat < .85:
+			action = "open"
+			u = beat / .85
+		elif beat < 3.85 and route == "match":
+			action = "match"
+			u = (beat - .85) / 3.
+			_flare = mark.match_light(u)
+		elif beat < 4.5 and route == "phone":
+			action = "phone"
+			u = (beat - .85) / 3.65
+		elif elapsed > 10.2:
+			u = smoothstep(10.2, CALL_LENGTH, elapsed)
+			x = lerpf(54., 144., u)
+			action = "walk"
+		elif route == "match":
+			_flare = .12 + .04 * sin(t * 2.5)
+	mark.position = Vector2(x, 94)
+	mark.present(t, action, u, _edge().lerp(Color("ffd373"), _flare), direction)
+
+
+func _edge() -> Color:
+	return interior.spill.lerp(Color("ffdab1"), .3) if lit else Color("44456c")
+
+
+func _tenant(t: float) -> void:
+	if vacant:
+		return
+	var cycle := fposmod(t + _shift, 24.)
+	guest.show()
+	var x := 49. + 14. * sin(index * 4.2)
+	var side := 1. if index % 2 == 0 else -1.
+	var action := "idle"
+	var phase := 0.
+	if mark:
+		# The fedora crosses once in the opening seconds. The smoker
+		# stays entirely out of view until his cue.
+		var beat := _now - 2.6
+		guest.visible = beat >= 0. and beat < 8.2 and _now < _guard_exit + 1.38
+		if not guest.visible:
+			return
+		var exit := minf(8.2 - beat, _guard_exit + 1.38 - _now)
+		x = lerpf(-31., 57., smoothstep(0., 2., beat)) + 85. * (1. - smoothstep(0., 1.38, exit))
+		if beat < 2. or exit < 1.38:
+			action = "walk"
+		side = 1.
+	elif cycle >= 19.:
+		guest.hide()
+		return
+	elif cycle < 3. or cycle >= 16.:
+		var a := smoothstep(0., 3., cycle)
+		var b := smoothstep(16., 19., cycle)
+		x = lerpf(-36. if side > 0 else 144., x, a)
+		x = lerpf(x, 144. if side > 0 else -36., b)
+		action = "walk"
+	elif index % 3 == 1 and cycle < 9.:
+		action = "phone"
+		phase = (cycle - 3.) / 6.
+	elif (index % 2 == 0 or index % 5 == 1) and cycle > 9.:
+		open = smoothstep(9., 10.4, cycle) * (1. - smoothstep(14.5, 16., cycle))
+		if cycle < 10.4 or cycle > 14.5:
+			action = "open"
+			phase = open
+	var fright := _now - _startle
+	if fright < 6.6:
+		var wait := 3. + .36 * (index % 7)
+		if fright < .38:
+			action = "shock"
+			phase = fright / .38
+		elif fright < wait + .75:
+			action = "duck"
+			phase = smoothstep(.38, .99, fright) * (1. - smoothstep(wait, wait + .75, fright))
+		open *= 1. - smoothstep(.2, 1., fright)
+	guest.position = Vector2(x, 94)
+	guest.present(t, action, phase, _edge(), side)
+
+
+func present(now: float, t: float, power: bool, flash: float, sweep: float) -> void:
+	_now = now
+	var mains := power and now < _dark_at
+	lit = mains and not broken
+	_flare = 0.
+	if _dead:
+		_dead.present(t, "die", clampf((now - _down) / .89, 0., 1.), _edge(), 1.)
+	else:
+		open = 0.
+		_tenant(t)
+		if mark:
+			_enter(t)
+	interior.off_hook(guest.on_call() or (mark != null and mark.on_call()))
+	interior.present(t, mains, not broken, flash, sweep, _flare)
+	glass.paint_window(open, lit, sweep, flash, _flare, _now - _bell)
+
+
+func is_visible_at(actor: Node2D, point: Vector2) -> bool:
+	return (
+		actor.visible
+		and Rect2(Vector2.ZERO, SIZE).has_point(point)
+		and actor.hit(point - actor.position)
+	)
+
+
+func strike(point: Vector2) -> String:
+	var kind := "glass"
+	if mark and is_visible_at(mark, point):
+		_dead = mark
+		kind = "mark"
+	elif is_visible_at(guest, point):
+		_dead = guest
+		kind = "decoy" if role in ["guard", "target"] else "body"
+	elif not broken and point.distance_to(interior.fixture) < 11.:
+		broken = true
+		kind = "lamp"
+	elif point.distance_to(interior.cage) < 11.:
+		interior.break_cage()
+		kind = "metal"
+	elif point.distance_to(interior.poster) < 10.:
+		interior.break_poster()
+		kind = "wood"
+	if _dead:
+		_down = _now
+	if kind == "glass" and point.y >= 88. - open * Glass.LIFT:
+		kind = "wood"
+	if point.y < 88. - open * Glass.LIFT:
+		glass.crack(point)
+	return kind

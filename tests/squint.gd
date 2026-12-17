@@ -23,14 +23,14 @@ func run() -> void:
 	game.persistent = false
 	root.add_child(game)
 	game.set_process(false)
-	for i in 3:
+	for i in 2:
 		game.load_contract(game.catalog[i], false)
-		for frame in [354, 463, 198][i]:
+		for frame in [354, 198][i]:
 			game._process(1. / 60.)
 		for frame in 3:
 			await RenderingServer.frame_post_draw
 		var stage = game.stage
-		var image := capture(["ferry", "blackout", "crossing"][i])
+		var image := capture(["ferry", "crossing"][i])
 		if image == null:
 			break
 		match i:
@@ -42,11 +42,10 @@ func run() -> void:
 					probe(
 						image, "Wheel %d" % (n + 1), stage.car.transform * stage.car.AXLES[n], 7, 35
 					)
-			1:
 				for lamp in [stage.tackle.market_lamp, stage.tackle.gate_lamp]:
 					probe(image, lamp.name, lamp.at, 5, 60)
 					probe_chain(image, lamp)
-			2:
+			1:
 				probe(image, "Courier", stage.runner.position - Vector2(0, 74), 12, 45)
 				for watch in stage.lamps:
 					var base := Vector2(watch.position.x + watch.aim, watch.deck)
@@ -63,6 +62,36 @@ func run() -> void:
 					probe(image, watch.name + " guard", watch.operator_at, 6, 28, true)
 				for jar in stage.pots:
 					probe(image, jar.name, jar.at + Vector2(0, -42), 9, 35)
+	game.load_contract(game.catalog[2], false)
+	for i in 120:
+		game._process(.05)
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var street := capture("city")
+	var hotel = game.stage
+	if street:
+		probe(street, "Floor breaker", hotel.service.box_at(1), 6, 35)
+		probe(street, "Switchboard", hotel.service.BELL, 6, 35)
+	game.aim = hotel.center(hotel.target.index)
+	game.power = 4
+	for i in 30:
+		game._process(.05)
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var suite := capture("hotel")
+	if suite:
+		var corner: Vector2 = hotel.target.position
+		probe(suite, "Green lamp", corner + Vector2(18, 58), 10, 42)
+		# Sample the bird against the lit cage. A wider ring measures the window jamb.
+		probe(suite, "Bird silhouette", corner + Vector2(91, 34), 6, 42, true)
+	game.fire(hotel.service.box_at(1))
+	for i in 170:
+		game._process(.05)
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var flame := capture("match")
+	if flame:
+		probe(flame, "Match", hotel.target.position + Vector2(71, 34), 11, 40)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")
 	game.queue_free()
 	await create_timer(.35).timeout

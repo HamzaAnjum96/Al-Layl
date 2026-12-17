@@ -18,7 +18,7 @@ const TIP := Vector2(413,-1)
 const BEAD_ROW := [-35.,-31.,-31.,-16.,-17.,-21.,-24.]
 const INK := "090a20"
 const BLACK := "060619"
-enum {MOON, RAIN, ROOFS}
+enum {MOON, CITY, ROOFS}
 var _sky := MOON
 var _trunk: Cutout
 var _high: Cutout
@@ -76,9 +76,14 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	var light := MOON
 	if scene and "contract" in scene and scene.contract:
 		_wet = scene.stage.rain
-		light = ROOFS if scene.contract.motif == "watch" else (RAIN if scene.contract.motif == "lantern" else MOON)
+		match scene.contract.motif:
+			"watch": light = ROOFS
+			"city": light = CITY
 	if light != _sky:
 		_sky = light
+		_high.visible = _sky != CITY
+		_middle.visible = _sky != CITY
+		_low.visible = _sky != CITY
 		for piece in get_children():
 			piece.queue_redraw()
 	var previous := _clock - _shot
@@ -99,14 +104,15 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	if (_wet and visible) or previous <= 1.16 or _clock - _shot <= 1.16:
 		queue_redraw()
 	if visible:
-		_pose_palm()
+		_pose_frame()
 		_pose_rifle()
 
-func _pose_palm() -> void:
-	var gust := sin(_clock*.91)*.66 + sin(_clock*2.32)*.21 + sin(_clock*.31)*.45
+func _pose_frame() -> void:
 	var shift := Vector2(-13.*_aim.x,-7.*_aim.y) - Vector2(90,112)*_focus
-	var base := CROWN + shift
 	_trunk.position = shift
+	if _sky == CITY: return
+	var gust := sin(_clock*.91)*.66 + sin(_clock*2.32)*.21 + sin(_clock*.31)*.45
+	var base := CROWN + shift
 	_high.position = base
 	_high.rotation = -.026*gust
 	_middle.position = base
@@ -114,7 +120,31 @@ func _pose_palm() -> void:
 	_low.position = base
 	_low.rotation = .074 + .049*gust + .021*sin(_clock*1.76)
 
+# The near edge of an iron landing. Leave the street, the elevated
+# tracks and the hotel clear even at the limits of the camera drift.
+func _draw_escape(a: Cutout) -> void:
+	a.box(BLACK,-48,-15,65,415)
+	a.p(BLACK,[15,343,17,400,-20,500,-17,340])
+	a.box("221e42",13,191,4,161)
+	a.box("593053",16,201,1.5,94)
+	for x in [38,65]:
+		a.box(BLACK,x,-30,8,180)
+		a.box("25264e",x+6,19,2,107)
+	a.p(BLACK,[-8,269,63,148,84,152,-3,308])
+	a.p("27234c",[14,267,75,157,79,160,46,222])
+	a.p("613350",[17,263,55,201,37,235])
+	a.box(BLACK,-40,128,142,24)
+	a.box("23234c",-30,128,132,4)
+	a.box("5a5d90",72,128,29,1.5)
+	a.box("412548",43,150,59,2)
+	for x in [9,68,88]:
+		a.oval("34264c",x,141,3,3)
+		a.oval(INK,x-1,140,2.4,2.4)
+
 func _draw_trunk(a: Cutout) -> void:
+	if _sky == CITY:
+		_draw_escape(a)
+		return
 	var side := "17163d" if _sky == ROOFS else "101336"
 	var rim := "5b61a3" if _sky == ROOFS else "464064"
 	a.p(INK,[-80,720,-52,355,-14,220,51,86,96,101,70,158,67,172,55,185,40,236,40,262,

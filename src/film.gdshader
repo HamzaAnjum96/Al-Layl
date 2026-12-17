@@ -3,6 +3,7 @@ render_mode unshaded;
 uniform sampler2D scene: hint_screen_texture, repeat_disable, filter_linear;
 uniform vec2 centre;
 uniform float scope;
+uniform float optic_scale = 1.0;
 uniform float flash;
 uniform float wet;
 uniform float clock;
@@ -131,7 +132,7 @@ void fragment() {
 		float margin = smoothstep(.26,.71,length((UV-.5)*vec2(.98,1.08)));
 		col *= 1. - margin * vec3(.24,.19,.098);
 		if (scope > .001) {
-			vec2 d = point-centre;
+			vec2 d = (point-centre)/optic_scale;
 			float r = length(d);
 			float aa = max(.64,fwidth(r)*.68);
 			float rim = smoothstep(330.,534.,r);

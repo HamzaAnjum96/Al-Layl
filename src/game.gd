@@ -8,6 +8,14 @@ const MID = Vector2(800, 450)
 const SIZE = MID * 2.
 const RESULTS_AT := 1.12
 const MATERIALS := {
+	"mark": "body",
+	"decoy": "body",
+	"train": "metal",
+	"phone": "metal",
+	"fuse": "metal",
+	"neon": "glass",
+	"window": "glass",
+	"steam": "metal",
 	"operator": "body",
 	"wheel": "metal",
 	"engine": "metal",
@@ -18,6 +26,12 @@ const MATERIALS := {
 	"lamp": "glass"
 }
 const FEEDBACK := {
+	"train": "Train in the way",
+	"fuse": "Floor dark",
+	"phone": "Line ringing",
+	"neon": "Neon out",
+	"window": "Light out",
+	"steam": "Steam released",
 	"operator": "Guard down",
 	"rope": "Line cut",
 	"wheel": "Tire hit",
@@ -196,7 +210,10 @@ func reset(briefing := false) -> void:
 	)
 	sound.set_rain(stage.rain, _rain_strength)
 	film.set_shader_parameter("wet", _rain_strength)
-	sound.set_rooftop(contract.motif == "watch")
+	sound.set_rooftop(contract.motif == "watch", contract.motif == "city")
+	film.set_shader_parameter("optic_scale", 1.20 if contract.motif == "city" else 1.)
+	if contract.motif == "city":
+		stage.variant = solutions.size()
 	stage.start()
 	_process(0.)
 
@@ -387,7 +404,7 @@ func _move_lens(frame: float) -> void:
 		zoom = power
 		_lens_velocity = 0.
 	else:
-		zoom = clampf(power * exp(error), 1., 4.)
+		zoom = clampf(power * exp(error), 1., contract.max_power)
 
 
 func _centre() -> Vector2:
@@ -414,6 +431,8 @@ func tap_aim(pixel: Vector2) -> void:
 
 
 func refresh() -> void:
+	if contract.motif == "city":
+		stage.reduced = impact.reduced
 	stage.present(drift)
 	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	$World.scale = Vector2.ONE * zoom
@@ -445,7 +464,7 @@ func change_power(dir := 1) -> void:
 	if paused or result != "" or readying:
 		return
 	if dir > 0:
-		power = 1 if power == 4 else power * 2
+		power = 1 if power == contract.max_power else power * 2
 	else:
 		power = maxi(1, power >> 1)
 	sound.play("scope")
@@ -560,6 +579,12 @@ func command(cmd: String) -> void:
 			pause(false)
 		elif cmd not in ["pause", "mute", "flashes"]:
 			return
+	if cmd.begins_with("suite_") and contract.motif == "city" and not readying and result == "":
+		var i := int(cmd.get_slice("_", 1))
+		if i >= 0 and i < 24:
+			tap_aim(screen(stage.center(i)))
+			refresh()
+		return
 	if cmd.begins_with("pick_") and ledger_open:
 		pick(int(cmd.get_slice("_", 1)))
 		return

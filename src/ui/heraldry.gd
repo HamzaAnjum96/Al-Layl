@@ -4,11 +4,10 @@ const BRASS := Color("e8ae54")
 const CREAM := Color("fff0bd")
 const INK := Color("080a26")
 
-
 # Paint the contract plates once at import. Reopening the book only draws
 # one texture per card, without booting three more stage simulations.
 const FERRY := preload("res://src/ui/plates/ferry.svg")
-const BLACKOUT := preload("res://src/ui/plates/blackout.svg")
+const CITY := preload("res://src/ui/plates/city.svg")
 const CROSSING := preload("res://src/ui/plates/crossing.svg")
 
 
@@ -40,16 +39,21 @@ func _emblem(id: String) -> void:
 			dot("891c24", 0, 3, 12)
 			dot("d13825", 0, 2, 10)
 			star(CREAM, 0, 2, 6)
-		"lantern":
-			l(BRASS, [0, -49, 0, -36, -28, -17, 28, -17, 0, -36], 3.)
-			dot(CREAM, 0, -35, 5)
-			g("fffcaa", "f17d22", [-20, -10, 20, -10, 13, 21, -13, 21])
-			l(INK, [-8, -10, -5, 22], 3.)
-			l(INK, [8, -10, 5, 22], 3.)
-			l(CREAM, [-26, -12, -18, 25, 18, 25, 26, -12], 3.)
-			p(BRASS, [-17, 29, 0, 42, 17, 29])
-			for x in [-38, 38]:
-				star(CREAM, x, 3, 5)
+		"city":
+			# The Marlowe's crown, two stepped towers and a beacon.
+			for d in [-1., 1.]:
+				p(BRASS, [d * 17, 30, d * 17, -4, d * 27, -4, d * 27, 6, d * 39, 6, d * 39, 30])
+				for x in [22., 32.]:
+					l(INK, [x * d, 11, x * d, 31], 3.)
+				star(CREAM, d * 31., -18., 6.)
+			p(CREAM, [-12, 30, -12, -15, 0, -27, 12, -15, 12, 30])
+			p(BRASS, [0, -27, 12, -15, 12, 30, 0, 30])
+			l(CREAM, [0, -26, 0, -40], 2.4)
+			dot("ff7154", 0, -42, 4.5)
+			l(INK, [-12, -6, 0, -16, 12, -6], 3.2)
+			for x in [-5., 5.]:
+				l(INK, [x, -2, x, 33], 3.6)
+			l(CREAM, [-32, 36, 32, 36], 2.4)
 		"watch":
 			# A crescent inside the watchful eye, engraved on the night contract.
 			p(BRASS, [-48, 0, -22, -22, 0, -28, 22, -22, 48, 0, 22, 22, 0, 28, -22, 22])
@@ -113,6 +117,6 @@ func panorama(origin: Vector2, id: String) -> void:
 	match id:
 		"watch":
 			scene = CROSSING
-		"lantern":
-			scene = BLACKOUT
+		"city":
+			scene = CITY
 	draw_texture_rect(scene, Rect2(origin, Vector2(448, 235)), false)

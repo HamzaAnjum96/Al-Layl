@@ -62,7 +62,7 @@ func handle(event: InputEvent) -> void:
 				game.change_power()
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and game.power > 1:
 				game.change_power(-1)
-			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < 4:
+			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < game.contract.max_power:
 				game.change_power()
 		return
 	if not (
@@ -98,7 +98,7 @@ func handle(event: InputEvent) -> void:
 func _pinch() -> void:
 	var distance := pointer.distance_to(second)
 	var dir := 1 if distance > span * 1.34 else -1 if distance < span * .74 else 0
-	if (dir == 1 and game.power < 4) or (dir == -1 and game.power > 1):
+	if (dir == 1 and game.power < game.contract.max_power) or (dir == -1 and game.power > 1):
 		game.change_power(dir)
 		span = maxf(44., distance)
 

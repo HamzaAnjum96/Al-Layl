@@ -14,6 +14,8 @@ const NEXT := Rect2(1457, 20, 109, 100)
 const PREV := Rect2(1186, 20, 116, 100)
 const LIBRARY := Rect2(33, 20, 311, 100)
 const OPEN_BOOK := Rect2(908, 19, 260, 101)
+const CASE_FILE := Rect2(31, 113, 214, 65)
+const DIRECTORY := Rect2(1284, 159, 282, 200)
 const SKIP := Rect2(30, 127, 260, 82)
 const FLASHES := Rect2(395, 19, 366, 101)
 const PAUSE_FLASHES := Rect2(607, 616, 386, 105)
@@ -100,6 +102,12 @@ func _menu_action(at: Vector2) -> String:
 
 
 func _play_action(at: Vector2) -> String:
+	if game.contract.motif == "city":
+		if CASE_FILE.grow(6.).has_point(at):
+			return "pause"
+		if game.zoom > 1.8 and DIRECTORY.has_point(at):
+			var grid: Vector2 = (at - DIRECTORY.position) / DIRECTORY.size
+			return "suite_%d" % (floori(grid.y * 4) * 6 + floori(grid.x * 6))
 	if game.can_skip() and SKIP.has_point(at):
 		return "skip"
 	var objective := _objective()
@@ -160,17 +168,18 @@ func reticle() -> void:
 	if z > .001:
 		var ink := Color(.018, .018, .061, .94 * z)
 		var hint := Color(.91, .82, .61, .53 * z)
+		var radius := 1.20 if game.contract.motif == "city" else 1.
 		var inner: float = 15. + game.shake * 12.
 		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var n: Vector2 = dir.orthogonal()
 			var tip: Vector2 = at + dir * inner
-			draw_line(tip + n * 1.22, at + dir * 516. + n * 1.2, hint, 1., true)
-			draw_line(tip, at + dir * 530., ink, 2., true)
+			draw_line(tip + n * 1.22, at + dir * radius * 516. + n * 1.2, hint, 1., true)
+			draw_line(tip, at + dir * radius * 530., ink, 2., true)
 			for i in range(1, 10):
-				var mark: Vector2 = at + dir * 52. * i
+				var mark: Vector2 = at + dir * radius * 52. * i
 				var span := 9. if i % 2 == 0 else 5.
 				draw_line(mark + n * span, mark - n * span, ink, 2., true)
-			var bar: Vector2 = at + dir * 508.
+			var bar: Vector2 = at + dir * radius * 508.
 			draw_colored_polygon(
 				PackedVector2Array([bar - dir * 123., bar + n * 4., bar - n * 4.]), ink
 			)
@@ -337,26 +346,19 @@ func _caption(mission, found: Dictionary) -> String:
 # Tiny weather loops over each print are tied to book time only.
 func _print_weather(top: Vector2, motif: String) -> void:
 	var t: float = game.book_age
-	if motif == "watch":
+	if motif in ["watch", "city"]:
 		for i in 11:
 			var at := top + V(73 + posmod(i * 131, 315), 18 + posmod(i * 97, 67))
 			var value := .5 + .5 * sin(2.6 * t + i * 1.7)
 			star(Color(CREAM, .25 + value * .62), at.x, at.y, 1.3 + value * 4.2)
 	else:
-		var heavy := motif == "lantern"
-		for i in 38 if heavy else 26:
-			var f := fposmod(t * (1.41 if heavy else 1.17) * (1. + i % 4 * .19) + i * .756, 1.)
+		for i in 26:
+			var f := fposmod(t * 1.17 * (1. + i % 4 * .19) + i * .756, 1.)
 			var start := (
-				top
-				+ V(
-					14. + fposmod(415. * i * .618 - 212. * f * (.49 if heavy else .26), 415.),
-					4. + f * 205.
-				)
+				top + V(14. + fposmod(415. * i * .618 - 212. * f * .26, 415.), 4. + f * 205.)
 			)
 			var a := (.21 + .28 * (i % 3) * .5) * sin(PI * f)
-			draw_line(
-				start, start + V(-8. if heavy else -4., 16.), Color(.76, .9, 1., a), 1.55, true
-			)
+			draw_line(start, start + V(-4., 16.), Color(.76, .9, 1., a), 1.55, true)
 
 
 func _book_entry(index: int, found: Dictionary) -> void:
@@ -474,8 +476,9 @@ func aim_buttons() -> void:
 	draw_set_transform(Vector2.ZERO)
 	socket(SCOPE, 47., GOLD, game.held == "zoom")
 	label("%d×" % game.power, SCOPE + V(1., 9.), 32, CREAM)
-	for i in 3:
-		var pos := SCOPE + Vector2.DOWN.rotated((1 - i) * .41) * 34.
+	var stops := 4 if game.contract.max_power == 8 else 3
+	for i in stops:
+		var pos := SCOPE + Vector2.DOWN.rotated(((stops - 1) * .5 - i) * .41) * 34.
 		var active: bool = game.power == 1 << i
 		if active:
 			star(ACCENT, pos.x, pos.y, 6.)
@@ -500,6 +503,8 @@ func _limit() -> float:
 
 
 func _timer_visible() -> bool:
+	if game.contract.motif == "city":
+		return true
 	if game.exposure() > .001:
 		return false
 	return not game.session.facts.get("alarm", false) or _limit() - game.session.elapsed < 5.
@@ -552,6 +557,8 @@ func _warning(danger: float) -> void:
 
 func status() -> void:
 	_mission_plate()
+	if game.contract.motif == "city":
+		_surveillance()
 	var danger: float = game.exposure()
 	if danger > .001:
 		_warning(danger)
@@ -581,6 +588,8 @@ func status() -> void:
 			if mobile
 			else "Click to aim    ·    Z to zoom    ·    Space to fire"
 		)
+		if game.contract.motif == "city":
+			guide = "Green lamp    ·    Brass cage    ·    Look for smoke"
 		var alpha := (
 			smoothstep(.55, .92, game.session.elapsed)
 			* (1. - smoothstep(4., 4.6, game.session.elapsed))
@@ -621,6 +630,8 @@ func pause_panel() -> void:
 	_secondary(Rect2(1028, 764, 218, 77), "Restart", "replay", PALE)
 	if not game.preview:
 		_secondary(Rect2(353, 764, 218, 77), "Contracts", "brief", PALE)
+	if game.contract.motif == "city":
+		_dossier()
 	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
 
@@ -690,3 +701,105 @@ func _draw() -> void:
 		reticle()
 		status()
 		aim_buttons()
+
+
+func _surveillance() -> void:
+	plate(CASE_FILE, 12., Color("cca977"), Color("0b1027e9"))
+	p("edc786", [51, 136, 65, 136, 70, 141, 87, 141, 87, 158, 51, 158])
+	l("ffe8b8", [51, 133, 65, 133, 71, 137, 86, 137], 1.4)
+	label("Case file", V(160, 155), 26, PALE, FONT)
+	if game.zoom <= 1.8:
+		return
+	var loc: String = game.stage.focus_label(game.aim)
+	var suite = game.stage.room_at(game.aim)
+	panel(Rect2(1273, 110, 304, 260), 14., Color("070b22eb"), Color("b49162"), 1.7)
+	label(loc, V(1425, 145), 25, PALE, HEAD)
+	for i in 24:
+		var origin := DIRECTORY.position + V(47 * (i % 6), 50 * (i / 6))
+		var lit: bool = game.stage.rooms[i].lit
+		var active: bool = game.stage.rooms[i] == suite
+		var col := Color("b28f66") if lit else Color("48507b")
+		if active:
+			col = CREAM
+		var at := origin + V(6, 7)
+		draw_rect(Rect2(at, V(35, 36)), Color(col, .43 if active else .16))
+		draw_rect(Rect2(at, V(35, 36)), col, false, 2.)
+		if active:
+			star(CREAM, at.x + 17.5, at.y + 18, 11.)
+		elif lit:
+			draw_line(at + V(9, 18), at + V(26, 18), col, 2.)
+		else:
+			draw_line(at + V(9, 27), at + V(26, 9), col, 2.)
+
+
+func _dossier() -> void:
+	var card := Rect2(229, 176, 1142, 387)
+	panel(card, 25., Color("090b23f6"), BRASS, 2.)
+	panel(card.grow(-10), 21., Color("0e1127"), Color("57434a"), 1.)
+	var center := V(413, 371)
+	draw_set_transform(center)
+	glow(Vector2.ZERO, 198., Color("e654293d"))
+	# An eyewitness sketch kept in the file. No target marks on the live cast.
+	var light := Color("ffe39f")
+	p("ac4941", [-111, 113, -111, -76, -62, -124, 57, -124, 111, -76, 111, 113])
+	g("ffb760", "963449", [-99, 101, -99, -72, -55, -112, 50, -112, 99, -72, 99, 101])
+	p(
+		"130f29",
+		[
+			-110,
+			115,
+			-106,
+			60,
+			-40,
+			28,
+			-27,
+			7,
+			-34,
+			-46,
+			-56,
+			-74,
+			-20,
+			-69,
+			9,
+			-79,
+			43,
+			-59,
+			31,
+			-39,
+			16,
+			8,
+			-7,
+			8,
+			-10,
+			27,
+			28,
+			57,
+			51,
+			115
+		]
+	)
+	p("30233c", [-56, -74, -20, -69, 9, -79, 43, -59, 0, -63, -34, -46])
+	p("fff1c3", [-40, 28, -11, 19, 7, 42, -8, 94])
+	p("130f29", [-23, 41, -14, 34, -8, 44, -12, 49, 0, 76, -11, 97, -18, 54])
+	p("372a47", [-83, 61, -42, 27, -9, 108, -76, 68, -49, 66])
+	l(light, [18, -6, 62, -2], 5.)
+	dot("ff5a28", 63, -2, 6.)
+	glow(V(63, -2), 39., Color("ff8035dd"))
+	p("fff2c4b5", [63, -8, 72, -29, 62, -51, 85, -91, 68, -49, 76, -30])
+	draw_set_transform(Vector2.ZERO)
+	l("805d46", [564, 220, 564, 518], 1.4)
+	left("Grey   /   The Marlowe", 613, 257, 45, PALE)
+	_fitted("Green lamp. Brass cage. Slick hair and a pale tie.", 614, 308, 29, CREAM, FONT, 700.)
+	_fitted("Wait for smoke. The man in the hat is a guest.", 614, 350, 29, PALE, FONT, 700.)
+	l("805d46", [614, 379, 1306, 379], 1.4)
+	_fitted(
+		"Shoot a gold breaker to cut power on that floor.",
+		614,
+		427,
+		27,
+		Color("ffd491"),
+		FONT,
+		701.
+	)
+	_fitted("The blue switchboard below rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
+	_fitted("Zoom in and tap the room grid to move the scope.", 614, 514, 27, SKY, FONT, 701.)

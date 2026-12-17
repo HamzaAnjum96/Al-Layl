@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dt6tpixbblg04"
-path="res://.godot/imported/blackout.svg-1ec280842d621a5be22847844f3294e6.ctex"
+uid="uid://ch4yjtgcclofs"
+path="res://.godot/imported/city.svg-b1c8ec54497c37283d57c33927d43759.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://src/ui/plates/blackout.svg"
-dest_files=["res://.godot/imported/blackout.svg-1ec280842d621a5be22847844f3294e6.ctex"]
+source_file="res://src/ui/plates/city.svg"
+dest_files=["res://.godot/imported/city.svg-b1c8ec54497c37283d57c33927d43759.ctex"]
 
 [params]
 

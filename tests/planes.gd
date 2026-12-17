@@ -128,7 +128,7 @@ func run() -> void:
 
 
 func record(route: int) -> void:
-	game.load_contract(game.catalog[2 if route == 3 else 1 if route == 1 else 0], false)
+	game.load_contract(game.catalog[1 if route == 3 else 0], false)
 	var stage = game.stage
 	var cast: Array = [stage.runner] if route == 3 else stage.crowd.actors
 	var subject = cast[1 if route == 0 else 0]

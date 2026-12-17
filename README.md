@@ -1,32 +1,32 @@
 # Al Layl
 
-Three fixed-camera 2D puzzles about a courier, a sealed letter and a city under watch. A well-timed distraction can get someone across a rooftop. A single broken chain can change the route of an entire chase.
+Three fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier past rooftop searchlights and identify a smoker across a New York avenue.
 
 ## Play
 
 A decisive shot briefly turns the scene into black silhouettes on white, then monochrome with red accents. Choose **Reduce flashes** on the briefing or pause screen to disable the white frames and the full-screen muzzle flash. The setting carries across sessions. Tap the scene to dismiss the effect. The pause button still freezes it.
 
-Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are eight to discover.
+Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are nine to discover.
 
 | Contract | Objective |
 | --- | --- |
 | The Last Ferry | Prevent the sealed letter from leaving the quay. Everyone must survive. |
-| Blackout | Wait for the buyer to take the letter, then darken both sides of the arch. Keep the letter intact. |
 | The Crossing | Cover the courier at night. Take out the watchmen, break the searchlights or distract the guards with shattering clay. Keep the courier alive. |
+| [Five Thousand Windows](NEW_YORK.md) | At the Marlowe in New York, find and kill the smoker. Spare the other guests. |
 
 | Control | Touch | Desktop |
 | --- | --- | --- |
 | Aim | Tap the scene or drag | Click, drag or use arrow keys |
-| Zoom | Pinch or tap the dial for 1×, 2× and 4× | Z, right click or wheel |
+| Zoom | Pinch or tap the dial for 1×, 2×, 4× and, in New York, 8× | Z, right click or wheel |
 | Shoot | Large crosshair, also usable with a second finger | Space or Enter |
-| Skip the quiet approach in Blackout | To handoff | F |
+| New York | Case file to pause, room grid to jump while zoomed | Click the same controls |
 | Pause | Objective, pause icon or Android Back | P or Escape |
 | Replay or mute | Pause menu | R or M |
 | Change mission | Contracts or the side arrows | Left and right arrows during briefing |
 
 Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Contracts** ask before discarding a paused attempt.
 
-A red cross warns that a person is in the line of fire. The trigger still works. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
+A red cross warns of a protected person at the harbor or on the rooftops. In New York the reticle stays neutral. Use the case file, observe the guests and check the cigarette. The trigger still works. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
 
 After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions and mute locally. On the next launch it opens the first uncleared contract, or the book if all three are clear. No account or network connection is needed.
 
@@ -42,16 +42,18 @@ godot --headless --import
 godot --headless --script tests/check.gd
 godot --resolution 1600x900 --script tests/screen.gd
 godot --resolution 1600x900 --script tests/planes.gd
+godot --resolution 1600x900 --script tests/skyline.gd
+godot --resolution 1600x900 --script tests/new_york.gd
 godot --resolution 780x360 --script tests/squint.gd
 ```
 
-The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all eight paths through the same UI a player uses.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots and obstructions.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
 The phone test renders all three contracts directly at 780×360, including the landscape margins. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
 
-On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before each of the last three commands. All suites disable writes to player progress.
+On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before each of the last five commands. All suites disable writes to player progress.
 
 ## Android
 
@@ -67,9 +69,9 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-Both harbor contracts play in rain. **The Last Ferry** has silver rain, low mist and moonlight. **Blackout** has a faster crosswind and a heavier downpour. **The Crossing** stays clear so the two rooftop searchlights lead the eye.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** layers moving beams, matchlight and a passing train over a wet New York street.
 
-Each stage shares one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
+The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 
 The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
 
@@ -77,7 +79,7 @@ The brass ring beside the objective counts down the quiet approach. The trigger 
 
 ## Artwork and audio
 
-The skyline, weather, props and lighting are layered Godot scenes. Repeated static shapes use [indexed vector batches](src/batch/plane.gd) so zoom preserves their outlines. The five performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.
+The skyline, weather, props and lighting are layered Godot scenes. Repeated static shapes use [indexed vector batches](src/batch/plane.gd) so zoom preserves their outlines. The five harbor performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.
 
 The moving scarf is drawn in `src/cast.gd`. The envelope uses `src/actors/seal.svg`. The quay and skyline use separate layers, with the paper grain anchored to the stage. The lamp, basket and crate share the paint routines in `src/props/body.gd`. Pottery uses the same contours for drawing and picking, including the open spaces in its handles.
 
@@ -90,6 +92,6 @@ godot --headless --import
 godot --headless --script tests/check.gd
 ```
 
-The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py` and `python3 tools/foley.py` with NumPy, SciPy and FFmpeg to regenerate them.
+The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py`, `python3 tools/foley.py` and `python3 -m tools.synth_city` with NumPy, SciPy and FFmpeg to regenerate them.
 
 The Noto fonts use the [SIL Open Font License](art/OFL.txt). See [Godot's license](art/GODOT-LICENSE.txt) and [third-party notices](art/GODOT-COPYRIGHT.txt). The APK includes these notices.

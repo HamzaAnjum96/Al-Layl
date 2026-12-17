@@ -4,9 +4,14 @@ extends Node
 const OUD := preload("res://audio/oud.ogg")
 const WIND := preload("res://audio/wind.ogg")
 const HARBOR := preload("res://audio/harbor.ogg")
+const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const CUES := {
+	"rail": preload("res://audio/rail.ogg"),
+	"ring": preload("res://audio/ring.ogg"),
+	"match": preload("res://audio/match.ogg"),
+	"breaker": preload("res://audio/breaker.ogg"),
 	"ready": preload("res://audio/ready.ogg"),
 	"seal": preload("res://audio/seal.ogg"),
 	"detected": preload("res://audio/detected.ogg"),
@@ -39,8 +44,16 @@ const VOICES := 8
 const FOOT_VOICES := 3
 # One dedicated channel lets the ending ring underneath controls and debris.
 const RESULT_VOICE := VOICES + FOOT_VOICES
-const FIXED_PITCH := ["win", "lose", "click", "scope", "fade", "ready", "seal", "detected"]
+# A passing train takes five seconds. Keep the wheel rhythm under ricochets.
+const RAIL_VOICE := RESULT_VOICE + 1
+const FIXED_PITCH := [
+	"win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring"
+]
 const LEVELS := {
+	"rail": 2.,
+	"ring": 1.,
+	"match": 3.,
+	"breaker": 1.,
 	"glass": -2.,
 	"crate": -1.5,
 	"pot": -1.,
@@ -94,7 +107,7 @@ func _ready() -> void:
 	_drums = _bed(PURSUIT)
 	_rain = _bed(RAIN)
 	# Frequent footsteps must never replace a shot tail or a result cue.
-	for i in RESULT_VOICE + 1:
+	for i in RAIL_VOICE + 1:
 		var player := AudioStreamPlayer2D.new()
 		player.attenuation = 0.
 		player.max_distance = 32768.
@@ -135,8 +148,8 @@ func _open_beds() -> void:
 
 
 ## A location change reuses the same ambient voice and never starts the score twice.
-func set_rooftop(active: bool) -> void:
-	var track := WIND if active else HARBOR
+func set_rooftop(active: bool, city := false) -> void:
+	var track := CITY if city else (WIND if active else HARBOR)
 	if _location.stream == track:
 		return
 	_location.stop()
@@ -185,6 +198,9 @@ func _process(delta: float) -> void:
 	# Leave a short gap in the music for the report and its first returns.
 	var gain := linear_to_db(maxf(_fade, .0001))
 	_music.volume_db = gain - 17. * _tension - 7. * _duck - 16. * _resolve
+	# Leave space for the muted brass phrase baked into the street ambience.
+	if _location.stream == CITY:
+		_music.volume_db -= 4.
 	var ambient := linear_to_db(maxf(_entry, .0001)) - 2. * _tension - 4. * _duck - 3. * _resolve
 	_location.volume_db = ambient - (4. if _wet else 1.)
 	if _wet:
@@ -208,6 +224,8 @@ func play(cue: String, pan := 0.) -> void:
 	var sample: AudioStream = CUES[cue]
 	if cue in ["win", "lose"]:
 		voice = RESULT_VOICE
+	elif cue == "rail":
+		voice = RAIL_VOICE
 	elif cue == "step":
 		if _ended:
 			return

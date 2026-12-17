@@ -355,17 +355,15 @@ func main() -> void:
 	await snap("loss")
 	tap(ui.LIBRARY.get_center())
 	check(game.ledger_open, "Loss opens contracts only by choice")
-	tap(ui.tile_rect(1).get_center())
-	check(game.readying and game.selection == 1, "Select next mission")
-	tick(32)
-	await snap("blackout")
+	tap(ui.tile_rect(0).get_center())
+	check(game.readying and game.selection == 0, "Reopen the ferry briefing")
 	tap(ui.RESUME.get_center())
 	tick(400)
 	await snap("rain")
 	check(
-		game.film.get_shader_parameter("wet") > shower and game.sound._rain_level > rain_level
-		and game.sound._rain.playing,
-		"The second contract increases the scope rain and storm mix"
+		is_equal_approx(game.film.get_shader_parameter("wet"), shower)
+		and is_equal_approx(game.sound._rain_level, rain_level) and game.sound._rain.playing,
+		"Reopening the ferry restores its rain and storm mix"
 	)
 	var strip: SubViewport = game.stage.get_node("Bounce/WetQuay/ReflectedInks")
 	var lit_arch := strip.get_texture().get_image().get_pixelv(strip.size * Vector2i(8, 4) / 10)
@@ -392,14 +390,19 @@ func main() -> void:
 	)
 	shoot(game.stage.tackle.loads[3].at)
 	tick(1)
-	check(game.impact.ink, "The second lamp earns the Blackout panel")
-	await snap("ink-blackout")
-	tick(107)
-	check(game.result == "dark" and game.won(), "Blackout ending")
+	check(not game.impact.active and game.stage.tackle.gate_lamp.smashed, "Second lamp is incidental")
+	tick(48)
+	check(
+		game.result == "" and game.rounds == 1 and game.stage.tackle.power == Vector2.ZERO,
+		"The ferry round continues in the dark"
+	)
 	await snap("dark")
 	var cold_arch := strip.get_texture().get_image().get_pixelv(strip.size * Vector2i(8, 4) / 10)
 	check(cold_arch.r < lit_arch.r - .2, "Turning off the lights removes the arch reflection")
-	tap(ui.LIBRARY.get_center())
+	tap(ui.PAUSE)
+	tap(ui.LEAVE.get_center())
+	tap(ui.ACCEPT.get_center())
+	check(game.ledger_open and not paused, "Leave the quay after both lamps break")
 	tap(ui.tile_rect(0).get_center())
 	check(
 		game.readying and game.selection == 0 and game.solutions.size() == 2,
@@ -426,27 +429,6 @@ func main() -> void:
 	tap(ui.ACCEPT.get_center())
 	check(game.ledger_open and not paused, "Confirming leave opens contracts")
 	tap(ui.tile_rect(1).get_center())
-	tap(ui.RESUME.get_center())
-	tick(40)
-	await snap("wait")
-	tap(ui.SKIP.get_center())
-	check(
-		(
-			game.session.elapsed >= 6.49
-			and game.rounds == 3
-			and not game.can_skip()
-			and not game.session.facts.has("passed")
-		),
-		"Skip retains a real handoff window"
-	)
-	tick(57)
-	check(game.session.facts.passed, "Transfer continues after skip")
-	shoot(Vector2(1019, 433))
-	tick(84)
-	shoot(Vector2(1457, 575))
-	tick(92)
-	check(game.result == "dark", "Skip and solve")
-	tap(ui.RESUME.get_center())
 	check(game.readying and game.contract.id == "crossing", "Advance to the rooftops")
 	tick(40)
 	await snap("nightwatch")
@@ -519,7 +501,9 @@ func main() -> void:
 	check(game.result == "watch" and game.solutions.size() == 3, "The third rooftop seal")
 	await snap("watch")
 	tap(ui.RESUME.get_center())
-	check(game.ledger_open, "Last mission offers the contracts book")
+	check(game.readying and game.contract.id == "new_york", "The Crossing opens New York next")
+	tap(ui.OPEN_BOOK.get_center())
+	check(game.ledger_open, "Return from the New York briefing to the contracts book")
 	tick(30)
 	await snap("ledger")
 	tap(ui.tile_rect(0).get_center())
@@ -535,22 +519,18 @@ func main() -> void:
 		game.result == "spill" and game.solutions.size() == 3, "Third solution in the first mission"
 	)
 	tap(ui.RESUME.get_center())
-	tap(ui.RESUME.get_center())
-	tap(ui.SKIP.get_center())
-	tick(60)
-	shoot(Vector2(1019, 380))
-	tick(65)
-	shoot(Vector2(1457, 515))
-	tick(165)
-	check(game.result == "chains" and game.solutions.size() == 2, "Chain-cut route in the rain")
-	tap(ui.LIBRARY.get_center())
+	check(game.selection == 1 and game.readying, "The ferry opens The Crossing next")
+	tap(ui.OPEN_BOOK.get_center())
 	tick(32)
-	for mission in game.catalog:
+	check(game.ledger_open, "Return from The Crossing to the contracts book")
+	for i in 2:
+		var mission = game.catalog[i]
 		check(
 			game.record[mission.id].size() == mission.solution_count(),
-			"Every solution from touch input"
+			"Every " + mission.title + " solution from touch input"
 		)
-	await snap("mastered")
+	check(game.record["new_york"].is_empty(), "New York starts with no inherited seals")
+	await snap("first-six")
 	check_lens()
 	print("Touch checks: ", checks - failed, " passed, ", failed, " failed")
 	game.sound.mute(true)

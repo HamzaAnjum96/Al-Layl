@@ -1,0 +1,74 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
+[ext_resource type="PackedScene" path="res://missions/new_york/stage.tscn" id="3"]
+
+[sub_resource type="Resource" id="wrong"]
+script = ExtResource("2")
+id = "wrong"
+requires = PackedStringArray("shot.decoy")
+title = "Wrong man"
+description = "The man in the hat was a visitor. Watch for the cigarette."
+
+[sub_resource type="Resource" id="innocent"]
+script = ExtResource("2")
+id = "innocent"
+requires = PackedStringArray("shot.body")
+title = "Guest killed"
+description = "Find the green lamp and brass cage. Confirm the smoker first."
+
+[sub_resource type="Resource" id="match"]
+script = ExtResource("2")
+id = "match"
+clue = "Cut his floor’s power on the fire escape."
+requires = PackedStringArray("shot.mark","route.match")
+title = "One last match"
+description = "His match gave him away. The whole floor went dark."
+success = true
+
+[sub_resource type="Resource" id="phone"]
+script = ExtResource("2")
+id = "phone"
+clue = "Ring his room from the switchboard."
+requires = PackedStringArray("shot.mark","route.phone")
+title = "A call for Mr. Grey"
+description = "He came to the window for the call. Nobody else was hurt."
+success = true
+
+[sub_resource type="Resource" id="smoke"]
+script = ExtResource("2")
+id = "smoke"
+clue = "Wait for a cigarette break."
+requires = PackedStringArray("shot.mark","route.wait")
+title = "Smoke break"
+description = "The ember at the open window confirmed his identity."
+success = true
+
+[sub_resource type="Resource" id="timeout"]
+script = ExtResource("2")
+id = "timeout"
+requires = PackedStringArray("timeout")
+title = "Checked out"
+description = "Grey left the Marlowe. Try the switchboard on the right."
+
+[sub_resource type="Resource" id="spent"]
+script = ExtResource("2")
+id = "spent"
+requires = PackedStringArray("spent")
+title = "Out of rounds"
+description = "Watch the windows. Grey comes back for another cigarette."
+
+[resource]
+script = ExtResource("1")
+id = "new_york"
+motif = "city"
+title = "Five Thousand Windows"
+objective = "Kill the smoker"
+brief = "New York   ·   Green lamp, brass birdcage. Kill the smoker. Spare the guests."
+stage = ExtResource("3")
+max_power = 8
+rounds = 5
+recovery = 0.68
+deadline = 96.0
+endings = Array[ExtResource("2")]([SubResource("wrong"), SubResource("innocent"), SubResource("match"), SubResource("phone"), SubResource("smoke"), SubResource("spent"), SubResource("timeout")])
