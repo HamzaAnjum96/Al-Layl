@@ -1,13 +1,42 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/harbor.gd" id="1"]
 [ext_resource type="Script" path="res://src/sky/district.gd" id="2"]
 [ext_resource type="PackedScene" path="res://src/sky/dhow.tscn" id="3"]
 [ext_resource type="Shader" path="res://src/harbor.gdshader" id="4"]
+[ext_resource type="Shader" path="res://src/sky/distance.gdshader" id="5"]
 
 [sub_resource type="ShaderMaterial" id="Night"]
 resource_local_to_scene = true
 shader = ExtResource("4")
+
+[sub_resource type="ShaderMaterial" id="OuterBend"]
+resource_local_to_scene = true
+shader = ExtResource("5")
+shader_parameter/shade = Color(0.325,0.286,0.569,1)
+shader_parameter/light = Color(0.612,0.624,0.925,1)
+shader_parameter/gold = Color(0.737,0.549,0.537,1)
+
+[sub_resource type="ShaderMaterial" id="Citadel"]
+resource_local_to_scene = true
+shader = ExtResource("5")
+shader_parameter/shade = Color(0.094,0.129,0.424,1)
+shader_parameter/light = Color(0.486,0.608,0.925,1)
+shader_parameter/gold = Color(0.937,0.604,0.42,1)
+
+[sub_resource type="ShaderMaterial" id="Arcade"]
+resource_local_to_scene = true
+shader = ExtResource("5")
+shader_parameter/shade = Color(0.078,0.098,0.282,1)
+shader_parameter/light = Color(0.337,0.408,0.722,1)
+shader_parameter/gold = Color(0.792,0.467,0.31,1)
+
+[sub_resource type="ShaderMaterial" id="Dhow"]
+resource_local_to_scene = true
+shader = ExtResource("5")
+shader_parameter/shade = Color(0.024,0.047,0.2,1)
+shader_parameter/light = Color(0.627,0.714,0.914,1)
+shader_parameter/gold = Color(0.918,0.6,0.365,1)
 
 [node name="Harbor" type="Node2D"]
 script = ExtResource("1")
@@ -24,17 +53,21 @@ script = ExtResource("2")
 layer = 1
 
 [node name="OuterBend" type="Node2D" parent="."]
+material = SubResource("OuterBend")
 script = ExtResource("2")
 layer = 2
 
 [node name="Citadel" type="Node2D" parent="."]
+material = SubResource("Citadel")
 script = ExtResource("2")
 layer = 3
 
 [node name="Arcade" type="Node2D" parent="."]
+material = SubResource("Arcade")
 script = ExtResource("2")
 layer = 4
 
 [node name="Dhow" parent="." instance=ExtResource("3")]
+material = SubResource("Dhow")
 
 [node name="Gulls" type="Node2D" parent="."]

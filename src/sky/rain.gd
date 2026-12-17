@@ -8,7 +8,7 @@ extends "res://src/ink.gd"
 	set(v):
 		extent = v.max(Vector2.ONE)
 		_build()
-@export_range(0,500,1) var drops := 234:
+@export_range(0,500,1) var drops := 322:
 	set(v):
 		drops = v
 		_build()
@@ -52,6 +52,14 @@ extends "res://src/ink.gd"
 		mist_centers = v
 		queue_redraw()
 
+# Keep the bank usable as an unlit standalone effect in the scene editor.
+@export_group("Light catches")
+@export_node_path("Node2D") var wharf := ^"../Rigging/Wharf"
+@export_node_path("Marker2D") var gate := ^"../Company/People/Gate"
+@onready var _quay = get_node_or_null(wharf)
+@onready var _gate = get_node_or_null(gate)
+# Lamp centres, reciprocal range, power. The last slot is the open arch.
+var _pools := PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 @onready var bank:MeshInstance2D = $Streaks
 var _clock := 0.
 var _drift := Vector2.ZERO
@@ -96,8 +104,25 @@ func _refresh() -> void:
 	m.set_shader_parameter("strength",intensity)
 	queue_redraw()
 
+func _light_pools() -> void:
+	if not _quay:return
+	var slot := 0
+	for lamp in _quay.loads:
+		if lamp.kind!="lamp" or slot>=3:continue
+		var power := 0.
+		if lamp.visible and not lamp.smashed:
+			power = lerpf(1.,lamp.intensity(),.5)
+		var reach:float = 86.+lamp.scale.x*112.
+		_pools[slot] = Vector4(lamp.at.x,lamp.at.y,1./reach,power)
+		slot += 1
+	if _gate:
+		var power:float = .5*(_quay.power.x+_quay.power.y)*(1.-_quay.obstruction)
+		_pools[3] = Vector4(_gate.position.x,_gate.position.y-93.,1./203.,power*.73)
+	bank.material.set_shader_parameter("pools",_pools)
+
 func render_world(clock:float,drift:Vector2) -> void:
-	if clock == _clock and drift == _drift:return
+	# An impact can change a light before the next clock tick.
+	_light_pools()
 	_clock = clock
 	_drift = drift
 	var m := bank.material as ShaderMaterial
@@ -109,15 +134,16 @@ func _draw() -> void:
 	if intensity < .001:return
 	_haze()
 	for i in ripples:
-		var phase := _clock*speed*(.58+.094*(i%4)) + i*.3984
-		var age := fposmod(phase+.29,1.)-.29
-		if age>.39:continue
+		var rate := .64+.094*(i%4)
+		var phase := _clock*speed*rate + i*.3984
+		var age := (fposmod(phase+.29,1.)-.29)/rate
+		if age>.39 or age<-.29:continue
 		# Deterministic shifts between passes avoid an obvious repeated pattern.
 		var wave := floorf(phase+.29)
 		var u := fposmod(float(i)*.61803+wave*.2437,1.)
 		var site := wet_edge.lerp(far_edge,u)
 		site.y += depth*sin(i*2.7+wave*19.15)
-		_splash(site,age, .77+.21*sin(i*2.34))
+		_splash(site,age,.79+.22*sin(i*2.34))
 
 func _haze() -> void:
 	for i in mist_centers.size():
@@ -131,14 +157,21 @@ func _haze() -> void:
 
 func _splash(at:Vector2,age:float,size:float) -> void:
 	var strength := intensity*size
+	# Skim the same pools at ankle height. The lamp high on the pier casts
+	# a more diffuse patch on the street than the lantern beside the gate.
+	var lead := at+V(wind,1.)*minf(age,0.)*902.
+	var warm := 0.
+	for pool in _pools:
+		var delta := (lead-V(pool.x,pool.y))*V(1.,.32)*pool.z
+		warm += pool.w*(1.-smoothstep(.03,.87,delta.length_squared()))
+	var spray := tint.lerp(Color("ffbd5c"),smoothstep(0.,.65,warm))
 	if age<0.:
 		# Drops near the ground and their expanding wavelets share a landing point.
-		var lead := at+V(wind,1.)*age*902.
 		var visible_amount := smoothstep(-.29,-.17,age)
-		draw_line(lead-V(wind,1.)*14.,lead,Color(tint,strength*.26*visible_amount),1.18,true)
+		draw_line(lead-V(wind,1.)*14.,lead,Color(spray,strength*.58*visible_amount),1.34,true)
 		return
 	var t := age/.39
-	var r := lerpf(2.,31.,1.-(1.-t)*(1.-t))*size
+	var r := lerpf(2.,26.,1.-(1.-t)*(1.-t))*size
 	var fade := (1.-t)*(1.-.65*t)*strength
 	# The ellipse is built in local space. The line keeps the same weight at
 	# the narrow ends as along the broad arc, even through a 4x scope.
@@ -148,15 +181,15 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 		var unit := Vector2.from_angle(.19+2.75*k/10.)*V(r,r*.21)
 		front.append(at+unit)
 		back.append(at-unit)
-	draw_polyline(front, Color(tint,fade*.92),1.11,true)
-	draw_polyline(back, Color(tint,fade*.56),1.05,true)
+	draw_polyline(front, Color(spray,fade*.98),1.11,true)
+	draw_polyline(back, Color(spray,fade*.62),1.05,true)
 	if t<.51:
 		var hop := t/.51
-		var shade := tint.lerp(Color.WHITE,.53)
+		var shade := spray.lerp(Color.WHITE,.53)
 		var shine := Color(shade,fade*.96)
 		var height := -4.*hop*(1.-hop)*size
 		draw_line(at-V(6.,0.),at+V(5.,0.),shine,1.22,true)
-		if t<.19:glow(at,14.,Color(tint,fade*.52),.38)
+		if t<.24:glow(at,27.,Color(spray,fade*.76*(1.-t/.24)),.27)
 		for side in [-1.,1.]:
 			var pos := at+V((side*11.+wind*7.)*hop,height*(7.+side*2.))
 			draw_line(pos,pos+V(side*1.32,-2.+3.3*hop),shine,1.48,true)

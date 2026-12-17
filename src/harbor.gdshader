@@ -70,53 +70,52 @@ vec2 crest(vec2 coord, float t, float row_size) {
 
 vec3 water(vec2 p, float pixel) {
 	float z = max(0.,p.y-horizon);
-	float t = seconds*.69;
-	float x = p.x - moon.x;
+	float t = seconds*.58;
 	float shore = p.x - arcade_shift;
 	float band = log2(1.+.0075*z);
 	float dz = pixel*.01082 / (1.+.0075*z);
-	// Anchor the ripples on the channel. Parallax should move the path
-	// of the moon, not tow the water along with the light. Break up the
-	// horizontal rows with a low crossing swell underneath all three.
+	// The bridge throws a broad, cool shadow to the right of the dhow.
+	// Only the channel on the left catches direct moonlight.
+	float moonlit = 1.-smoothstep(434.,662.,shore+z*.39);
+	float near = smoothstep(-10.,161.,z);
+	vec3 sea = mix(vec3(.231,.277,.625),vec3(.105,.099,.302),near);
+	// Cooler green sky in the rain carries into the water.
+	sea += (sky_blue.rgb-vec3(.212,.306,.686))*vec3(.18,.72,.29)*(1.-.74*near);
+	sea *= .73+.27*moonlit;
 	float channel = shore-420.;
 	float swell = .23*sin(channel*.017-8.1*band+t*.87) +
 			.12*sin(channel*.024+15.3*band-.51*t);
-	vec2 a = crest(vec2(channel/127. + .029*t, 19.*band-.187*t+swell), t,19.*dz);
-	vec2 b = crest(vec2((channel+68.)/221. - .012*t, 12.*band+.19+.112*t-.64*swell), t+2.,12.*dz);
-	vec2 c = crest(vec2(channel/87. - .058*t, 26.*band-.173*t+.52*swell), t+4.,26.*dz);
-	float curve = sin(z*.243+t)*20.+sin(z*.085-1.4*t)*14.;
-	float path = x - curve - z*.16;
-	float glint = exp(-.0076*abs(path));
-	float near = smoothstep(0.,180.,z);
-	vec3 sea = mix(vec3(.174,.202,.468),vec3(.077,.077,.246),near);
-	sea += vec3(.075,.258,.426)*glint;
-	// Broken reflections of the eight bays under the causeway. Keep
-	// their warm and cold faces on the same plane as the silhouettes.
-	float colonnade = smoothstep(520.,604.,shore)*(1.-smoothstep(27.,122.,z));
-	float arch = abs(fract((shore-558.+curve*.3+4.*a.x)/40.+.5)-.5);
-	sea += vec3(.041,.053,.103)*colonnade*(.61-smoothstep(.195,.41,arch));
-	sea += vec3(.18,.221,.318)*((a.y-.53)*a.x + (b.y-.46)*b.x);
-	sea += vec3(.085,.114,.2)*c.x*(c.y-.36);
-	float flash = max(a.x*smoothstep(.6,.975,glint+.25*a.y),b.x*smoothstep(.7,1.,glint+.218*b.y));
-	vec3 ray = mix(vec3(.258,.529,1.),vec3(1.,.941,.789),glint);
-	sea = mix(sea,ray,flash);
-	sea += vec3(.156,.251,.35)*glint*c.x;
-	// Reflections of the pier lanterns and the little stern lamp.
-	float amber = exp(-abs(shore-638.-curve*.3)*.032)+.77*exp(-abs(shore-758.-curve*.7)*.04);
-	amber += .7*exp(-abs(shore-128.+curve*.6)*.024);
+	vec2 a = crest(vec2(channel/167. + .029*t, 14.*band-.187*t+swell), t,14.*dz);
+	vec2 b = crest(vec2((channel+68.)/287. - .012*t, 8.*band+.19+.112*t-.64*swell), t+2.,8.*dz);
+	// Ribbons of light from the archway dissolve in its own shadow.
+	float curve = sin(z*.232+t)*13.+sin(z*.073-1.4*t)*12.;
+	float arch = abs(fract((shore-558.+curve*.24+3.*a.x)/40.+.5)-.5);
+	float colonnade = smoothstep(490.,573.,shore)*(1.-smoothstep(4.,74.,z));
+	sea += vec3(.044,.051,.071)*colonnade*(.59-smoothstep(.195,.41,arch));
+	sea += vec3(.136,.160,.25)*(.20+.96*moonlit)*((a.y-.53)*a.x + (b.y-.46)*b.x);
+	float amber = .63*exp(-abs(shore-638.-curve*.3)*.027)*colonnade + .57*exp(-abs(shore-128.+curve*.6)*.028);
 	if (deck_light) {
-		amber += exp(-abs(p.x-347.-mooring.x+curve*.39)*.04);
-		amber += .62*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
+		amber += .56*exp(-abs(p.x-347.-mooring.x+curve*.39)*.055);
+		amber += .58*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
 	}
-	sea += vec3(1.,.443,.087)*amber*(.168+1.17*a.x+.37*b.x+.44*c.x)*(1.-near*.74);
-	// A reflection breaks beneath the keel. The pale rim of the bow and
-	// the hull's blue trim scatter in the same moving ripples as the lamps.
+	sea += vec3(.68,.229,.08)*amber*(.184+.73*a.x+.42*b.x)*(1.-near*.76);
+	// A narrow trail of broken highlights crossing the open water,
+	// with a few sharp brush marks at the crest of each long ripple.
+	float x = p.x - moon.x + 49. + z*.61;
+	float path = exp(-.016*abs(x-curve));
+	sea += vec3(.092,.204,.371)*path*moonlit;
+	vec2 lip = crest(vec2(channel/109.-.057*t,24.*band-.219*t+.41*swell), t+4.,24.*dz);
+	float gleam = smoothstep(.33,.94,path+.11*lip.y);
+	float flash = max(lip.x*gleam,b.x*smoothstep(.34,.92,path+.17*b.y));
+	sea = mix(sea,vec3(.581,.715,.952),flash*moonlit);
+	sea += vec3(.13,.228,.29)*a.x*path*moonlit;
+	// Darken the water under the keel and break the edge with a blue rim.
 	vec2 keel = p-vec2(345.,534.)-mooring;
-	float shadow = (1.-smoothstep(109.,180.,abs(keel.x+curve*.66)))*(1.-smoothstep(2.,44.,keel.y));
-	sea *= 1.-shadow*clamp(.882-.523*b.x-.381*c.x,0.,1.);
-	float wake = 1.-smoothstep(0.,16.,abs(keel.y-4.+1.4*swell));
+	float shadow = (1.-smoothstep(104.,178.,abs(keel.x+curve*.66)))*(1.-smoothstep(1.,34.,keel.y));
+	sea *= 1.-shadow*clamp(.78-.225*b.x-.15*lip.x,0.,1.);
+	float wake = 1.-smoothstep(0.,11.,abs(keel.y-4.+1.4*swell));
 	float bow = smoothstep(0.,.75, 1.-abs(abs(keel.x-7.)-133.)*.024);
-	sea += vec3(.21,.39,.61)*wake*(.22+.78*bow)*(a.x+.55*b.x+.87*c.x);
+	sea += vec3(.172,.302,.48)*wake*(.22+.78*bow)*(a.x+.55*b.x);
 	return sea;
 }
 
@@ -124,7 +123,7 @@ void fragment() {
 	float pixel = fwidth(plate.x);
 	if(plate.y < horizon) COLOR = vec4(air(plate,max(.16,.655*pixel)),1.);
 	else {
-		vec3 base = mix(vec3(.174,.202,.468),vec3(.077,.077,.246),smoothstep(horizon,horizon+180.,plate.y));
+		vec3 base = mix(vec3(.162,.198,.421),vec3(.074,.077,.22),smoothstep(horizon,horizon+180.,plate.y));
 		vec2 edge = smoothstep(channel_corner-vec2(55.),channel_corner,plate);
 		float cover = max(edge.x,edge.y);
 		if(cover<1.) base = mix(water(plate,pixel),base,cover);

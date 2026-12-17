@@ -115,6 +115,11 @@ func market() -> void:
 	p("b95a5c",[839,489,854,445,900,414,861,446])
 	l("bf77636f",[839,479,846,446,902,413],1.9)
 	market_steps()
+	# The awning shades the lower landing. Keep a single band of warm
+	# light at the top of the stair, clear of the passing hands.
+	g("16133700","15183de5",[810,466,1001,421,1067,554,1059,625,812,630])
+	g("191943bd","19194300",[755,601,860,551,942,547,884,639,737,648])
+	p("18163f62",[814,485,838,474,838,587,814,604])
 	canopy()
 
 func market_steps() -> void:
@@ -130,8 +135,8 @@ func market_steps() -> void:
 		var e := y-4.
 		var u := 0. if i<2 else .37 if i==2 else .88
 		var stone := Color("434578").lerp(Color("793b55"),u)
-		var top := Color("797ec9").lerp(Color("da6e51"),u)
-		var lip := Color("a5b0e9").lerp(Color("ffb853"),u)
+		var top := Color("4a508f").lerp(Color("ba5745"),u)
+		var lip := Color("656eae").lerp(Color("ffb853"),u)
 		# Far wall of the rise, then the top and the single continuous fascia.
 		g("361b40","1d1438",[x,y,x+21,y-12,x+21,y+1,x,y+13])
 		g(top,top.lightened(.24),[x,y,x+21,y-12,q+21,e-12,q,e],0)
@@ -143,7 +148,7 @@ func market_steps() -> void:
 		if i==1 or i==4:
 			p("5b4269",[x+7,y,x+13,y-1,x+10,y+4,x+5,y+2])
 			p(lip,[x+12,y-1,x+16,y-2,x+11,y+3])
-		if i>=2:
+		if i>=4:
 			var hit := Color("ffcb69")
 			g(Color(hit,0.),Color(hit,.92),[x+4,y-3,x+18,y-11,q+10,e-11,q-13,e+1])
 			p("ffdd6b",[x+5,y,q-10,e,q-13,e+2,x+4,y+1])
@@ -407,7 +412,7 @@ func deck() -> void:
 	# Moonlit blue limestone. Pale glints follow the flagstone joints.
 	g("656bbd","282f69",[-40,629,1080,614,1134,653,1401,653,1650,624,1650,732,-39,816])
 	g("7e83cb","434ca2",[-16,632,1028,614,1083,641,34,720])
-	p("939fdb",[-40,648,682,626,943,639,-40,667])
+	p("707fc6",[-40,648,682,626,943,639,-40,667])
 	p("626ab0",[-22,703,659,655,973,640,425,693])
 	p("8985c4",[149,708,588,663,430,690,259,704])
 	l("b4beff",[-17,631,774,619],3.)
@@ -467,6 +472,15 @@ func deck() -> void:
 		p(c,[x,y,x+width,y-4,x+48,y+1,x+15,y+3])
 		p("ecd7de67",[x+11,y+5,x+19,y+4,x+36,y+5,x+14,y+7])
 		p("25194b48",[x+42,y+2,x+75,y+2,x+58,y+4])
+	# The apron drops into violet outside the pool of arch light. Small
+	# facets of polished stone interrupt the cool band nearest the water.
+	g("15194a00","171640a6",[-10,661,838,634,723,749,-10,798])
+	p("1c1b4e60",[601,673,846,641,778,660,349,727])
+	g("959eed55","7f9cc900",[29,764,541,725,421,760,2,795],0)
+	p("5e82cf75",[39,767,239,748,176,758,5,770])
+	p("b2cde48a",[40,763,146,757,81,763,53,764])
+	p("8094de9d",[152,776,419,752,345,764])
+	p("262552aa",[527,682,767,653,688,670,588,684])
 	# Contact at the foot of each step and the projecting near pier.
 	p("1d134a76",[751,621,1044,615,1106,626,1002,623,906,628])
 	p("25134f66",[1384,693,1552,692,1615,689,1624,730,1320,731])

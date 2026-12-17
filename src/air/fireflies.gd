@@ -124,6 +124,9 @@ func _draw() -> void:
 			p += burst.rotated(.83 * sin(phase)) * (.72 + depth) - _drift * depth * 16.
 			if not group.lamp:
 				p.y = lerpf(group.center.y, p.y, .42)
+				# These belong on the far bank. Keep the moving hands and
+				# the seal clear of bright points when looking through glass.
+				brightness *= .64 * (1. - smoothstep(640., 798., p.x))
 			var r := (12. + depth * 12.) * (.79 + pulse * .28)
 			var span := Vector2(r, r)
 			draw_texture_rect(

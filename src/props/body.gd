@@ -78,6 +78,11 @@ func _crate(scars:Array[Vector2]) -> void:
 		fill_shape(PackedVector2Array([origin+ray*15.7,origin+ray*7.-across*3.3,
 			origin+ray*3.,origin+ray*7.+across*3.3]),Color("fac059" if j%2==0 else "e68840"))
 	dot("ffbd5c",-15,1,2.)
+	# The upper spars block the amber backlight. A narrow cool lip catches
+	# the sky, while the ropes and scars stay legible at both zoom stops.
+	g("1c19488d","25133300",[-102,-57,80,-57,79,22,-104,55])
+	p("9894ce",[-100,-59,-72,-66,12,-66,-74,-64])
+	p("ffb955",[77,61,101,54,101,30,103,55,77,65])
 	for scar in scars:
 		for i in 7:
 			var axis := Vector2.UP.rotated(i*2.75+scar.y)
@@ -128,10 +133,10 @@ func _lamp() -> void:
 	glow(V(0,8),32,"ffbd5342")
 
 func _orange(x:float,y:float,r:float,leaf:bool) -> void:
-	dot("873030",x,y,r)
-	dot("ea5421",x-.8,y-1.,r*.90)
-	dot("ffa227",x-2.,y-2.,r*.72)
-	p("ffef8d",[x-r*.79,y-1.,x-r*.6,y-r*.57,x-2.,y-r*.74,x-2.5,y-4.])
+	dot("591d39",x,y,r)
+	dot("b43730",x-.8,y-1.,r*.90)
+	dot("ed6927",x-2.,y-2.,r*.72)
+	p("ffc053",[x-r*.79,y-1.,x-r*.6,y-r*.57,x-2.,y-r*.74,x-2.5,y-4.])
 	if leaf:
 		p("183635",[x-2.,y-r+2.,x+1.,y-r-4.,x+9.,y-r-7.,x+7.,y-r-2.])
 		p("53935c",[x-2.,y-r+2.,x+1.,y-r-4.,x+9.,y-r-7.])
@@ -164,8 +169,9 @@ func _basket() -> void:
 				p("722937",[x-w,y-1.,x+w,y-1.,next+w,y+5.5,next-w,y+5.5])
 				p("ad5535",[x-w,y,x+w,y,next-w,y+5.])
 			else:p("f5ad52",[x-w,y,x+w,y,next+w,y+2.,next-w,y+2.])
+	g("22153ba9","26153834",[-52,-11,49,-11,34,23,-33,23],0)
 	p("5e1b35aa",[34,-10,51,-10,33,24,7,28])
-	p("ffb951",[-49,-11,-42,-9,-30,20,-37,15])
+	p("b591ac",[-49,-11,-42,-9,-30,20,-37,15])
 	p("773039",[-34,23,34,23,26,30,-26,30])
 	p("e38341",[-33,23,20,23,-6,25,-31,25])
 	p("471631",[-56,-17,56,-17,53,-9,-53,-9])

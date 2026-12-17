@@ -70,6 +70,9 @@ func _preview() -> void:
 	sky.set_shader_parameter("zenith",zenith)
 	sky.set_shader_parameter("sky_blue",lapis)
 	sky.set_shader_parameter("haze",haze)
+	for plane in [mist,district,shore,dhow]:
+		var wash := plane.material as ShaderMaterial
+		if wash: wash.set_shader_parameter("haze",haze)
 	sky.set_shader_parameter("moon_size",radius)
 	update_scene(0.,Vector2.ZERO)
 

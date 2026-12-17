@@ -6,3 +6,4 @@
 script = ExtResource("1")
 
 [node name="Deckhands" type="Node2D" parent="."]
+use_parent_material = true

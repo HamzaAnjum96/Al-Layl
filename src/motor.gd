@@ -203,6 +203,24 @@ func _paint_door() -> void:
 func headlight_power() -> float:
 	return .5 * (float(_lamps[0].visible) + float(_lamps[1].visible))
 
+func headlight_lit(index: int) -> bool:
+	return _lamps[index].visible
+
+
+## Only the large masses survive in broken water. Keep the low-frequency
+## shapes locked to the same suspension and tyre compression as the car.
+func draw_reflection(canvas: Node2D, surface: Transform2D) -> void:
+	canvas.draw_set_transform_matrix(surface * _chassis.transform * _paintwork.transform)
+	canvas.draw_texture_rect(BODY, _paintwork.get_rect(), false, paint)
+	for i in _axles.size():
+		var wheel := surface * _axles[i].transform
+		canvas.draw_set_transform_matrix(wheel * _tires[i].transform)
+		canvas.draw_texture_rect(TIRE, _tires[i].get_rect(), false)
+		canvas.draw_set_transform_matrix(wheel)
+		canvas.draw_texture_rect(RIM, Rect2(-11., -15., 26., 30.), false)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
 func _set_lights() -> void:
 	for i in _lamps.size():
 		_lamps[i].visible = headlights and not _out[i]

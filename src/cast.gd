@@ -334,18 +334,27 @@ func _wind(knot:Vector2) -> void:
 		_under[j] = _under[i]+Vector2(0.,(12.-3.*u)*(1.-smoothstep(.83,1.02,u))).rotated(sweep)
 
 func _draw() -> void:
+	draw_costume(self, Transform2D.IDENTITY)
+
+
+## The rain strip can reuse the live wardrobe, including the silk and coat,
+## without duplicating the skeleton or simulating a second performance.
+func draw_costume(layer:Node2D, placement:Transform2D) -> void:
 	if _role==0:
-		var canvas := get_canvas_item()
+		layer.draw_set_transform_matrix(placement)
+		var canvas := layer.get_canvas_item()
 		RenderingServer.canvas_item_add_triangle_array(canvas,_strip,_under,_lining)
 		RenderingServer.canvas_item_add_triangle_array(canvas,_strip,_silk,_shade)
 		RenderingServer.canvas_item_add_triangle_array(canvas,_strip,_welt,_light)
-	var reflect := Transform2D(Vector2(_facing,0),Vector2.DOWN,Vector2.ZERO)
+	placement.x *= _facing
 	for i in _count:
-		draw_set_transform_matrix(reflect*_bone[i])
+		layer.draw_set_transform_matrix(placement*_bone[i])
 		if i==_coat:
-			_draw_coat(self,_white)
+			_draw_coat(layer,_white)
 		else:
-			draw_texture_rect_region(ART,_part[i],_origin[i],_dye[i])
+			layer.draw_texture_rect_region(ART,_part[i],_origin[i],_dye[i])
+	layer.draw_set_transform_matrix(Transform2D.IDENTITY)
+
 
 func hit(local:Vector2) -> bool:
 	if _role<0:return false

@@ -15,12 +15,20 @@ var _illumination: Array[Vector4] = []
 var _sources: Array[Vector4] = []
 var _beam := 0.
 var _contacts: Node2D
+var _wet: Node2D
+var _spill := preload("res://src/lighting/spill.gd").new()
 
 
-func setup(crowd, wharf, sedan) -> void:
+func setup(crowd, wharf, sedan, rain := false) -> void:
 	_crowd = crowd
 	_wharf = wharf
 	_car = sedan
+	if rain:
+		_wet = preload("res://src/lighting/wet_quay.gd").new()
+		add_child(_wet)
+		_wet.setup(crowd, wharf, sedan)
+	add_child(_spill)
+	_spill.setup(wharf, rain)
 	for actor in crowd.actors:
 		var fill := ShaderMaterial.new()
 		fill.shader = Bounce
@@ -59,7 +67,7 @@ func _calibrate() -> void:
 	_shadow.set_shader_parameter("view", view)
 
 
-func render_world(_clock: float, _drift: Vector2) -> void:
+func render_world(clock: float, _drift: Vector2) -> void:
 	_sources.clear()
 	for lamp in _wharf.loads:
 		if lamp.kind != "lamp" or not lamp.visible:
@@ -102,6 +110,9 @@ func render_world(_clock: float, _drift: Vector2) -> void:
 		var fill := _materials[i]
 		fill.set_shader_parameter("source", light)
 		fill.set_shader_parameter("stance", actor.position)
+	if _wet:
+		_wet.reflect(clock, gate_power * open)
+	_spill.queue_redraw()
 	_contacts.queue_redraw()
 	_crowd.shadow.queue_redraw()
 	queue_redraw()
@@ -125,6 +136,10 @@ func _sample(at: Vector2) -> Vector4:
 
 
 func _draw() -> void:
+	# Warm the stone directly behind the folded ivory paper. The dark
+	# fingers stay readable on the shaded landing as the letter moves.
+	if _crowd.post.visible:
+		glow(_crowd.letter, 85., "ff794642", .72)
 	# Reflections on the painted paving travel with the moving sedan.
 	if _car.visible:
 		var tire: Vector2 = _car.position

@@ -4,7 +4,7 @@
 
 [sub_resource type="Shader" id="Drops"]
 code = "shader_type canvas_item;
-render_mode unshaded;
+render_mode unshaded, blend_premul_alpha;
 
 uniform vec2 extent = vec2(1600.,900.);
 uniform vec4 ink : source_color = vec4(.65,.83,1.,1.);
@@ -13,6 +13,15 @@ uniform vec2 parallax;
 uniform float breeze;
 uniform float strength;
 uniform float speed;
+uniform vec4 pools[4];
+varying float heat;
+
+// Evaluate four pools on each tiny quad, never over the full viewport.
+// A drop catches light at its head so the streak travels as one stroke.
+float catch_light(vec2 head, vec4 pool) {
+	vec2 q = (head-pool.xy) * vec2(1.,.84) * pool.z;
+	return (1.-smoothstep(.025,1.,dot(q,q))) * pool.w;
+}
 
 void vertex() {
 	// All four corners of a drop carry its fixed origin. Rotation, velocity
@@ -25,24 +34,36 @@ void vertex() {
 	float height = fract(fall);
 	float flight = height * (extent.y+144.) - 72.;
 	float gust = breeze + .032*sin(clock*1.12) + .021*(phase-.5);
-	float span = mix(15.,51.,depth*depth)*(.87+.39*phase);
-	float width = mix(1.7,3.75,depth*depth);
+	float span = mix(14.,60.,depth*depth)*(.87+.39*phase);
+	float width = mix(6.1,12.9,depth*depth);
 	float last = (1.-UV.y)*span;
 	float spread = extent.x+174.;
 	float x = mod(VERTEX.x + floor(fall) * (267.+143.*phase) + flight*gust,spread)-87.;
 	// Wrap whole drops at the margins, never the two ends separately.
-	VERTEX = vec2(x-last*gust+(UV.x-.5)*width,flight-last);
-	VERTEX += parallax*(1.-depth*1.7);
+	vec2 head = vec2(x,flight) + parallax*(1.-depth*1.7);
+	VERTEX = head + vec2((UV.x-.5)*width-last*gust,-last);
+	float light = catch_light(head,pools[0]) + catch_light(head,pools[1])
+		+ catch_light(head,pools[2]) + catch_light(head,pools[3]);
+	// A few drops pass close to the viewer, outside the bright plume.
+	heat = smoothstep(.025,.78,light) * (1.-.91*smoothstep(.84,1.,depth));
 	float flare = pow(.5+.5*sin(clock*2.21+phase*37.+height*7.1),6.);
-	float opacity = mix(.23,.41,depth) * (.55+.49*phase+.63*flare);
-	COLOR = vec4(ink.rgb,ink.a*opacity*strength);
+	float opacity = mix(.27,.54,depth) * (.53+.51*phase+.57*flare);
+	COLOR = vec4(ink.rgb,ink.a*(opacity+heat*.38)*strength);
 }
 
 void fragment() {
-	float tail = smoothstep(.03,.79,UV.y) * (1.-smoothstep(.83,1.,UV.y));
+	// Tapered steel-blue stroke, sharp ivory tip and a wider copper edge
+	// where the rain crosses a flame. All three fit in the original draw.
 	float edge = abs(UV.x-.5)*2.;
-	float line = 1.-smoothstep(.04, .57+.43*UV.y, edge);
-	COLOR.a *= line*tail;
+	float blade = 1.-smoothstep(.025,.135+.172*UV.y,edge);
+	float tail = smoothstep(.02,.83,UV.y)*(1.-smoothstep(.87,1.,UV.y));
+	float bead = 1.-smoothstep(.02,.19,abs(UV.y-.83));
+	float fringe = heat*(1.-smoothstep(.13,1.,edge))*(.095+.24*bead);
+	vec3 stroke = mix(COLOR.rgb,vec3(1.,.63,.21),heat);
+	vec3 tip = mix(vec3(.91,.97,1.),vec3(1.,.98,.72),heat);
+	// A little additive colour keeps the rain clear over bright paving.
+	float alpha = min(1.,COLOR.a*tail*(blade+fringe));
+	COLOR = vec4(mix(stroke,tip,bead*blade)*alpha,alpha*(.81-.13*heat));
 }
 "
 

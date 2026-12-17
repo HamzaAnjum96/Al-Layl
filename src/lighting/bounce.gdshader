@@ -41,6 +41,17 @@ void fragment() {
 	dye += vec3(1.,.43,.104) * (.135*warm+.235*bounce) * (.14+.86*cloth);
 	dye += vec3(.36,.56,1.) * moon * (.08+.32*height) * (1.-.80*warm);
 	dye += vec3(1.,.575,.17) * gold * (.16+.55*key) * (source.x+.25*bounce);
+	// A slant of light through the gate catches cloth, leaving a broken
+	// wedge of violet on the lee side. The cut is fixed to the street,
+	// so it travels over the folds when a character walks through it.
+	float along = stage.x + (stage.y-657.)*1.29;
+	float gate = smoothstep(765.,779.,along)*(1.-smoothstep(1381.,1396.,along));
+	float cut = smoothstep(850.,859.,along)*(1.-smoothstep(899.,905.,along));
+	float silk = smoothstep(.12,.51,value);
+	float sky = (1.-gate)*(.6+.4*source.x);
+	dye *= mix(vec3(1.),vec3(.78,.85,1.03),sky*silk);
+	dye += vec3(.17,.042,.009)*silk*source.z*gate*(1.-.91*cut);
+	dye += vec3(.08,.39,.53)*moon*sky*(.12+.55*height);
 	COLOR.rgb = dye * mix(vec3(.39,.43,.68),vec3(1.),source.w);
 	if(stage.x>=exit_jamb) discard;
 }

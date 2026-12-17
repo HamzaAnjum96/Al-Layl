@@ -38,6 +38,7 @@ func run() -> void:
 	test_props()
 	test_art()
 	test_light_occlusion()
+	test_wet_quay()
 	test_boat()
 	test_missions()
 	test_workshop()
@@ -700,3 +701,38 @@ func test_light_occlusion() -> void:
 	check(jar.shadow.visible and jar.patch.visible and pane.patch.visible, "Lighting restored")
 	check(wharf.obstruction == 0. and basket.patch.visible, "New round clears all obstructions")
 	stage.queue_free()
+
+
+func test_wet_quay() -> void:
+	var dry = preload("res://missions/harbor/stage.tscn").instantiate()
+	root.add_child(dry)
+	check(not dry.has_node("Bounce/WetQuay"), "Clear weather allocates no reflection strip")
+	dry.queue_free()
+	var wet = preload("res://missions/harbor/rainy.tscn").instantiate()
+	root.add_child(wet)
+	wet.start()
+	var road = wet.get_node("Bounce/WetQuay")
+	var mist = wet.get_node("Rain")
+	var lamp = wet.tackle.market_lamp
+	for i in 5:
+		wet.advance(1./60.)
+		wet.present(Vector2.ZERO)
+	var pool: Vector4 = mist._pools[1]
+	check(Vector2(pool.x, pool.y).is_equal_approx(lamp.at), "Rain light follows the swinging lamp")
+	check(pool.w > .7 and road._arch == 1., "Intact lights reach the air and paving")
+	check(wet.tackle.strike(lamp.at) == "lamp", "Break one lamp")
+	wet.present(Vector2.ZERO)
+	check(mist._pools[1].w == 0. and mist._pools[2].w > .7, "Rain loses only the broken source")
+	for i in 18:
+		wet.advance(1./60.)
+		wet.present(Vector2.ZERO)
+	check(is_equal_approx(road._arch,.5), "Arch reflection fades to half power")
+	wet.tackle.strike(wet.tackle.gate_lamp.at)
+	for i in 18:
+		wet.advance(1./60.)
+		wet.present(Vector2.ZERO)
+	check(road._arch == 0. and mist._pools[3].w == 0., "No amber spill after blackout")
+	wet.start()
+	wet.present(Vector2.ZERO)
+	check(road._arch == 1. and mist._pools[3].w > .7, "Replay restores rain and wet paving")
+	wet.queue_free()
