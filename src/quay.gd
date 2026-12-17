@@ -27,9 +27,9 @@ func _ready() -> void:
 	cast.shader = preload("res://src/props/illumination.gdshader")
 	material = cast
 
-func set_power(market:float,gate_power:float) -> void:
+func set_power(market_power:float,gate_power:float) -> void:
 	if material is ShaderMaterial:
-		material.set_shader_parameter("market",market)
+		material.set_shader_parameter("market",market_power)
 		material.set_shader_parameter("gate",gate_power)
 
 func _draw() -> void:
@@ -90,7 +90,9 @@ func market() -> void:
 		arch("ae4646",x+2,y+8,27,140,"ffb361")
 		for k in 4:
 			p("6f384d",[x-14,y+46+18*k,x-8,y+54+18*k,x-14,y+62+18*k])
-	glow(V(909,559),134,"ff792b50",1.)
+	glow(V(930,525),149,"ff542b69",1.)
+	glow(V(957,544),72,"ffae3b68")
+	l("bf77636f",[839,479,846,446,902,413],1.9)
 	p("211940",[845,611,1078,479,1086,637,838,641])
 	for i in range(7):
 		var x := 774.+i*41.
@@ -99,6 +101,9 @@ func market() -> void:
 		p("6162a2",[x,y-18,x+27,y-26,x+64,y-30,x+43,y-24])
 		l("a8a2d6",[x,y-18,x+43,y-24],2.)
 		p("211944",[x+42,y-24,x+42,y+6,x+18,y+12])
+		if i>2:
+			g("ff78492e","ffa74d9c",[x,y-18,x+43,y-24,x+39,y-19,x+5,y-16],0)
+			p("87345150",[x+8,y-17,x+41,y-22,x+14,y-12])
 
 func gate() -> void:
 	# A pale moonlit plane turns the corner into a pool of deep blue.
@@ -123,6 +128,7 @@ func gate() -> void:
 	p("27205d94",[1047,213,1508,165,1508,211,1082,274,1047,241])
 	p("211b5694",[1083,270,1375,496,1375,436,1144,251])
 	# Carved blue stone, hand-set lapis and a warm inner arch.
+	glow(V(1300,509),351,"fc4a282c",1.22)
 	opening(1259,233,349,289,651,"acabef","454b8f")
 	opening(1262,239,344,284,652,"232451","222154")
 	opening(1262,267,306,258,656,"6760a2","44497e")
@@ -149,6 +155,9 @@ func gate() -> void:
 		box("635388",x-11,548,5,91)
 		box("17163b",x-19,632,38,24)
 		box("5f5183",x-19,629,38,6)
+		var side := 1. if x<1300 else -1.
+		g("d45f3c25","ffb439bd",[x+side*12,546,x+side*8,625,x+side*12,630])
+		l("ee95657b",[x-side*9,631,x+side*17,631],2.)
 	# Nested open doorway and a lattice that catches the backlight.
 	p("ede7883a",[1179,650,1179,567,1368,421,1380,520,1380,651])
 	p("ffba6059",[1180,544,1196,534,1372,393,1378,413,1179,576])
@@ -165,8 +174,11 @@ func gate() -> void:
 	p("80314a",[1179,654,1179,612,1191,612,1191,585,1198,579,1206,586,1204,608,1213,606,1213,592,1227,592,1227,618,1240,618,1240,649])
 	p("c95c41",[1255,651,1255,626,1276,626,1276,605,1288,605,1288,613,1303,613,1303,651])
 	p("ac4748",[1350,649,1350,616,1365,616,1365,574,1384,574,1384,649])
+	g("ffe0735d","ffbc4c04",[1353,505,1322,476,1184,645,1204,646])
+	g("ffcf6f70","ffba3703",[1384,548,1351,536,1260,650,1282,650])
 	glow(V(1302,569),211,"ff902fab",1.31)
 	glow(V(1324,622),113,"ffce65a2")
+	glow(V(1305,645),180,"ffe279a3",.43)
 	oriel()
 
 func oriel() -> void:
@@ -181,6 +193,8 @@ func oriel() -> void:
 		p("ff933f",[x-27,y+64,x+8,y+18,x+18,y+27,x-27,y+88])
 		for i in 4:
 			dot("ffdc6e",x-21+i*16,y+116,2.4)
+	glow(V(1528,92),245,"fb4a223f",.68)
+	glow(V(1468,72),110,"ff9d3338",1.24)
 	p("0e1034",[1363,123,1635,102,1635,188,1364,207])
 	l("9c5a68",[1361,117,1635,96],4.2)
 	for i in 10:
@@ -201,7 +215,7 @@ func oriel() -> void:
 	for i in range(3):
 		for yy in range(3):
 			for xx in range(2):
-				star("ad4e4f" if yy%2 else "ed8547",1515.+i*28.+xx*12.,420.+14*yy-3*i,6.3)
+				star("25204e",1515.+i*28.+xx*12.,420.+14*yy-3*i,6.3)
 	l("5d4782",[1492,296,1605,284],17.)
 	l("9d80af",[1490,290,1605,278],2.)
 	l("2a1c49",[1494,476,1615,463],18.)
@@ -232,16 +246,19 @@ func deck() -> void:
 	p("232147",[1364,648,1661,582,1661,723,1063,750])
 	# The arch projects a hot, tapering wedge across the path. The long
 	# shadow from a released crate is drawn by the hoist above this plane.
-	g("ffcf67","e674475a",[1158,651,1371,647,1098,741,371,786])
-	g("ffe07c","ff93456a",[1198,649,1360,649,1038,732,508,756])
+	g("ffce62","ff683a50",[1158,651,1371,647,1098,741,371,786])
+	g("ffdb69","ff663b7d",[1198,649,1360,649,1038,732,508,756])
 	g("ffef91","ff9a4950",[1257,649,1348,649,1041,709,898,714])
 	p("ffc26e99",[899,751,1316,664,1080,739])
 	p("42214e6b",[1028,703,1218,651,1242,651])
-	glow(V(1269,654),274,"ff9a3386",.27)
+	glow(V(1040,701),415,"ff693455",.15)
+	glow(V(1269,654),274,"ff9a339e",.25)
 	glow(V(1323,651),126,"ffd16a90",.35)
 	p("ffc77f79",[1135,661,1023,694,802,724,970,688])
 	p("ffa66b61",[1109,713,1146,701,1149,705,1087,722,832,747])
 	p("da8c646d",[971,711,810,746,720,747])
+	g("ff893866","ffb9446c",[794,707,1047,662,1150,652,894,700],0)
+	p("ffbb6391",[760,734,888,702,1076,673,926,706])
 	l("ffc272",[1147,652,1374,649],3.)
 	for i in range(9):
 		var x := -81.+i*225.

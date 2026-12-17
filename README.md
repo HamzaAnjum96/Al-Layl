@@ -20,7 +20,9 @@ Open `project.godot` in Godot 4.6.1 and press F5. Use the arrows in the upper ri
 | Replay or mute | Pause menu | R or M |
 | Change mission | Missions, then side arrows | Left and right arrows during briefing |
 
-Zoom slows the action for precision. Pause freezes the clock, actors, weather and sound. Completed solutions and the mute setting persist locally. No account or network connection is needed.
+Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Missions** ask before discarding a paused attempt.
+
+Completed solutions and the mute setting persist locally. No account or network connection is needed.
 
 ## Make a mission
 
@@ -35,7 +37,7 @@ godot --headless --script tests/check.gd
 godot --resolution 1600x900 --script tests/screen.gd
 ```
 
-The simulation suite covers rules, targeting, reset, occlusion, props and actor routes. The second suite sends touch events to the viewport and writes frames into `build/`. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command. Both suites disable writes to player progress.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and moving car door at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming in two situations, with cargo in free fall and with rain falling over one broken lamp. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command. Both suites disable writes to player progress.
 
 ## Android
 

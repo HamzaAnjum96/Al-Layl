@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://missions/harbor/port.gd" id="1"]
 [ext_resource type="Script" path="res://src/runtime/surface.gd" id="2"]
@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://missions/harbor/people.gd" id="10"]
 [ext_resource type="PackedScene" path="res://src/actors/company.tscn" id="11"]
 [ext_resource type="Script" path="res://src/fx.gd" id="12"]
+[ext_resource type="PackedScene" path="res://src/air/fireflies.tscn" id="13"]
 
 [node name="MoonQuay" type="Node2D"]
 script = ExtResource("1")
@@ -59,6 +60,10 @@ script = ExtResource("10")
 
 [node name="Effects" type="Node2D" parent="."]
 script = ExtResource("12")
+
+[node name="Fireflies" parent="." instance=ExtResource("13")]
+wharf = NodePath("../Rigging/Wharf")
+banks = PackedVector2Array(350, 569, 747, 548)
 
 [editable path="Rigging/Wharf"]
 [editable path="Company/People"]

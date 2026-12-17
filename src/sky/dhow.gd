@@ -76,9 +76,9 @@ func _cord(foot:Vector2) -> void:
 	if not cuts.has(foot):
 		draw_polyline(PackedVector2Array([MASTHEAD,_bend(foot),foot]),Color(TAR),1.5,true)
 		return
-	var hit:Vector3 = cuts[foot]
-	var severed := Vector2(hit.x,hit.y)
-	var fraction := clampf((clock-hit.z)/.865,0.,1.)
+	var cut:Vector3 = cuts[foot]
+	var severed := Vector2(cut.x,cut.y)
+	var fraction := clampf((clock-cut.z)/.865,0.,1.)
 	var u := minf(1.,fraction*2.4)
 	var recoil := 1.-(1.-u)*(1.-u)
 	var direction := signf(foot.x-MASTHEAD.x)
@@ -105,18 +105,18 @@ func hit(local:Vector2) -> String:
 	return ""
 
 func strike(local:Vector2) -> String:
-	var material := hit(local)
-	match material:
+	var surface := hit(local)
+	match surface:
 		"lamp": lantern_on = false
 		"sail":
 			cuts[AFT if _stay(local,AFT) else BOW] = Vector3(local.x,local.y,clock)
 			if released<0.:released = clock
 		"cloth":
 			sail_holes.append(_rig().affine_inverse()*local)
-			material = "boat"
+			surface = "boat"
 		"boat": holes.append(local)
 	queue_redraw()
-	return material
+	return surface
 
 func _draw() -> void:
 	# Waterline and far side of the hull.

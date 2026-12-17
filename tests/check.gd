@@ -28,8 +28,10 @@ func run() -> void:
 	game.start()
 	parked = game.stage.car.position
 	test_letter()
+	test_motion()
 	test_innocents()
 	test_escape()
+	test_exits()
 	test_ammo()
 	test_trap()
 	test_props()
@@ -172,6 +174,44 @@ func test_escape() -> void:
 	)
 
 
+func test_exits() -> void:
+	# Test moving occluders and the exit threshold at different update rates.
+	var stage = game.stage
+	var crowd = stage.crowd
+	var car = stage.car
+	for hz in [30, 60, 120]:
+		var dt: float = 1. / hz
+		stage.start()
+		for i in roundi(18.33 * hz):
+			stage.advance(dt)
+		var buyer = crowd.actors[1]
+		check(crowd.target(crowd.letter) != crowd.actors.size(), "Stone covers the letter")
+		check(crowd.target(buyer.position - Vector2(0, 57)) == 1, "Buyer still visible in arch")
+		check(
+			crowd.outdoors(buyer) == 0. and buyer.scale.x < .57 and buyer.modulate.a == 1.,
+			"Recede without fading"
+		)
+		check(crowd.post.modulate.a == 1., "Letter remains opaque until occluded")
+		stage.start()
+		stage.shoot(CABLE)
+		for i in roundi(2.26 * hz):
+			stage.advance(dt)
+		var local: Vector2 = car._chassis.transform * (car._door.transform * Vector2(178, -55))
+		check(car._door.visible and crowd.board > 0., "Carrier steps into the sedan")
+		check(
+			crowd.target(car.position + local) == -1 and car.hit(local) == "metal",
+			"Car door shields carrier"
+		)
+		stage.shoot(WHEEL)
+		for i in hz:
+			stage.advance(dt)
+		check(
+			not car._door.visible and crowd.board == 0. and not crowd.riding,
+			"Stop engine mid-entry"
+		)
+		check(crowd.post.visible and crowd.actors[0].visible, "Carrier steps back out with letter")
+
+
 func test_ammo() -> void:
 	restart()
 	shoot(SKY, "air")
@@ -238,6 +278,11 @@ func test_props() -> void:
 	restart()
 	shoot(Vector2(1520, 354), "glass")
 	check(game.stage.tackle.broken_windows.has(0), "Window breaks")
+	var lights = game.stage.tackle.light_layer
+	check(
+		not lights.get_node("LeftPaneLight").visible and lights.get_node("RightPaneLight").visible,
+		"Only broken window loses its projection"
+	)
 	tick(42)
 	shoot(Vector2(87, 631), "pot")
 	check(game.stage.tackle.jars[0].broken, "Jar shatters")
@@ -253,7 +298,24 @@ func test_props() -> void:
 		game.stage.tackle.loads[4].smashed and game.stage.tackle.loads[1].smashed,
 		"Basket and lantern break independently"
 	)
+	var fireflies = game.stage.get_node("Fireflies")
+	var swarm = fireflies.swarms[0]
+	check(not lights.get_node("PierLightPool").visible, "Broken lantern stops lighting the paving")
+	tick(20)
+	check(swarm.displacement(game.stage.clock).length() > 35., "Nearby impact scatters the insects")
+	check(
+		swarm.dark < INF and fireflies.swarms[1].dark == INF,
+		"Only the damaged lamp loses its swarm"
+	)
 	restart()
+	check(
+		lights.get_node("PierLightPool").visible and lights.get_node("LeftPaneLight").visible,
+		"Restore projections"
+	)
+	check(
+		fireflies.swarms[0].dark == INF and fireflies.swarms[0].push.is_zero_approx(),
+		"Reset fireflies"
+	)
 	shoot(Vector2(456, 585), "glass")
 	check(not game.stage.car.disabled, "Broken car glass leaves the engine running")
 	tick(42)
@@ -409,3 +471,36 @@ func test_workshop() -> void:
 	var rule = game.session.outcome
 	tick(220)
 	check(game.session.outcome == rule, "Aftermath cannot overwrite a terminal result")
+
+
+func test_motion() -> void:
+	# Project through the same hand joint that draws the glove, including
+	# the turn from the handoff to the arch and the first alarm reaction.
+	var cast = load("res://src/actors/company.tscn").instantiate()
+	var car = load("res://src/motor.gd").new()
+	root.add_child(cast)
+	root.add_child(car)
+	for hz in [30, 60, 120]:
+		for alarm in [false, true]:
+			cast.reset()
+			car.reset()
+			car.position = parked
+			var previous := {}
+			var gap := 0.
+			var peak := 0.
+			for i in int(hz * (10. if alarm else 12.)):
+				if alarm and i == int(7.65 * hz):
+					cast.alarm(Vector2(990., 350.))
+				cast.update_scene(1. / hz, float(i) / hz, false, car)
+				for actor in cast.actors:
+					if not actor.visible:
+						continue
+					var hand: Vector2 = cast.to_local(actor.rig.to_global(actor.rig.hand))
+					gap = maxf(gap, hand.distance_to(actor.hand_point()))
+					if previous.has(actor):
+						peak = maxf(peak, hand.distance_to(previous[actor]) * hz)
+					previous[actor] = hand
+			check(gap < .01, "Hand sockets stay registered at %d Hz" % hz)
+			check(peak < (1200. if alarm else 600.), "Continuous wrist motion at %d Hz" % hz)
+	cast.queue_free()
+	car.queue_free()

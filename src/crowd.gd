@@ -10,6 +10,8 @@ signal dropped(at: Vector2)
 @export_range(.1,90.,.05, "or_greater") var exchange_time := 4.2
 @export_range(.1,90.,.05, "or_greater") var departure_time := 9.4
 @export_range(.1,90.,.05, "or_greater") var deadline := 19.
+## Position of the near edge of the gatepost, relative to the Gate marker.
+@export var jamb_offset := 118.
 @export var door_offset := Vector2(165,10)
 @export_range(0.,300.,1., "or_greater") var spill_radius := 96.
 @export_range(1.,5.,.05, "or_greater") var recovery_time := 2.1
@@ -51,12 +53,65 @@ var _route_wait := 0.
 var _idle_time := 0.
 var _route_age := 0.
 var _car_speed := 0.
+var _car
+var _base_scale := {}
+var _under_arch := false
+var projection: Callable
+
+const JAMB := preload("res://src/actors/jamb.gdshader")
+const BESIDE_DOOR := Vector2(42,0)
+const SEATED := .855
+
+func _mask(item: CanvasItem) -> void:
+	var mask := ShaderMaterial.new()
+	mask.shader = JAMB
+	item.material = mask
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and _under_arch:
+		_project_masks()
+
+func _project_masks() -> void:
+	# The lit cast shader already converts its pixels to stage coordinates.
+	# The independent letter (and an unlit rig) uses world coordinates.
+	var jamb := gate.position.x + jamb_offset
+	for item in [_owner.rig,post]:
+		var shader: ShaderMaterial = item.material
+		var plane := to_global(V(jamb,0.)).x if shader.shader == JAMB else jamb
+		shader.set_shader_parameter("exit_jamb",plane if _under_arch else 9999.)
+
+func _mask_exit(enabled: bool) -> void:
+	if _under_arch == enabled: return
+	_under_arch = enabled
+	_project_masks()
+
+func _resize_owner(factor: float) -> void:
+	_owner.scale = _base_scale[_owner]*factor
+	post.scale = Vector2.ONE*factor
+
+func _perspective() -> void:
+	var offset: float = _owner.position.x - gate.position.x
+	_resize_owner(1.-.48*smoothstep(-173.,94.,offset))
+	_mask_exit(offset > -68.)
+
+func outdoors(actor: Node2D) -> float:
+	if actor != _owner: return 1.
+	if _under_arch: return 1.-smoothstep(-63.,61.,actor.position.x-gate.position.x)
+	return 1.-smoothstep(.42,SEATED,board)
+
+func _beyond_gate() -> Vector2:
+	# Carry the trailing cloth and the back foot past the sightline too.
+	return gate.position + V(jamb_offset+79.,-16.)
 
 func _ready() -> void:
 	shadow.draw.connect(_draw_shadows)
+	set_notify_transform(true)
+	_mask(post)
 	for actor in get_children():
 		if not actor.has_method("begin_step"): continue
 		actors.append(actor)
+		_base_scale[actor] = actor.scale
+		if actor.job in ["deliver","receive"]: _mask(actor.rig)
 		match actor.job:
 			"deliver": _sender = actor
 			"receive": _receiver = actor
@@ -84,14 +139,17 @@ func reset() -> void:
 	_passing = 0.
 	interrupted = false
 	visible_letter = true
-	post.modulate.a = 1.
+	_mask_exit(false)
+	post.scale = Vector2.ONE
 	post.show()
 	_owner = _sender
 	carrier = _owner.role
 	staff.reset()
 	staff.visible = _watch != null
 	_set_phase("approach")
-	for actor in actors: actor.reset()
+	for actor in actors:
+		actor.scale = _base_scale[actor]
+		actor.reset()
 	_quiet()
 	_finish_step(0.)
 
@@ -158,9 +216,10 @@ func _quiet() -> void:
 		if u < .15:
 			_receiver.pose("receive",.42+.16*sin(PI*u/.15))
 		else:
-			_receiver.arrive(_receiver.mark,gate.position,(u-.15)/.85,"carry")
-		_receiver.modulate.a = 1.-smoothstep(.963,1.,u)
-		post.modulate.a = _receiver.modulate.a
+			# Cross the sightline at the deadline, at speed. The last 15%
+			# of the authored walk lies out of view beyond the gate.
+			_receiver.arrive(_receiver.mark,_beyond_gate(),u-.15,"carry")
+			_perspective()
 		_hold()
 		if clock >= deadline:
 			escaped = true
@@ -176,8 +235,6 @@ func alarm(at: Vector2) -> void:
 	if panic < 0.:
 		panic = 0.
 		_set_phase("chase")
-		_owner.modulate.a = 1.
-		post.modulate.a = 1.
 	elif board == 0. and not riding and _owner.position.distance_to(at)<220.:
 		# A second nearby impact can stop the carrier mid-stride.
 		_route_age = 0.
@@ -190,12 +247,17 @@ func spill(at: Vector2) -> void:
 	if not interrupted: _spill = at
 
 func target(at: Vector2) -> int:
-	if visible_letter and post.hit(at): return actors.size()
-	var front := -INF
-	var victim := -1
+	if _car and _car.door_hit(_car.transform.affine_inverse()*at): return -1
+	var occluded := _under_arch and at.x >= gate.position.x+jamb_offset
+	# The loose letter keeps a world-space transform. Its depth is the
+	# carrier's, so a passer-by between us and the seal can stop a shot.
+	var paper: bool = not occluded and visible_letter and post.hit(letter+(at-letter)/post.scale)
+	var front := float(_owner.position.y) if paper else -INF
+	var victim := actors.size() if paper else -1
 	for i in actors.size():
 		var actor = actors[i]
-		if actor.position.y >= front and actor.hit(at):
+		if occluded and actor == _owner: continue
+		if actor.position.y > front and actor.hit(at):
 			front = actor.position.y
 			victim = i
 	return victim
@@ -208,6 +270,7 @@ func spear_at(at: Vector2) -> bool:
 
 func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 	clock = t
+	_car = car
 	for actor in actors: actor.begin_step(dt,t+_idle_time)
 	if panic < 0.:
 		_quiet()
@@ -230,7 +293,9 @@ func _finish_step(dt: float) -> void:
 		if panic > _watch.reflex: staff.drop()
 		if not staff.released: staff.held_by(_watch)
 		staff.tick(dt)
-	post.visible = visible_letter and not riding and not escaped
+	post.visible = visible_letter and board < SEATED and not escaped
+	for actor in actors:
+		actor.z_index = 2 if actor.position.y > _owner.position.y else 0
 	shadow.queue_redraw()
 
 func _drop(dt: float) -> void:
@@ -271,18 +336,17 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 			if escaped: _set_phase("escaped")
 			return
 		riding = false
-		if car.has_method("board"): car.board(0.)
-		_owner.show()
-		_owner.position = car.position + door_offset
-		_hold()
+	if board > 0. and car.disabled:
+		# If the car is stopped mid-step or already in motion, play the
+		# same door and seat movement back from its actual position.
+		_board_car(car, maxf(0., board-dt/.68))
+		return
 	var route := "trapped" if gate_shut and car.disabled else "car" if gate_shut else "gate"
 	if route != exit:
 		_route_wait = .29 if exit != "" else .71
 		_route_age = 0.
 		exit = route
 		_owner.speed = 0.
-		_owner.modulate.a = 1.
-		post.modulate.a = 1.
 		board = 0.
 	_route_age += dt
 	if exit == "trapped":
@@ -292,32 +356,50 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 	if _spill_age >= 0. or (not interrupted and _owner.position.distance_squared_to(_spill) < spill_radius*spill_radius):
 		_slip(dt)
 		return
-	var to: Vector2 = car.position+door_offset if gate_shut else gate.position
+	var to: Vector2 = car.position+door_offset+BESIDE_DOOR if gate_shut else _beyond_gate()
 	if _route_age < _route_wait:
 		_owner.pose("startle",smoothstep(0.,_route_wait,_route_age))
 		post.position = post.position.lerp(_owner.hand_point(19.),1.-exp(-dt*19.))
 		return
-	if board > 0. or _owner.advance(to,_owner.sprint,"sprint"):
-		board = minf(1.,board+dt/.46)
-		_owner.pose("duck",board*.78 if gate_shut else .25)
-		_owner.modulate.a = 1.-smoothstep(.25,1.,board)
-		post.modulate.a = _owner.modulate.a
-		if gate_shut and car.has_method("board"): car.board(board)
-		if board >= 1.:
-			_owner.hide()
-			riding = gate_shut
-			escaped = not gate_shut
-			if escaped: _set_phase("escaped")
+	var arrived: bool = board > 0. or _owner.advance(to,_owner.sprint,"sprint")
+	if not arrived:
+		_perspective()
+		_hold()
+	elif gate_shut:
+		_board_car(car,minf(1.,board+dt/1.1))
+		riding = board >= 1.
+	else:
+		_owner.hide()
+		escaped = true
+		_set_phase("escaped")
+
+func _board_car(car, progress: float) -> void:
+	board = progress
+	car.board(board,_owner.role)
+	var step_in := smoothstep(.39,SEATED,board)
+	_owner.visible = board < SEATED
+	_owner.position = car.position+door_offset+BESIDE_DOOR.lerp(V(4.,-37.),step_in)
+	_resize_owner(1.-step_in*.45)
+	_owner.pose("board",board,-1)
 	_hold()
+	# Tuck the envelope against the lap as the forearm passes behind
+	# the rising edge of the door. The latch remains a metal target.
+	var tuck := smoothstep(.58,SEATED,board)
+	post.position = post.position.lerp(_owner.position+V(-12.,-27.),tuck)
+	post.rotation = lerpf(post.rotation,-.41,tuck)
 
 ## Composite the overlapping limb masks once before applying the shadow's
 ## opacity. This avoids building up dark patches at shoulders and knees.
 func _draw_shadows() -> void:
+	if projection.is_valid():
+		projection.call(shadow)
+		return
 	for actor in actors:
 		if not actor.visible: continue
-		var alpha: float = actor.modulate.a
+		var alpha := outdoors(actor)
+		if alpha <= 0.: continue
 		var ahead := Vector2(actor.scale.x*actor.rig.scale.x,0.)
-		var altitude: Vector2 = Vector2(-.68,-.152)*actor.scale.y
+		var altitude: Vector2 = Vector2(-.68,-.152)*actor.scale.y*alpha
 		var cast := Transform2D(ahead,altitude,actor.position)
 		actor.rig.draw_shadow(shadow,cast,Color(.063,.038,.231,alpha))
 		shadow.draw_set_transform(actor.position + V(2.,1.),0.,V(1.,.15))

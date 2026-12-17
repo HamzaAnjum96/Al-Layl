@@ -2,6 +2,7 @@
 extends "res://src/ink.gd"
 ## Props are placed as scene instances in wharf.tscn. Hanging loads own
 ## their physics and art; the wharf relays impact events to the mission.
+const Projections = preload("res://src/props/lantern.gd")
 const Load = preload("res://src/props/load.gd")
 const Pot = preload("res://src/props/pot.gd")
 const Pane = preload("res://src/props/pane.gd")
@@ -11,6 +12,7 @@ signal spilled(at:Vector2)
 @onready var architecture = get_node_or_null(lit_archway)
 @onready var market_lamp = get_node_or_null("MarketLight")
 @onready var gate_lamp = get_node_or_null("GateLight")
+var light_layer:Projections
 var power := Vector2.ONE
 var loads:Array = []
 var jars:Array = []
@@ -31,6 +33,11 @@ func _ready() -> void:
 			prop.landed.connect(_landed)
 		elif prop is Pot:jars.append(prop)
 		elif prop is Pane:panes.append(prop)
+	light_layer = Projections.new()
+	light_layer.name = "Projections"
+	add_child(light_layer)
+	move_child(light_layer,0)
+	light_layer.setup(loads,panes,jars)
 	reset()
 
 func reset() -> void:
@@ -45,6 +52,7 @@ func reset() -> void:
 	spill_age = -1.
 	for group in [loads,jars,panes]:
 		for prop in group:prop.reset()
+	light_layer.update(0.)
 	queue_redraw()
 
 func spill(at:Vector2) -> void:
@@ -63,6 +71,7 @@ func _landed(at:Vector2,kind:String) -> void:
 func update_scene(dt:float,t:float) -> void:
 	clock = t
 	for item in loads:item.update_scene(dt,t)
+	light_layer.update(t)
 	if architecture and market_lamp and gate_lamp:
 		var target := Vector2(0. if market_lamp.smashed else 1.,0. if gate_lamp.smashed else 1.)
 		if power!=target:
@@ -90,12 +99,16 @@ func strike(at:Vector2) -> String:
 		var hit:String = obj.strike(at)
 		if hit=="":continue
 		if hit=="rope" and obj.kind=="cargo":falling = true
+		if hit=="lamp":light_layer.update(clock)
 		return hit
 	for jar in jars:
-		if jar.visible and jar.strike(at)!="":return "pot"
+		if jar.visible and jar.strike(at)!="":
+			light_layer.update(clock)
+			return "pot"
 	for i in panes.size():
 		if panes[i].visible and panes[i].strike(at)!="":
 			broken_windows[i] = true
+			light_layer.update(clock)
 			return "glass"
 	return ""
 

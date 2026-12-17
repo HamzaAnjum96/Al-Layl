@@ -1,5 +1,6 @@
 extends "res://src/runtime/stage.gd"
 ## Wiring for the port set. The same location supports different contracts.
+const Lighting = preload("res://src/lighting/lanterns.gd")
 var _alarm := false
 var _steps := {}
 var _last_step := -1.
@@ -13,6 +14,11 @@ var _engine := false
 
 
 func _ready() -> void:
+	var lights := Lighting.new()
+	lights.name = "Bounce"
+	add_child(lights)
+	move_child(lights, $Company.get_index())
+	lights.setup(crowd, tackle, car)
 	super()
 	tackle.landed.connect(_landed)
 	tackle.spilled.connect(_spill)

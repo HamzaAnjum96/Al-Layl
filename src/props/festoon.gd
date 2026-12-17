@@ -74,10 +74,10 @@ func simulate(dt: float, _clock: float) -> void:
 
 func _integrate() -> void:
 	for i in range(1, links):
-		var p := vertices[i]
-		var speed := (p - previous[i]) * .985
-		previous[i] = p
-		vertices[i] = p + speed + V(-.025, .17)
+		var point := vertices[i]
+		var speed := (point - previous[i]) * .985
+		previous[i] = point
+		vertices[i] = point + speed + V(-.025, .17)
 	for iteration in 7:
 		for i in links:
 			if gaps.has(i):

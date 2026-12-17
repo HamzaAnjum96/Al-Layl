@@ -20,6 +20,14 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 - Move `Transport/Sedan` to change both the parked and boarding positions. Adjust the surface polygons for water, wood and masonry when changing the set. Those polygons are hidden during play.
 - The rain scene inherits `missions/harbor/stage.tscn`. It overrides the sky, berth, actor and vehicle positions, hides the cargo and basket, and adds a severable string of flags and rain. Put contract-specific changes in the derived scene. Editing a shared scene changes all its instances.
 
+## Light and exits
+
+- Move a lamp in `Rigging/Wharf` to move its halo, pool, nearby insects and light on the cast. Set **Projection** on a window to position the lattice pattern on the pavement. In play, break one pane and check that the other pattern stays lit.
+- Adjust **Per Lamp** on `Fireflies` to control swarm size. **Banks** places small independent groups over the water. Rain removes those groups and reduces the number at each lamp. Keep the center of the exchange clear of bright points.
+- Move the **Gate** marker with the arch and set **Jamb Offset** on People to the horizontal distance from the marker to the inside edge of the right pillar. A single plane clips the carrier, letter and hit region when they pass behind that edge. Check at 1× and 4×.
+- Set **Door Offset** on People relative to the sedan origin. Cut the hoist before the handoff and watch the carrier board. Repeat with a wheel hit while the door is open. The carrier should step back out.
+- Sample the supplied mission clock for animation and shader parameters. The game pauses the world subtree, but the pause menu still receives input. A shader using global `TIME` would keep moving behind the menu.
+
 ## Rules
 
 The first matching ending is final. Order safety failures before wins, then exhaustion and escape. Hints are checked separately. A rule matches when every required fact is true and every excluded fact is absent or false. Use two success rules for two different solutions. Name each rule once per contract.

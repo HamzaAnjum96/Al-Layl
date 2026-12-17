@@ -56,6 +56,12 @@ var _chassis := Node2D.new()
 var _damage := Node2D.new()
 var _exhaust := Node2D.new()
 var _driver := Node2D.new()
+var _door := Node2D.new()
+var _cab := Node2D.new()
+var _driver_role := ""
+const PANEL := [130,-83,199,-85,199,-26,151,-23,144,-53]
+const SASH := [127,-80,152,-121,199,-121,199,-82]
+const HINGE := Vector2(139.,-79.)
 var _paintwork: Sprite2D
 var _taillight: Sprite2D
 var _axles: Array[Node2D] = []
@@ -82,6 +88,12 @@ func _init() -> void:
 	_add_part(self, _chassis, "Suspension")
 	_paintwork = _sprite(_chassis, "Body", BODY, Vector2(178.5,-69), Vector2(365,130))
 	_paintwork.modulate = paint
+	_add_part(_chassis, _cab, "Interior")
+	_cab.draw.connect(_paint_cab)
+	_add_part(_chassis, _door, "Door")
+	# Letter and actor pass behind the near side of the open door.
+	_door.z_index = 3
+	_door.draw.connect(_paint_door)
 	_add_part(_chassis, _driver, "Driver")
 	_driver.draw.connect(_paint_driver)
 	_add_part(_chassis, _damage, "Damage")
@@ -140,10 +152,50 @@ func reset() -> void:
 	_exhaust.queue_redraw()
 	_suspension(0.,0.)
 
-func board(progress: float) -> void:
-	_driver.visible = progress > .2
-	_driver.modulate.a = smoothstep(.22,.76,progress)
-	_driver.position.y = 10.*(1.-smoothstep(.18,.91,progress))
+func board(progress: float, role := "") -> void:
+	var swing := smoothstep(.4,.635,progress)*(1.-smoothstep(.776,.985,progress))
+	_door.visible = swing > .001
+	_cab.visible = _door.visible
+	if _door.visible:
+		# A projected hinge in the plane of the body. The handle comes
+		# towards the viewer while the front of the door stays pinned.
+		var angle := 1.03*swing
+		var axis := Vector2(cos(angle)-.13*sin(angle),.39*sin(angle))
+		_door.transform = Transform2D(axis,Vector2.DOWN,HINGE-axis*HINGE.x-Vector2.DOWN*HINGE.y)
+	_driver.visible = progress >= .855
+	if role != _driver_role:
+		_driver_role = role
+		_driver.queue_redraw()
+
+func door_hit(local: Vector2) -> bool:
+	if not _door.visible: return false
+	var point := _door.transform.affine_inverse()*(_chassis.transform.affine_inverse()*local)
+	return (Geometry2D.is_point_in_polygon(point,_points(PANEL)) or
+		(Geometry2D.is_point_in_polygon(point,_points(SASH)) and _pane(point) != 1))
+
+func _paint_cab() -> void:
+	_cab.draw_colored_polygon(_points(PANEL),Color("080921"))
+	_cab.draw_colored_polygon(_points(PANES[1]),Color("100f2c"))
+	_cab.draw_colored_polygon(_points([188,-96,197,-97,196,-48,164,-46,165,-57,182,-61]),Color("333052"))
+	_cab.draw_line(Vector2(164,-57),Vector2(182,-61),Color("ac6266"),1.5,true)
+	_cab.draw_line(Vector2(153,-25),Vector2(197,-27),Color("ffc879"),2.,true)
+	_cab.draw_texture_rect(_halo,Rect2(136,-51,80,44),false,Color("fa7f365a"))
+
+func _paint_door() -> void:
+	_door.draw_colored_polygon(_points(PANEL),Color("11112d")*paint)
+	_door.draw_colored_polygon(_points([131,-82,199,-85,199,-66,142,-62]),Color("383668")*paint)
+	_door.draw_colored_polygon(_points([137,-71,198,-80,198,-72,144,-68]),Color("5f5484")*paint)
+	_door.draw_line(Vector2(152,-25),Vector2(198,-28),Color("ef925d"),2.4,true)
+	_door.draw_line(Vector2(130,-82),Vector2(198,-84),Color("ffda98"),2.5,true)
+	_door.draw_line(Vector2(177,-69),Vector2(191,-70),Color("ffdd95"),3.,true)
+	_door.draw_line(Vector2(177,-67),Vector2(191,-68),Color("18122f"),1.6,true)
+	var trim := _points([129,-82,152,-119,197,-119,198,-26])
+	_door.draw_polyline(trim,Color("0e0b28"),6.,true)
+	_door.draw_polyline(trim,Color("bc7581"),2.,true)
+	_door.draw_line(trim[0],trim[1],Color("ffe899"),3.6,true)
+
+func headlight_power() -> float:
+	return .5 * (float(_lamps[0].visible) + float(_lamps[1].visible))
 
 func _set_lights() -> void:
 	for i in _lamps.size():
@@ -201,6 +253,7 @@ static func _pane(p: Vector2) -> int:
 	return -1
 
 func hit(p: Vector2) -> String:
+	if door_hit(p): return "metal"
 	var local := _chassis.transform.affine_inverse()*p
 	var i := _nearest(p,AXLES)
 	var tyre := (p - Vector2(AXLES[i]) - Vector2.DOWN*_flatten[i])/Vector2(25.,26.-_flatten[i])
@@ -253,6 +306,11 @@ func _paint_driver() -> void:
 	_driver.draw_colored_polygon(_points([158,-82,169,-91,175,-88,180,-83]),Color("fff1de"))
 	_driver.draw_colored_polygon(_points([164,-88,168,-89,174,-87,177,-83,167,-83]),Color("60435a"))
 	_driver.draw_colored_polygon(_points([159,-83,148,-93,145,-92,152,-83]),Color("171630"))
+	if _driver_role == "courier":
+		_driver.draw_colored_polygon(_points([154,-83,167,-94,177,-91,184,-83]),Color("16566a"))
+		_driver.draw_colored_polygon(_points([163,-94,178,-94,186,-90,173,-90,163,-92]),Color("e32338"))
+		_driver.draw_colored_polygon(_points([157,-106,160,-112,171,-116,181,-110,178,-105,161,-102]),Color("ffdfa6"))
+		_driver.draw_line(Vector2(158,-106),Vector2(175,-114),Color("a56858"),1.7,true)
 
 func _paint_damage() -> void:
 	for i in 2:

@@ -22,7 +22,9 @@ func handle(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		game.sound.unseal()
 		match event.keycode:
-			KEY_ESCAPE, KEY_P:
+			KEY_ESCAPE:
+				game._back()
+			KEY_P:
 				game.command("pause")
 			KEY_SPACE, KEY_ENTER:
 				if game.readying:
@@ -39,7 +41,7 @@ func handle(event: InputEvent) -> void:
 			KEY_Z, KEY_SHIFT:
 				game.change_power()
 			KEY_R:
-				game.reset()
+				game.command("replay")
 			KEY_M:
 				game.command("mute")
 		return
@@ -81,6 +83,9 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 		game.sound.unseal()
 		var button: String = game.hud.button_at(pixel)
 		if id != finger and finger != -1:
+			if button == "pause" and held == "aim":
+				game.command("pause")
+				return
 			if held == "aim":
 				if button == "fire":
 					game.fire(game.aim)

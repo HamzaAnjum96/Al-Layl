@@ -5,9 +5,9 @@ func V(x:float,y:float) -> Vector2:return Vector2(x,y)
 const TAU8 := PI/4.
 
 func pts(a:Array) -> PackedVector2Array:
-	var p := PackedVector2Array()
-	for i in range(0,a.size(),2):p.push_back(V(a[i],a[i+1]))
-	return p
+	var points := PackedVector2Array()
+	for i in range(0,a.size(),2):points.push_back(V(a[i],a[i+1]))
+	return points
 
 func paint(c:Variant) -> Color:
 	return Color(c) if c is String else c

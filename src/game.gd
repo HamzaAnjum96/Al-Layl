@@ -42,6 +42,8 @@ var selection := 0
 var preview := false
 var readying := true
 var paused := false
+var pending_action := ""
+var _owns_pause := false
 var muted := false
 var finish := 0.
 var time := 0.
@@ -74,6 +76,10 @@ var held: String:
 
 
 func _ready() -> void:
+	# The controller and HUD handle Resume even while the simulation is suspended.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	$World.process_mode = Node.PROCESS_MODE_PAUSABLE
+	$Foreground.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.game = self
 	controls.game = self
 	preview = contract != null
@@ -107,6 +113,9 @@ func load_contract(definition: Contract, briefing := true) -> void:
 
 
 func reset(briefing := false) -> void:
+	if paused:
+		pause(false)
+	pending_action = ""
 	session = RoundSession.new(contract)
 	session.ended.connect(_outcome)
 	time = 0.
@@ -276,7 +285,7 @@ func change_power(dir := 1) -> void:
 	if dir > 0:
 		power = 1 if power == 4 else power * 2
 	else:
-		power = maxi(1, power / 2)
+		power = maxi(1, power >> 1)
 	sound.play("scope")
 	hud.queue_redraw()
 
@@ -285,24 +294,67 @@ func pause(value: bool) -> void:
 	if result != "" or readying:
 		return
 	controls.clear()
+	if value == paused:
+		return
 	paused = value
+	pending_action = ""
+	if value:
+		_owns_pause = not get_tree().paused
+		get_tree().paused = true
+		# The opening HUD fades in. A pause on frame one still needs visible controls.
+		hud.modulate.a = 1.
+	else:
+		_release_tree()
+		hud.modulate.a = smoothstep(0., .75, lead)
 	sound.pause_scene(value)
 	hud.queue_redraw()
+
+
+func _release_tree() -> void:
+	if _owns_pause and get_tree():
+		get_tree().paused = false
+	_owns_pause = false
+
+
+func _exit_tree() -> void:
+	_release_tree()
+
+
+func _back() -> void:
+	if pending_action != "":
+		pending_action = ""
+		controls.clear()
+		hud.queue_redraw()
+	elif result != "":
+		reset(true)
+	else:
+		pause(not paused)
 
 
 func _notification(what: int) -> void:
 	if not is_node_ready() or not session:
 		return
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		controls.clear()
+		pending_action = ""
 		pause(true)
+		hud.queue_redraw()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if result != "":
-			reset(true)
-		else:
-			pause(not paused)
+		_back()
 
 
 func command(cmd: String) -> void:
+	if paused:
+		# A tap on a navigation action can never discard the current round.
+		if cmd in ["replay", "brief", "cancel"]:
+			pending_action = "" if cmd == "cancel" else cmd
+			hud.queue_redraw()
+			return
+		if cmd == "confirm" and pending_action != "":
+			cmd = pending_action
+			pause(false)
+		elif cmd not in ["pause", "mute"]:
+			return
 	match cmd:
 		"start":
 			start()

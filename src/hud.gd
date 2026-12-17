@@ -11,7 +11,11 @@ const SCOPE := Vector2(1369, 825)
 const PAUSE := Vector2(1541, 54)
 const RESUME := Rect2(1260, 758, 274, 89)
 const AGAIN := Rect2(1030, 753, 200, 99)
-const MUTE := Rect2(1330, 12, 260, 104)
+const MUTE := Rect2(1156, 11, 293, 98)
+const RESTART := Rect2(1030, 749, 218, 111)
+const CONTINUE := Rect2(663, 758, 274, 89)
+const LEAVE := Rect2(353, 749, 218, 111)
+const ACCEPT := Rect2(70, 766, 260, 81)
 const NEXT := Rect2(1457, 20, 109, 100)
 const PREV := Rect2(1186, 20, 116, 100)
 const LIBRARY := Rect2(33, 20, 311, 100)
@@ -26,23 +30,34 @@ func button_at(at: Vector2) -> String:
 			if PREV.has_point(at):
 				return "prev"
 		return "start"
-	if game.paused or game.result != "":
+	if game.paused:
+		return _pause_action(at)
+	if game.result != "":
 		return _menu_action(at)
 	return _play_action(at)
 
 
+func _pause_action(at: Vector2) -> String:
+	if at.distance_to(PAUSE) < 59. or CONTINUE.has_point(at):
+		return "pause" if game.pending_action == "" else "cancel"
+	if game.pending_action != "":
+		return "confirm" if ACCEPT.has_point(at) else ""
+	if RESTART.has_point(at):
+		return "replay"
+	if LEAVE.has_point(at) and not game.preview:
+		return "brief"
+	if MUTE.has_point(at):
+		return "mute"
+	return ""
+
+
 func _menu_action(at: Vector2) -> String:
-	if not game.paused and game.finish < game.RESULTS_AT:
+	if game.finish < game.RESULTS_AT:
 		return ""
 	if RESUME.has_point(at):
-		return "pause" if game.paused else "replay"
-	if game.paused and MUTE.has_point(at):
-		return "mute"
-	if AGAIN.has_point(at):
-		if game.paused:
-			return "replay"
-		if not game.preview and game.catalog.size() > 1:
-			return "next"
+		return "replay"
+	if AGAIN.has_point(at) and not game.preview and game.catalog.size() > 1:
+		return "next"
 	return "brief" if LIBRARY.has_point(at) else ""
 
 
@@ -183,7 +198,7 @@ func chevron(at: Vector2, s: float, color: Color) -> void:
 
 
 func primary(text: String, action: String) -> void:
-	var r := RESUME
+	var r := CONTINUE if game.paused else RESUME
 	var held: bool = game.held == action
 	var tint := Color("edac54") if held else GOLD
 	panel(r, 18., tint, PALE, 2.)
@@ -277,38 +292,51 @@ func status() -> void:
 		label("Tap to aim     ·     1× to zoom", V(825, 842), 23, PALE, FONT, true)
 
 
+func pause_panel() -> void:
+	# Keep the last scoped frame and sight position visible behind the menu.
+	if game.zoom > 1.01:
+		reticle()
+	shade(true, .82)
+	shade(false, .97)
+	if game.pending_action != "":
+		var replay: bool = game.pending_action == "replay"
+		left("Restart this attempt?" if replay else "Leave this attempt?", 61, 86, 44)
+		left("This will discard the current round.", 605, 80, 25, PALE, FONT)
+		panel(ACCEPT, 14., BLUE, Color("ffb083"))
+		label("Restart" if replay else "Leave", ACCEPT.get_center() + V(0, 10), 28, PALE)
+		primary("Cancel", "cancel")
+		return
+	dot("080b28ec", PAUSE.x, PAUSE.y, 32.)
+	circle(PAUSE, 32., GOLD, 2.)
+	p(GOLD, [1533, 40, 1555, 54, 1533, 68])
+	label("Unmute" if game.muted else "Mute", MUTE.get_center() + V(0, 9), 26, GOLD, FONT)
+	left("Paused", 56, 83, 45)
+	left(game.contract.title, 259, 80, 29, Color("c5cbe3"), FONT, 410.)
+	label("Restart", RESTART.get_center() + V(0, 10), 28, PALE, FONT)
+	if not game.preview:
+		label("Missions", LEAVE.get_center() + V(0, 10), 28, PALE, FONT)
+	var n: int = game.rounds
+	var ammo := "1 round left" if n == 1 else "%d rounds left" % n
+	label(ammo + "   ·   %d×" % game.power, V(833, 74), 24, Color("d8dcf6"), FONT)
+	primary("Resume", "pause")
+
+
 func summary_panel() -> void:
 	shade(true, .68)
 	shade(false, 1.)
 	chevron(V(67, 70), -1., GOLD)
 	left("Missions", 102, 80, 27, PALE, FONT)
-	if game.paused:
-		label("Unmute" if game.muted else "Mute", V(1466, 79), 26, GOLD, FONT)
-		left("Paused", 64, 781, 52)
-		left(game.contract.brief, 66, 826, 23, PALE, FONT, 940.)
-		left(
-			"Tap or drag to aim. Use the dial to zoom and the crosshair to fire.",
-			66,
-			863,
-			22,
-			Color("c1cbed"),
-			FONT,
-			950.
-		)
-		label("Restart", AGAIN.get_center() + V(0, 10), 29, GOLD)
-		primary("Resume", "pause")
-	else:
-		var outcome = game.session.outcome
-		var tone := GOLD if outcome.success else Color("ffac81")
-		left(outcome.title, 62, 793, 55, tone)
-		left(outcome.description, 65, 844, 25, PALE, FONT, 960.)
-		if not game.preview and game.catalog.size() > 1:
-			label("Next mission", AGAIN.get_center() + V(0, 10), 27, GOLD)
-		var n: int = game.contract.solution_count()
-		if outcome.success and n > 1:
-			var total := "%d / %d solutions" % [game.solutions.size(), n]
-			label(total, V(1427, 77), 25, GOLD, FONT)
-		primary("Replay", "replay")
+	var outcome = game.session.outcome
+	var tone := GOLD if outcome.success else Color("ffac81")
+	left(outcome.title, 62, 793, 55, tone)
+	left(outcome.description, 65, 844, 25, PALE, FONT, 960.)
+	if not game.preview and game.catalog.size() > 1:
+		label("Next mission", AGAIN.get_center() + V(0, 10), 27, GOLD)
+	var n: int = game.contract.solution_count()
+	if outcome.success and n > 1:
+		var total := "%d / %d solutions" % [game.solutions.size(), n]
+		label(total, V(1427, 77), 25, GOLD, FONT)
+	primary("Replay", "replay")
 
 
 func _draw() -> void:
@@ -318,12 +346,10 @@ func _draw() -> void:
 		modulate.a = smoothstep(.9, 1.24, game.finish)
 	if game.readying:
 		intro()
-	elif game.paused or game.finish >= game.RESULTS_AT - .24:
-		var appear := (
-			1.
-			if game.paused
-			else smoothstep(game.RESULTS_AT - .24, game.RESULTS_AT + .18, game.finish)
-		)
+	elif game.paused:
+		pause_panel()
+	elif game.finish >= game.RESULTS_AT - .24:
+		var appear := smoothstep(game.RESULTS_AT - .24, game.RESULTS_AT + .18, game.finish)
 		draw_set_transform(V(0., 36. * (1. - appear)))
 		summary_panel()
 	elif game.result == "":

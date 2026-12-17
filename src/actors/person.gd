@@ -36,6 +36,10 @@ var speed := 0.
 var reaction := -1.
 var danger := Vector2.ZERO
 var direction := 1.
+var _yaw := 1.
+var _step_span := 68.
+var _slope := 0.
+var _pace_x := 0.
 var _dt := 0.
 var _clock := 0.
 var _rest := 0.
@@ -64,6 +68,12 @@ func reset() -> void:
 	shelter = get_node(fallback).position if not fallback.is_empty() else spawn
 	direction = float(facing)
 	heading = facing
+	_yaw = direction
+	_slope = 0.
+	_pace_x = 0.
+	# Scale the step to the patrol. A short stroll needs shorter steps
+	# instead of a single slow-motion stride.
+	_step_span = clampf(47.+.12*mark.distance_to(spawn),48.,82.)
 	stride = gait_offset
 	_rest = 0.
 	_returning = false
@@ -78,22 +88,22 @@ func reset() -> void:
 func begin_step(dt: float, t: float) -> void:
 	_dt = dt
 	_clock = t
+	_pace_x = 0.
 	if reaction >= 0.:
 		reaction += dt
 
 func pose(next: String, u := 0., face := 0) -> void:
 	action = next
 	if face: heading = face
-	# A turn occupies a fraction of a step. The hand passes across the
-	# chest during the pivot rather than jumping to the other side.
-	direction = move_toward(direction, float(heading), _dt * 6.8)
-	rig.scale.x = .71 + .29 * absf(direction)
-	rig.pose(role, action, _clock, u, 1 if direction >= 0. else -1)
+	# Project the turn through a front view. The local joints, hand anchors
+	# and silhouette tests share one projection throughout the pivot.
+	var speed_of_turn := 6.9 if reaction >= 0. else 4.8
+	_yaw = move_toward(_yaw, float(heading), _dt * speed_of_turn)
+	direction = sin(_yaw * PI * .5)
+	rig.pose(role, action, _clock, u, heading, direction, _step_span, _slope, _pace_x, position, scale)
 
 func hand_point(offset := 0.) -> Vector2:
-	var reach: Vector2 = rig.hand
-	reach.x *= signf(direction)
-	reach.x = (reach.x + offset) * direction
+	var reach: Vector2 = rig.hand + Vector2(offset * direction, 0.)
 	return position + reach * scale
 
 func hit(point: Vector2) -> bool:
@@ -101,8 +111,12 @@ func hit(point: Vector2) -> bool:
 
 func _travel(to: Vector2, motion: String) -> void:
 	var delta := to - position
-	var step := 144. if motion in ["run","sprint"] else 112.
-	stride = fposmod(stride + delta.length()/(step*scale.x),1.)
+	var step := 144. if motion in ["run","sprint"] else _step_span
+	if absf(delta.x) > .0001:
+		_slope = clampf(delta.y / absf(delta.x), -.39, .39)
+	_pace_x = delta.x / maxf(.001,_dt)
+	var travel := maxf(absf(delta.x), absf(delta.y))
+	stride = fposmod(stride + travel/(step*scale.x),1.)
 	position = to
 	pose(motion,stride,int(signf(delta.x)))
 

@@ -30,7 +30,7 @@ var speed := Vector2.ZERO
 var spin := 0.
 var angle := 0.
 var clock := 0.
-var snapped := 0.
+var snapped_at := 0.
 var rest := false
 var cut := false
 var smashed := false
@@ -85,7 +85,7 @@ func update_scene(dt:float,t:float) -> void:
 			else:
 				smashed = true
 				landed.emit(V(at.x,floor_y),"fruit" if kind=="basket" else "lamp")
-	if rest and clock-snapped>4.:return
+	if rest and clock-snapped_at>4.:return
 	$Body.position = (at-position)/scale
 	$Body.rotation = angle
 	if kind=="lamp" or cut or smashed:queue_redraw()
@@ -105,7 +105,7 @@ func sling() -> Array:
 func _sever(where:Vector2) -> String:
 	cut = true
 	_refresh()
-	snapped = clock
+	snapped_at = clock
 	spin = (.12 if kind=="cargo" else 1.4)*signf(where.x-at.x+.01)
 	return "rope"
 
@@ -128,22 +128,27 @@ func strike(point:Vector2) -> String:
 		return "wood"
 	if kind=="lamp" and (offset*V(1,.66)).length()<34.:
 		smashed = true
-		snapped = clock
+		snapped_at = clock
 		speed.x += signf(at.x-point.x)*21.
 		_refresh()
 		return "lamp"
 	if kind=="basket" and absf(offset.x)<51. and absf(offset.y)<31.:
 		smashed = true
-		snapped = clock
+		snapped_at = clock
 		_refresh()
 		return "fruit"
 	return ""
+
+func intensity() -> float:
+	# Position offsets keep adjacent flames out of phase at the same mission time.
+	var t := clock + position.x*.057
+	return .889+.074*sin(t*5.71)+.038*sin(t*11.22)+.045*sin(t*2.81+.43*sin(t*6.3))
 
 func _draw() -> void:
 	if Engine.is_editor_hint():at = position
 	draw_set_transform(-position/scale,0.,Vector2.ONE/scale)
 	var eye := V(position.x,top)
-	var age := clampf(clock-snapped,0.,4.)
+	var age := clampf(clock-snapped_at,0.,4.)
 	if kind=="cargo":
 		var shade := smoothstep(0.,1.,(at.y-position.y)/maxf(1.,floor_y-position.y))
 		var x := at.x if cut else position.x
@@ -178,21 +183,24 @@ func _draw() -> void:
 				p("9e8397",[x,y,x-4,y-6,x+7,y+2])
 		return
 	if kind=="lamp":
-		var light := .92+.045*sin(clock*6.72+position.x)+.025*sin(clock*13.05)
+		var light := intensity()
 		var reach := clampf(1.-(floor_y-at.y)/530.,.33,1.)
-		# Two levels of spill. Both move with the flame and vanish on breakage.
-		glow(V(at.x,floor_y+10),198.*scale.x,Color(1.,.49,.11,light*.74*reach),.34)
-		glow(V(at.x,floor_y+13),92.*scale.x,Color(1.,.61,.18,light*.6*reach),.23)
-		# The openwork lantern casts two tapered cones on the wall.
+		# The openwork lantern throws two wedges down the wall.
 		var len_y := floor_y+12.-at.y
-		var beam := minf(112.,len_y*.46)
-		if scale.x<1. and len_y>0.:
-			var tint := Color(1.,.59,.13,.24*light)
-			g(tint,"fda44217",[at.x-6,at.y,at.x+12,at.y,at.x+beam,floor_y+18,at.x-1,floor_y+21])
-			g(tint,"ffc06131",[at.x-12,at.y,at.x-8,at.y,at.x-18,floor_y+21,at.x-beam,floor_y+24])
-		glow(at,233.*scale.x,Color(1.,.31,.06,.69*light),1.27)
-		glow(at,110.*scale.x,Color(1.,.57,.14,.97*light))
-		glow(at,50.*scale.x,Color(1.,.85,.49,.6*light))
+		var beam := minf(112.,len_y*.48)
+		if len_y>0.:
+			var tilt := -32. if position.x < 800 else 12.
+			var tint := Color(1.,.56,.11,(.24 if position.x > 800 else .07)*light)
+			var base := Color(1.,.59,.31,.075 if position.x > 800 else .012)
+			g(tint,base,[at.x-6,at.y,at.x+12,at.y,at.x+beam+tilt,floor_y+18,at.x-1+tilt,floor_y+21])
+			g(tint,base,[at.x-12,at.y,at.x-8,at.y,at.x-18+tilt,floor_y+21,at.x-beam+tilt,floor_y+24])
+		glow(at,308.*scale.x,Color(1.,.23,.045,.71*light),1.11)
+		glow(at,148.*scale.x,Color(1.,.46,.06,.94*light))
+		glow(at,74.*scale.x,Color(1.,.83,.34,.85*light))
+		glow(at,42.*scale.x,Color(1.,.98,.55,.72*light))
+		# Glow and near-floor reflection converge as a lit lantern drops.
+		glow(V(at.x,floor_y+17),138.*scale.x,Color(1.,.37,.09,light*.64*reach),.34)
+		glow(V(at.x,floor_y+24),74.*scale.x,Color(1.,.83,.34,light*.64*reach),.28)
 
 func _loose(anchor:Vector2,t:float,stretch:float,start:float) -> void:
 	var a := anchor

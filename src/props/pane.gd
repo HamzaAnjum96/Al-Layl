@@ -1,5 +1,6 @@
 @tool
 extends "res://src/ink.gd"
+@export var projection := Vector2(-96.,333.)
 var broken := false
 
 func reset() -> void:
@@ -27,3 +28,7 @@ func _draw() -> void:
 		var y := 61.+12.*i
 		p("782846",[-10,y,-5,y+6,-10,y+12])
 		p("782846",[10,y,5,y+6,10,y+12])
+	for yy in 3:
+		for xx in 2:
+			star("d76844" if yy%2 else "ffa94c",-6.+xx*12.,109.+yy*14.,6.3)
+	glow(V(0,85),64,"ff873642",1.61)

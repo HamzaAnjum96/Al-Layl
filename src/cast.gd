@@ -10,6 +10,7 @@ const OPAQUE = preload("res://src/rig/wardrobe.res")
 const ROLE := {"courier":0,"buyer":1,"guard":2,"porter":3,"sailor":4}
 const SHADOW := Color(.78,.76,.92)
 const SCALE := 6.
+const HEM_SKEW := [.27,.33,.20,.11,.11]
 const ROW := 96.
 enum {BODY, HEAD, COLLAR, UPPER, SLEEVE, THIGH, SHIN, SHOE, SKIRT, HAND}
 # Source rectangle (in drawing units), then pivot in atlas space.
@@ -32,6 +33,19 @@ var _last_t := -1.
 var _fade_started := -1.
 var _stance := Motion.new()
 var _last := Motion.new()
+var _yaw := 1.
+var _turn := 0.
+var _hip := Vector2.ZERO
+var _silk_angle := 0.
+var _blend_time := .2
+var _heading := 1
+var _pivot := 1.
+var _anchors := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+var _ground := Vector2.ZERO
+var _ground_scale := Vector2.ONE
+var _last_feet := PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+var _patch := PackedByteArray()
+
 
 # Retain the same draw slots and vertex storage throughout playback.
 var _count := 0
@@ -53,6 +67,7 @@ func _init() -> void:
 	_origin.resize(16)
 	_part.resize(16)
 	_dye.resize(16)
+	_patch.resize(16)
 	for strip in [_silk,_under,_welt,_shade,_light]:
 		strip.resize(TAIL*2)
 	for j in TAIL:
@@ -63,42 +78,70 @@ func _init() -> void:
 		_light[j] = tone.lightened(.26)
 		_light[TAIL*2-1-j] = tone
 
-func pose(role:String, action:String, t:float, progress:float, facing:int) -> void:
+func pose(role:String, action:String, t:float, progress:float, facing:int,
+		yaw:=2., span:=Motion.WALK_STEP, slope:=0., velocity_x:=0.,
+		ground:=Vector2.ZERO, ground_scale:=Vector2.ONE) -> void:
 	var index:int = ROLE.get(role,0)
+	var dt := t - _last_t
 	if t < _last_t or index!=_role or t==0.:
 		_fade_started = -1.
+		_silk_angle = 0.
+		_heading = facing
+		_pivot = 1.
 	elif action!=_action:
 		var saved := _last
 		_last = _stance
 		_stance = saved
-		_fade_started = t
-	elif action in ["idle","wait"] and t-_fade_started>Motion.FADE and t-_last_t<.030 and facing==_facing:
-		return
+		_fade_started = t - minf(.0333,dt)
+		match action:
+			"startle","down","board": _blend_time = .15
+			"sprint","run": _blend_time = .18
+			"offer","receive","look","idle": _blend_time = .29
+			_: _blend_time = Motion.FADE
 	_action = action
 	_last_t = t
 	_role = index
-	_facing = 1 if facing>=0 else -1
-	_stance.sample(role,action,t,progress,1.74*index)
-	if t-_fade_started < Motion.FADE:
-		_stance.blend_from(_last,smoothstep(0.,Motion.FADE,t-_fade_started))
-	hand = _stance.hands[1]*Vector2(_facing,1.)
+	if facing != _heading:
+		_heading = facing
+		for i in 2: _anchors[i] = _last_feet[i] * _ground_scale + _ground
+	_ground = ground
+	_ground_scale = ground_scale
+	_yaw = float(facing) if yaw>1. else yaw
+	_pivot = 1.-acos(clampf(_yaw*facing,-1.,1.))/PI
+	_facing = 1 if _yaw>=0 else -1
+	_turn = 1.-absf(_yaw)
+	_stance.sample(role,action,t,progress,1.74*index,span,slope)
+	if t-_fade_started < _blend_time:
+		_stance.blend_from(_last,smoothstep(0.,_blend_time,t-_fade_started))
+	# A tail streaming west in the sea breeze swings down through vertical
+	# when the courier outruns the wind. Timed damping preserves momentum.
+	if index==0:
+		var air := PI*smoothstep(86.,204.,-velocity_x)
+		_silk_angle = lerpf(_silk_angle,air,1.-exp(-maxf(dt,0.)*6.1))
 	_assemble()
 	queue_redraw()
 
 func _assemble() -> void:
 	_count = 0
-	var body := Transform2D(_stance.lean,_stance.hip)
-	var neck := body*Vector2(3,-68)
+	var side := 1. - _turn
+	_hip = _stance.hip * Vector2(side,1.) + Vector2.DOWN * (_turn*1.9)
+	var body := Transform2D(_stance.lean*side,_hip)
+	var neck := body*Vector2(3*side,-68)
 	if _role==0:
-		_wind(body*Vector2(-5,-63))
+		_wind(body*Vector2(-5*side,-63))
 	_arm(0,body*Vector2(-_stance.spread,-54))
 	_leg(0)
 	_leg(1)
-	_mount(SKIRT,Transform2D(_stance.trim,_stance.skirt,0.,_stance.hip))
+	# Ease the trailing hem back towards the center of the belt as the
+	# character faces the camera. Preserve the width where it meets the sash.
+	var hem := Transform2D(_stance.trim*side,_stance.skirt,0.,_hip)
+	hem.x *= 1.-.21*_turn
+	hem.y.x += HEM_SKEW[_role]*_turn
+	_mount(SKIRT,hem)
 	_mount(BODY,body)
-	_mount(HEAD,Transform2D(_stance.nod,neck))
+	_mount(HEAD,Transform2D(_stance.nod*side,neck))
 	if _role!=1:
-		_mount(COLLAR,Transform2D(_stance.lean,body*Vector2(0,-63)))
+		_mount(COLLAR,Transform2D(_stance.lean*side,body*Vector2(0,-63)))
 	_arm(1,body*Vector2(_stance.spread,-54))
 
 func _mount(id:int, joint:Transform2D, dim:=false, style:=-1) -> void:
@@ -108,13 +151,14 @@ func _mount(id:int, joint:Transform2D, dim:=false, style:=-1) -> void:
 	_part[_count] = Rect2(rect.position-PIVOTS[id],rect.size)
 	_bone[_count] = joint
 	_dye[_count] = SHADOW if dim else Color.WHITE
+	_patch[_count] = id
 	_count += 1
 
-func _span(id:int,a:Vector2,b:Vector2,len:float,dim:bool) -> void:
+func _span(id:int,a:Vector2,b:Vector2,length:float,dim:bool) -> void:
 	var axis := b-a
 	# Preserve cross section with a non-uniform stretch along the bone.
 	var unit := axis.normalized()
-	_mount(id,Transform2D(unit.orthogonal(),axis/len,a),dim)
+	_mount(id,Transform2D(unit.orthogonal(),axis/length,a),dim)
 
 func _hinge(a:Vector2,b:Vector2,radius:float,side:float) -> Vector2:
 	# Soften the knee and elbow as they approach the reach limit.
@@ -124,19 +168,40 @@ func _hinge(a:Vector2,b:Vector2,radius:float,side:float) -> Vector2:
 	return (a+b)*.5+d.normalized().orthogonal()*side*bend
 
 func _leg(i:int) -> void:
-	var hip := _stance.hip+Vector2((2*i-1)*5.,0.)
+	var lateral := float(i*2-1)
+	var hip := _hip+Vector2(lateral*5.*_yaw*_facing,0.)
+	# A pivot is two consecutive steps. Pin the supporting foot to its
+	# world contact until lift-off, and advance the other through a low arc.
 	var ankle := _stance.soles[i]
+	if _pivot < 1.:
+		var step := smoothstep(.30*i,.70+.30*i,_pivot)
+		var fixed := (_anchors[i]-_ground)/_ground_scale
+		var next := ankle * Vector2(_heading,1.)
+		ankle = fixed.lerp(next,step) * Vector2(_facing,1.)
+		ankle.y -= 10.*sin(PI*step)
+	_last_feet[i] = ankle * Vector2(_facing,1.)
 	var knee := _hinge(hip,ankle,46.5,1.)
+	knee.x = lerpf(knee.x,ankle.x*.68,_turn)
 	if _stance.dropped>0.:
 		knee = knee.lerp(Vector2(33,-39 if i==0 else -14),_stance.dropped)
-	_mount(SHOE,Transform2D(_stance.rolls[i],ankle),i==0)
+	var shoe := Transform2D(_stance.rolls[i]*(1.-_turn),ankle)
+	shoe.x *= 1.-.55*_turn
+	_mount(SHOE,shoe,i==0)
 	_span(SHIN,knee,ankle,47.,i==0)
 	_span(THIGH,hip,knee,49.,i==0)
 
 func _arm(i:int,shoulder:Vector2) -> void:
-	var direction := _stance.palms[i]
-	var wrist := _stance.hands[i]-Vector2.RIGHT.rotated(direction)*14.
+	# Rotate both arms through a relaxed front three-quarter pose instead
+	# of reflecting the extended wrist when the actor changes direction.
+	var lateral := float(i*2-1)*_facing
+	var palm := _stance.hands[i]
+	palm = palm.lerp(Vector2(10.*lateral,_hip.y+(-7 if i==1 else 1)),_turn)
+	if i==1: hand = palm*Vector2(_facing,1.)
+	shoulder = shoulder.lerp(_hip+Vector2(13.*lateral,-54.),_turn)
+	var direction := lerp_angle(_stance.palms[i],PI*.5,_turn)
+	var wrist := palm-Vector2.RIGHT.rotated(direction)*14.
 	var elbow := _hinge(shoulder,wrist,34.7,-1.)
+	elbow = elbow.lerp(_hip+Vector2(27.*lateral,-23.),_turn)
 	if _stance.dropped>0.:
 		elbow = elbow.lerp((shoulder+wrist)*.5+Vector2.UP*4.,_stance.dropped)
 	_span(UPPER,shoulder,elbow,34.,i==0)
@@ -147,7 +212,8 @@ func _arm(i:int,shoulder:Vector2) -> void:
 # the traveling wave only along the fabric, keeping its outer contour smooth.
 func _wind(knot:Vector2) -> void:
 	var t := _last_t
-	var span := (116.+_stance.gust*19.)*(1.-.38*_stance.fold)
+	var span := (116.+_stance.gust*19.)*(1.-.38*_stance.fold)*(1.-.86*_stance.tuck)
+	var sweep := lerpf(-_silk_angle,-.87,_stance.tuck)
 	var amplitude := 1.-.94*_stance.dropped-.60*_stance.fold
 	var droop := (18.-_stance.gust*24.)*amplitude
 	var origin := knot*Vector2(_facing,1.)
@@ -158,13 +224,13 @@ func _wind(knot:Vector2) -> void:
 		var end := sin(3.*u-t*2.06)
 		var d := (12.*u*end+9.*sin(8.*u-t*3.91)*sqrt(u))*amplitude
 		var color_edge := (11.-6.*u+2.*wave)*smoothstep(1.01,.89,u)
-		var s := origin+Vector2(-span*u,d+droop*u-6.)
+		var s := origin+Vector2(-span*u,d+droop*u-6.).rotated(sweep)
 		_silk[i] = s
-		_silk[j] = s+Vector2(0.,color_edge)
+		_silk[j] = s+Vector2(0.,color_edge).rotated(sweep)
 		_welt[i] = s
-		_welt[j] = s+Vector2(0.,color_edge*.23)
-		_under[i] = origin+Vector2(-span*.84*u,(16.*u*end+8.*wave*sqrt(u))*amplitude+droop*u+2.)
-		_under[j] = _under[i]+Vector2(0.,(10.-4.*u)*smoothstep(1.01,.84,u))
+		_welt[j] = s+Vector2(0.,color_edge*.23).rotated(sweep)
+		_under[i] = origin+Vector2(-span*.84*u,(16.*u*end+8.*wave*sqrt(u))*amplitude+droop*u+2.).rotated(sweep)
+		_under[j] = _under[i]+Vector2(0.,(10.-4.*u)*smoothstep(1.01,.84,u)).rotated(sweep)
 
 func _draw() -> void:
 	if _role==0:
@@ -175,6 +241,13 @@ func _draw() -> void:
 	for i in _count:
 		draw_set_transform_matrix(reflect*_bone[i])
 		draw_texture_rect_region(ART,_part[i],_origin[i],_dye[i])
+		if _turn > .001 and _patch[i] <= COLLAR:
+			# A face-on fold of cloth borrows equal light from both sides.
+			# As the shoulder turns away the far-side glint dies out.
+			var flipped := reflect*_bone[i]
+			flipped.x *= -1.
+			draw_set_transform_matrix(flipped)
+			draw_texture_rect_region(ART,_part[i],_origin[i],Color(_dye[i],.5*_turn))
 
 func hit(local:Vector2) -> bool:
 	if _role<0:return false

@@ -186,7 +186,7 @@ func _draw() -> void:
 
 func _cut(color:Color, xy:Array) -> void:
 	var points := PackedVector2Array()
-	points.resize(xy.size()/2)
+	points.resize(xy.size() >> 1)
 	for i in points.size(): points[i] = Vector2(xy[2*i],xy[2*i+1])
 	draw_colored_polygon(points,color)
 
@@ -204,12 +204,12 @@ func _air() -> void:
 	# Slow dust motes hover above the quay. Low-contrast flecks over the
 	# water catch moonlight. Each fades in and out without frame noise.
 	for i in mote_count:
-		var seed := float(i)*31.741
-		var depth := .5+.5*sin(seed*.87)
-		var x := fposmod(seed*27.4+wind*_clock*(8.+17.*depth),1660.)-30.
-		var y := fposmod(seed*15.3-4.*_clock,630.)+105.
-		var p := Vector2(x,y+8.*sin(.79*_clock+seed))
-		var pulse := smoothstep(-.47,.94,sin(seed+_clock*(.53+depth*.61)))
+		var phase := float(i)*31.741
+		var depth := .5+.5*sin(phase*.87)
+		var x := fposmod(phase*27.4+wind*_clock*(8.+17.*depth),1660.)-30.
+		var y := fposmod(phase*15.3-4.*_clock,630.)+105.
+		var p := Vector2(x,y+8.*sin(.79*_clock+phase))
+		var pulse := smoothstep(-.47,.94,sin(phase+_clock*(.53+depth*.61)))
 		var alpha := (.28+.53*depth)*pulse*smoothstep(105.,216.,y)*smoothstep(0.,64.,735.-y)
 		if alpha<.06: continue
 		var warm := x>822. or y>531.
@@ -282,8 +282,8 @@ func _piece(origin:Vector2, age:float, f:Fragment) -> void:
 			_blade(-direction*size*(4.-3.*u),direction*size*.38,size*.243,Color(EMBER,fade))
 			_blade(-direction*size*1.36,direction*size*.5,size*.137,white)
 		else:
-			var color := white if f.style=="drop" else Color(EMBER,fade)
-			_blade(-direction*size,direction*size*.45,size*.31,color)
+			var spray := white if f.style=="drop" else Color(EMBER,fade)
+			_blade(-direction*size,direction*size*.45,size*.31,spray)
 		return
 	# A short glint as an edge passes through the moonlight.
 	if f.style=="glass":
@@ -313,7 +313,7 @@ func _dust(h:Hit) -> void:
 	if h.age>=lifetime: return
 	var a := Color("1a1744") if smoke else Color("5e548d")
 	var b := Color("514c78") if smoke else Color("ec976d")
-	var scale := 1. if heavy else (.46 if h.kind=="wood" else .65)
+	var spread_scale := 1. if heavy else (.46 if h.kind=="wood" else .65)
 	for i in (11 if heavy else 6):
 		var u := (h.age-.013*i)/(lifetime-.013*i)
 		if u<=0. or u>=1.: continue
@@ -327,8 +327,8 @@ func _dust(h:Hit) -> void:
 		if smoke:
 			pos.x *= .32
 			pos.y -= 85.*u
-		var radius := (5.+spread*25.+7.*cos(phase))*scale
-		draw_set_transform(h.point+pos*scale,.29*sin(phase+u*3.),Vector2(1.23,.86)*radius)
+		var radius := (5.+spread*25.+7.*cos(phase))*spread_scale
+		draw_set_transform(h.point+pos*spread_scale,.29*sin(phase+u*3.),Vector2(1.23,.86)*radius)
 		var tint := a.lerp(b,.31+.26*sin(phase))
 		draw_texture_rect(_fog,Rect2(-1.,-1.,2.,2.),false,Color(tint,.52*density))
 		draw_texture_rect(_fog,Rect2(-.93,-1.07,1.39,1.27),false,Color(b,.17*density))
