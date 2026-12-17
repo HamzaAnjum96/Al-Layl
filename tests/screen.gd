@@ -135,6 +135,39 @@ func check_pause() -> void:
 	check(not paused and state() == before, "Foreground resume keeps the same live round")
 
 
+func check_lens() -> void:
+	var ui = game.hud
+	tap(ui.tile_rect(0).get_center())
+	tap(ui.RESUME.get_center())
+	touch(game.MID, true)
+	touch(ui.SCOPE, true, 1)
+	touch(ui.SCOPE, false, 1)
+	tick(1)
+	check(game.power == 2 and game.zoom > 1. and game.zoom < 1.12, "Lens accelerates from rest")
+	var movement := Vector2(72, -19)
+	drag(game.MID + movement)
+	var motion: Vector2 = (game.aim - game.MID) * game.zoom
+	check(motion.distance_to(movement) < .01, "Drag matches visible magnification")
+	touch(game.MID + movement, false)
+	tap(ui.SCOPE)
+	tick(34)
+	check(game.power == 4 and game.zoom == 4., "Interrupted transition settles at full power")
+	var pixel := Vector2(1232, 316)
+	var mark: Vector2 = game.unproject(pixel)
+	tap(pixel)
+	check(game.aim == mark, "Immediate shot uses the touched world point")
+	check(game.screen(mark).distance_to(pixel) < .01, "Scoped tap starts from current view")
+	tick(3)
+	var in_flight: Vector2 = game.screen(mark)
+	check(in_flight.x < pixel.x and in_flight.x > game.MID.x, "View tracks into the tapped point")
+	tap(ui.PAUSE)
+	tick(36)
+	tap(ui.PAUSE)
+	check(game.screen(mark) == in_flight, "Pause holds the moving lens")
+	tick(14)
+	check(game.screen(mark).distance_to(game.MID) < .01, "Scoped pan settles on the hit point")
+
+
 func main() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	game = load("res://main.tscn").instantiate()
@@ -403,6 +436,7 @@ func main() -> void:
 			"Every solution from touch input"
 		)
 	await snap("mastered")
+	check_lens()
 	print("Touch checks: ", checks - failed, " passed, ", failed, " failed")
 	game.sound.mute(true)
 	game.queue_free()

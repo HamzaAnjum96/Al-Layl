@@ -7,6 +7,8 @@ extends "res://src/ink.gd"
 @export_range(0., 5., .05) var diversion_time := 3.8
 const POST := 148.
 const BEAM_RADIUS := 119.
+const Beam = preload("res://missions/crossing/art/beam.gdshader")
+const Reflect = preload("res://missions/crossing/art/reflect.gdshader")
 const Gantry = preload("res://missions/crossing/gantry.gd")
 const Ink = preload("res://src/ink.gd")
 const Instrument = preload("res://missions/crossing/art/instrument.gd")
@@ -23,6 +25,7 @@ var _fallen := false
 var _shell := Vector2.ZERO
 var _alert := 0.
 var _support := Gantry.new()
+var _shaft := Ink.new()
 var _cone := Ink.new()
 var _links := Instrument.new()
 var _housing := Instrument.new()
@@ -31,12 +34,16 @@ var _housing := Instrument.new()
 func _ready() -> void:
 	_support.deck = deck - position.y
 	_support.side = side
-	_support.show_behind_parent = true
-	add_child(_support)
+	_shaft.material = ShaderMaterial.new()
+	_shaft.material.shader = Beam
+	_shaft.draw.connect(_air)
+	_support.material = ShaderMaterial.new()
+	_support.material.shader = Reflect
+	_support.material.set_shader_parameter("cedar", true)
 	_cone.draw.connect(_beam)
 	_links.chain = true
 	_links.position = V(0, _chain_top())
-	for piece in [_cone, _links, _housing]:
+	for piece in [_shaft, _cone, _support, _links, _housing]:
 		piece.show_behind_parent = true
 		add_child(piece)
 
@@ -160,10 +167,11 @@ func resolve_shot(point: Vector2) -> String:
 
 
 func _refresh_art() -> void:
-	# The shaft runs behind the brass but in front of the post. Redraw
-	# both transient layers together so a hit extinguishes both at once.
+	# The post occludes the shaft. Only the lit edge of the cedar
+	# changes as the cone moves over it.
 	_links.broken = _cut >= 0.
 	_housing.broken = off
+	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()
 
@@ -174,6 +182,42 @@ func _chain() -> void:
 		var age := maxf(0., _time - _cut)
 		sway = sin(age * 9.) * exp(-age * 2.) * .92 * side
 	_links.rotation = sway
+
+
+func _pulse() -> float:
+	return .92 + .055 * sin(8. * _time + phase) + .024 * cos(18.2 * _time)
+
+
+func axis_gap(at: Vector2) -> float:
+	if off:
+		return INF
+	var t := clampf((at.y - position.y) / (deck - position.y), 0., 1.)
+	return absf(at.x - position.x - aim * t)
+
+
+func illuminate(surface: CanvasItem, origin: Vector2, axis: float) -> void:
+	var receiver: ShaderMaterial = surface.material
+	receiver.set_shader_parameter("spill", 0. if off else 1.)
+	if off:
+		return
+	var extent := Vector4(origin.x, origin.y, aim / axis, (deck - position.y) / absf(axis))
+	receiver.set_shader_parameter("hinge", extent)
+	receiver.set_shader_parameter("radius", BEAM_RADIUS / absf(axis))
+	receiver.set_shader_parameter("alert", _alert)
+
+
+func _air() -> void:
+	illuminate(_support, Vector2.ZERO, side)
+	if off:
+		return
+	var length := deck - position.y
+	var shaft: ShaderMaterial = _shaft.material
+	shaft.set_shader_parameter("focus", V(aim, length))
+	shaft.set_shader_parameter("radius", BEAM_RADIUS)
+	shaft.set_shader_parameter("alert", _alert)
+	shaft.set_shader_parameter("pulse", _pulse())
+	var width := BEAM_RADIUS * 1.28
+	_shaft.p(Color.WHITE, [-24., 0., 24., 0., aim + width, length, aim - width, length])
 
 
 func _beam() -> void:
@@ -190,29 +234,9 @@ func _beam() -> void:
 	var length := deck - position.y
 	var x := aim
 	var w := BEAM_RADIUS
-	var pulse := .92 + .055 * sin(8. * _time + phase) + .024 * cos(18.2 * _time)
+	var pulse := _pulse()
 	var color := Color("fff28d").lerp(Color("ff401f"), _alert)
 	var bright := Color("fffbd2").lerp(Color("ff7042"), _alert)
-	_cone.g(
-		Color(color, .53),
-		Color(color, .29 * pulse),
-		[-29., 0., 29., 0., x + w, length, x - w, length]
-	)
-	_cone.g(
-		Color(bright, .48),
-		Color(bright, .076),
-		[-23., 0., -12., 0., x - w * .49, length, x - w * .93, length]
-	)
-	_cone.g(
-		Color(bright, .37),
-		Color(color, .05),
-		[2., 0., 13., 0., x + w * .74, length, x + .24 * w, length]
-	)
-	_cone.g(
-		Color(bright, .35),
-		Color(bright, .54),
-		[21., 0., 28., 0., x + w, length, x + w - 9., length]
-	)
 	# The footprint flattens into an oval over the stone. Its tangent
 	# points stay on the two corners that locate the bottom of the cone.
 	_cone.g(
@@ -248,8 +272,17 @@ func _beam() -> void:
 			length + 11.
 		]
 	)
-	_cone.glow(V(x, length + 7.), w * 1.76, Color(color, .85 * pulse), .239)
-	_cone.glow(V(x, length + 11.), w * 1.17, Color(bright, .91 * pulse), .119)
+	# The paving is polished along the direction of traffic. The
+	# reflection breaks at the two rows of chipped stone tile.
+	_cone.glow(V(x, length + 4.), w * 1.67, Color(color, .85 * pulse), .234)
+	_cone.glow(V(x, length + 9.), w * 1.25, Color(bright, .96 * pulse), .125)
+	for i in 2:
+		var y := length + 16. + 4. * i
+		var shift := x + (position.x + x - 711.) * y / 18200.
+		_cone.g(
+			Color(bright, (.54 - i * .21) * pulse), Color(color, .02),
+			[shift - 54., y, shift + 58., y - 2., shift + 37., y + 1., shift - 89., y + 3.]
+		)
 	# Dust is stationary in world space. The search cone reveals a slice.
 	for i in 72:
 		var k := float(i) * 5.37 + phase

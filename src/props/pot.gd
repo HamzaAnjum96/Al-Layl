@@ -24,15 +24,19 @@ const URN = [
 var at:Vector2:
 	get:return position
 var broken := false
+var projected := false
 
 func _profile() -> Array:
 	if urn:return URN
 	return JAR if glaze else AMPHORA
 
+func contour() -> PackedVector2Array:
+	return pts(_profile())
+
 func strike(point:Vector2) -> String:
 	if broken:return ""
 	var local := transform.affine_inverse()*point
-	var hit := Geometry2D.is_point_in_polygon(local,pts(_profile()))
+	var hit := Geometry2D.is_point_in_polygon(local,contour())
 	if not hit and not urn and not glaze:
 		hit = Geometry2D.is_point_in_polygon(V(absf(local.x),local.y),pts(HANDLE))
 	if not hit:return ""
@@ -55,8 +59,10 @@ func _paint_plane() -> void:
 	if broken:
 		_shards(dark,clay,side,rim)
 		return
-	p("170f369c",[-17,-2,17,-5,91,6,63,13,4,4])
-	p("110e31b3",[-17,-2,11,-4,32,0,20,3,-12,2])
+	if not projected:
+		p("170f369c",[-17,-2,17,-5,91,6,63,13,4,4])
+	p("130d2cb5",[-31,1,-15,-4,18,-4,35,1,15,4,-17,5])
+	p("0e0a23dc",[-19,-2,12,-3,19,1,9,2,-15,2])
 	if not urn and not glaze:
 		for s in [-1,1]:
 			var handle := PackedVector2Array()

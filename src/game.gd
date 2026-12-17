@@ -59,6 +59,10 @@ var aim := MID
 var drift := Vector2.ZERO
 var zoom := 1.
 var power := 1
+var _lens_velocity := 0.
+var _pan := Vector2.ZERO
+var _pan_age := 0.
+var _pan_duration := 0.
 var shake := 0.
 var message := ""
 var message_time := 0.
@@ -165,6 +169,9 @@ func reset(briefing := false) -> void:
 	lead = 0. if briefing else 1.
 	zoom = 1.
 	power = 1
+	_lens_velocity = 0.
+	_pan = Vector2.ZERO
+	_pan_duration = 0.
 	aim = MID
 	drift = Vector2.ZERO
 	shake = 0.
@@ -313,9 +320,7 @@ func _process(delta: float) -> void:
 	flash_left = maxf(0., flash_left - frame)
 	shake = maxf(0., shake - frame * 3.9)
 	message_time = maxf(0., message_time - frame)
-	zoom = lerpf(zoom, power, 1. - exp(-frame * 14.))
-	if absf(zoom - power) < .002:
-		zoom = power
+	_move_lens(frame)
 	var target := (aim - MID) / MID
 	if readying:
 		target = Vector2(.53 * sin(time * .36), .35 * cos(time * .45))
@@ -323,14 +328,59 @@ func _process(delta: float) -> void:
 	refresh()
 
 
+func _move_lens(frame: float) -> void:
+	if _pan_duration > 0.:
+		_pan_age += frame
+		if _pan_age >= _pan_duration:
+			_pan = Vector2.ZERO
+			_pan_duration = 0.
+	if zoom == power and _lens_velocity == 0.:
+		return
+	# Exact critically damped response in log magnification. Both stops take
+	# the same time, even on a slower display. A quick pinch can retarget
+	# the lens without a velocity cut or jumping to the intermediate power.
+	const RATE := 25.
+	var error := log(zoom / power)
+	var decay := exp(-RATE * frame)
+	var slope := _lens_velocity + RATE * error
+	error = (error + slope * frame) * decay
+	_lens_velocity = (_lens_velocity - RATE * slope * frame) * decay
+	if absf(error) < .00005 and absf(_lens_velocity) < .0015:
+		zoom = power
+		_lens_velocity = 0.
+	else:
+		zoom = clampf(power * exp(error), 1., 4.)
+
+
+func _centre() -> Vector2:
+	var bound := MID / zoom
+	var focus := aim.clamp(bound, SIZE - bound)
+	if _pan_duration > 0.:
+		focus += _pan * (1. - smoothstep(0., _pan_duration, _pan_age))
+		# A second gesture can narrow the view while the pan is travelling.
+		focus = focus.clamp(aim - bound, aim + bound).clamp(bound, SIZE - bound)
+	return focus
+
+
+func tap_aim(pixel: Vector2) -> void:
+	# Aim and hit testing land on the touched world point immediately. Only
+	# the camera follows it, starting from the view that was actually tapped.
+	var previous := _centre()
+	aim = unproject(pixel)
+	_pan_duration = 0.
+	if zoom == 1.:
+		return
+	_pan = previous - _centre()
+	_pan_age = 0.
+	_pan_duration = .10 + .12 * smoothstep(0., 700., _pan.length() * zoom)
+
+
 func refresh() -> void:
 	stage.present(drift)
 	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
-	var bound := MID / zoom
-	var centre := aim.clamp(bound, SIZE - bound)
 	$World.scale = Vector2.ONE * zoom
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake
-	$World.position = MID - centre * zoom + recoil
+	$World.position = MID - _centre() * zoom + recoil
 	front.update_scene(time, drift, shake, zoom)
 	front.raise = smoothstep(0., 1., lead) * (1. - smoothstep(.44, 1.24, finish))
 	hud.modulate.a = 1. if readying or paused else smoothstep(0., .75, lead)

@@ -13,6 +13,10 @@ extends "res://src/runtime/stage.gd"
 @onready var pots := $Pots.get_children()
 @onready var fx = $Effects
 
+@onready var _penumbra: ShaderMaterial = $Shadows.material
+var _secondary := 0.
+var _away := 0.
+
 var _exposure := 0.
 var _caught := false
 var _safe := false
@@ -26,6 +30,9 @@ var _pick_up := false
 
 func _ready() -> void:
 	_base = runner.scale
+	for pot in pots:
+		pot.material = ShaderMaterial.new()
+		pot.material.shader = left.Reflect
 	cast.draw.connect(_shadow)
 	set_notify_transform(true)
 	super()
@@ -39,6 +46,12 @@ func _notification(what: int) -> void:
 func _clip() -> void:
 	var plane: float = to_global($Arch.position + Vector2(right_jamb, 0.)).x
 	runner.rig.material.set_shader_parameter("jamb", plane)
+	var magnification := global_transform.y.length()
+	runner.rig.material.set_shader_parameter("world_scale", global_transform.x.length())
+	_penumbra.set_shader_parameter("magnification", magnification)
+	_penumbra.set_shader_parameter(
+		"floor_line", Vector2(to_global(runner.position).y, 1. / magnification)
+	)
 
 
 func start() -> void:
@@ -168,16 +181,53 @@ func aftermath(dt: float, t: float) -> void:
 	for lamp in lamps:
 		if not lamp.off and not lamp.locked:
 			lamp.idle(t)
+	_glaze()
+
+
+func _glaze() -> void:
+	for pot in pots:
+		var center: Vector2 = pot.position - Vector2(0., 34.)
+		# Select the closest axis even before the leading edge reaches
+		# the clay. Sampling only at the centre would pop a bright rim.
+		var lamp = left if left.axis_gap(center) < right.axis_gap(center) else right
+		var origin: Vector2 = pot.transform.affine_inverse() * lamp.position
+		var axis: float = pot.transform.x.length() * (-1. if pot.transform.x.x < 0. else 1.)
+		lamp.illuminate(pot, origin, axis)
 
 
 func _relight() -> void:
+	_glaze()
 	var at: Vector2 = runner.position
 	var center := at - Vector2(0, 102)
 	_sun = smoothstep($Arch.position.x - 140., $Arch.position.x + 53., at.x)
 	runner.scale = _base * (1. - .24 * _sun)
-	runner.rig.material.set_shader_parameter(
-		"incidence", maxf(left.reach(center), right.reach(center))
-	)
+	# Light comes from each fixed hinge, not from the travelling spot.
+	# A skirt or raised knee can cross the edge before the shoulder does.
+	var beam := 0.
+	var side := 0.
+	_secondary = 0.
+	_away = 0.
+	for lamp in lamps:
+		var direct: float = lamp.reach(center)
+		var spread: float = .44 * direct + .56 * lamp.reach(at - Vector2(0., 28.))
+		var offset_x: float = lamp.position.x - at.x
+		if spread > _secondary:
+			_secondary = spread
+			_away = -offset_x * .0044
+		if direct > beam:
+			beam = direct
+			side = clampf(offset_x * .012, -1., 1.)
+	# At the doorway the low raking light throws the shadow back along
+	# the stone. The courier disappears behind the same jamb as the art.
+	var threshold: float = at.x - $Arch.position.x
+	var door := smoothstep(-265., -61., threshold) * (1. - smoothstep(-41., right_jamb, threshold))
+	if door > 0.:
+		_away = lerpf(_away, -1.28, door / (door + _secondary))
+		_secondary = maxf(door, _secondary)
+	_penumbra.set_shader_parameter("spill", _secondary)
+	_penumbra.set_shader_parameter("sun", 1. - smoothstep(-205., -61., threshold))
+	runner.rig.material.set_shader_parameter("incidence", beam)
+	runner.rig.material.set_shader_parameter("beam_side", side)
 	runner.rig.material.set_shader_parameter("exposure", _exposure)
 	runner.rig.material.set_shader_parameter("arch", _sun)
 	cast.queue_redraw()
@@ -187,17 +237,27 @@ func _shadow() -> void:
 	if not runner.visible:
 		return
 	var point: Vector2 = runner.position
-	var east: float = (point.x - 696.) * .002
-	for lamp in lamps:
-		var influence: float = lamp.reach(point - Vector2(0, 102))
-		east = lerpf(east, (point.x - lamp.position.x) * .006, influence)
-	var length: float = runner.scale.y * (1. - _sun)
-	if length <= .001:
-		return
+	var height: float = runner.scale.y
+	# Both projections share the feet. The primaries cannot swivel into
+	# one another or reverse direction as the beam passes over a runner.
+	var solar_angle := clampf((point.x - 696.) * .002, -1.13, 1.13)
 	var projection := Transform2D(
-		Vector2.RIGHT * runner.scale.x, Vector2(-east, -.244) * length, point
+		Vector2.RIGHT * runner.scale.x, Vector2(-solar_angle, -.145) * height, point
 	)
-	runner.rig.draw_shadow(cast, projection, Color("1a0e35"))
+	runner.rig.draw_shadow(cast, projection, Color.RED)
+	if _secondary > .001:
+		projection.y = Vector2(-_away, -.094) * height
+		runner.rig.draw_shadow(cast, projection, Color.GREEN)
+	for i in 2:
+		var foot: Vector2 = runner.rig.sole(i)
+		var contact := (1. - smoothstep(0., 22., -foot.y)) * (1. - _sun)
+		if contact <= .001:
+			continue
+		cast.draw_set_transform(
+			point + Vector2(foot.x * height, 0.), 0., Vector2(height, height * .13)
+		)
+		cast.draw_circle(Vector2.ZERO, 15., Color(0., 0., contact, 1.), true, -1., true)
+	cast.draw_set_transform(Vector2.ZERO)
 
 
 func burst(at: Vector2, kind: String) -> void:

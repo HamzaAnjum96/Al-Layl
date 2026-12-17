@@ -17,7 +17,7 @@ func _ready() -> void:
 	var lights := Lighting.new()
 	lights.name = "Bounce"
 	add_child(lights)
-	move_child(lights, $Company.get_index())
+	move_child(lights, $Rigging.get_index())
 	lights.setup(crowd, tackle, car)
 	super()
 	tackle.landed.connect(_landed)

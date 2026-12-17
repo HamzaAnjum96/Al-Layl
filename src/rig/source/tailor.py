@@ -40,7 +40,7 @@ for i,(c,s,h,e) in enumerate(dyes):
     # Keep the light side in wide unbroken planes so it survives downsampling.
     if bu:
         garment = [
-            (ink,'M-7 -50L-6 -75L5 -76L10 -52Z'),
+            (ink,'M-9 -51L-7 -74L6 -74L8 -53Z'),
             (c,'M-26 -58L-8 -65L5 -62L10 -68L23 -60L18 -41L12 -22L19 13L5 8L3 -3L1 8L-18 12L-12 -17Z'),
             (s,'M-26 -58L-15 -48L-8 -20L-10 -23L-7 -10L-18 12L-12 -17Z'),
             ('e5c9bc','M-26 -58L-14 -62L-18 -58L-11 -42ZM3 -3L5 8L19 13L14 -7L13 5Z'),
@@ -96,23 +96,23 @@ for i,(c,s,h,e) in enumerate(dyes):
 
     # Heads in silhouette. The courier wears a folded turban with its free end
     # tucked at the nape. The buyer has a high temple and a knife-cut jaw.
-    head = [(ink,'M-10 -8Q-16 -25 -6 -30Q4 -35 12 -25L14 -9L10 1L3 -1Z')]
+    head = [(ink,'M-11 -10Q-16 -25 -6 -30Q6 -35 13 -24Q15 -12 10 2L4 0Z')]
     if co:
         head.extend([
-            (lilac,'M-15 -24L-16 -9L-23 6L-11 3L-6 -15Z'),
+            (lilac,'M-15 -24L-16 -9L-21 6L-11 3L-6 -15Z'),
             (linen,'M-14 -17L-18 -8L-21 4L-16 -1Z'),
             (lilac,'M-20 -24L-12 -33L7 -35L17 -23L16 -19L-12 -8Z'),
             (linen,'M-14 -29L-6 -35L10 -34L16 -30L18 -24L-11 -10L-21 -20Z'),
-            ('cc9274','M-21 -20L-9 -22L17 -28L-12 -18L-10 -15L7 -23L-11 -10Z'),
+            ('bc8265','M-21 -20Q-8 -21 17 -28L-11 -17L-10 -15L7 -23L-11 -10Z'),
             ('e3b894','M-15 -27L-8 -33L11 -31L-11 -30L6 -27Z'),
             (pearl,'M-20 -22L-2 -27L17 -28L-9 -22L-19 -20ZM-15 -29L-6 -35L10 -34L14 -32L-4 -32Z'),
             (brass,'M-12 -11L18 -25L18 -23L4 -18Z'),
-            (linen,'M-13 -14L-5 -8L-4 -4L4 0L-11 -1Z'),
+            (linen,'M-14 -14L-6 -9L-8 -3L-11 0Z'),
             (lilac,'M-14 -13L-6 -10L-10 -7L-4 -3L-9 -1Z')])
     elif bu:
         head = [
-            (ink,'M-12 -10C-19 -26 -11 -34 0 -34Q11 -34 14 -23L13 -12L10 0L4 -2Z'),
-            (navy,'M-12 -10C-20 -27 -11 -36 2 -35L16 -30L13 -24L4 -26L-6 -19L-7 -10Z'),
+            (ink,'M-12 -10C-18 -26 -11 -34 0 -34Q13 -34 14 -21Q15 -10 10 1L4 -1Z'),
+            (navy,'M-12 -10C-20 -27 -11 -36 2 -35L16 -30L13 -26Q-2 -29 -7 -21L-7 -12Z'),
             ('504364','M-13 -20C-10 -35 3 -34 15 -30Q-8 -31 -13 -20Z'),
             (lilac,'M-12 -25Q-7 -36 5 -34L15 -30Q-4 -36 -12 -25Z')]
     elif gu:
@@ -146,49 +146,49 @@ for i,(c,s,h,e) in enumerate(dyes):
     elif gu: place(83,66,(s,'M-11 -9L10 -7L10 6L-10 0Z'),(sun,'M-11 -9L10 -7L10 -5L-10 -7Z'))
     elif staff: place(83,66,(s if po else linen,'M-11 -7L2 0L11 -6L10 1L4 10L-10 -2Z'))
 
-    # Tapered sleeves with folded fabric around the elbow. The top facets
-    # disappear into the coat rather than outlining the pivot of the joint.
-    sleeve_c,sleeve_s,sleeve_h = (linen,lilac,pearl) if sa else (c,s,h)
+    # Use broad, uninterrupted planes across the shoulder seams. The bias
+    # fold darkens the inside of the elbow and carries onto the next cell.
+    col,shade,lit = (linen,lilac,pearl) if sa else (c,s,h)
     upper = [
-        (sleeve_c,'M-12 -4L-1 -9L9 -5L9 13L7 25L10 32L4 39L-8 39L-10 31L-9 22Z'),
-        (sleeve_s,'M-12 -4L-5 -3L-7 1L-4 24L-7 19L-5 33L-1 39L-8 39L-10 31L-9 22Z'),
-        (sleeve_h,'M-1 -9L9 -5L9 13L6 22L5 1Z'),
-        (sleeve_s,'M7 22L4 30L-6 32L3 28Z')]
+        (col,'M-10 -4Q-6 -10 2 -8L10 -4Q8 13 7 24L9 32L5 38L-7 38L-10 31Q-9 14 -10 -4Z'),
+        (shade,'M-10 -4L-4 -7Q-10 4 -4 25L-7 23L-4 32L2 37L-7 38L-10 31Z'),
+        (lit,'M2 -8L10 -4L7 20L5 1L-3 -4Z'),
+        (shade,'M7 24L3 31L-6 32L3 29Z')]
     if gu:
-        upper.extend([(navy,'M-12 -5L1 -9L10 -6L10 2L-12 6Z'),
-                      (brass,'M-12 3L10 -1L10 2L-12 6Z'),
-                      (sun,'M-12 3L-5 1L2 1L-12 5Z')])
+        upper.extend([(navy,'M-11 -4L0 -9L10 -5L10 2L-11 5Z'),
+                      (brass,'M-11 2L10 -1L10 2L-11 5Z'),
+                      (sun,'M-11 2L-6 1L6 0L-11 4Z')])
     if co:
-        upper.extend([(s,'M-12 -4L-1 -9L9 -5L-3 -5L-7 2L-10 19Z'),
-                      (h,'M-2 -5L6 0L3 19Z'),
-                      (e,'M-12 -4L-1 -9L-6 -5L-10 -1Z')])
+        upper.extend([(s,'M-10 -4L-2 -9L9 -5L-3 -5L-8 7Z'),
+                      (e,'M-10 -4L-3 -9L9 -5L-3 -7Z')])
     place(126,11,*upper)
-    sleeve = [(ink if staff else c,'M-8 -2L4 -5L8 -1L6 30L-6 34L-8 15L-6 13Z'),
-              (navy if staff else s,'M-8 -2L-4 -1L-5 4L2 3L-4 7L-1 30L-6 34L-8 15L-6 13Z')]
+    sleeve = [(ink if staff else col,'M-8 -1Q0 -6 8 0L6 31L-6 34L-8 13L-6 10Z'),
+              (navy if staff else shade,'M-8 -1L-1 -3L-5 2L2 2L-4 6L-1 32L-6 34L-8 13L-6 10Z')]
     if staff:
-        sleeve.extend([(sleeve_s,'M-10 -3L9 -4L10 7L-10 12Z'),(sleeve_h,'M-10 -3L9 -4L10 2L-10 5Z')])
+        sleeve.extend([(shade,'M-10 -2L8 -3L9 7L-10 11Z'),(lit,'M-10 -3L8 -3L9 2L-10 6Z')])
     else:
-        sleeve.extend([(h,'M5 0L8 -1L6 22L4 18Z'),
-                       (navy,'M-8 20L7 18L7 34L-7 35Z'),
-                       (linen if bu else brass,'M-8 20L7 18L7 21L-8 23Z'),
-                       (sun,'M-1 28L2 24L5 27L2 30Z')])
+        sleeve.extend([(lit,'M4 -1L8 0L6 19L4 16Z'),
+                       (navy,'M-7 20L7 18L7 34L-7 35Z')])
         if bu:
-            sleeve.extend([(c,'M-8 18L7 16L7 26L-7 27Z'),(pearl,'M-7 31L7 30L7 35L-7 36Z'),
+            sleeve.extend([(col,'M-7 16L7 15L7 27L-7 29Z'),(pearl,'M-7 31L7 30L7 35L-7 36Z'),
                            (brass,'M-1 29L1 27L3 29L1 31Z')])
-        if co:sleeve.extend([(brass,'M-7 33L7 31L7 34L-7 35Z'),(s,'M0 27L2 25L3 27L2 29Z')])
+        else:
+            sleeve.extend([(brass,'M-7 20L7 18L7 21L-7 23ZM-7 33L7 31L7 34L-7 35Z'),
+                           (sun,'M-7 20L7 18L7 19ZM-3 27L1 23L5 26L1 30Z'),
+                           (s,'M-1 27L1 25L3 26L1 28Z')])
     place(152,9,*sleeve)
 
     # Trousers, boots and sole.
     pants = ('f4e4dc' if bu else '472348' if po else '321d4b' if sa else navy)
     seam = lilac if bu else '51395b' if staff else '253255'
-    place(183,11,(pants,'M-11 -7Q-3 -12 8 -8Q21 25 6 49L-7 49Q-17 40 -11 -7Z' if staff else 'M-11 -7L8 -9L10 7L7 41L9 45L7 51L-7 52L-8 43Z'),
+    place(183,11,(pants,'M-11 -7Q-3 -12 8 -8Q21 25 6 49L-7 49Q-17 40 -11 -7Z' if staff else 'M-10 -5L8 -7Q12 9 7 39L8 45L6 51L-7 52L-7 43Z'),
           (seam,'M-11 -7L-4 -6L-6 25L-4 46L-7 47Z'),
           (h if bu else seam, 'M8 -8L6 42L2 4Z'))
-    place(213,9,(pants if bu else ink,'M-7 1Q-6 -9 6 -4L5 24L9 48L-7 50L-5 40Z' if bu else 'M-7 -3Q-1 -10 6 -5L4 49L-5 49Z'),
+    place(213,9,(pants if bu else ink,'M-7 1Q-6 -9 6 -4L5 24L9 48L-7 50L-5 40Z' if bu else 'M-7 -3Q-1 -10 6 -5Q6 14 4 27L4 49L-5 49L-4 36Z'),
           (seam if bu else navy,'M-7 1L-4 -2L-3 35L1 47L-6 48Z'),
           (pants if bu else seam,'M-5 -2L5 -2L5 2L-5 2Z' if bu else 'M-8 0L7 -3L7 6L-8 8Z'))
     # A raised heel, a slender toe and a narrow reflection along the sole.
-    place(176,81,(ink,'M-6 -5L4 -7L8 -2L22 3L22 5L7 6L0 4L-1 6L-6 6Z'),
+    place(176,81,(ink,'M-6 -5L4 -7L9 -2L21 2L23 5L7 6L0 4L-1 6L-6 6Z'),
           (navy,'M-4 -4L4 -6L7 -2L16 2L2 0Z'),
           (brass if co else '514261','M4 4L19 3L22 4L10 5Z'))
     # Let the front and rear panels separate under the wind. The courier’s
@@ -196,13 +196,14 @@ for i,(c,s,h,e) in enumerate(dyes):
     if co:
         place(286,15,
               (s,'M-13 -9L11 -10Q26 32 23 58L9 54L7 29L-1 57Q-27 55 -55 70L-47 53L-57 54Q-28 32 -13 -9Z'),
-              ('081831','M-9 1L8 12Q-4 48 -33 56L-55 70L-42 49L-57 54Z'),
+              ('081831','M-9 1L8 12Q-7 42 -27 55L-55 70L-42 49L-57 54Z'),
               (c,'M-13 -9Q0 -4 10 -10Q8 25 -13 52L-11 36L-39 59L-35 46L-57 53Q-24 20 -13 -9Z'),
               (h,'M-13 -9Q-14 17 -45 44L-57 53Q-22 17 -13 -9Z'),
               (s,'M-6 0Q-17 32 -47 50L-29 36Z'),
               ('18828b','M5 1L-11 36L-39 59L-19 36L-4 11Z'),
               (s,'M-14 27L-20 37L-35 43L-24 35Z'),
-              (brass,'M-54 50Q-27 42 -13 31L-21 39L-39 46L-57 53Z'),
+              (brass,'M-54 50Q-27 42 -13 31Q-19 41 -57 53Z'),
+              (brass,'M-38 44L-30 38L-31 42L-34 43L-31 43L-28 39L-26 39L-29 43L-37 45ZM-26 39L-21 34L-19 35L-23 39Z'),
               (sun,'M-49 49L-36 44L-40 47L-49 50ZM-30 41L-19 35L-25 40Z'),
               (h,'M11 -9Q26 32 23 58L14 42Z'),
               (brass,'M9 48L23 52L23 55L9 51Z'),
@@ -223,18 +224,103 @@ for i,(c,s,h,e) in enumerate(dyes):
     else:
         place(286,15,(s,'M-12 -10L13 -9L18 20L-12 25L-28 19Z'),(c,'M-13 -7L0 -7L-12 25L-32 18Z'),
               (h,'M-13 -7L-16 23L-32 18Z'),(linen if po else brass,'M-13 -10Q-17 5 -38 6L-28 1L-35 -2L-14 -13Z'))
-    # Different hand poses are shared by all characters.
-    shape=[
-        'M-3 -3L6 -6L14 -5L18 -4L18 -2L9 -2L12 0L18 1L18 3L13 3L9 5L-3 3Z',
-        'M-3 -3Q1 -3 4 -5L11 -6L14 -4L12 -3L17 -2L16 0L13 0L15 2L11 3L9 5L-3 3Z',
-        'M-3 -3L4 -5L13 -10L14 -9L9 -4L13 -2L20 -4L20 -2L11 3L6 4L-3 3Z',
-        'M-3 -3L6 -6Q12 -8 13 -3L12 4L8 6L-3 3Z',
-        'M-3 -3L4 -3L11 -7L12 -6L10 -3L17 -5L19 -4L14 -2L19 -1L19 0L13 1L17 2L16 3L11 3L13 5L10 5L-3 3Z'][i]
-    place(128,73,(ink,shape))
+    # Match glove silhouettes to the grip. A lit thumb overlaps the fingers.
+    # Wrist is at (0,0) and the object socket is fourteen points forward.
+    shape, fold = [
+        ('M-3 -3L5 -5L10 -5L17 -4L18 -2L10 -2L9 0L18 1L18 2L11 4L6 4L-3 3Z',
+         'M1 -3L6 -5L16 -4L8 -3L5 0Z'),
+        ('M-2 -3L5 -4L10 -6L13 -5L9 -3L14 -2L18 -1L17 .5L13 0L17 2L16 3L11 2L13 4L11 4.5L4 3L-2 3Z',
+         'M2 -2L9 -3L14 -2L9 -1Z'),
+        ('M-3 -3L5 -4L12 -10L14 -9L9 -3L12 -2L19 -5L20 -3L13 1L19 -1L18 1L10 4L6 4L-3 3Z',
+         'M0 -3L4 -4L12 -9L8 -3L14 -2L7 0Z'),
+        ('M-3 -3L6 -6L10 -6L14 -3L13 0L14 1L11 5L5 5L-3 3Z',
+         'M2 -3L6 -6L10 -6L13 -3L10 -4L11 -1L8 1L8 -2Z'),
+        ('M-3 -3L4 -4L11 -9L12 -8L10 -4L18 -7L19 -6L13 -2L20 -3L20 -1L13 0L18 2L17 3L11 2L14 5L12 6L7 4L-3 3Z',
+         'M0 -3L5 -4L11 -8L8 -2L14 -3L7 0Z')][i]
+    place(128,73,(ink,shape),('212142',fold))
 
-svg = '<svg xmlns="http://www.w3.org/2000/svg" width="312" height="480">' + ''.join(paths) + '</svg>'
+    # The head leads a pivot, followed by shoulders and coat. These cels
+    # have their own light direction and never reflect halfway through a turn.
+    front = [(ink, 'M-7 -54L-6 -75H6L7 -54Z'),
+             (c, 'M-24 -55L-7 -64L6 -64L24 -55Q13 -34 13 -12L15 9H-15L-13 -14Q-14 -30 -24 -55Z'),
+             (s, 'M-24 -55L-11 -61Q-16 -44 -3 -27L-13 -33L-10 -13H-13Q-15 -39 -24 -55Z'),
+             (h, 'M10 -62L24 -55L12 -34L15 -54ZM4 -31L15 -43L12 -32L-7 -19Z'),
+             (e, 'M-24 -55L-10 -63L-17 -56L-20 -47Z')]
+    if bu:
+        front += [
+            (ink,'M-7 -72L6 -72L8 -60L14 -61L19 -52L12 -54L14 -49L1 -17L-15 -49L-12 -54L-18 -52L-12 -62L-7 -61Z'),
+            (navy,'M-14 -57L-7 -60L-1 -29L-10 -48L-8 -52Z'),
+            (pearl,'M-9 -64L0 -59L9 -64L0 -26Z'),
+            (ink,'M-3 -59L2 -59L1 -53L3 -36L0 -28L-2 -36L-1 -53Z'),
+            (s,'M-8 -66L0 -59L-5 -55ZM8 -66L0 -59L5 -55Z'),
+            (silk,'M9 -43L11 -49L13 -47L16 -49L16 -44Z'),
+            (ink,'M8 -43L16 -45L16 -43L9 -42ZM0 -16l1.5 1.5l-1.5 1.5l-1.5 -1.5Z'),
+            (brass,'M0 -15Q7 -4 14 -9Q8 -2 0 -15Z')]
+    else:
+        if co:
+            front += [(s, 'M-16 -58L16 -41L13 -29ZM14 -59Q10 -35 -14 -23L-10 -16L12 -29Z'),
+                      (h, 'M15 -56Q2 -32 -14 -26L-13 -22Q10 -31 15 -56Z'),
+                      (sun, 'M14 -43Q8 -29 -13 -22L-13 -20Q11 -29 14 -43Z')]
+        if gu:
+            front += [(navy,'M-18 -59L-11 -61L15 -25L14 -15Z'),
+                      (brass,'M-18 -59L-13 -61L14 -26L14 -19Z'),
+                      (sun,'M-9 -42L-4 -49L3 -43L-3 -37Z'),
+                      (navy,'M-7 -42L-4 -46L0 -43L-3 -39Z')]
+        if staff:
+            front += [(linen if sa else s,'M-11 -63L11 -62L0 -31Z'),
+                      (brass,'M-14 -61L0 -31L13 -60L0 -25Z')]
+        front += [(belt,'M-14 -18Q0 -15 14 -18L15 -4L-15 -3Z'),
+                  (edge,'M-14 -17L14 -13L-15 -6ZM15 -5L-4 -6L14 -10Z'),
+                  (sun if co or gu else linen,'M-14 -19Q0 -16 14 -19V-17Q0 -15 -14 -17Z')]
+        if co or gu:
+            front += [(brass,'M-8 -11L0 -19L8 -11L0 -3Z'),
+                      (sun,'M-8 -11L0 -19L8 -11L0 -16L-6 -11L0 -3Z'),
+                      (navy,'M-5 -11L0 -16L5 -11L0 -6Z')]
+    place(340,76,*front)
+    face = [(ink,'M-13 -18Q-13 -33 0 -32Q13 -34 13 -19L10 -6L2 1H-2L-10 -6Z')]
+    if co:
+        face += [(lilac,'M-16 -23L-8 -26L-13 4L-20 6L-16 -5Z'),
+                 (linen,'M-17 -22L-13 -30L0 -35L14 -31L18 -19L14 -13L-3 -17L-16 -12Z'),
+                 ('cc8867','M-17 -19L-11 -27L16 -24L-9 -24L15 -17L14 -14L-2 -18L-15 -13L-5 -19Z'),
+                 (pearl,'M-16 -19L6 -28L-11 -26L0 -34L14 -31L16 -27L4 -30ZM-16 -13L-4 -19L14 -14L-4 -17Z'),
+                 (sun,'M-18 -18Q-4 -34 14 -26Q-2 -32 -18 -16Z')]
+        place(395,66,('861131','M-18 -6L18 -4L13 4L0 13L-17 4Z'),
+              (silk,'M-20 -7L10 -1L18 -7L17 0L-4 6L-19 -1Z'),
+              ('ff7444','M-17 -6L12 -1L-6 1Z'),(sun,'M-16 -2L-13 -6L-9 -2L-13 1Z'))
+    elif bu:
+        face += [(navy,'M-13 -12Q-21 -34 0 -35L15 -31L12 -16Q12 -24 5 -26L-8 -24Z'),
+                 ('695678','M-13 -22Q-10 -37 14 -31Q-8 -33 -13 -22Z')]
+    elif gu:
+        face += [(s,'M-17 -32L0 -36L17 -32L13 -16H-13Z'),
+                 (c,'M-17 -32L7 -33L15 -29L-14 -21Z'),
+                 (e,'M-17 -32L0 -36L14 -32L1 -33Z'),
+                 (brass,'M-15 -22H15L13 -17H-13Z'),
+                 (sun,'M-5 -23L0 -30L5 -23L0 -17Z'),
+                 (navy,'M-3 -23L0 -27L3 -23L0 -19Z')]
+        place(395,66,(s,'M-11 -6L0 0L11 -6V1L0 5L-11 0Z'),(sun,'M-11 -6L0 0L11 -6L0 2Z'))
+    else:
+        face += [(s,'M-14 -23L-17 6L-9 -5L-11 -18L14 -14L15 -24Z'),
+                 (c,'M-15 -17Q-16 -35 0 -35L14 -30L16 -18L0 -21Z'),
+                 (h,'M-13 -25L-7 -32L5 -33L13 -29Z'),
+                 (brass if sa else linen,'M-16 -21L2 -25L14 -21L-14 -17Z')]
+        place(395,66,(s if po else linen,'M-12 -8L0 -1L12 -8L10 2L1 9L-12 -1Z'))
+    place(392,37,*face)
+    if co or gu:
+        place(467,15,
+              (s,'M-14 -10L13 -10Q19 22 34 57L5 63L0 28L-7 59L-38 64Q-18 26 -14 -10Z'),
+              (c,'M-14 -9L2 -7L-9 54L-38 64Q-18 26 -14 -9Z'),
+              (h,'M-13 -6L-23 41L-37 62ZM7 -8Q12 39 9 57L33 56Q19 24 13 -8Z'),
+              (navy,'M-6 7L-15 47L-31 55L-18 43Z'),
+              (brass,'M-32 51L-8 46L-9 50L-34 55ZM8 49L29 45L31 49L9 53Z'),
+              (sun,'M-32 51L-9 46L-31 53ZM8 49L25 46L9 51Z'))
+    else:
+        place(467,15,(s,'M-12 -9L13 -8L21 24L2 21L0 11L-2 22L-23 26Z'),
+              (c,'M-13 -10H7L-5 19L-22 25Z'),
+              (h,'M9 -10L13 -8L21 24L9 17Z'))
+
+svg = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="480">' + ''.join(paths) + '</svg>'
 target = Path(__file__).resolve().parents[1] / 'wardrobe.png'
 with TemporaryDirectory() as folder:
     source = Path(folder)/'wardrobe.svg'
     source.write_text(svg)
-    run(['inkscape',str(source),'-w','1872','-o',str(target)],check=True)
+    run(['inkscape',str(source),'-w','3072','-o',str(target)],check=True)

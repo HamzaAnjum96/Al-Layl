@@ -2,8 +2,8 @@
   <!-- The seal is the only red object on this sheet. Keep it solid at 1x. -->
   <defs>
     <linearGradient id="flap" x2=".18" y2="1">
-      <stop stop-color="#fffef4"/>
-      <stop offset="1" stop-color="#ffe6ac"/>
+      <stop stop-color="#fffff5"/>
+      <stop offset="1" stop-color="#ffdfaa"/>
     </linearGradient>
     <linearGradient id="back" x2=".8" y2=".4">
       <stop stop-color="#ffdfa2"/>
@@ -14,22 +14,29 @@
       <stop offset="1" stop-color="#ad082c"/>
     </linearGradient>
   </defs>
+  <!-- Overlapping folds. Narrow ochre edges remain legible through the scope. -->
   <path fill="#301431" d="M-22-12L22-13L22.6 13L-22 14Z"/>
   <path fill="url(#back)" d="M-22-13L22-13L22 12L-22 13Z"/>
   <path fill="#fff1ce" d="M-22-9L-8 0L-22 11ZM22-10L22 10L7 0Z"/>
-  <path fill="#c68252" d="M-22 12L.5-5L22 11L.5-2Z"/>
+  <path fill="#bc7743" d="M-22 12L.5-5L22 11L.5-2Z"/>
   <path fill="url(#flap)" d="M-22 13L0-3L22 12Z"/>
-  <path fill="#db914e" d="M-19 12L-9 11.4L-14 11.1ZM18 11.25L9 10.9L16 10.7Z"/>
-  <path fill="#b45e3f" d="M-22-13L0 7L22-12L22-13Z"/>
-  <path fill="#e5a366" d="M-22-13L0 4L22-13Z"/>
+  <path fill="#fffcef" d="M3 0L19 9L12 4ZM-18 10L-6 2L-11 6Z"/>
+  <path fill="#dc9854" d="M-19 12L-8 11.4L-14 11.1ZM20 11.25L9 10.9L16 10.7Z"/>
+  <path fill="#a44b36" d="M-22-13L-.5 6L22-12L22-13Z"/>
+  <path fill="#e7a463" d="M-22-13L0 4L22-13Z"/>
   <path fill="url(#flap)" d="M-22-13L-1.5 2L.7 2L22-13Z"/>
-  <path fill="#eeb16d" d="M-18-12L-8-6L-14-11L-5-12ZM17-12L7-6L14-11L4-12Z"/>
+  <path fill="#f4bf76" d="M-18-12L-8-6L-14-11L-5-12ZM18-12L9-6L15-11L6-12Z"/>
+  <path fill="#fffcdf" d="M-18-12L-8-12L-12-12.5ZM6-9L15-11L4-11Z"/>
+  <!-- Wax has a cast shadow, a raised rim and a recessed impression. -->
+  <path fill="#8f3030" opacity=".36" d="M-6 2Q-6-3 1-2L5-1Q9 0 6 5L4 7Q-1 10-4 6L-6 4Z"/>
   <path fill="#70132a" d="M-6 .3Q-6-5-1-5L3-4Q8-2 6 3L4 6Q-1 9-4 5L-6 3Z"/>
   <path fill="url(#wax)" d="M-6 0Q-7-4-2-5L0-6Q4-6 5-3Q7-1 5 3Q4 6 2 5.5L-1 6Q-5 6-5 3L-6 2Z"/>
-  <circle fill="#9e092b" r="4.5"/>
-  <circle fill="#d9122b" r="4.1" cy=".25"/>
+  <circle fill="#ff6340" r="4.64"/>
+  <circle fill="#870927" r="4.37" cy="-.24"/>
+  <circle fill="#cf112b" r="4.06" cy=".16"/>
   <path fill="#ffbe65" d="M-4-2Q-2-5 2-4Q-1-4-4-2M3-5L4-4L5-2Z"/>
-  <path fill="#ff913e" d="M0-3.5L1-1.2L3-1.5L2 .1L3 2L.9 1.7L0 3.6L-1 1.7L-3 2L-2 .1L-3-1.5L-1-1.2Z"/>
+  <path fill="#ffac43" d="M0-3.5L1-1.2L3-1.5L2 .1L3 2L.9 1.7L0 3.6L-1 1.7L-3 2L-2 .1L-3-1.5L-1-1.2Z"/>
+  <path fill="#ffdd83" d="M0-3.5L1-1.2L0-.5L-2 .1L-3-1.5L-1-1.2Z"/>
   <path fill="#af0a31" d="M0-2L1.5 .1L0 2L-1.5 .1Z"/>
-  <path fill="#fff0b4" d="M-3-4.7L-1-5.4L.3-5.4L-2-4.7Z"/>
+  <path fill="#fff0b4" d="M-4-4L-1-5.4L.3-5.4L-2-4.7ZM-5.5-2L-5-3.4L-4.6-3.1Z"/>
 </svg>

@@ -61,6 +61,14 @@ The first matching ending is final. Order safety failures before wins, then exha
 | `sail.down`, `bunting.cut` | The sail support breaks, or the string of flags is cut. |
 | `spent`, `timeout` | The last shot and pending cargo have resolved, or the contract clock runs out. |
 
+## Check motion and light at 4×
+
+- Keep an actor on the same depth plane for the entire time they are visible. Only change scale or switch planes after the whole figure has left the screen. Check trailing cloth at 1× as well as through the scope.
+- Review a turn in motion. The rig switches the head, chest and coat to separate frontal drawings in sequence. The coat and scarf share their silhouettes with picking and shadows. If you edit the wardrobe, rebuild both the texture and the opacity mask using the instructions in [tailor.py](src/rig/source/tailor.py).
+- Anchor props to `rig.hand` and use `rig.wrist` to orient the fingers. Both are local to the rig. Use `rig.sole(i)` for the contact shadow of each shoe. Lifted shoes should cast a weaker contact shadow.
+- Scrub a cut chain from release to impact. The silhouette beneath the crate should sharpen as it drops and the gate light should narrow. Destroy one window and verify that only its patch of light goes dark. On the roof, follow the sun shadow as the searchlight crosses the courier.
+- Pause midway through a pan and resume. The reticle and the targeted object should remain aligned. A second finger can fire while the camera is catching up.
+
 ## Extend the stage
 
 A new location can extend `src/runtime/stage.gd`. Direct children opt into the following methods. For a compound object, the parent can delegate to whichever children it owns.

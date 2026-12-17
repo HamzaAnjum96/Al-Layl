@@ -5,6 +5,7 @@ render_mode unshaded, blend_disabled;
 varying vec2 plate;
 uniform vec2 moon = vec2(420.,177.);
 uniform vec2 mooring = vec2(0.);
+uniform float arcade_shift = 0.;
 uniform float seconds = 0.;
 uniform float moon_size = 61.;
 uniform vec4 zenith: source_color = vec4(.0627,.0745,.239,1.);
@@ -44,27 +45,45 @@ float rand1(float x){
 	return fract(fract(x*.1031)*(x+5.33)*6.32);
 }
 
-// Three banks of tapered horizontal strokes. Each one grows, glides and
-// dissolves in its own cell. No hashes on time or camera coordinates.
-vec2 crest(vec2 coord, float t) {
-	vec2 cell = floor(coord);
-	float n = rand1(mod(cell.x*11. + cell.y*37., 97.));
-	float phase = t*.648+n*6.283;
-	vec2 delta = fract(coord)-vec2(.5+.084*cos(phase),.5);
-	float arc = abs(delta.y+.341*(.5-n)*delta.x);
-	float edge = abs(delta.x)*1.22+arc;
-	float width = .274+.127*cos(phase*2.);
-	return vec2(1.-smoothstep(width-.063,width,edge),n);
+// Staggered tapering strokes. Their ends always fit inside one cell, so
+// scrolling across any cell boundary leaves a continuous patch of water.
+// The row_size argument is the height of a screen pixel in cell space.
+vec2 crest(vec2 coord, float t, float row_size) {
+	float row = floor(coord.y);
+	float stagger = rand1(mod(row*23.,107.));
+	coord.x += stagger;
+	float n = rand1(mod(floor(coord.x)*11. + row*37., 97.));
+	float phase = t*(.7+.33*n) + n*6.283;
+	float sway = sin(phase);
+	vec2 d = fract(coord) - vec2(.5+.064*sway,.5);
+	float taper = .253+.080*cos(phase*1.56) + .031*stagger;
+	d.x *= 1. / taper;
+	// A short hooked crest on one end and a long tail on the other.
+	float bend = (.5-n)*d.x;
+	d.y += .098*bend + (.044+.016*sway)*(abs(d.x+.61*sway)-.52);
+	float profile = max(abs(d.x), abs(.61*d.x+.2+.26*sway));
+	float height = .205+.054*sway + .049*n;
+	float side = max(profile - 1., abs(d.y) - height*(1.-profile));
+	float aa = clamp(row_size*.56,.023,.139);
+	return vec2(1. - smoothstep(-aa,aa,side),n);
 }
 
-vec3 water(vec2 p) {
+vec3 water(vec2 p, float pixel) {
 	float z = max(0.,p.y-horizon);
 	float t = seconds*.69;
 	float x = p.x - moon.x;
+	float shore = p.x - arcade_shift;
 	float band = log2(1.+.0075*z);
-	vec2 a = crest(vec2(x/137. + .029*t, 19.*band-.187*t), t);
-	vec2 b = crest(vec2((x+68.)/233. - .012*t, 12.*band+.19+.112*t), t+2.);
-	vec2 c = crest(vec2(x/87. - .058*t, 26.*band-.173*t), t+4.);
+	float dz = pixel*.01082 / (1.+.0075*z);
+	// Anchor the ripples on the channel. Parallax should move the path
+	// of the moon, not tow the water along with the light. Break up the
+	// horizontal rows with a low crossing swell underneath all three.
+	float channel = shore-420.;
+	float swell = .23*sin(channel*.017-8.1*band+t*.87) +
+			.12*sin(channel*.024+15.3*band-.51*t);
+	vec2 a = crest(vec2(channel/127. + .029*t, 19.*band-.187*t+swell), t,19.*dz);
+	vec2 b = crest(vec2((channel+68.)/221. - .012*t, 12.*band+.19+.112*t-.64*swell), t+2.,12.*dz);
+	vec2 c = crest(vec2(channel/87. - .058*t, 26.*band-.173*t+.52*swell), t+4.,26.*dz);
 	float curve = sin(z*.243+t)*20.+sin(z*.085-1.4*t)*14.;
 	float path = x - curve - z*.16;
 	float glint = exp(-.0076*abs(path));
@@ -73,8 +92,8 @@ vec3 water(vec2 p) {
 	sea += vec3(.075,.258,.426)*glint;
 	// Broken reflections of the eight bays under the causeway. Keep
 	// their warm and cold faces on the same plane as the silhouettes.
-	float colonnade = smoothstep(520.,604.,p.x)*(1.-smoothstep(27.,122.,z));
-	float arch = abs(fract((p.x-558.+curve*.3+4.*a.x)/40.+.5)-.5);
+	float colonnade = smoothstep(520.,604.,shore)*(1.-smoothstep(27.,122.,z));
+	float arch = abs(fract((shore-558.+curve*.3+4.*a.x)/40.+.5)-.5);
 	sea += vec3(.041,.053,.103)*colonnade*(.61-smoothstep(.195,.41,arch));
 	sea += vec3(.18,.221,.318)*((a.y-.53)*a.x + (b.y-.46)*b.x);
 	sea += vec3(.085,.114,.2)*c.x*(c.y-.36);
@@ -83,28 +102,32 @@ vec3 water(vec2 p) {
 	sea = mix(sea,ray,flash);
 	sea += vec3(.156,.251,.35)*glint*c.x;
 	// Reflections of the pier lanterns and the little stern lamp.
-	float amber = exp(-abs(p.x-638.-curve*.3)*.032)+.77*exp(-abs(p.x-758.-curve*.7)*.04);
-	amber += .7*exp(-abs(p.x-128.+curve*.6)*.024);
+	float amber = exp(-abs(shore-638.-curve*.3)*.032)+.77*exp(-abs(shore-758.-curve*.7)*.04);
+	amber += .7*exp(-abs(shore-128.+curve*.6)*.024);
 	if (deck_light) {
 		amber += exp(-abs(p.x-347.-mooring.x+curve*.39)*.04);
 		amber += .62*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
 	}
-	sea += vec3(1.,.443,.087)*amber*(.144+1.126*a.x+.47*c.x)*(1.-near*.74);
-	// Dhow shadow at the waterline breaks up with the waves.
+	sea += vec3(1.,.443,.087)*amber*(.168+1.17*a.x+.37*b.x+.44*c.x)*(1.-near*.74);
+	// A reflection breaks beneath the keel. The pale rim of the bow and
+	// the hull's blue trim scatter in the same moving ripples as the lamps.
 	vec2 keel = p-vec2(345.,534.)-mooring;
 	float shadow = (1.-smoothstep(109.,180.,abs(keel.x+curve*.66)))*(1.-smoothstep(2.,44.,keel.y));
 	sea *= 1.-shadow*clamp(.882-.523*b.x-.381*c.x,0.,1.);
+	float wake = 1.-smoothstep(0.,16.,abs(keel.y-4.+1.4*swell));
+	float bow = smoothstep(0.,.75, 1.-abs(abs(keel.x-7.)-133.)*.024);
+	sea += vec3(.21,.39,.61)*wake*(.22+.78*bow)*(a.x+.55*b.x+.87*c.x);
 	return sea;
 }
 
 void fragment() {
-	float pixel = max(.16,.655*fwidth(plate.x));
-	if(plate.y < horizon) COLOR = vec4(air(plate,pixel),1.);
+	float pixel = fwidth(plate.x);
+	if(plate.y < horizon) COLOR = vec4(air(plate,max(.16,.655*pixel)),1.);
 	else {
 		vec3 base = mix(vec3(.174,.202,.468),vec3(.077,.077,.246),smoothstep(horizon,horizon+180.,plate.y));
 		vec2 edge = smoothstep(channel_corner-vec2(55.),channel_corner,plate);
 		float cover = max(edge.x,edge.y);
-		if(cover<1.) base = mix(water(plate),base,cover);
+		if(cover<1.) base = mix(water(plate,pixel),base,cover);
 		COLOR = vec4(base,1.);
 	}
 }

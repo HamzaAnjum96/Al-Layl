@@ -62,31 +62,51 @@ func _recovering() -> bool:
 		if clock-cut.z<.95:return true
 	return false
 
-func _bend(foot:Vector2) -> Vector2:
-	var slack := smoothstep(0.,.44,slump)
-	return foot.lerp(MASTHEAD,.5)+Vector2(signf(foot.x-MASTHEAD.x)*19.,38.)*slack
+# Approximate a loosened stay with a hanging arc. Sample the same curve for shots and ink.
+func _stay_points(foot:Vector2) -> PackedVector2Array:
+	var sag := smoothstep(0.,.44,slump)*26.
+	if sag == 0.:return PackedVector2Array([MASTHEAD,foot])
+	var points := PackedVector2Array()
+	for i in 13:
+		var u := i/12.
+		points.append(MASTHEAD.lerp(foot,u)+V(0,4.*u*(1.-u)*sag))
+	return points
 
 func _stay(q:Vector2, foot:Vector2) -> bool:
 	if cuts.has(foot):return false
-	var bend := _bend(foot)
-	return (Geometry2D.get_closest_point_to_segment(q,MASTHEAD,bend).distance_to(q)<5.
-		or Geometry2D.get_closest_point_to_segment(q,bend,foot).distance_to(q)<5.)
+	var points := _stay_points(foot)
+	for i in range(1,points.size()):
+		if Geometry2D.get_closest_point_to_segment(q,points[i-1],points[i]).distance_squared_to(q)<25.:
+			return true
+	return false
 
 func _cord(foot:Vector2) -> void:
 	if not cuts.has(foot):
-		draw_polyline(PackedVector2Array([MASTHEAD,_bend(foot),foot]),Color(TAR),1.5,true)
+		draw_polyline(_stay_points(foot),Color(TAR),1.68,true)
 		return
 	var cut:Vector3 = cuts[foot]
 	var severed := Vector2(cut.x,cut.y)
 	var fraction := clampf((clock-cut.z)/.865,0.,1.)
-	var u := minf(1.,fraction*2.4)
-	var recoil := 1.-(1.-u)*(1.-u)
 	var direction := signf(foot.x-MASTHEAD.x)
-	var loose := MASTHEAD+Vector2(direction*9.,minf(144.,severed.distance_to(MASTHEAD)))
-	var end := severed.lerp(loose,recoil)+Vector2(-direction*sin(fraction*TAU)*27.,0.)
-	var tail := severed.lerp(foot+Vector2(-direction*46.,-2.),recoil)
-	draw_line(MASTHEAD,end,Color(TAR),1.5,true)
-	draw_line(foot,tail,Color(TAR),1.5,true)
+	# A wave runs down each severed end. Let the end nearest the mast
+	# overshoot and settle while the lower length gathers on the deck.
+	var drop := smoothstep(0.,.55,fraction)
+	var swing := sin(fraction*TAU*1.7)*(1.-fraction)*(1.-fraction)
+	var length := minf(151.,severed.distance_to(MASTHEAD))
+	var plumb := V(.044*direction,1.).normalized().rotated(swing*.45*direction)
+	var falling := PackedVector2Array()
+	var landing := PackedVector2Array()
+	var grounded := foot+V(-direction*minf(51.,severed.distance_to(foot)),-2.)
+	for i in 13:
+		var u := i/12.
+		var arch := u*(1.-u)*4.
+		var lag := sin((fraction*3.-u)*TAU)*arch*drop*(1.-fraction)
+		var hanging := MASTHEAD+plumb*length*u
+		falling.append(MASTHEAD.lerp(severed,u).lerp(hanging,drop)+V(direction*length*.136*lag,0))
+		var slack := foot.lerp(grounded,u) + V(0,5.*arch)
+		landing.append(foot.lerp(severed,u).lerp(slack,drop)+V(-24.*direction,8.)*lag)
+	draw_polyline(falling,Color(TAR),1.63,true)
+	draw_polyline(landing,Color(TAR),1.63,true)
 
 func hit(local:Vector2) -> String:
 	if lantern_on and local.distance_to(LAMP)<11.:return "lamp"
@@ -95,11 +115,10 @@ func hit(local:Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(cloth,cloth_outline):return "cloth"
 	if (Geometry2D.is_point_in_polygon(local,hull)
 		or Rect2(320,302,23,186).has_point(local)
-		or Rect2(274,298,48,18).has_point(local)
+		or Rect2(273,298,51,23).has_point(local)
 		or Rect2(190,450,116,33).has_point(local)
 		or Rect2(190,473,325,28).has_point(local)
-		or Rect2(431,410+31*_duck(1),26,54-31*_duck(1)).has_point(local)
-		or Rect2(380,436+22*_duck(0),21,42-22*_duck(0)).has_point(local)
+		or _aboard(local,0) or _aboard(local,1)
 		or Geometry2D.get_closest_point_to_segment(cloth,BOOM,TIP).distance_to(cloth)<5.):
 		return "boat"
 	return ""
@@ -119,11 +138,7 @@ func strike(local:Vector2) -> String:
 	return surface
 
 func _paint_plane() -> void:
-	# Waterline and far side of the hull.
-	p("1e2d6e",[164,537,232,532,485,532,532,534,482,537,358,535])
-	p("6e9cf9",[322,534,472,531,496,534,431,535])
-	p("465dcb",[208,536,271,537,305,540,161,539])
-	p("70a3db",[432,541,491,539,546,542])
+	# The waterline is drawn by the channel shader under the hull.
 	p(TAR,[180,465,264,471,390,465,477,452,555,428,506,465,291,487,196,480])
 
 	if released<0.:
@@ -314,45 +329,130 @@ func _hull() -> void:
 			dot("ffce7d",x,500.-(x-308.)*.032,.62)
 
 func _duck(i:int) -> float:
-	return smoothstep(.13,.63,clock-startled-.12*i) if startled>=0. else 0.
+	return smoothstep(.12,.62,clock-startled-.115*i) if startled>=0. else 0.
+
+# Deckhands keep their original scale. Bend the coat at the waist and tuck the
+# chin on the way down, so their silhouettes and aim contours stay together.
+func _station(i:int) -> Transform2D:
+	var size := .94+.32*i
+	return Transform2D(0.,V(size if i==0 else -size,size),0.,V(390,468) if i==0 else V(446,459))
+
+func _torso(i:int, duck:float) -> Transform2D:
+	var sway := sin(clock*1.646+.12+i*2.)
+	var belt := V(-5.*duck,-15.+7.*duck)
+	return Transform2D(.033*sway + .976*duck,belt)
+
+func _head(i:int, body:Transform2D, duck:float) -> Transform2D:
+	var nod := sin(clock*2.64+2.4*i)*.071
+	return body*Transform2D(nod+.31*sin(PI*duck)+.08*duck,V(.35,-12.2))
+
+func _coat(body:Transform2D, duck:float) -> PackedVector2Array:
+	var knee := V(6.+6.*duck,-5.-5.*duck)
+	return PackedVector2Array([V(-8.-5.*duck,.6),body*V(-5,-2),body*V(4,-1.5),knee,V(8,0)])
+
+func _aboard(local:Vector2, i:int) -> bool:
+	var q := _station(i).affine_inverse()*local
+	if absf(q.x)>24. or q.y < -42. or q.y>2.:return false
+	var duck := _duck(i)
+	var body := _torso(i,duck)
+	if (Rect2(-5.6,-10.,11.,11.).has_point(_head(i,body,duck).affine_inverse()*q)
+		or Rect2(-6.,-12.,12.,14.).has_point(body.affine_inverse()*q)
+		or Geometry2D.is_point_in_polygon(q,_coat(body,duck))):
+		return true
+	for front in [true,false]:
+		var sleeve := _sleeve(i,body,duck,front)
+		if Geometry2D.get_closest_point_to_segment(q,sleeve[0],sleeve[1]).distance_squared_to(q)<4.:
+			return true
+		var hand := sleeve[2]+(sleeve[2]-sleeve[1]).normalized()*2.
+		if Geometry2D.get_closest_point_to_segment(q,sleeve[1],hand).distance_squared_to(q)<4.:
+			return true
+	return false
 
 func _shape(color:String, flat:Array) -> void:
 	crew.draw_colored_polygon(pts(flat),Color(color))
 
+func _pennant() -> void:
+	# Two cut points share one travelling fold back to the mast.
+	var top := PackedVector2Array()
+	var bottom := PackedVector2Array()
+	var lit := PackedVector2Array()
+	var fork := PackedVector2Array()
+	for j in 13:
+		var u := j/12.
+		var phi := 5.1*u - 4.3*clock
+		var wave := (4.6*sin(phi)+2.3*sin(1.73*phi-.2*clock))*sqrt(u)
+		var at := V(324.-51.*u,311.-2.2*u+wave)
+		if j>=8:
+			var gap := (j-8)*1.36
+			fork.insert(0,at+V(0,-gap))
+			if j>8:fork.append(at+V(0,gap))
+		top.append(at+V(0,-4.-2.1*u))
+		bottom.insert(0,at+V(0,4.+2.1*u))
+		lit.insert(0,at+V(0,-.4-2.1*u-3.24*u*u))
+	var cloth := top.duplicate()
+	cloth.append_array(fork)
+	cloth.append_array(bottom)
+	crew.draw_colored_polygon(cloth,Color("961f3a"))
+	top.append_array(lit)
+	crew.draw_colored_polygon(top,Color("ff4e39"))
+
 func _sailors() -> void:
-	var pulse := sin(clock*4.245)
-	var bend := sin(clock*3.6+.581)
-	_shape("8d2040",[323,307,307,302+pulse*4,274,306+bend*6,291,310+3*bend+2*pulse,271,317+bend*6,307,313+pulse*4,323,315])
-	_shape("ff5543",[323,307,307,302+pulse*4,274,306+bend*6,308,307+pulse*4,323,310])
+	_pennant()
 	for i in 2:
-		var pos := V(390.,468.) if i==0 else V(446.,459.)
+		var home := _station(i)
 		var duck := _duck(i)
-		var sway := sin(clock*1.646+.12+i*2.)
-		var direction := -1. if i==1 else 1.
-		var size := .94+.32*i
-		var cap := "df7236" if i==0 else "c1d1f9"
-		var jacket := "302248" if i==0 else "222953"
+		var body := _torso(i,duck)
 		var rim := "fa9857" if lantern_on else "7981b6"
-		crew.draw_set_transform(pos,-.035*sway+.28*duck*direction,Vector2(direction*size,size-.52*duck))
-		# Keep the lower hem anchored to the deck during a duck.
-		_shape(TAR,[-8,1,-5,-15,-7,-24,-4,-26,-2,-26,-4,-32,-3,-36,4,-35,4,-30,3,-28,1,-28,1,-26,5,-25,4,-17,8,0])
-		_shape(jacket,[-6,0,-4,-19,-6,-24,-2,-26,2,-23,2,-18,-2,-16,-3,-4])
-		_shape("5f689b",[-7,-24,-3,-26,-5,-23,-5,-18])
-		_shape("ad5f4b" if i==0 else "8a3752",[-5,-15,5,-17,5,-15,-5,-14])
-		_shape(cap,[-6,-31,-4,-36,2,-37,6,-34,2,-34,-2,-33])
-		_shape("733052" if i==0 else "5b5f91",[-6,-31,-2,-33,4,-34,0,-32,-3,-32,-7,-26])
-		_shape("ffe1a9" if lantern_on else "c7ccf2",[-4,-36,2,-37,4,-36,-4,-35])
-		if i==0:
-			# One sailor gestures towards the bow as the other listens.
-			var reach := 17.-duck*2.
-			var wrist := -19.+sway*1.4+duck*5.
-			_shape(TAR,[2,-23,5,-24,9,-16,reach-4,wrist,reach-2,wrist-3,reach-2,wrist-1,reach+1,wrist-2,reach-1,wrist+1,8,-12])
-			_shape(rim,[3,-24,5,-24,9,-16,8,-16])
-			_shape(TAR,[-6,-23,-4,-21,-8,-15,-7,-9,-10,-15])
-		else:
-			_shape(TAR,[-5,-25,-8,-24,-13,-15,-3,-11,-3,-14,-9,-16])
-			_shape(TAR,[3,-25,6,-25,10,-17,7,-11,6,-14,7,-17,3,-19])
-			_shape(rim,[4,-26,6,-25,10,-17,7,-19])
-			_shape(rim,[4,-33,4,-29,2,-28,3,-30])
-		_shape("d58456" if lantern_on else "5d6394",[4,-15,8,0,5,-3])
+		var coat := _coat(body,duck)
+		var seam := body*V(-2.,-.5)
+		crew.draw_set_transform_matrix(home)
+		crew.draw_colored_polygon(coat,Color(TAR))
+		crew.draw_colored_polygon(PackedVector2Array([coat[0],coat[1],seam,V(-4.-5.*duck,-2.)]),Color("424575" if i==0 else rim))
+		crew.draw_colored_polygon(PackedVector2Array([coat[2],coat[3],coat[4],V(3,-2)]),Color("473851" if i==0 else "39406b"))
+		crew.draw_colored_polygon(PackedVector2Array([coat[3],coat[4],coat[4]-V(2.4,3)]),Color(rim if i==0 else "61739e"))
+		crew.draw_set_transform_matrix(home*body)
+		_shape(TAR,[-4,1,-6,-10,-2,-12,-2,-15,1,-15,1,-12,5,-10,4,1])
+		_shape("302248" if i==0 else "242c59",[-5,0,-6,-10,-2,-12,3,-7,2,0])
+		_shape("5f689b",[-6,-10,-2,-12,-5,-8,-5,-4])
+		_shape("ad5f4b" if i==0 else "8a3752",[-5,0,5,-2,5,.5,-5,2])
+		_shape(rim,[-5,0,2,-1.4,-4,.6])
+		crew.draw_set_transform_matrix(home*_head(i,body,duck))
+		_shape(TAR,[-3,0,-4,-6,-3,-9,3,-8,4,-6,3.3,-2,1,.6,-2,0])
+		_shape("df7236" if i==0 else "c1d1f9",[-6,-4,-4,-9,2,-10,5,-7,2,-7,-2,-6])
+		_shape("733052" if i==0 else "5b5f91",[-6,-4,-2,-6,4,-7,0,-5,-3,-5,-7,1])
+		_shape("ffe1a9" if lantern_on else "c7ccf2",[-4,-9,2,-10,4,-9,-4,-8])
+		_shape(rim,[4,-6,3.3,-2,1,.6,2.6,-2.4])
+		crew.draw_set_transform_matrix(home)
+		_arm(_sleeve(i,body,duck,true),rim,i==0)
+		_arm(_sleeve(i,body,duck,false),"484b78",false)
 	crew.draw_set_transform(Vector2.ZERO)
+
+# One sailor gestures. The other listens with a hand at his waist.
+# On alarm a forearm comes up to guard the head before both crouch.
+func _sleeve(i:int, body:Transform2D, duck:float, front:bool) -> PackedVector2Array:
+	if front:
+		var raise := sin(PI*duck)
+		var pulse := sin(clock*2.94)+.68*sin(clock*1.42)
+		var elbow := V(9,-16) if i==0 else V(11,-17)
+		var wrist := V(16,-19.+1.38*pulse) if i==0 else V(5,-13)
+		return PackedVector2Array([body*V(4,-9),
+			elbow.lerp(V(12,-7),duck)+V(1,-2)*raise,
+			wrist.lerp(V(14,-17),duck)+V(4,-6)*raise])
+	return PackedVector2Array([body*V(-5,-9),
+		(V(-9,-15) if i==0 else V(-11,-16)).lerp(V(-8,-10),duck),
+		(V(-6,-10) if i==0 else V(-4,-13)).lerp(V(-6,-2),duck)])
+
+func _arm(joints:PackedVector2Array, edge:String, gesture:bool) -> void:
+	var shoulder := joints[0]
+	var elbow := joints[1]
+	var wrist := joints[2]
+	var upper := (elbow-shoulder).normalized().orthogonal()
+	var fore := (wrist-elbow).normalized().orthogonal()
+	var dark := Color(TAR)
+	crew.draw_colored_polygon(PackedVector2Array([shoulder-upper*2.,shoulder+upper*2.,elbow+upper*1.6,elbow-upper*1.6]),dark)
+	crew.draw_colored_polygon(PackedVector2Array([shoulder+upper,shoulder+upper*2.,elbow+upper*1.6,elbow+upper]),Color(edge))
+	var palm := wrist-fore.orthogonal()*1.9
+	crew.draw_colored_polygon(PackedVector2Array([elbow-fore*1.72,elbow+fore*1.72,palm+fore,palm-fore]),dark)
+	crew.draw_circle(elbow,1.65,dark,true,-1.,false)
+	if gesture:
+		crew.draw_colored_polygon(PackedVector2Array([wrist-fore,wrist+fore*2.5,palm+fore,palm+fore*1.5-fore.orthogonal()*1.6,palm-fore]),dark)

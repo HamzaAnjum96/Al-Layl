@@ -37,6 +37,7 @@ func run() -> void:
 	test_trap()
 	test_props()
 	test_art()
+	test_light_occlusion()
 	test_boat()
 	test_missions()
 	test_workshop()
@@ -490,6 +491,7 @@ func test_motion() -> void:
 			car.reset()
 			car.position = parked
 			var previous := {}
+			var shortest := 1.
 			var gap := 0.
 			var peak := 0.
 			for i in int(hz * (10. if alarm else 12.)):
@@ -499,11 +501,16 @@ func test_motion() -> void:
 				for actor in cast.actors:
 					if not actor.visible:
 						continue
+					# Check every pose between keys, especially the instant a
+					# forearm passes in front of the body while turning.
+					for slot in actor.rig._count:
+						shortest = minf(shortest, actor.rig._bone[slot].y.length())
 					var hand: Vector2 = cast.to_local(actor.rig.to_global(actor.rig.hand))
 					gap = maxf(gap, hand.distance_to(actor.hand_point()))
 					if previous.has(actor):
 						peak = maxf(peak, hand.distance_to(previous[actor]) * hz)
 					previous[actor] = hand
+			check(shortest > .30, "No collapsed limb during pivots at %d Hz" % hz)
 			check(gap < .01, "Hand sockets stay registered at %d Hz" % hz)
 			check(peak < (1200. if alarm else 600.), "Continuous wrist motion at %d Hz" % hz)
 	cast.queue_free()
@@ -648,3 +655,48 @@ func vessel_point(pot, local: Vector2, solid: bool) -> void:
 		"Breakable pottery silhouette at %s, solid %s" % [local, solid]
 	)
 	pot.reset()
+
+func test_light_occlusion() -> void:
+	var stage = preload("res://missions/harbor/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var wharf = stage.tackle
+	var lights = wharf.light_layer
+	var crate = lights._cargo[0]
+	var basket = lights._cargo[1]
+	var jar = lights._bounce[0]
+	var pane = lights._windows[1]
+	var initial: Transform2D = crate.patch.transform
+	for i in 60:
+		wharf.update_scene(1. / 60., i / 60.)
+	check(initial != crate.patch.transform, "Swing moves the shadow across the paving")
+	check(wharf.strike(CABLE) == "rope", "Release the hoist above the arch")
+	var occludes := false
+	var continuous := true
+	var clearance := 1.
+	var covered := 0.
+	for i in 40:
+		wharf.update_scene(1. / 60., 1. + i / 60.)
+		var height: float = crate.shader.get_shader_parameter("clearance")
+		var shade: float = wharf.architecture.material.get_shader_parameter("obstruction")
+		continuous = continuous and height <= clearance and shade >= covered
+		if height < .7 and height > .35 and shade > 0.:
+			occludes = true
+		clearance = height
+		covered = shade
+	check(continuous and occludes, "Light recedes gradually as the crate falls")
+	check(clearance == 0. and covered == 1., "Grounded crate blocks the archway light")
+	wharf.strike(Vector2(916, 221))
+	for i in 70:
+		wharf.update_scene(1. / 60., 2. + i / 60.)
+	check(not basket.patch.visible, "The burst basket leaves no hanging shadow")
+	wharf.strike(Vector2(1549, 355))
+	check(not pane.patch.visible and lights._windows[0].patch.visible, "Window shafts separate")
+	wharf.strike(Vector2(127, 329))
+	check(not jar.patch.visible and jar.shadow.visible, "Pot loses warm rim, keeps moon shadow")
+	wharf.strike(Vector2(87, 640))
+	check(not jar.shadow.visible, "Shattered pottery leaves no solid shadow")
+	wharf.reset()
+	check(jar.shadow.visible and jar.patch.visible and pane.patch.visible, "Lighting restored")
+	check(wharf.obstruction == 0. and basket.patch.visible, "New round clears all obstructions")
+	stage.queue_free()

@@ -2,9 +2,12 @@
 extends "res://src/ink.gd"
 ## The document lives in world space, independent of either performer's rig.
 const SEAL := preload("res://src/actors/seal.svg")
+const GRIP := preload("res://src/actors/grip.svg")
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _angle := 0.
+var _grips: Array[Transform2D] = []
+var _shadow := 0.
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -23,12 +26,44 @@ func release(floor_point: Vector2) -> void:
 	_angle = rotation
 
 func fall(fraction: float) -> void:
+	# Catch the breeze on release, flutter back, then settle seal-up.
+	# The same edge is still available for the fingers to collect.
 	var t := clampf(fraction,0.,1.)
-	position = _from.lerp(_to,t)
-	position.y -= sin(t*PI)*32.
-	rotation = _angle + (3.07-_angle)*smoothstep(0.,1.,t)
+	var drift := sin(PI*t)
+	position = _from.lerp(_to,t*t)
+	position.x += signf(_from.x-_to.x)*drift*5.
+	position.y -= drift*6.
+	rotation = lerpf(_angle,-.09,smoothstep(0.,1.,t))+.49*sin(t*TAU)*drift
+
+func hands(sender, receiver, passing: float, released: bool) -> void:
+	_grips.clear()
+	if not released:
+		_grip(sender,1.-smoothstep(.63,.95,passing))
+		_grip(receiver,smoothstep(.02,.32,passing))
+	if released or _shadow > 0.:
+		_shadow = 1.-smoothstep(0.,25.,position.distance_to(_to))
+	queue_redraw()
+
+func _grip(actor, pressure: float) -> void:
+	if pressure <= 0. or not actor.visible: return
+	# A finger in front of the paper and a palm behind it. Project the
+	# thumb from the actual wrist, including the turn across the chest.
+	var hand: Vector2 = actor.rig.hand
+	var axis: Vector2 = (hand-actor.rig.wrist).normalized()
+	var side: float = actor.direction
+	var across := -axis.orthogonal()*(1. if side >= 0. else -1.)
+	var curl := 1.-absf(side)
+	# Keep the thumb broad as the grip moves round to the top edge.
+	hand += across*(2.1*curl)
+	pressure *= smoothstep(.04,.47,scale.x/scale.y)
+	var thumb := Transform2D(axis*(.55+.45*pressure),across*(1.-.32*curl),hand-axis*(1.-pressure)*4.5)
+	_grips.append(transform.affine_inverse()*actor.transform*thumb)
 
 func _draw() -> void:
+	if _shadow > .001:
+		draw_set_transform_matrix(transform.affine_inverse()*Transform2D(0.,_to))
+		p(Color(.09,.05,.20,.68*_shadow),[-21,8,22,5,38,8,-16,17])
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 	# Preview without writing transient hand offsets into the authored scene.
 	if Engine.is_editor_hint():
 		for actor in get_parent().get_children():
@@ -36,3 +71,6 @@ func _draw() -> void:
 				draw_set_transform(transform.affine_inverse()*actor.hand_point(19.),-.11*actor.facing)
 				break
 	draw_texture_rect(SEAL,Rect2(-23.,-14.,46.,29.),false)
+	for local in _grips:
+		draw_set_transform_matrix(local)
+		draw_texture_rect(GRIP,Rect2(-9.,-7.,16.,10.),false)

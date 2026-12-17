@@ -21,6 +21,7 @@ var marks:Array[Dictionary] = []
 var broken_windows := {}
 var clock := 0.
 var gate_blocked := false
+var obstruction := 0.
 var falling := false
 var spill_origin := Vector2.ZERO
 var spill_age := -1.
@@ -45,7 +46,10 @@ func reset() -> void:
 	falling = false
 	clock = 0.
 	power = Vector2.ONE
-	if architecture:_light_props()
+	obstruction = 0.
+	if architecture:
+		_light_props()
+		architecture.set_obstruction(0.)
 	marks.clear()
 	broken_windows.clear()
 	spill_origin = Vector2.ZERO
@@ -76,7 +80,13 @@ func _landed(at:Vector2,kind:String) -> void:
 
 func update_scene(dt:float,t:float) -> void:
 	clock = t
-	for item in loads:item.update_scene(dt,t)
+	for item in loads:
+		var falling_crate: bool = item.kind=="cargo" and item.cut and not item.rest
+		item.update_scene(dt,t)
+		if falling_crate and architecture:
+			var clearance: float = item.floor_y-item.at.y
+			obstruction = 1.-smoothstep(0.,109.,clearance)
+			architecture.set_obstruction(obstruction)
 	light_layer.update(t)
 	if architecture and market_lamp and gate_lamp:
 		var target := Vector2(0. if market_lamp.smashed else 1.,0. if gate_lamp.smashed else 1.)

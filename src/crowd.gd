@@ -144,6 +144,8 @@ func reset() -> void:
 	_passing = 0.
 	_drawn = 0.
 	_sender.rig.sash = 1.
+	_sender.rig.exchange_reach = Vector2.ZERO
+	_receiver.rig.exchange_reach = Vector2.ZERO
 	interrupted = false
 	visible_letter = true
 	_mask_exit(false)
@@ -204,14 +206,24 @@ func _quiet() -> void:
 		var u := (clock-exchange_time)/(departure_time-exchange_time)
 		var offer := .43+.57*smoothstep(.05,.36,u)-.63*smoothstep(.69,.98,u)
 		var accept := .23+.77*smoothstep(.21,.50,u)-.58*smoothstep(.76,1.,u)
+		# Let the buyer test the weight before the courier lets go.
+		# The page pitches between the two hand contacts, then follows
+		# the buyer's wrist back. Both actors lean into the same pull.
+		_passing = smoothstep(.50,.69,u)
+		var touch := smoothstep(.38,.49,u)*(1.-smoothstep(.70,.8,u))
+		var tug := smoothstep(.48,.65,u)-smoothstep(.65,.8,u)
+		var angle := _carry_angle()*lerpf(_sender.direction,_receiver.direction,_passing)
+		var pitch: float = 19.*sin(angle)*touch*_sender.direction
+		var lift := 3.2*tug - 1.8*touch
+		_sender.rig.exchange_reach = V(4.5*tug,-lift-pitch)
+		_receiver.rig.exchange_reach = V(-4.5*tug,-lift+pitch)
 		_sender.position = _sender.mark
 		_receiver.position = _receiver.mark
 		_sender.pose("offer",offer,int(signf(_receiver.mark.x-_sender.mark.x)))
 		_receiver.pose("receive",accept,int(signf(_sender.mark.x-_receiver.mark.x)))
-		_passing = smoothstep(.50,.69,u)
 		if _passing >= .5: _hand_over()
-		post.position = _sender.hand_point(19.).lerp(_receiver.hand_point(19.),_passing)
-		post.rotation = lerpf(-.092,.094,_passing)+.023*sin(2.3*clock)
+		post.rotation = angle
+		post.position = _edge(_sender,angle*touch).lerp(_edge(_receiver,angle*touch),_passing)
 	else:
 		_set_phase("departure")
 		_hand_over()
@@ -233,9 +245,19 @@ func _quiet() -> void:
 			_receiver.hide()
 			_set_phase("escaped")
 
+func _edge(actor, angle: float) -> Vector2:
+	# Roll the page about the fingers. On the turn, carry the top
+	# edge past the chest instead of dragging a palm across the seal.
+	var yaw: float = actor.direction
+	var offset := V(19.*yaw,13.*(1.-yaw*yaw))*_drawn
+	return actor.hand_point()+offset.rotated(angle)*actor.scale
+
+func _carry_angle() -> float:
+	return -.112+.018*sin(clock*3.5)
+
 func _hold() -> void:
-	post.position = _owner.hand_point(19. * _drawn)
-	post.rotation = _owner.direction*(-.112+.037*sin(clock*3.5))
+	post.rotation = _owner.direction*_carry_angle()
+	post.position = _edge(_owner,0.)
 
 func alarm(at: Vector2) -> void:
 	danger = at
@@ -290,6 +312,8 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 		# The page pivots edge-on at the sash, then opens to full width.
 		# Its visible width and hit test use exactly the same transform.
 		post.scale = Vector2(maxf(.01,_drawn),1.)
+	_sender.rig.exchange_reach = Vector2.ZERO
+	_receiver.rig.exchange_reach = Vector2.ZERO
 	if panic < 0.:
 		_quiet()
 	else:
@@ -311,9 +335,12 @@ func _finish_step(dt: float) -> void:
 		if not staff.released: staff.held_by(_watch)
 		staff.tick(dt)
 	if _owner == _sender and _drawn < 1. and _drop_age < 0.:
-		post.position = _owner.hand_point(19. * _drawn)
-		post.rotation = lerpf(-1.19,-.112,_drawn)
+		post.rotation = lerpf(.53,_carry_angle(),_drawn)*_owner.direction
+		post.position = _edge(_owner,post.rotation*(1.-_drawn))
 	post.visible = visible_letter and _drawn > .055 and board < SEATED and not escaped
+	if post.visible:
+		var grip := _passing if phase == "exchange" else (0. if _owner == _sender else 1.)
+		post.hands(_sender,_receiver,grip,_drop_age >= 0. and (_spill_age < 0. or loose))
 	for actor in actors:
 		actor.z_index = 2 if actor.position.y > _owner.position.y else 0
 	shadow.queue_redraw()
@@ -341,7 +368,8 @@ func _slip(dt: float) -> void:
 	# Keep paper on the ground until the fingers close around its edge.
 	if _spill_age >= pickup:
 		post.position = _owner.hand_point(19.)
-		post.rotation = lerp_angle(post.rotation,-.1,smoothstep(pickup,recovery_time,_spill_age))
+		var lift := smoothstep(pickup,recovery_time,_spill_age)
+		post.rotation = lerpf(-.09,_owner.direction*_carry_angle(),lift) + .19*sin(PI*lift)
 	if _spill_age >= recovery_time:
 		_spill_age = -1.
 		_drop_age = -1.

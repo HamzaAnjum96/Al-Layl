@@ -88,6 +88,7 @@ func update_scene(time:float, drift:Vector2) -> void:
 	sky.set_shader_parameter("seconds",time)
 	sky.set_shader_parameter("moon",moon+stars.position)
 	sky.set_shader_parameter("mooring",dhow.position)
+	sky.set_shader_parameter("arcade_shift",shore.position.x)
 	dhow.update_scene(time)
 	if startled < 0. or clock - startled < 3.:birds.queue_redraw()
 
@@ -110,27 +111,31 @@ func strike(point:Vector2) -> String:
 	return kind
 
 func _gulls() -> void:
-	# Groups cross once at different speeds, with an uninterrupted glide
-	# between wing strokes. On alarm they bank and dart up out of the frame.
-	var dt := maxf(0.,clock-startled) if startled >= 0. else 0.
-	if dt>2.8:return
+	var panic := maxf(0.,clock-startled) if startled>=0. else 0.
+	if panic>2.8:return
 	for i in 5:
 		var depth := i*.201
 		var phase := clock*.65+depth*4.1
 		var x := fposmod(575.+i*39.-clock*33.,1960.)-80.
 		var y := 178.+sin(phase)*11.-31.*depth+cos(i*1.57)*14.
-		var bird := Vector2(x,y) + Vector2(-33.+i*27.,-121.)*dt*dt
-		var flap := (.5+.5*sin(i+clock*(8.8+i*.33)))*(7.+5.*sin(phase)) - 6.
-		birds.draw_set_transform(bird,.18*cos(phase),Vector2.ONE*(.77-depth*.34))
-		# The pinions taper at both tips. The nearer wing lags behind the
-		# other so that a gull never becomes a single straight stroke.
-		var near_wing := flap*.6-2.2
-		var far_wing := flap*.63-3.6
-		var wings := PackedVector2Array([
-			Vector2(-15,flap),Vector2(-10,near_wing),Vector2(-6,near_wing-.65),Vector2(-1,-1.),
-			Vector2(0,-1.8),Vector2(1,-1.3),Vector2(6,far_wing-.8),Vector2(10,far_wing),Vector2(16,flap-.8),
-			Vector2(10,far_wing+1.3),Vector2(6,far_wing+1.6),Vector2(2,1.),Vector2(0,2.),
-			Vector2(-6,near_wing+1.8),Vector2(-10,near_wing+1.4)])
-		birds.draw_colored_polygon(wings,Color("111835"))
-		birds.draw_polyline(PackedVector2Array([Vector2(-14,flap),Vector2(-6,near_wing+.4),Vector2(0,.3),Vector2(6,far_wing+.4),Vector2(15,flap-.8)]),Color("151946"),1.27,true)
+		var dt := maxf(0.,panic-depth*.18)
+		var bird := Vector2(x,y)+Vector2(-33.+i*27.,-121.)*dt*dt
+		var bank := .18*cos(phase)+(.62-.94*depth)*smoothstep(0.,.68,dt)
+		birds.draw_set_transform(bird,bank,Vector2.ONE*(.77-depth*.34))
+		# Alternate short bursts of beating with a long glide. The elbows
+		# lead the pinions and the wings draw in on the recovery stroke.
+		var drive := smoothstep(-.58,.5,sin(phase*2.5))+smoothstep(0.,.32,dt)
+		var beat := i+clock*(8.8+i*.33)+dt*4.
+		var wing := minf(1.,drive)
+		var wrist := -3.6+4.5*sin(beat)*wing
+		var tip := -3.2+8.9*sin(beat-.85)*wing
+		var span := 16.-3.6*(.5+.5*cos(beat))*wing
+		var outer := 1.05+.08*sin(phase)
+		birds.draw_colored_polygon(PackedVector2Array([
+			Vector2(-span,tip),Vector2(-8,wrist-1.),Vector2(-6,wrist-1.),
+			Vector2(-1,-.8),Vector2(0,-1.6),Vector2(1,-1.35),
+			Vector2(6,wrist-1.45),Vector2(9,wrist-1.24),Vector2(span*outer,tip-.7),
+			Vector2(8,wrist+.8),Vector2(6,wrist+1.3),Vector2(1,1.5),Vector2(0,2.5),
+			Vector2(-2,1.1),Vector2(-6,wrist+1.3),Vector2(-8,wrist+1.1)
+		]),Color("111835"))
 	birds.draw_set_transform(Vector2.ZERO)

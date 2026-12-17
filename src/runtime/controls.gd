@@ -4,7 +4,6 @@ extends RefCounted
 var game
 var finger := -1
 var down := Vector2.ZERO
-var before := Vector2.ZERO
 var pointer := Vector2.ZERO
 var held := ""
 var moved := false
@@ -81,11 +80,14 @@ func handle(event: InputEvent) -> void:
 			_pinch()
 			return
 		if id == finger and held == "aim":
+			var origin := pointer if moved else down
 			pointer = pixel
 			if down.distance_to(pixel) > 4.:
 				moved = true
 			if moved:
-				game.aim = (before + (pixel - down) / game.power).clamp(Vector2.ZERO, game.SIZE)
+				# Integrate only this drag at the scale visible under the finger.
+				# A second thumb can change the lens while a drag is in progress.
+				game.aim = (game.aim + (pixel - origin) / game.zoom).clamp(Vector2.ZERO, game.SIZE)
 				game.refresh()
 		return
 	_contact(event, pixel, id)
@@ -120,26 +122,22 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 					second = pixel
 					span = maxf(44., pointer.distance_to(pixel))
 					if game.power == 1:
-						game.aim = game.unproject((pointer + second) * .5)
+						game.tap_aim((pointer + second) * .5)
 						game.refresh()
 					return
 				if button == "fire":
 					game.fire(game.aim)
 				if button == "zoom":
 					game.change_power()
-					down = pointer
 					moved = true
-					before = game.aim
 			return
 		finger = id
 		held = button
 		down = pixel
 		pointer = pixel
-		before = game.aim
 		moved = false
 		if held == "aim" and game.power == 1:
-			game.aim = game.unproject(pixel)
-			before = game.aim
+			game.tap_aim(pixel)
 			game.refresh()
 		game.hud.queue_redraw()
 	elif id == finger:
@@ -149,7 +147,7 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 		if not event.canceled:
 			if cmd == "aim":
 				if not dragged and game.power != 1:
-					game.aim = game.unproject(pixel)
+					game.tap_aim(pixel)
 				game.refresh()
 			elif game.hud.button_at(pixel) == cmd:
 				game.command(cmd)

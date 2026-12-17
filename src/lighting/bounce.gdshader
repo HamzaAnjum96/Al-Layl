@@ -1,41 +1,46 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Inverse of the moving view. Each sleeve, ankle and kerchief has its
-// own local transform but all of them share the same slab of moonlight.
+// Use the same stage-space light across cloth, gloves and the face silhouette.
+// The actor can move through a light even when the scope is stationary.
 uniform vec3 view = vec3(0.0, 0.0, 1.0);
 uniform vec4 source = vec4(0.0, 1.0, 0.5, 1.0);
 uniform vec2 stance;
 uniform float exit_jamb = 9999.0;
 varying vec2 stage;
+varying vec4 ink;
+
 void vertex() {
-	stage = ((MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy - view.xy) * view.z;
+	ink = COLOR;
+	stage = ((MODEL_MATRIX * vec4(VERTEX, 0., 1.)).xy - view.xy) * view.z;
 }
 
 void fragment() {
-	// Project a screen-space light ray into the rotated atlas cell.
-	// Derivatives keep the rim on the lit side while the figure turns.
+	// Keep the fine ink at full magnification. The wider, unbiased taps
+	// below give the highlights a softer transition than the silhouette.
+	COLOR = ink * texture(TEXTURE, UV, -.40);
 	vec2 dx = dFdx(UV) / view.z;
 	vec2 dy = dFdy(UV) / view.z;
-	float warmth = source.x;
 	float side = source.y;
-	float h = clamp((stance.y-stage.y)*0.005, 0., 1.0);
-	float flank = clamp((stage.x-stance.x)*side*.012 + .5, 0., 1.);
-	float bounce = source.z*(1.0-smoothstep(.0,.78,h));
-	float light = warmth * (.2+.8*flank);
-	vec2 ray = dx*side - dy*(.85-bounce);
-	float hot = 1.0-texture(TEXTURE, UV + ray*1.8).a;
-	float cool = 1.0-texture(TEXTURE, UV - dx*.75 - dy*1.24).a;
+	float height = clamp((stance.y-stage.y)*.005, 0., 1.);
+	float bounce = source.z*(1.-smoothstep(.0,.58,height));
+	float facing = (stage.x-stance.x)*side;
+	float key = smoothstep(-22., 35., facing + 15.*height - 6.);
+	float warm = source.x * (.18+.82*key);
+	vec2 ray = dx * side - dy * (.70-.58*bounce);
+	float gold = 1.-texture(TEXTURE,UV + 2.18*ray).a;
+	float moon = 1.-texture(TEXTURE,UV - dx*1.02 - dy*1.36).a;
 	vec3 base = COLOR.rgb;
-	// Keep dark skin in silhouette and let paper-white linen take a tint.
 	float value = dot(base,vec3(.24,.58,.18));
-	float fabric = smoothstep(.055,.37,value);
-	vec3 amber = vec3(1.,.47,.10);
-	vec3 sky = vec3(.36,.48,1.);
-	vec3 direct = base * mix(vec3(.86,.90,1.02), vec3(1.09,.97,.84), light);
-	direct += amber * (light*.19 + .18*bounce) * (.18+.82*fabric);
-	direct += sky * cool*(.055 + .127*h)*(1.0 - .64*light);
-	direct += vec3(1.,.59,.24)*hot*(light*.51 + .11*bounce);
-	COLOR.rgb = direct*mix(vec3(.44,.45,.71),vec3(1.0),source.w);
+	float cloth = smoothstep(.046,.39,value);
+	// Keep the shadow side in violet. Let reflected fire catch dark hems
+	// without washing out the black profiles or clipping the ivory suit.
+	vec3 shade = vec3(.68,.74,.99) + height*vec3(.096,.088,.035);
+	vec3 lit = vec3(1.18,.98,.76);
+	vec3 dye = base * mix(shade,lit,warm);
+	dye += vec3(1.,.43,.104) * (.135*warm+.235*bounce) * (.14+.86*cloth);
+	dye += vec3(.36,.56,1.) * moon * (.08+.32*height) * (1.-.80*warm);
+	dye += vec3(1.,.575,.17) * gold * (.16+.55*key) * (source.x+.25*bounce);
+	COLOR.rgb = dye * mix(vec3(.39,.43,.68),vec3(1.),source.w);
 	if(stage.x>=exit_jamb) discard;
 }

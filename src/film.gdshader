@@ -13,30 +13,38 @@ float luminance(vec3 rgb) {
 	return dot(rgb, vec3(0.28, 0.58, 0.14));
 }
 
-// Only resample contrast boundaries. Preserve faces of flat painted shapes
-// and high-frequency line art, even at the highest magnification.
+// One compact reconstruction pass. Four bilinear reads straddle the center
+// texel so that even a 45-degree staircase gets some cross-edge coverage.
 vec3 smooth_edge(vec2 uv, vec2 dx) {
 	vec3 center = read_scene(uv);
-	float nw = luminance(read_scene(uv - dx));
-	float ne = luminance(read_scene(uv + vec2(dx.x,-dx.y)));
-	float sw = luminance(read_scene(uv + vec2(-dx.x,dx.y)));
-	float se = luminance(read_scene(uv + dx));
-	float low = min(min(nw,ne),min(sw,se));
-	float high = max(max(nw,ne),max(sw,se));
-	float difference = high-low;
-	if (difference < 0.054) {return center;}
-	vec2 edge = vec2((sw+se)-(nw+ne), (nw+sw)-(ne+se));
-	edge /= min(abs(edge.x),abs(edge.y)) + 0.09;
-	vec2 sample_at = clamp(edge,vec2(-3.7),vec2(3.7)) * dx * 0.23;
-	vec3 near = (read_scene(uv+sample_at) + read_scene(uv-sample_at))*0.5;
-	float coverage = smoothstep(.054,.20,difference);
-	return mix(center, near, coverage*.64);
+	vec2 r = dx * .68;
+	vec3 nw = read_scene(uv - r);
+	vec3 ne = read_scene(uv + vec2(r.x,-r.y));
+	vec3 sw = read_scene(uv + vec2(-r.x,r.y));
+	vec3 se = read_scene(uv + r);
+	vec4 l = vec4(luminance(nw), luminance(ne), luminance(sw), luminance(se));
+	float low = min(min(l.x,l.y),min(l.z,l.w));
+	float high = max(max(l.x,l.y),max(l.z,l.w));
+	float span = high-low;
+	if (span < .03) {return center;}
+	// Follow long boundaries or reduce to a local footprint at a corner.
+	// Don't lengthen a stroke across a lapel, seal or thin gold inlay.
+	vec2 edge = vec2(l.z+l.w-l.x-l.y, l.x+l.z-l.y-l.w);
+	vec2 ray = edge / (max(abs(edge.x),abs(edge.y)) + .012);
+	vec2 sample_at = ray * dx * 1.35;
+	vec3 tangent = (read_scene(uv+sample_at) + read_scene(uv-sample_at))*.5;
+	vec3 footprint = (nw+ne+sw+se)*.25;
+	float slope = min(abs(ray.x),abs(ray.y));
+	float coverage = smoothstep(.03,.14,span);
+	vec3 filtered = mix(tangent,footprint,.30+.46*slope);
+	// At 1× a cuff or scarf trim can cover a single pixel on a phone.
+	return mix(center,filtered,coverage*mix(.33,.63,scope));
 }
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec2 point = UV * vec2(1600.,900.);
-	vec3 col = smooth_edge(uv,SCREEN_PIXEL_SIZE*.89);
+	vec3 col = smooth_edge(uv,SCREEN_PIXEL_SIZE);
 	float margin = smoothstep(.27,.69,length((UV-.5)*vec2(.98,1.08)));
 	col *= 1.0 - margin * vec3(.16,.15,.096);
 	// Close the iris off-axis as well. The rim and the cross stay concentric.

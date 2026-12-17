@@ -5,6 +5,7 @@ const FloorShader := preload("res://src/props/light_pool.gdshader")
 const LatticeShader := preload("res://src/props/lattice.gdshader")
 var _lamps: Array[Dictionary] = []
 var _windows: Array[Dictionary] = []
+var _cargo: Array[Dictionary] = []
 var _bounce: Array[Dictionary] = []
 var _add: CanvasItemMaterial
 var _pool_shader := ShaderMaterial.new()
@@ -41,7 +42,7 @@ func setup(loads: Array, windows: Array, jars: Array) -> void:
 		_lamps.append({"prop": prop, "pool": pool, "glint": flame})
 	for jar in jars:
 		var nearest
-		var distance := 185.
+		var distance := 235.
 		for entry in _lamps:
 			var dx: float = jar.position.x - entry.prop.position.x
 			if absf(dx) < distance:
@@ -61,9 +62,25 @@ func setup(loads: Array, windows: Array, jars: Array) -> void:
 		var patch := _patch(_window_shader, str(pane.name) + "Light")
 		var dir: Vector2 = pane.projection
 		var origin: Vector2 = pane.position + dir
-		var across := Vector2(102., -9.)
-		patch.transform = Transform2D(across, Vector2(-111., 77.), origin - .5 * across)
+		var across := Vector2(97., -9.)
+		patch.transform = Transform2D(across, Vector2(-121., 74.), origin - .5 * across)
 		_windows.append({"prop": pane, "patch": patch})
+	# Draw projected shadows above all the light patches, below the props.
+	for prop in loads:
+		if prop.kind not in ["cargo","basket"]:
+			continue
+		var shader := ShaderMaterial.new()
+		shader.shader = preload("res://src/props/load_shadow.gdshader")
+		shader.set_shader_parameter("basket", prop.kind == "basket")
+		var patch := _patch(shader, str(prop.name) + "Shadow")
+		_cargo.append({"prop": prop, "patch": patch, "shader": shader})
+	for entry in _bounce:
+		var shadow := Node2D.new()
+		shadow.name = str(entry.jar.name) + "Shadow"
+		shadow.draw.connect(_clay.bind(shadow,entry.jar))
+		add_child(shadow)
+		entry.jar.projected = true
+		entry.shadow = shadow
 	update(0.)
 
 
@@ -94,6 +111,46 @@ func _glaze(layer, jar) -> void:
 	layer.glow(V(-14, -88), 19., "ff9e2c7c", .43)
 
 
+func _load_shadow(entry: Dictionary) -> void:
+	var rig = entry.prop
+	var patch: Node2D = entry.patch
+	patch.visible = rig.visible and not rig.smashed
+	if not patch.visible:
+		return
+	var suspended := 1.
+	if rig.cut:
+		suspended = clampf((rig.floor_y - rig.at.y) / maxf(1., rig.floor_y - rig.position.y), 0., 1.)
+	var basket: bool = rig.kind == "basket"
+	var contact_y: float = rig.floor_y if basket else rig.floor_y + 67. * rig.scale.y
+	var centre := V(rig.at.x, contact_y)
+	# A low light in the gate and a higher one in the market cast
+	# different silhouettes. Preserve a gap under the suspended load.
+	var across := V(294., -7.)
+	var reach := V(-209., 67.)
+	if basket:
+		across = V(127., -6.)
+		reach = V(-44., 26.)
+		centre += V(-109., 32.) * suspended
+	else:
+		centre += V(-136., 25.) * suspended + reach * .37
+	# Follow the swing in stage coordinates even while the cable is taut.
+	across *= rig.scale.x
+	across.y += rig.angle * across.x * .35
+	patch.transform = Transform2D(across, reach, centre - .5 * (across + reach))
+	if entry.get("placed",-1.) != suspended:
+		entry.shader.set_shader_parameter("clearance",suspended)
+		entry.placed = suspended
+
+
+func _clay(layer, jar) -> void:
+	# Project the actual profiles, preserving the proportion of each neck.
+	var shape: PackedVector2Array = jar.contour()
+	var shades := PackedColorArray()
+	for point in shape:
+		shades.append(Color(.069,.027,.148,.85+point.y*.005))
+	layer.draw_polygon(shape, shades)
+
+
 func update(clock: float) -> void:
 	for entry in _lamps:
 		var lamp = entry.prop
@@ -107,10 +164,10 @@ func update(clock: float) -> void:
 		var down: float = 1. - minf(1., height / 185.)
 		var width: float = (145. + lamp.scale.x * 81.) * (1. - .51 * down)
 		var point := V(
-			lamp.at.x + (lamp.at.x - lamp.position.x) * 2., lamp.floor_y + 19. + 8. * lamp.scale.x
+			lamp.at.x + (lamp.at.x - lamp.position.x) * 1.3, lamp.floor_y + 28. + 9. * lamp.scale.x
 		)
 		var across := V(2. * width, -.13 * width)
-		var back := V(-.36 * width, .52 * width)
+		var back := V(-.48 * width, .58 * width)
 		pool.transform = Transform2D(across, back, point - .5 * (across + back))
 		var warm: float = lamp.intensity()
 		pool.modulate.a = minf(1., (.89 + .21 * down) * warm)
@@ -120,8 +177,25 @@ func update(clock: float) -> void:
 		flame.position = (lamp.at - lamp.position) / lamp.scale + flutter
 		flame.scale.y = .94 + .10 * sin(t * 1.32)
 		flame.rotation = lamp.angle
+	for entry in _cargo:
+		_load_shadow(entry)
 	for entry in _bounce:
 		var live: bool = not entry.jar.broken and not entry.prop.smashed and entry.prop.visible
+		var jar = entry.jar
+		var shadow: Node2D = entry.shadow
+		shadow.visible = jar.visible and not jar.broken
+		if shadow.visible:
+			var lamp = entry.prop
+			var delta: float = jar.at.x - lamp.at.x
+			var slope := clampf(delta / maxf(38., jar.at.y - lamp.at.y), -1.45, 1.45)
+			# Lamp position determines bearing. Flame flutter changes only
+			# density so the shadow stays still under a stationary lantern.
+			var moon := V(-.68,-.142)
+			var cast := V(-slope * 1.45, -.194)
+			var energy: float = lamp.intensity() if live else 0.
+			var axis := cast if live else moon
+			shadow.transform = Transform2D(Vector2.RIGHT * jar.scale.x, axis * jar.scale.y, jar.at)
+			shadow.modulate.a = .38 + .55 * energy
 		entry.patch.visible = live
 		if live:
 			entry.patch.modulate.a = entry.prop.intensity()

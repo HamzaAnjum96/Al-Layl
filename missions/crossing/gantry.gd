@@ -23,8 +23,8 @@ func _paint_plane() -> void:
 func _foot() -> void:
 	# The post and both flanges cast one long, sharply raked shadow.
 	var y := deck
-	g("190c31dc", "3b163a81", [117,y-2,176,y-3,232,y+7,242,y+12,398,y+46,351,y+48,180,y+14])
-	p("27133ac6", [141.,y-1.,159.,y-1.,321.,y+45.,298.,y+45.])
+	g("190c31dc", "3b163a81", [117,y-2,176,y-3,232,y+7,242,y+12,367,y+39,324,y+42,180,y+14])
+	p("27133ac6", [141.,y-1.,159.,y-1.,308.,y+41.,286.,y+41.])
 	glow(V(147., y - 1.),75.,"221034d2",.159)
 	# Stepped stone socket with a small framed tile of glazed lapis.
 	p(NAVY,[118,y,118,y-41,128,y-56,168,y-56,176,y-41,176,y])

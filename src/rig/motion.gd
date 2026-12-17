@@ -77,8 +77,15 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 		"look":
 			nod -= .24*u
 			lean -= .08*u
-			hands[1] = hands[1].lerp(Vector2(31,-155),u)
-			palms[1] = lerpf(1.24,-1.42,u)
+			# A lookout checks the skyline. The buyer adjusts his cuff,
+			# while the crew rest a hand on the sash between shifts.
+			var high := role=="courier"
+			var mark := Vector2(34,-163) if high else Vector2(16,-119 if role=="buyer" else -101)
+			hands[1] = hands[1].lerp(mark + Vector2(16.*sin(PI*u),0.),u)
+			palms[1] = lerpf(1.24,-1.33 if high else .35,u)
+			if role=="buyer":
+				hands[0] = hands[0].lerp(Vector2(21,-122),u)
+				palms[0] = lerpf(.15,-.44,u)
 		"wait":
 			hands[1] = hip+Vector2(20,-10)
 			palms[1] = 1.7
@@ -88,14 +95,15 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			_stride(action,p,span,slope)
 		"offer","receive":
 			hip.x = 3.*u
-			lean += .119*u
-			nod = .094+.096*u+.02*air
+			spread = 10.+2.*u
+			lean += .092*u
+			nod = .067+.125*u+.029*air
 			soles[0].x -= 4.*u
 			soles[1].x += 6.*u
 			hands[1] = Vector2(16,-105).lerp(Vector2(91,-112),u)
 			hands[1].y -= 42.*u*(1.-u)
 			palms[1] = -.1+.16*u
-			hand_shape = PINCH if action=="offer" else PALM
+			hand_shape = PINCH
 		"startle":
 			hip += Vector2(-6,7)*u
 			lean -= .208*u
@@ -183,19 +191,19 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 	var pace := clampf(stride/WALK_STEP,.45,1.)
 	var support := .405 if running else .58
 	var half := stride*support*.5
-	var swing := cos((cycle-.014)*TAU)
+	var swing := cos((cycle-.038)*TAU)
 	var high := .5+.5*cos((cycle-support*.5)*TAU*2.)
 	# Weight arrives just after contact. Pass through the high pose on
 	# the supporting leg. Shoulders and head follow half a beat later.
 	var impact := .5+.5*cos(2.*TAU*(cycle-.074))
 	hip.x = (.74 if running else 1.6)*sin((cycle-.12)*TAU*2.)
-	hip.y = -99.+9.*high if running else -98.4+(2.1+2.7*pace)*impact
-	lean += (.292 if running else .068)+.029*sin(TAU*(cycle-.05))
+	hip.y = -100.8+10.6*high if running else -98.4+(1.4+3.*pace)*impact
+	lean += (.338 if running else .044)+(.039 if running else .019)*sin(TAU*(cycle-.05))
 	nod += (.15 if running else .063)+.035*sin(2.*TAU*(cycle-.12))
-	trim += (.34 if running else .074) + .065*sin(TAU*(cycle-.17))
+	trim += (.405 if running else .066) + (.108 if running else .052)*sin(TAU*(cycle-.17))
 	skirt.x += .21 if running else .06
 	gust = 1. if running else .16
-	spread = (7.-5.*swing) if running else (8.-4.*swing)
+	spread = (3.-11.*swing) if running else (5.-6.*swing*pace)
 	var body := Transform2D(lean,hip)
 	for i in 2:
 		var f := fposmod(cycle+.5*(1-i),1.)
@@ -205,9 +213,15 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 			# The swing begins and ends at the same ground speed as the
 			# support sweep. The trailing ankle lifts ahead of the toe.
 			var lift := sin(PI*u)
+			# The knee drives ahead after toe-off. Delay the heel until
+			# passing, then reach for the next contact before touchdown.
 			foot.x += stride*smoothstep(.0,1.,u)
-			foot.y -= lift*((53.-35.*u) if running else (15.-9.*u)*(.7+.42*pace))
-			rolls[i] = lift*((1.41-2.01*u) if running else (.62-1.09*u))
+			if running:
+				foot.x -= 21.*sin(TAU*u)*lift
+			foot.y -= lift*((65.-56.*u) if running else (17.-11.*u)*(.54+.48*pace))
+			rolls[i] = lift*((1.93-2.74*u) if running else (.83-1.32*u))
+			# The toe is the low point until the trailing boot lifts clear.
+			foot.y = minf(foot.y,-6.-21.*sin(maxf(rolls[i],0.)))
 		# Slope moves a supporting sole along screen Y by exactly the
 		# inverse of the root motion, including the perspective of the quay.
 		foot.y += foot.x*slope
@@ -218,14 +232,17 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 		# An arm trails the opposite heel. Set the natural swing in
 		# shoulder space and let the arm solver recover the same wrist
 		# while it blends between gestures and locomotion.
-		var a := (-.38+.98*wave) if running else (-.24+.57*wave*pace)
-		var b := (-.24-1.03*wave) if running else (1.05-.58*wave*pace)
+		var a := (-.35+1.06*wave) if running else (-.29+.66*wave*pace)
+		var b := (-.08-1.02*wave) if running else (1.26-.60*wave*pace)
 		palms[i] = b
 		var elbow := joint + Vector2(sin(a),cos(a))*34.7
 		hands[i] = elbow + Vector2.RIGHT.rotated(b)*48.7
+		# Fingers follow the forearm with a delay, softening the reversal.
+		if not running:
+			palms[i] += .18*sin(TAU*(cycle+.5*i))+.14
 	if running:
-		hand_shape = GRIP
-		rear_shape = GRIP
+		hand_shape = RELAX
+		rear_shape = RELAX
 	if action=="carry" or action=="sprint":
 		hands[1] = Vector2((65. if running else 50.)+1.6*swing,-109.+(hip.y+96.)*.52)
 		palms[1] = -.13

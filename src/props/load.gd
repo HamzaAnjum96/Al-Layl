@@ -150,11 +150,6 @@ func _paint_plane() -> void:
 	var eye := V(position.x,top)
 	var age := clampf(clock-snapped_at,0.,4.)
 	if kind=="cargo":
-		var shade := smoothstep(0.,1.,(at.y-position.y)/maxf(1.,floor_y-position.y))
-		var x := at.x if cut else position.x
-		var y := floor_y+65.*scale.y
-		g(Color(.08,.06,.20,.42+.44*shade),"23164415",[x-89,y-3,x+85,y-4,x-28,y+71,x-427,y+95])
-		glow(V(x,y),143,Color(.08,.04,.21,.1+.86*shade),.15)
 		# The cast bronze cheek sits above the bearing. Keep the bright
 		# tether exposed where it crosses the wheel.
 		l("17143a",[eye.x,eye.y-46,eye.x,eye.y],11.)
@@ -207,17 +202,17 @@ func _paint_plane() -> void:
 		var beam := minf(112.,len_y*.48)
 		if len_y>0.:
 			var tilt := -32. if position.x < 800 else 12.
-			var tint := Color(1.,.56,.11,(.24 if position.x > 800 else .07)*light)
+			var tint := Color(1.,.56,.11,(.29 if position.x > 800 else .085)*light)
 			var base := Color(1.,.59,.31,.075 if position.x > 800 else .012)
 			g(tint,base,[at.x-6,at.y,at.x+12,at.y,at.x+beam+tilt,floor_y+18,at.x-1+tilt,floor_y+21])
 			g(tint,base,[at.x-12,at.y,at.x-8,at.y,at.x-18+tilt,floor_y+21,at.x-beam+tilt,floor_y+24])
-		glow(at,308.*scale.x,Color(1.,.23,.045,.71*light),1.11)
-		glow(at,148.*scale.x,Color(1.,.46,.06,.94*light))
+		glow(at,272.*scale.x,Color(1.,.245,.052,.80*light),1.11)
+		glow(at,143.*scale.x,Color(1.,.47,.12,.93*light))
 		glow(at,74.*scale.x,Color(1.,.83,.34,.85*light))
 		glow(at,42.*scale.x,Color(1.,.98,.55,.72*light))
 		# Glow and near-floor reflection converge as a lit lantern drops.
-		glow(V(at.x,floor_y+17),138.*scale.x,Color(1.,.37,.09,light*.64*reach),.34)
-		glow(V(at.x,floor_y+24),74.*scale.x,Color(1.,.83,.34,light*.64*reach),.28)
+		glow(V(at.x,floor_y+17),138.*scale.x,Color(1.,.37,.09,light*.31*reach),.34)
+		glow(V(at.x,floor_y+24),74.*scale.x,Color(1.,.83,.34,light*.31*reach),.28)
 
 func _loose(anchor:Vector2,t:float,stretch:float,start:float) -> void:
 	var a := anchor

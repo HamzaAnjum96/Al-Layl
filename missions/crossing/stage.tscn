@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://missions/crossing/route.gd" id="1"]
 [ext_resource type="Script" path="res://missions/crossing/backdrop.gd" id="2"]
@@ -7,9 +7,15 @@
 [ext_resource type="PackedScene" path="res://src/props/pot.tscn" id="5"]
 [ext_resource type="Script" path="res://src/fx.gd" id="6"]
 [ext_resource type="Shader" path="res://missions/crossing/runner.gdshader" id="7"]
+[ext_resource type="Shader" path="res://missions/crossing/art/penumbra.gdshader" id="8"]
+
+[sub_resource type="ShaderMaterial" id="Penumbra"]
+resource_local_to_scene = true
+shader = ExtResource("8")
 
 [sub_resource type="Shader" id="ShadowInk"]
 code = "shader_type canvas_item;
+render_mode unshaded, blend_add;
 varying vec3 ink;
 void vertex() { ink = COLOR.rgb; }
 void fragment() { COLOR.rgb = ink; }"
@@ -41,6 +47,7 @@ phase = 3.14159
 
 [node name="WestJar" parent="Pots" instance=ExtResource("5")]
 position = Vector2(225, 681)
+scale = Vector2(-1, 1)
 glaze = 1
 
 [node name="CourtyardJar" parent="Pots" instance=ExtResource("5")]
@@ -54,7 +61,9 @@ position = Vector2(1348, 677)
 glaze = 1
 
 [node name="Shadows" type="CanvasGroup" parent="."]
-self_modulate = Color(1, 1, 1, 0.55)
+clear_margin = 8.0
+fit_margin = 8.0
+material = SubResource("Penumbra")
 
 [node name="Cast" type="Node2D" parent="Shadows"]
 texture_filter = 6
