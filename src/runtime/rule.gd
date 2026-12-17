@@ -8,6 +8,8 @@ extends Resource
 @export var title: String
 @export_multiline var description: String
 @export var success: bool = false
+## Optional clue unlocked on the ledger after the first solution.
+@export var clue: String
 
 
 func matches(facts: Dictionary) -> bool:

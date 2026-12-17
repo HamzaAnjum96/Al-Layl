@@ -28,7 +28,7 @@ func flag(key: String, value: bool = true) -> void:
 
 
 func ready_to_fire() -> bool:
-	return outcome == null and rounds > 0 and cooldown <= 0.
+	return outcome == null and rounds > 0 and cooldown <= 0. and elapsed < contract.deadline
 
 
 func register(at: Vector2, kind: String) -> void:
@@ -48,7 +48,9 @@ func advance(dt: float, pending: bool) -> void:
 	_grace = maxf(0., _grace - dt)
 	if not pending and rounds == 0 and _grace <= 0.:
 		flag("spent")
-	if elapsed >= contract.deadline:
+	# A last legal shot can still complete a physical reaction after zero.
+	# Bound the wait even if a custom stage never settles.
+	if elapsed >= contract.deadline and (not pending or elapsed >= contract.deadline + 1.5):
 		flag("timeout")
 	hint = contract.find(contract.hints, facts)
 	outcome = contract.find(contract.endings, facts)

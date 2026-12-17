@@ -11,7 +11,12 @@ const Rule = preload("res://src/runtime/rule.gd")
 @export var objective: String
 @export_multiline var brief: String
 @export var stage: PackedScene
+## Artwork on the contracts page. Empty uses the campaign crest.
+@export var motif: String = ""
 @export_group("Timing")
+## Optional advance button for missions with a quiet opening. Simulates every step.
+@export_range(0., 30., .05) var skip_to := 0.
+@export var skip_label := "Skip ahead"
 @export_range(1, 8) var rounds: int = 3
 @export_range(1., 90., .1, "or_greater") var deadline: float = 20.
 @export_range(.1, 10., .05) var recovery: float = .62
@@ -64,6 +69,8 @@ func validate() -> PackedStringArray:
 		problems.append("Assign a playable stage scene.")
 	elif not _supports_stage():
 		problems.append("The stage root must extend src/runtime/stage.gd.")
+	if skip_to < 0. or skip_to >= deadline:
+		problems.append("A skippable opening must end before the deadline.")
 	if rounds < 1 or rounds > 8 or recovery <= 0 or deadline <= 0:
 		problems.append("Check ammunition, shot recovery and time limit.")
 	var wins := 0

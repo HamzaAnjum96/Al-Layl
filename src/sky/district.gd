@@ -1,5 +1,5 @@
 @tool
-extends "res://src/ink.gd"
+extends "res://src/batch/plane.gd"
 ## Independent hand-painted depth planes. These retain their drawing commands
 ## between frames, so tracking the scope only moves a few transforms.
 enum Layer {STARS,RIBBONS,BEND,CITADEL,ARCADE}
@@ -16,7 +16,7 @@ var exclusion := Vector3(420.,177.,79.):
 func _in_moon(point:Vector2) -> bool:
 	return point.distance_to(V(exclusion.x,exclusion.y))<exclusion.z
 
-func _draw() -> void:
+func _paint_plane() -> void:
 	match layer:
 		Layer.STARS:_stars()
 		Layer.RIBBONS:_clouds()
@@ -34,10 +34,10 @@ func _stars() -> void:
 		dot(Color(.88,.91,1.,rng.randf_range(.17,.63)),x,y,rng.randf_range(.55,1.3))
 	for s in [V(507,108),V(677,55),V(307,249),V(864,173),V(1057,108),V(1391,54)]:
 		if _in_moon(s):continue
-		draw_set_transform(s)
+		place(s)
 		glow(Vector2.ZERO,13.,"d4eeff71")
 		p("d6e8ff",[-5,0,-1,-1,0,-7,1,-1,5,0,1,1,0,7,-1,1])
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 
 func _clouds() -> void:
 	# Long wind bands, near invisible at the tips.
@@ -54,7 +54,7 @@ func _clouds() -> void:
 	p("796fcb4f",[680,201,1156,114,1501,2,1710,-6,1392,99])
 
 func _dome(x:float,y:float,s:float,face:String,shade:String,edge:String,lights:=false) -> void:
-	draw_set_transform(V(x,y),0.,Vector2.ONE*s)
+	place(V(x,y),0.,Vector2.ONE*s)
 	box(shade,-62,-10,124,64)
 	box(face,-62,-10,47,50)
 	box(shade,-50,-45,100,43)
@@ -82,19 +82,19 @@ func _dome(x:float,y:float,s:float,face:String,shade:String,edge:String,lights:=
 		dark.append(V(0,-102).bezier_interpolate(V(-15,-96),V(-18,-74),V(-15,-35),f))
 	inward.remove_at(inward.size()-1)
 	inward.append_array(outward)
-	draw_colored_polygon(inward,Color(face))
-	draw_colored_polygon(dark,Color(shade))
-	draw_polyline(outline,Color(edge),2.4,true)
+	fill_shape(inward,Color(face))
+	fill_shape(dark,Color(shade))
+	stroke(outline,Color(edge),2.4)
 	p(shade,[-2,-97,-.6,-135,2,-97])
 	dot(face,0.,-107.,5.5)
 	dot(shade,0.,-116.,3.5)
 	dot(edge,-2.,-109.,2.)
 	box(shade,-68,-12,136,5)
 	box(edge,-68,-13,55,2.5)
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 
 func _tower(x:float,y:float,s:float,face:String,shade:String,edge:String,lit:=false) -> void:
-	draw_set_transform(V(x,y),0.,Vector2.ONE*s)
+	place(V(x,y),0.,Vector2.ONE*s)
 	p(face,[-24,2,-12,-155,13,-155,21,2])
 	p(shade,[-5,2,-5,-155,13,-155,22,2])
 	p(face,[-17,-67,-14,-83,-9,-93,-9,-156,9,-156,11,-87,19,-68])
@@ -125,7 +125,7 @@ func _tower(x:float,y:float,s:float,face:String,shade:String,edge:String,lit:=fa
 		for rib in [-.84,-.29,.29,.84]:box(shade,rib*w-1,h-4,2.,5.)
 	l(edge,[-9.,-193,-11.,-183,-8.,-175],1.5)
 	l(edge,[-15,-63,-20.,-16],1.8)
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 
 func _bend() -> void:
 	g("7777cd","6666b5",[-120,360,112,319,225,336,500,305,715,375,1031,256,1382,336,1750,271,1750,503,-120,503])
@@ -186,7 +186,7 @@ func _arcade() -> void:
 
 func _palm(x:float,y:float,s:float,angle:float) -> void:
 	var ink := "1b215b"
-	draw_set_transform(V(x,y),angle,Vector2.ONE*s)
+	place(V(x,y),angle,Vector2.ONE*s)
 	p(ink,[-15,7,-14,-56,-8,-112,5,-154,12,-163,2,-102,1,-48,3,7])
 	dot(ink,8.,-151.,13.)
 	for j in 8:
@@ -196,5 +196,5 @@ func _palm(x:float,y:float,s:float,angle:float) -> void:
 		var a := PackedVector2Array()
 		var leaf := pts([0,0,21,-17,51,-22,69,-18,96,1,70,-8,79,-2,55,-8,61,-3,43,-8,49,-2,32,-6,38,-1,19,-4])
 		for pt in leaf:a.append(V(8,-151)+pt.rotated(rot)*V(f,1.)*length)
-		draw_colored_polygon(a,Color(ink))
-	draw_set_transform(Vector2.ZERO)
+		fill_shape(a,Color(ink))
+	place(Vector2.ZERO)

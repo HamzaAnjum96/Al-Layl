@@ -1,28 +1,32 @@
 # Al Layl
 
-A fixed-camera 2D puzzle game set on a moonlit quay. Watch the carrier, the people crossing your sightline and the escape routes. The first shot alerts the crowd. How they react depends on where they are and what is still standing.
+Three fixed-camera 2D puzzles about a courier, a sealed letter and a city under watch. A well-timed distraction can get someone across a rooftop. A single broken chain can change the route of an entire chase.
 
 ## Play
 
-Open `project.godot` in Godot 4.6.1 and press F5. Use the arrows in the upper right to switch contracts, then **Begin**. The briefing holds the mission clock. After launch, the exchange runs on its own.
+Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are seven to discover.
 
 | Contract | Objective |
 | --- | --- |
 | The Last Ferry | Prevent the sealed letter from leaving the quay. Everyone must survive. |
 | Blackout | Wait for the buyer to take the letter, then darken both sides of the arch. Keep the letter intact. |
+| The Crossing | Guide the runner across the rooftops. He freezes under a beam. Intervene before the exposure meter fills. |
 
 | Control | Touch | Desktop |
 | --- | --- | --- |
 | Aim | Tap the scene or drag | Click, drag or use arrow keys |
-| Zoom | Tap the dial to cycle 1×, 2× and 4× | Z, right click or wheel |
+| Zoom | Pinch or tap the dial for 1×, 2× and 4× | Z, right click or wheel |
 | Shoot | Large crosshair, also usable with a second finger | Space or Enter |
+| Skip the quiet approach in Blackout | To handoff | F |
 | Pause | Objective, pause icon or Android Back | P or Escape |
 | Replay or mute | Pause menu | R or M |
-| Change mission | Missions, then side arrows | Left and right arrows during briefing |
+| Change mission | Contracts or the side arrows | Left and right arrows during briefing |
 
-Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Missions** ask before discarding a paused attempt.
+Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Contracts** ask before discarding a paused attempt.
 
-Completed solutions and the mute setting persist locally. No account or network connection is needed.
+A red cross warns that a person is in the line of fire. The trigger still works. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
+
+After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions and mute locally. On the next launch it opens the first uncleared contract, or the book if all three are clear. No account or network connection is needed.
 
 ## Make a mission
 
@@ -37,7 +41,7 @@ godot --headless --script tests/check.gd
 godot --resolution 1600x900 --script tests/screen.gd
 ```
 
-The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and moving car door at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming in two situations, with cargo in free fall and with rain falling over one broken lamp. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command. Both suites disable writes to player progress.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and moving car door at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all seven paths through the same UI a player uses. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command. Both suites disable writes to player progress.
 
 ## Android
 
@@ -53,7 +57,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Artwork and audio
 
-The skyline, weather, props and lighting are layered Godot scenes. The five performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.
+The skyline, weather, props and lighting are layered Godot scenes. Repeated static shapes use [indexed vector batches](src/batch/plane.gd) so zoom preserves their outlines. The five performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.
 
 The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py` and `python3 tools/foley.py` with NumPy, SciPy and FFmpeg to regenerate them.
 

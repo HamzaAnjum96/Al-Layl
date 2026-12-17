@@ -149,13 +149,15 @@ func patrol() -> void:
 func hear(at: Vector2, left: Vector2, right: Vector2) -> void:
 	var first := reaction < 0.
 	danger = at
-	if first or position.distance_to(at) < 310. or job == "watch":
+	# Test the whole silhouette. Firing at the sky directly above a
+	# runner should never make them reverse back into the crowd.
+	var nearest := Vector2(position.x,clampf(at.y,position.y-194.*scale.y,position.y))
+	var nearby := nearest.distance_to(at)
+	if first or nearby < 255.:
 		reaction = 0.
-	if first:
-		_flee_to = shelter
-		if fallback.is_empty() or job in ["deliver","receive"]:
-			_flee_to = left if at.x >= position.x else right
-	elif absf(position.x - at.x) < 200. and job != "watch":
+	if first: _flee_to = shelter
+	var choose_exit := first and (fallback.is_empty() or job in ["deliver","receive"])
+	if job != "watch" and (choose_exit or nearby < 184.):
 		_flee_to = left if at.x >= position.x else right
 
 func flee() -> void:

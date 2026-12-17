@@ -1,11 +1,16 @@
 extends Node
-## The score, water, rain and pursuit pulse have independent loop lengths.
+## The continuous score, location ambience, rain and pursuit pulse run independently.
 ## A local bus limits simultaneous impacts without changing the master mix.
 const OUD := preload("res://audio/oud.ogg")
+const WIND := preload("res://audio/wind.ogg")
 const HARBOR := preload("res://audio/harbor.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const CUES := {
+	"ready": preload("res://audio/ready.ogg"),
+	"seal": preload("res://audio/seal.ogg"),
+	"detected": preload("res://audio/detected.ogg"),
+	"blackout": preload("res://audio/blackout.ogg"),
 	"step": preload("res://audio/step.ogg"),
 	"engine": preload("res://audio/engine.ogg"),
 	"spill": preload("res://audio/spill.ogg"),
@@ -29,15 +34,29 @@ const CUES := {
 	"body": preload("res://audio/body.ogg"),
 	"click": preload("res://audio/click.ogg"),
 }
-const STEPS := [
-	CUES["step"], preload("res://audio/step2.ogg"), preload("res://audio/step3.ogg")
-]
+const STEPS := [CUES["step"], preload("res://audio/step2.ogg"), preload("res://audio/step3.ogg")]
 const VOICES := 8
-const FOOT_VOICES := 4
+const FOOT_VOICES := 3
+# One dedicated channel lets the ending ring underneath controls and debris.
+const RESULT_VOICE := VOICES + FOOT_VOICES
+const FIXED_PITCH := ["win", "lose", "click", "scope", "fade", "ready", "seal", "detected"]
+const LEVELS := {
+	"glass": -2.,
+	"crate": -1.5,
+	"pot": -1.,
+	"bolt": 2.,
+	"scope": 2.,
+	"engine": 2.,
+	"cloth": 2.,
+	"seal": 1.5,
+	"click": 2.,
+	"water": -1.5,
+	"fade": -2.
+}
 
 var _bus: StringName
 var _music: AudioStreamPlayer
-var _water: AudioStreamPlayer
+var _location: AudioStreamPlayer
 var _drums: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _wet := false
@@ -52,7 +71,12 @@ var _pursuit := false
 var _fade := 0.
 var _tension := 0.
 var _duck := 0.
+var _entry := 0.
+var _resolve := 0.
+var _pulse_bar := 0
+var _last_sole := -1
 var _rng := RandomNumberGenerator.new()
+
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
@@ -65,21 +89,20 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(index, limiter)
 	AudioServer.set_bus_mute(index, _muted)
 	_music = _bed(OUD)
-	_water = _bed(HARBOR)
+	_location = _bed(HARBOR)
 	_drums = _bed(PURSUIT)
 	_rain = _bed(RAIN)
 	# Frequent footsteps must never replace a shot tail or a result cue.
-	for i in VOICES + FOOT_VOICES:
+	for i in RESULT_VOICE + 1:
 		var player := AudioStreamPlayer2D.new()
 		player.attenuation = 0.
 		player.max_distance = 32768.
-		# Centre-panned 2D voices lose 6 dB versus the stereo beds.
-		player.volume_db = 4.25 if i<VOICES else 5.5
 		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		player.bus = _bus
 		_effects.append(player)
 		add_child(player)
 	set_process(false)
+
 
 func _bed(track: AudioStream) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
@@ -90,6 +113,7 @@ func _bed(track: AudioStream) -> AudioStreamPlayer:
 	add_child(player)
 	return player
 
+
 # Release playback on the first gesture, including in a web build.
 func unseal() -> void:
 	if _started:
@@ -98,13 +122,30 @@ func unseal() -> void:
 	_open_beds()
 	set_process(true)
 
+
 func _open_beds() -> void:
-	for bed in [_music, _water]:
-		bed.play()
+	for bed in [_music, _location]:
+		if not bed.playing:
+			bed.play()
 		bed.stream_paused = _paused or _muted
 	if _wet:
 		_rain.play()
 		_rain.stream_paused = _paused or _muted
+
+
+## A location change reuses the same ambient voice and never starts the score twice.
+func set_rooftop(active: bool) -> void:
+	var track := WIND if active else HARBOR
+	if _location.stream == track:
+		return
+	_location.stop()
+	_location.volume_db = -80.
+	_location.stream = track
+	_entry = 0.
+	if _started:
+		_location.play()
+		_location.stream_paused = _paused or _muted
+
 
 ## A mission can request rain before the browser's first touch unlocks audio.
 func set_rain(enabled: bool) -> void:
@@ -120,31 +161,39 @@ func set_rain(enabled: bool) -> void:
 		_rain.stop()
 		_rain.volume_db = -80.
 
+
 func _process(delta: float) -> void:
 	if _paused or _muted:
 		return
 	_fade = move_toward(_fade, 1., delta * 2.8)
+	_entry = move_toward(_entry, 1., delta * 2.3)
+	_resolve = move_toward(_resolve, 1. if _ended else 0., delta * 4.7)
 	_duck = move_toward(_duck, 0., delta * 1.23)
 	var run := _pursuit and not _ended
 	if run and not _drums.playing:
-		_drums.play()
-	_tension = move_toward(_tension, 1. if run else 0., delta * (2.25 if run else 1.4))
+		# Start on a different stable two-bar phrase each pursuit (8 × 220 ms).
+		_drums.play(_pulse_bar * 1.76)
+		_pulse_bar = (_pulse_bar + 2) % 8
+	_tension = move_toward(_tension, 1. if run else 0., delta * (3.3 if run else 3.8))
 	if _tension == 0. and _drums.playing:
 		_drums.stop()
 	# Leave a short gap in the music for the report and its first returns.
 	var gain := linear_to_db(maxf(_fade, .0001))
-	_music.volume_db = gain - 21.*_tension - 6.*_duck - (15. if _ended else 0.)
-	var ambient := gain - 3.*_tension - 3.*_duck
-	_water.volume_db = ambient - (4. if _wet else 1.)
+	_music.volume_db = gain - 17. * _tension - 7. * _duck - 16. * _resolve
+	var ambient := linear_to_db(maxf(_entry, .0001)) - 2. * _tension - 4. * _duck - 3. * _resolve
+	_location.volume_db = ambient - (4. if _wet else 1.)
 	if _wet:
-		_rain.volume_db = ambient + 1.5
-	_drums.volume_db = linear_to_db(maxf(_tension*_fade, .0001)) - 1.7 - 4.*_duck
+		_rain.volume_db = ambient + .6
+	_drums.volume_db = linear_to_db(maxf(_tension * _fade, .0001)) - 1.7 - 4. * _duck
+
 
 func play(cue: String, pan := 0.) -> void:
 	if not _started or not CUES.has(cue):
 		return
 	if cue == "shot":
 		_duck = 1.
+	elif cue == "detected":
+		_duck = maxf(_duck, .63)
 	elif cue == "win" or cue == "lose":
 		_ended = true
 		_pursuit = false
@@ -152,11 +201,14 @@ func play(cue: String, pan := 0.) -> void:
 		return
 	var voice := _next
 	var sample: AudioStream = CUES[cue]
-	if cue == "step":
+	if cue in ["win", "lose"]:
+		voice = RESULT_VOICE
+	elif cue == "step":
 		if _ended:
 			return
 		voice = VOICES + _step % FOOT_VOICES
-		sample = STEPS[_step % STEPS.size()]
+		_last_sole = (_last_sole + _rng.randi_range(1, STEPS.size() - 1)) % STEPS.size()
+		sample = STEPS[_last_sole]
 		_step += 1
 	else:
 		_next = (_next + 1) % VOICES
@@ -166,16 +218,23 @@ func play(cue: String, pan := 0.) -> void:
 	var p := view.get_center() + Vector2.RIGHT * clampf(pan, -1., 1.) * view.size.x * .46
 	player.global_position = player.get_canvas_transform().affine_inverse() * p
 	player.stream = sample
-	player.pitch_scale = 1. if cue in ["win","lose","click","scope","fade"] else _rng.randf_range(.96,1.045)
+	# Centre-panned 2D voices lose 6 dB versus the stereo beds.
+	player.volume_db = 4.25 + float(LEVELS.get(cue, 0.))
+	if cue == "step":
+		player.volume_db = _rng.randf_range(4.2, 6.5)
+	player.pitch_scale = 1. if cue in FIXED_PITCH else _rng.randf_range(.96, 1.045)
 	player.stream_paused = false
 	player.play()
+
 
 func chase(active: bool) -> void:
 	_pursuit = active
 
+
 func pause_scene(active: bool) -> void:
 	_paused = active
 	_hold()
+
 
 func mute(active: bool) -> void:
 	_muted = active
@@ -183,10 +242,11 @@ func mute(active: bool) -> void:
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(_bus), active)
 		_hold()
 
+
 func _hold() -> void:
 	if not _started:
 		return
-	for bed in [_music, _water, _drums, _rain]:
+	for bed in [_music, _location, _drums, _rain]:
 		bed.stream_paused = _paused or _muted
 	for player in _effects:
 		if _muted:
@@ -195,8 +255,11 @@ func _hold() -> void:
 		else:
 			player.stream_paused = _paused
 
-func _stop_tracks() -> void:
-	for bed in [_music, _water, _drums, _rain]:
+
+func _stop_tracks(keep_score := false) -> void:
+	for bed in [_music, _location, _drums, _rain]:
+		if keep_score and bed == _music:
+			continue
 		bed.stop()
 		bed.stream_paused = false
 		bed.volume_db = -80.
@@ -205,20 +268,23 @@ func _stop_tracks() -> void:
 		player.stream_paused = false
 		player.stream = null
 
+
 func reset() -> void:
-	# Keep the device's audio unlock and player mute choice across missions.
-	_stop_tracks()
+	# Replays continue through the score instead of repeating its first phrase.
+	_stop_tracks(true)
+	_location.stream = HARBOR
+	_entry = 0.
 	_wet = false
 	_paused = false
 	_pursuit = false
 	_ended = false
 	_duck = 0.
 	_tension = 0.
-	_fade = 0.
 	_next = 0
 	_step = 0
 	if _started:
 		_open_beds()
+
 
 func _exit_tree() -> void:
 	_stop_tracks()

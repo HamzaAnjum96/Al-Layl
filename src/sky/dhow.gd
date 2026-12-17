@@ -1,5 +1,5 @@
 @tool
-extends "res://src/ink.gd"
+extends "res://src/batch/plane.gd"
 ## A moored dhow with two cuttable stays. All positions, impact contours,
 ## furling, and loose cable motion are local to this moving node.
 const TAR := "10132e"
@@ -118,7 +118,7 @@ func strike(local:Vector2) -> String:
 	queue_redraw()
 	return surface
 
-func _draw() -> void:
+func _paint_plane() -> void:
 	# Waterline and far side of the hull.
 	p("1e2d6e",[164,537,232,532,485,532,532,534,482,537,358,535])
 	p("6e9cf9",[322,534,472,531,496,534,431,535])
@@ -128,6 +128,7 @@ func _draw() -> void:
 
 	if released<0.:
 		l(TAR,[248,471,283,397],1.55)
+	_flush()
 	_cord(AFT)
 	_cord(BOW)
 	p("202145",[322,308,327,306,342,486,331,486])
@@ -144,14 +145,14 @@ func _draw() -> void:
 	_cabin()
 	_hull()
 	for h in holes:
-		draw_set_transform(h)
+		place(h)
 		p("be6945",[-12,-3,-6,-4,-11,-8,5,-5,13,8,4,6,-2,9,-5,4])
 		p(TAR,[-8,-2,3,-4,7,2,-1,7,-4,2])
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 
 func _lateen() -> void:
 	var rig := _rig()
-	draw_set_transform_matrix(rig)
+	place_matrix(rig)
 	l(TAR,[177,473,425,286],3.8)
 	l("b4cffb",[178,471,425,285],1.36)
 	g("c5d4fe","6875c9",SAIL)
@@ -168,17 +169,17 @@ func _lateen() -> void:
 
 	p("edf5ff",[228,450,256,439,204,460])
 	if lantern_on:
-		draw_polygon(pts([224,457,375,372,352,434,313,440,257,450]),PackedColorArray([
+		shade_shape(pts([224,457,375,372,352,434,313,440,257,450]),PackedColorArray([
 			Color("ffda9500"),Color("ffda9500"),Color("ffc475e4"),
 			Color("ffc47566"),Color("ffc47527")]))
 		p("fff0a8",[316,440,352,429,352,434])
 	else:p("cadbfc",[316,440,352,429,352,434])
 	l("ffe7b7" if lantern_on else "ceccff",[194,464,257,450,313,440,352,434],1.35)
 	for h in sail_holes:
-		draw_set_transform_matrix(rig.translated_local(h))
+		place_matrix(rig.translated_local(h))
 		p("e9eaff",[-15,-2,-6,-4,-10,-9,5,-5,13,8,4,6,-2,12,-5,4])
 		p("2d3481",[-8,-2,3,-4,7,2,-1,7,-4,2])
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 
 func _cabin() -> void:
 	var light := "f5a053" if lantern_on else "515db1"

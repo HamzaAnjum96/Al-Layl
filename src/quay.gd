@@ -1,5 +1,5 @@
 @tool
-extends "res://src/ink.gd"
+extends "res://src/batch/plane.gd"
 ## Static scenery. No per-frame rebuild. Lighting that can be extinguished
 ## lives with its emitter in the interactive prop scene.
 @export_group("Masonry")
@@ -32,7 +32,7 @@ func set_power(market_power:float,gate_power:float) -> void:
 		material.set_shader_parameter("market",market_power)
 		material.set_shader_parameter("gate",gate_power)
 
-func _draw() -> void:
+func _paint_plane() -> void:
 	market()
 	gate()
 	deck()
@@ -62,7 +62,7 @@ func opening(cx:float,top:float,w:float,h:float,floor_y:float,c:Variant,d:Varian
 	contour.append(V(cx-w*.405,floor_y))
 	var colors := PackedColorArray()
 	for v in contour:colors.append(paint(c).lerp(paint(d),(v.y-top)/(floor_y-top)))
-	draw_polygon(contour,colors)
+	shade_shape(contour,colors)
 
 func market() -> void:
 	# Smaller market stair beside the main arcade.
@@ -136,18 +136,18 @@ func gate() -> void:
 	opening(1269,295,272,230,654,"7d3551","f38649")
 	opening(1279,310,248,215,654,"bf4340",gate_light)
 	var edge := crown(1262,255,323,267)
-	draw_polyline(edge,Color("a08cbe"),2.2,true)
+	stroke(edge,Color("a08cbe"),2.2)
 	var steps := 42
 	var curve := Curve2D.new()
 	for pt in edge:curve.add_point(pt)
 	for j in steps:
 		var s := (j+.5)*curve.get_baked_length()/steps
 		var q := curve.sample_baked_with_rotation(s)
-		draw_set_transform(q.origin,q.get_rotation())
+		place(q.origin,q.get_rotation())
 		p("645c9c",[-7,0,0,-7,7,0,0,7])
 		p("b7a6c3",[-4,0,0,-4,4,0,0,4])
 		if j%3==1:dot("ffd191",0,0,2.5)
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 	for x in [1123,1401]:
 		p("191740",[x-17,521,x+17,521,x+17,542,x+12,548,x+12,645,x-13,645,x-13,547,x-17,542])
 		box("6a5594",x-17,521,34,5)
@@ -269,10 +269,10 @@ func deck() -> void:
 	l("30275866",[-9,726,1608,685],2.)
 	l("decef64d",[13,728,1084,701],1.6)
 	for start in [Vector2(279,730),V(534,702),V(835,745),V(1140,706),V(695,659),V(1100,685),V(82,749)]:
-		draw_set_transform(start,-.04)
+		place(start,-.04)
 		p("cad8ff69",[0,0,101,0,48,3,10,5])
 		p("ebd7f15c",[14,7,24,6,41,7,17,9])
-		draw_set_transform(Vector2.ZERO)
+		place(Vector2.ZERO)
 	# Steps down to the near pier. A bold, uninterrupted bevel keeps the
 	# silhouettes of feet readable against the stone.
 	p("32306d",[-20,792,399,779,1008,740,1649,708,1663,747,1013,757,309,806,-15,815])
@@ -289,7 +289,7 @@ func deck() -> void:
 		l("121134",[x,y+35,x+99,y+69,x+186,y+77],12.)
 
 func gantry() -> void:
-	draw_set_transform(cable_origin-V(1414,139))
+	place(cable_origin-V(1414,139))
 	# Oak gantry, cool rim and a warm bounce from the arch.
 	p("0c0d26",[1413,671,1415,137,1468,132,1465,666])
 	p("332354",[1414,668,1414,138,1434,144,1433,669])
@@ -313,7 +313,7 @@ func gantry() -> void:
 	box("100f2d",1395,625,93,45)
 	p("332452",[1395,625,1439,622,1439,670,1395,670])
 	l("905566",[1395,625,1438,622],2.)
-	draw_set_transform(Vector2.ZERO)
+	place(Vector2.ZERO)
 
 func brackets() -> void:
 	p("0e102d",[-24,684,-10,152,23,157,49,681])

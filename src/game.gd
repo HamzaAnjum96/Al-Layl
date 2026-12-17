@@ -40,6 +40,14 @@ var solutions: Dictionary = {}
 var record: Dictionary = {}
 var selection := 0
 var preview := false
+var ledger_open := false:
+	set(value):
+		ledger_open = value
+		book_age = 0.
+var book_age := 0.
+var page := 0
+var discovered := false
+var _seeking := false
 var readying := true
 var paused := false
 var pending_action := ""
@@ -56,6 +64,14 @@ var message := ""
 var message_time := 0.
 var last_impact := Vector2.ZERO
 var last_kind := ""
+var sight := ""
+var flash_left := 0.
+var resisted := 0.
+var highlight := 0.
+var limit := 0.
+var brief_time := 0.
+var _can_inspect := false
+var _danger := false
 var result: String:
 	get:
 		return session.outcome.id if session and session.outcome else ""
@@ -87,9 +103,21 @@ func _ready() -> void:
 	if persistent:
 		muted = profile.restore(catalog, record)
 		sound.mute(muted)
+	var completed := false
 	if not preview:
+		# The next open contract is the landing page on a return visit.
+		# A finished campaign opens the route book instead.
+		if persistent:
+			completed = true
+			for i in catalog.size():
+				if record.get(catalog[i].id, {}).is_empty():
+					selection = i
+					completed = false
+					break
 		contract = catalog[selection]
 	load_contract(contract, not preview)
+	if completed:
+		ledger_open = true
 
 
 func load_contract(definition: Contract, briefing := true) -> void:
@@ -103,6 +131,8 @@ func load_contract(definition: Contract, briefing := true) -> void:
 	contract = definition
 	stage = contract.stage.instantiate()
 	$World.add_child(stage)
+	_can_inspect = stage.has_method("sight")
+	_danger = stage.has_method("exposure_fraction")
 	stage.fact.connect(_on_fact)
 	stage.impact.connect(_land)
 	stage.cue.connect(_cue)
@@ -116,6 +146,16 @@ func reset(briefing := false) -> void:
 	if paused:
 		pause(false)
 	pending_action = ""
+	ledger_open = false
+	discovered = false
+	brief_time = 0.
+	sight = ""
+	resisted = 0.
+	highlight = 0.
+	flash_left = 0.
+	limit = contract.deadline
+	if stage.has_method("quiet_deadline"):
+		limit = minf(limit, stage.quiet_deadline())
 	session = RoundSession.new(contract)
 	session.ended.connect(_outcome)
 	time = 0.
@@ -133,12 +173,13 @@ func reset(briefing := false) -> void:
 	controls.clear()
 	sound.reset()
 	sound.set_rain(stage.rain)
+	sound.set_rooftop(contract.motif == "sun")
 	stage.start()
 	_process(0.)
 
 
 func start() -> void:
-	if not readying:
+	if not readying or ledger_open:
 		return
 	readying = false
 	controls.clear()
@@ -149,9 +190,15 @@ func start() -> void:
 
 func _on_fact(key: String, value: bool) -> void:
 	session.flag(key, value)
+	if value and key == "passed" and contract.skip_to > 0. and not session.outcome:
+		highlight = 1.2
+		if not _seeking:
+			sound.play("ready")
 
 
 func _cue(kind: String, at: Vector2) -> void:
+	if _seeking:
+		return
 	sound.play(kind, at.x / MID.x - 1.)
 
 
@@ -171,6 +218,7 @@ func vibrate(ms: int) -> void:
 
 func _outcome(rule) -> void:
 	if rule.success:
+		discovered = not solutions.has(rule.id)
 		solutions[rule.id] = true
 		if persistent:
 			profile.save(muted, record)
@@ -186,8 +234,14 @@ func won() -> bool:
 
 
 func fire(at: Vector2) -> String:
-	if paused or readying or not session.ready_to_fire():
+	if paused or readying or session.outcome:
 		return ""
+	if not session.ready_to_fire():
+		if cooldown > 0. and rounds > 0:
+			resisted = minf(cooldown, .28)
+			hud.queue_redraw()
+		return ""
+	flash_left = .32
 	shake = 1.
 	sound.play("shot")
 	vibrate(21)
@@ -215,17 +269,28 @@ func _process(delta: float) -> void:
 	var dt := frame
 	if not readying:
 		lead = minf(1., lead + frame * 2.3)
+	if ledger_open:
+		book_age += dt
+		brief_time += dt
+		hud.queue_redraw()
+		return
 	if readying:
+		brief_time += dt
 		stage.offset += dt
 		stage.idle(dt, stage.offset)
 	elif not result.is_empty():
 		finish += dt
-		if finish > .5:
+		if discovered and finish >= .59 and finish - dt < .59:
+			sound.play("seal")
+		if finish > .55:
 			power = 1
 		if finish >= 2.2:
 			stage.offset += dt
 			stage.aftermath(dt, stage.clock + stage.offset)
 		else:
+			# Give paper fragments time to separate before pulling the scope back.
+			if last_kind == "paper" and finish < .55:
+				dt *= .48
 			stage.advance(dt)
 	else:
 		# The scope buys a moment for a precise shot at a moving object.
@@ -243,6 +308,9 @@ func _process(delta: float) -> void:
 		if not arrows.is_zero_approx():
 			aim = (aim + arrows * frame * 451. / zoom).clamp(Vector2.ZERO, SIZE)
 	time += dt
+	resisted = maxf(0., resisted - frame)
+	highlight = maxf(0., highlight - frame)
+	flash_left = maxf(0., flash_left - frame)
 	shake = maxf(0., shake - frame * 3.9)
 	message_time = maxf(0., message_time - frame)
 	zoom = lerpf(zoom, power, 1. - exp(-frame * 14.))
@@ -257,6 +325,7 @@ func _process(delta: float) -> void:
 
 func refresh() -> void:
 	stage.present(drift)
+	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	var bound := MID / zoom
 	var centre := aim.clamp(bound, SIZE - bound)
 	$World.scale = Vector2.ONE * zoom
@@ -321,7 +390,11 @@ func _exit_tree() -> void:
 
 
 func _back() -> void:
-	if pending_action != "":
+	if ledger_open:
+		ledger_open = false
+		controls.clear()
+		hud.queue_redraw()
+	elif pending_action != "":
 		pending_action = ""
 		controls.clear()
 		hud.queue_redraw()
@@ -343,6 +416,45 @@ func _notification(what: int) -> void:
 		_back()
 
 
+func can_skip() -> bool:
+	return (
+		not readying
+		and not paused
+		and not session.outcome
+		and session.shots.is_empty()
+		and session.elapsed < contract.skip_to - .35
+	)
+
+
+func _skip() -> void:
+	if not can_skip():
+		return
+	# Advance through the same rules and actors. Skipping must never reset a
+	# route, fire a shot, or mark "passed" before an actual transfer.
+	_seeking = true
+	while session.elapsed < contract.skip_to - .00001 and not session.outcome:
+		var dt := minf(contract.skip_to - session.elapsed, 1. / 30.)
+		stage.advance(dt)
+		session.advance(dt, stage.pending)
+		time += dt
+	_seeking = false
+	lead = 1.
+	sound.play("cloth")
+	refresh()
+
+
+func exposure() -> float:
+	return clampf(stage.exposure_fraction(), 0., 1.) if _danger else 0.
+
+
+func pick(index: int) -> void:
+	if preview or not readying or index < 0 or index >= catalog.size():
+		return
+	selection = index
+	load_contract(catalog[index])
+	sound.play("click")
+
+
 func command(cmd: String) -> void:
 	if paused:
 		# A tap on a navigation action can never discard the current round.
@@ -355,17 +467,41 @@ func command(cmd: String) -> void:
 			pause(false)
 		elif cmd not in ["pause", "mute"]:
 			return
+	if cmd.begins_with("pick_") and ledger_open:
+		pick(int(cmd.get_slice("_", 1)))
+		return
 	match cmd:
+		"book":
+			if preview:
+				return
+			if not readying:
+				reset(true)
+			ledger_open = not ledger_open
+			page = floori(selection / 3.)
+			controls.clear()
+			sound.play("click")
+			hud.queue_redraw()
+		"skip":
+			_skip()
 		"start":
 			start()
 		"pause":
 			pause(not paused)
 		"replay":
 			reset()
+		"briefing":
+			reset(true)
+			sound.play("click")
 		"brief":
 			reset(true)
+			ledger_open = not preview
+			page = floori(selection / 3.)
 		"next", "prev":
-			if not preview:
+			if ledger_open:
+				book_age = 0.
+				page = posmod(page + (1 if cmd == "next" else -1), ceili(catalog.size() / 3.))
+				hud.queue_redraw()
+			elif not preview:
 				selection = posmod(selection + (1 if cmd == "next" else -1), catalog.size())
 				load_contract(catalog[selection])
 		"zoom":

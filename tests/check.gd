@@ -29,6 +29,7 @@ func run() -> void:
 	parked = game.stage.car.position
 	test_letter()
 	test_motion()
+	test_reaction()
 	test_innocents()
 	test_escape()
 	test_exits()
@@ -38,6 +39,8 @@ func run() -> void:
 	test_boat()
 	test_missions()
 	test_workshop()
+	test_crossing()
+	test_cutoff()
 	game.sound.mute(true)
 	game.queue_free()
 	for frame in 6:
@@ -375,7 +378,7 @@ func test_missions() -> void:
 	check(game.stage.crowd.interrupted, "Carrier slips and drops evidence")
 	check(game.session.facts.get("dropped", false), "Floor pickup signals a real drop")
 	shoot(game.stage.crowd.letter, "paper")
-	check(game.won(), "Shoot the spilled letter")
+	check(game.won() and game.result == "spill", "Shoot the spilled letter")
 	for mission in game.catalog:
 		check(mission.validate().is_empty(), mission.title + " authoring validation")
 	var custom = game.contract.duplicate(true)
@@ -418,7 +421,7 @@ func test_missions() -> void:
 	tick(65)
 	shoot(Vector2(1457, 515), "rope")
 	tick(75)
-	check(game.result == "dark", "Suspensions also count")
+	check(game.result == "chains" and game.won(), "Cutting both chains earns a second solution")
 
 
 func test_workshop() -> void:
@@ -504,3 +507,99 @@ func test_motion() -> void:
 			check(peak < (1200. if alarm else 600.), "Continuous wrist motion at %d Hz" % hz)
 	cast.queue_free()
 	car.queue_free()
+
+
+func test_reaction() -> void:
+	restart()
+	var crowd = game.stage.crowd
+	var post = crowd.post
+	check(not post.visible and game.stage.sight(crowd.letter) != "paper", "Seal is concealed")
+	tick(129)
+	check(post.visible and post.scale.x < 1., "Envelope turns out of the sash")
+	var tip: Vector2 = post.transform * Vector2(-17, 11)
+	check(game.stage.sight(tip) == "paper" and crowd.panic < 0., "Aiming never starts chase")
+	shoot(tip, "paper")
+	restart()
+	shoot(Vector2(916, 221), "rope")
+	check(game.stage.pending, "Wait for falling oranges")
+	tick(155)
+	check(crowd.loose and not game.stage.pending, "Loose envelope after spill")
+	var floor_point: Vector2 = crowd.letter
+	tick(40)
+	check(crowd.letter.is_equal_approx(floor_point), "Letter stays on pavement until pickup")
+	tick(17)
+	check(
+		not crowd.loose and crowd.letter.distance_to(crowd.actors[0].hand_point(19.)) < .1,
+		"Grip the envelope before lifting"
+	)
+	tick(30)
+	shoot(crowd.letter, "paper")
+	check(game.result == "paper", "Recovering the envelope closes the spill solution")
+	restart()
+	tick(1125)
+	shoot(CABLE, "rope")
+	check(game.result == "escaped", "A late hoist cut cannot reverse a completed crossing")
+
+
+func test_crossing() -> void:
+	game.load_contract(load("res://missions/crossing.tres"))
+	var stage = game.stage
+	tick(254)
+	check(stage.clock == 0. and stage.exposure_fraction() == 0., "Watchlights wait for launch")
+	game.start()
+	tick(186)
+	check(stage.left.locked and stage.exposure_fraction() > 0., "First beam catches the courier")
+	tick(72)
+	check(game.result == "spotted", "Active beam catches an unprotected courier")
+	game.reset()
+	check(
+		stage.sight(stage.runner.position - Vector2(0, 110)) == "body", "Sight warns on the courier"
+	)
+	shoot(stage.runner.position - Vector2(0, 110), "body")
+	check(game.result == "injured", "Protect the runner")
+	game.reset()
+	tick(182)
+	shoot(stage.left.position, "lamp")
+	tick(80)
+	check(stage.exposure_fraction() == 0., "Cut light releases the courier")
+	shoot(stage.right.position, "lamp")
+	tick(290)
+	check(game.result == "safe", "Crossing through broken lights")
+	game.reset()
+	shoot(Vector2(510, 168), "rope")
+	tick(100)
+	shoot(Vector2(1120, 136), "rope")
+	tick(382)
+	check(
+		stage.left.off and stage.right.off and game.result == "safe", "Both suspended lights drop"
+	)
+	game.reset()
+	tick(155)
+	shoot(Vector2(225, 634), "pot")
+	tick(192)
+	shoot(Vector2(826, 642), "pot")
+	tick(204)
+	check(
+		not stage.left.off and not stage.right.off and game.result == "ghost", "Divert both beams"
+	)
+	check(game.solutions.size() == 2, "Discover both rooftop paths")
+
+
+func test_cutoff() -> void:
+	var contract = game.catalog[0].duplicate(true)
+	contract.deadline = .79
+	contract.id = "deadline"
+	game.load_contract(contract, false)
+	check(game.limit == contract.deadline, "Use shorter authored deadline")
+	shoot(WHEEL, "wheel")
+	tick(42)
+	shoot(CABLE, "rope")
+	tick(8)
+	check(game.result == "" and game.stage.pending, "Committed shot still falling at deadline")
+	tick(35)
+	check(game.result == "trapped", "Last legal action receives full credit")
+	var trial = game.RoundSession.new(contract)
+	trial.advance(.8, true)
+	check(not trial.ready_to_fire(), "No extra shot while waiting on physics")
+	trial.advance(2., true)
+	check(trial.outcome.id == "timeout", "A stuck prop cannot stop the clock forever")

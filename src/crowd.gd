@@ -40,6 +40,10 @@ var letter: Vector2:
 var tilt: float:
 	get: return post.rotation
 var visible_letter := true
+var loose: bool:
+	get: return _spill_age >= 0. and _spill_age < recovery_time - .38
+var past_gate: bool:
+	get: return _under_arch and _owner.position.x >= gate.position.x + jamb_offset
 var _sender
 var _receiver
 var _watch
@@ -49,6 +53,7 @@ var _spill_age := -1.
 var _drop_age := -1.
 var _wound_age := 0.
 var _passing := 0.
+var _drawn := 0.
 var _route_wait := 0.
 var _idle_time := 0.
 var _route_age := 0.
@@ -137,6 +142,8 @@ func reset() -> void:
 	_route_wait = 0.
 	_route_age = 0.
 	_passing = 0.
+	_drawn = 0.
+	_sender.rig.sash = 1.
 	interrupted = false
 	visible_letter = true
 	_mask_exit(false)
@@ -227,7 +234,7 @@ func _quiet() -> void:
 			_set_phase("escaped")
 
 func _hold() -> void:
-	post.position = _owner.hand_point(19.)
+	post.position = _owner.hand_point(19. * _drawn)
 	post.rotation = _owner.direction*(-.112+.037*sin(clock*3.5))
 
 func alarm(at: Vector2) -> void:
@@ -251,7 +258,7 @@ func target(at: Vector2) -> int:
 	var occluded := _under_arch and at.x >= gate.position.x+jamb_offset
 	# The loose letter keeps a world-space transform. Its depth is the
 	# carrier's, so a passer-by between us and the seal can stop a shot.
-	var paper: bool = not occluded and visible_letter and post.hit(letter+(at-letter)/post.scale)
+	var paper: bool = not occluded and visible_letter and post.hit(at)
 	var front := float(_owner.position.y) if paper else -INF
 	var victim := actors.size() if paper else -1
 	for i in actors.size():
@@ -265,17 +272,27 @@ func target(at: Vector2) -> int:
 func spear_at(at: Vector2) -> bool:
 	if not staff.visible or not staff.hit(at): return false
 	spear_hit = true
-	staff.drop()
+	staff.strike(at)
 	return true
 
 func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 	clock = t
 	_car = car
 	for actor in actors: actor.begin_step(dt,t+_idle_time)
+	# The courier first checks the quay. A warning shot makes them pull
+	# the letter from their sash early. Never conceal it again mid-draw.
+	if panic >= 0.: panic += dt
+	if _drawn < 1.:
+		var draw_time := minf(1.98,exchange_time*.47)
+		var ready := minf(draw_time+.44,exchange_time)
+		_drawn = maxf(smoothstep(draw_time,ready,clock),smoothstep(.35,.65,panic))
+		_sender.rig.sash = 1.-_drawn
+		# The page pivots edge-on at the sash, then opens to full width.
+		# Its visible width and hit test use exactly the same transform.
+		post.scale = Vector2(maxf(.01,_drawn),1.)
 	if panic < 0.:
 		_quiet()
 	else:
-		panic += dt
 		for i in actors.size():
 			var actor = actors[i]
 			if i == injured:
@@ -293,7 +310,10 @@ func _finish_step(dt: float) -> void:
 		if panic > _watch.reflex: staff.drop()
 		if not staff.released: staff.held_by(_watch)
 		staff.tick(dt)
-	post.visible = visible_letter and board < SEATED and not escaped
+	if _owner == _sender and _drawn < 1. and _drop_age < 0.:
+		post.position = _owner.hand_point(19. * _drawn)
+		post.rotation = lerpf(-1.19,-.112,_drawn)
+	post.visible = visible_letter and _drawn > .055 and board < SEATED and not escaped
 	for actor in actors:
 		actor.z_index = 2 if actor.position.y > _owner.position.y else 0
 	shadow.queue_redraw()
@@ -301,7 +321,7 @@ func _finish_step(dt: float) -> void:
 func _drop(dt: float) -> void:
 	if _drop_age < 0.:
 		_drop_age = 0.
-		var foot: Vector2 = _owner.position + V(49.*_owner.heading,-9.)
+		var foot: Vector2 = _owner.position + V(49.*_owner.heading,-10.)*_owner.scale
 		post.release(foot)
 		dropped.emit(foot)
 	_drop_age += dt
@@ -310,15 +330,18 @@ func _drop(dt: float) -> void:
 func _slip(dt: float) -> void:
 	interrupted = true
 	_spill_age = maxf(_spill_age,0.)+dt
-	if _spill_age < .42:
+	var pickup := recovery_time-.38
+	if _spill_age >= pickup-.42:
+		_owner.pose("retrieve",(_spill_age-pickup+.42)/.8)
+	elif _spill_age < .42:
 		_owner.pose("startle",_spill_age/.42)
 	else:
 		_owner.pose("duck",smoothstep(.42,.83,_spill_age))
 	_drop(dt)
-	if _spill_age > recovery_time-.38:
-		var reach := smoothstep(recovery_time-.38,recovery_time,_spill_age)
-		post.position = post.position.lerp(_owner.hand_point(19.),reach)
-		post.rotation = lerpf(post.rotation,-.1,reach)
+	# Keep paper on the ground until the fingers close around its edge.
+	if _spill_age >= pickup:
+		post.position = _owner.hand_point(19.)
+		post.rotation = lerp_angle(post.rotation,-.1,smoothstep(pickup,recovery_time,_spill_age))
 	if _spill_age >= recovery_time:
 		_spill_age = -1.
 		_drop_age = -1.
@@ -341,6 +364,15 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 		# same door and seat movement back from its actual position.
 		_board_car(car, maxf(0., board-dt/.68))
 		return
+	if past_gate:
+		# Once behind the far pillar no late impact can pull them back.
+		if _owner.advance(_beyond_gate(),_owner.sprint,"sprint"):
+			_owner.hide()
+			escaped = true
+			_set_phase("escaped")
+		else:
+			_hold()
+		return
 	var route := "trapped" if gate_shut and car.disabled else "car" if gate_shut else "gate"
 	if route != exit:
 		_route_wait = .29 if exit != "" else .71
@@ -359,7 +391,7 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 	var to: Vector2 = car.position+door_offset+BESIDE_DOOR if gate_shut else _beyond_gate()
 	if _route_age < _route_wait:
 		_owner.pose("startle",smoothstep(0.,_route_wait,_route_age))
-		post.position = post.position.lerp(_owner.hand_point(19.),1.-exp(-dt*19.))
+		_hold()
 		return
 	var arrived: bool = board > 0. or _owner.advance(to,_owner.sprint,"sprint")
 	if not arrived:

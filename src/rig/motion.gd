@@ -121,6 +121,23 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			skirt = Vector2(1.-.32*u,1.-.55*u)
 			fold = u
 			hand_shape = OPEN
+		"retrieve":
+			# Brace on the rear palm, reach down, grip, then stand back up.
+			var reach := smoothstep(0.,.50,p)
+			var lift := smoothstep(.525,1.,p)
+			var low := 1.-lift
+			hip = hip.lerp(Vector2(-20.+reach*5.,-47.),low)
+			lean = lerpf(.98+.14*reach,.21,lift)
+			nod = lerpf(1.25+.13*reach,.32,lift)
+			soles[0].x -= 30.*low
+			soles[1].x += 8.*low
+			hands[0] = hands[0].lerp(Vector2(-12,-9),low)
+			hands[1] = Vector2(50,-105).lerp(Vector2(30,-10),reach).lerp(Vector2(60,-106),lift)
+			palms[1] = lerpf(-1.85,1.04,reach)-1.14*lift
+			trim -= .34*low
+			skirt = Vector2(1.-.32*low,1.-.55*low)
+			fold = low
+			hand_shape = OPEN if p < .5 else PINCH
 		"board":
 			# Reach the door latch with the free hand. Keep the letter
 			# close to the chest as the carrier lowers into the seat.

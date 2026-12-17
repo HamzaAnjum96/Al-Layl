@@ -9,13 +9,23 @@ script = ExtResource("2")
 id = "innocent"
 requires = PackedStringArray("shot.body")
 title = "Civilian hit"
-description = "Everyone on the quay must survive."
+description = "Watch the sight. A red cross warns of someone in the way."
+
+[sub_resource type="Resource" id="spill"]
+script = ExtResource("2")
+id = "spill"
+requires = PackedStringArray("letter.loose", "shot.paper")
+title = "Sleight of hand"
+description = "You broke the seal before the carrier could pick it up."
+success = true
+clue = "A basket hangs above the escape route."
 
 [sub_resource type="Resource" id="paper"]
 script = ExtResource("2")
 id = "paper"
 requires = PackedStringArray("shot.paper")
-title = "Letter destroyed"
+title = "Broken seal"
+clue = "Wait for the courier to draw the letter."
 description = "The red seal is gone. No one was hurt."
 success = true
 
@@ -24,6 +34,7 @@ script = ExtResource("2")
 id = "trapped"
 requires = PackedStringArray("car.disabled", "gate.blocked")
 title = "Both exits closed"
+clue = "One exit has wheels. The other has a pulley."
 description = "Stranded at the gate, the carrier dropped the letter."
 success = true
 
@@ -39,7 +50,7 @@ script = ExtResource("2")
 id = "empty"
 requires = PackedStringArray("spent")
 title = "Out of rounds"
-description = "The last shot gave them time to get away."
+description = "Try closing both exits or hit the envelope itself."
 
 [sub_resource type="Resource" id="timeout"]
 script = ExtResource("2")
@@ -67,15 +78,15 @@ description = ""
 [sub_resource type="Resource" id="loose"]
 script = ExtResource("2")
 id = "loose"
-requires = PackedStringArray("dropped")
-title = "Destroy the letter"
+requires = PackedStringArray("letter.loose")
+title = "Hit the loose letter"
 description = ""
 
 [sub_resource type="Resource" id="race"]
 script = ExtResource("2")
 id = "race"
 requires = PackedStringArray("alarm")
-title = "Stop the carrier"
+title = "Stop the letter"
 description = ""
 
 [sub_resource type="Resource" id="escape"]
@@ -96,10 +107,11 @@ description = ""
 script = ExtResource("1")
 id = "last_ferry"
 title = "The Last Ferry"
-objective = "Stop the handoff"
-brief = "Keep the sealed letter on the quay. Spare everyone."
+motif = "letter"
+objective = "Find the red seal"
+brief = "Stop the letter from leaving the quay. Spare everyone."
 stage = ExtResource("3")
 rounds = 3
 deadline = 23.0
-endings = Array[ExtResource("2")]([SubResource("innocent"), SubResource("paper"), SubResource("trapped"), SubResource("escaped"), SubResource("empty"), SubResource("timeout")])
-hints = Array[ExtResource("2")]([SubResource("car"), SubResource("arch"), SubResource("loose"), SubResource("race"), SubResource("escape"), SubResource("seal")])
+endings = Array[ExtResource("2")]([SubResource("innocent"), SubResource("spill"), SubResource("paper"), SubResource("trapped"), SubResource("escaped"), SubResource("empty"), SubResource("timeout")])
+hints = Array[ExtResource("2")]([SubResource("loose"), SubResource("car"), SubResource("arch"), SubResource("race"), SubResource("escape"), SubResource("seal")])

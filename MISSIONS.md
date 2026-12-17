@@ -7,7 +7,7 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 1. Open the **Missions** dock at the left of the Godot editor. If hidden, enable **Al Layl · Mission Workshop** under Project Settings → Plugins.
 2. Select **The Last Ferry** and choose **Duplicate mission**. Enter `dry_dock`. The dock saves `missions/dry_dock.tres` and `missions/dry_dock/stage.tscn`. The copy owns its rules and stage layout. Actor and prop templates stay linked.
 3. Choose **Rules**. In the Inspector set the title to *Dry Dock*, the objective to *Lower the sail*, and the brief to *Cut the dhow's rigging. Spare the crew.* Set Rounds to 2.
-4. Expand **Endings**. Keep the civilian failure first. Change the success rule named `paper` to ID `lowered`, Requires containing only `sail.down`, Success on, title *Sail lowered*, description *The dhow stays in port.* Remove the `trapped` rule. Keep the escape, spent and time failures. Clear **Hints** so the old instructions cannot interrupt the new objective.
+4. Expand **Endings**. Keep the civilian failure first. Change the success rule named `paper` to ID `lowered`, Requires containing only `sail.down`, Success on, title *Sail lowered*, description *The dhow stays in port.* Remove both the `spill` and `trapped` rules. Set the new success clue to *Look at the two lines from the mast.* Keep the escape, spent and time failures. Clear **Hints** so the old instructions cannot interrupt the new objective.
 5. Choose **Stage**. Change `Waterfront/Harbor → Berth` slightly to move the ship. Its sail, stays, deck lamp and hit regions travel with it. Save the scene and resource.
 6. Choose **Playtest**. A hull shot makes a hole. A shot on a diagonal stay lowers the sail and completes the contract. Return to the original mission to check that it still requires the letter or both routes. Editor previews never overwrite saved play progress.
 7. To ship the draft, add its resource to **Catalog** on the root of `main.tscn`. Run F5 to test the briefing and campaign navigation. Keep IDs stable once shipped.
@@ -28,6 +28,19 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 - Set **Door Offset** on People relative to the sedan origin. Cut the hoist before the handoff and watch the carrier board. Repeat with a wheel hit while the door is open. The carrier should step back out.
 - Sample the supplied mission clock for animation and shader parameters. The game pauses the world subtree, but the pause menu still receives input. A shader using global `TIME` would keep moving behind the menu.
 
+## Rooftop escort
+
+Open `missions/crossing/stage.tscn`. Place the Courier, Arch and both light hinges in the same 1600 × 900 space. **Run Delay** controls the departure. **Lock Time** controls how long the runner can stay exposed before the watch spots him. A lamp’s **Phase** shifts its sweep. **Diversion Time** determines how long it looks toward a shattered pot. The same beam geometry drives lighting and detection.
+
+A jar within reach pulls the beam toward the impact. Breaking a lens or its chain removes light from the path. To preserve both routes, play through once with both fixtures intact and again with a fixture disabled. Test with different briefing lengths. A player studying the skyline should see the same challenge after pressing Begin.
+
+## Campaign and timing
+
+- Each success rule has a stable ID. Saved progress is keyed by contract and rule. Give success rules distinct titles and a **Clue** that hints at the route. Put a specific route before a broader one that would also match it.
+- **Motif** selects a drawing for the book and briefing. The shipped options are `letter`, `lantern` and `sun`. The sun also selects the rooftop wind mix. The book paginates after three missions.
+- **Skip To** is an optional time in seconds. **Skip Label** names the button. Use it for a quiet period with no essential player input. The simulation runs every intermediate step with incidental sounds suppressed. The button disappears after a shot. In Blackout the skip lands just before the transfer.
+- A stage can expose a nonmutating `sight(point)` for the reticle, `quiet_deadline()` for a shorter escape clock or `exposure_fraction()` for a danger meter. For physical effects already in motion, set `pending` until they settle. Firing stops at the contract deadline and resolution can wait up to 1.5 seconds for a committed shot.
+
 ## Rules
 
 The first matching ending is final. Order safety failures before wins, then exhaustion and escape. Hints are checked separately. A rule matches when every required fact is true and every excluded fact is absent or false. Use two success rules for two different solutions. Name each rule once per contract.
@@ -41,6 +54,10 @@ The first matching ending is final. Order safety failures before wins, then exha
 | `car.disabled`, `riding` | The engine or a wheel fails, or the carrier is aboard. |
 | `out.market_light`, `out.gate_light` | A lamp breaks directly or after its line is cut. Other lamp names turn into snake case. |
 | `spilled`, `dropped` | Fruit reaches the ground, or the carrier drops the envelope. |
+| `cut.market_light`, `cut.gate_light` | The corresponding suspension was severed. Require both `out.*` facts too if the lamps must hit the ground. |
+| `letter.exposed`, `letter.loose` | The intact envelope is visible, or the carrier has dropped it and has yet to pick it up. |
+| `west.out`, `east.out`, `clear` | A rooftop lamp is down, or both threats have been cleared or passed. |
+| `diversion`, `in.beam`, `detected`, `sheltered` | A jar broke, the runner is exposed, the meter filled, or the runner reached the arch. |
 | `sail.down`, `bunting.cut` | The sail support breaks, or the string of flags is cut. |
 | `spent`, `timeout` | The last shot and pending cargo have resolved, or the contract clock runs out. |
 

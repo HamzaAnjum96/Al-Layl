@@ -70,14 +70,14 @@ def echo(x, amount, decay):
     return out
 
 
-def save(name, x, peak_db, rms_db, wrap=0.):
+def save(name, x, peak_db, rms_db, wrap=0., seamless=False):
     x -= x.mean(axis=0)
     if wrap:
         n = round(wrap*RATE)
         a = np.linspace(0,np.pi/2,n)[:,None]
         x[:n] = np.sin(a)*x[:n] + np.cos(a)*x[-n:]
         x = x[:-n]
-    else:
+    elif not seamless:
         n = min(round(.085*RATE), len(x)//5)
         x[-n:] *= np.linspace(1,0,n)[:,None]
     x *= min(10**(rms_db/20) / x.std(), 10**(peak_db/20) / np.abs(x).max())
@@ -176,7 +176,7 @@ def music():
     # In pursuit the bass pattern pushes forward in groups of three, three, two.
     period = .22
     bars = 16
-    x = blank(period*8*bars+2)
+    x = blank(period*8*bars + 2.)
     keys = [-12,-12,-12,-11,-12,-12,-7,-5,-12,-12,-12,-11,-7,-7,-5,-5]
     stabs = {k:oud(k,muted=True) for k in set(keys+[0,1,4,5,7,8])}
     for b,key in enumerate(keys):
@@ -193,7 +193,11 @@ def music():
             notes = [7,8,7,4] if b%4==1 else [5,4,1,0]
             for j,k in enumerate(notes):
                 add(x,start+period*(j*2+.5),stabs[k],.45,-.24)
-    save("pursuit",echo(x,.267,1.71),-9,-23.5,2)
+    # Fold the last drum decay into the downbeat. A crossfade through a
+    # blank tail would make the first beat disappear on every alarm.
+    x = echo(x, .267, 1.71)
+    x[:2*RATE] += x[-2*RATE:]
+    save("pursuit", x[:-2*RATE], -9, -23.5, wrap=0., seamless=True)
 
 
 def gull():
@@ -254,16 +258,21 @@ def gun():
     add(x,.008,ring(214,.148,55,.011),1.59)
     add(x,.019,hiss(104,833,.182),.73)
     add(x,.023,hiss(1760,9971,.029),.61)
-    direct = np.tanh(x*.655)
+    # Keep the attack, then retreat before the impact speaks. Do this in
+    # sample time, so a dropped graphics frame never shifts the impact.
+    t = clock(len(x)/RATE)
+    direct = np.tanh(x*.68) * np.exp(-np.maximum(t-.021, 0.) / .027)[:, None]
     x = direct.copy()
     # Reflections travel down both sides of the canal at different delays.
     roll = signal.butter(2,3310,fs=RATE,output="sos")
-    for delay,level,pan in [(.128,.311,.5),(.203,.26,-.71),(.387,.172,.6),
-                            (.501,.113,-.39),(.753,.085,.54),(1.08,.044,-.52)]:
+    for delay,level,pan in [(.195,.194,.5),(.279,.16,-.71),(.401,.123,.6),
+                            (.501,.082,-.39),(.753,.064,.54),(1.08,.041,-.52)]:
         direct = signal.sosfilt(roll,direct,axis=0)
         add(x,delay,direct,level,pan)
     hit(x,.284,1750,.165,-.2,.037,True)
-    save("shot",echo(x,.48,3.26),-4.3,-17)
+    direct = echo(x, .37, 3.26)
+    window = np.interp(t, [0.,.04,.074,.143,.26], [1.,1.,.37,.42,1.])
+    save("shot", (direct*window[:, None])[:round(1.77*RATE)], -7.5, -20.)
 
     x = blank(.89)
     for at,f,g in [(0,788,.72),(.046,1253,.5),(.119,521,.86),(.188,2230,.31),
@@ -274,7 +283,9 @@ def gun():
         for j in range(9):
             add(x,start+j*.009,hiss(1134,3098,.008),.14,-.25)
     add(x,.461,hiss(150,760,.032),.781)
-    save("bolt",echo(x,.18,1.33),-12,-25)
+    # Keep the last click clear of the next shot at the .62s recovery.
+    final = echo(x, .18, 1.33)
+    save("bolt", signal.resample_poly(final, 5, 9, axis=0), -15., -27)
 
     x = blank(.43)
     add(x,0,hiss(190,1150,.049,.017),.49)
@@ -288,13 +299,23 @@ def gun():
     save("click",x,-17,-31)
 
 
+def impact(name, x, peak_db, rms_db, delay=.073):
+    # The dry report spans the first 60 ms. Stage reflections arrive next.
+    # A little soft clipping limits hard single-sample glass spikes.
+    scale = max(1.e-6, np.abs(x).max())
+    colored = np.tanh(1.87*x/scale)
+    colored[:20] *= np.linspace(0., 1., 20)[:, None]
+    save(name, np.pad(colored, ((round(RATE*delay), 0), (0, 0))), peak_db, rms_db)
+
+
 def materials():
     x = blank(1.74)
     add(x,0,hiss(514,12343,.032),.82)
     hit(x,.002,511,1.,.06,.219,True)
     hit(x,.002,921,.41,-.17,.116,True)
     add(x,.047,ring(2278,.19,1316,.146),.203,.49)
-    save("metal",echo(x,.4,2.14),-12,-25)
+    add(x,.052,ring(1476,.21),.34)
+    impact("metal",echo(x,.4,2.14),-10,-25)
 
     for ceramic in [True,False]:
         x = blank(1.8)
@@ -312,7 +333,14 @@ def materials():
             hit(x,delay+rand(.065,.202),p,.34*strength,pan,duration,True)
         if ceramic:
             add(x,.004,ring(248,.088,137),.76)
-        save("pot" if ceramic else "glass",echo(x,.32,1.55),-13,-24.5)
+        if ceramic:
+            add(x,.013,ring(345,.132,247),1.46)
+        else:
+            add(x,.015,ring(2519,.233),.67)
+            add(x,.041,ring(2853,.147),.45)
+        hit_field = echo(x, .32, 1.55)
+        roll = signal.butter(2, 8100, fs=RATE, output="sos")
+        impact("pot" if ceramic else "glass",signal.sosfilt(roll,hit_field,axis=0),-11.5,-26)
 
     x = blank(.98)
     for i in range(13):
@@ -320,7 +348,9 @@ def materials():
     add(x,.128,hiss(510,9400,.029),1.22)
     add(x,.127,hiss(98,684,.031,.00022),1.51)
     add(x,.15,hiss(1140,2430,.089),.224,.39)
-    save("rope",echo(x,.27,1.46),-11,-26)
+    # The line whips back to its anchor as the fibers spring apart.
+    add(x,.127,ring(698,.079,254,.041),.93)
+    impact("rope",echo(x,.27,1.46),-9.7,-26,delay=.0)
 
     x = blank(2.31)
     add(x,0,ring(143,.162,51),2.)
@@ -341,7 +371,7 @@ def materials():
         f = rand(207,1661)
         add(x,when,ring(f,.017,1.51*f),rand(.021,.197),pan)
         add(x,when,hiss(1381,8307,.011),rand(.047,.263),pan)
-    save("water",echo(x,.223,1.69),-12,-25)
+    impact("water",echo(x,.223,1.69),-12,-25)
 
     for stone in [True,False]:
         x = blank(1.11)
@@ -351,49 +381,119 @@ def materials():
             onset = rand(.02,.47)
             hit(x,onset,rand(480,1210) if stone else rand(202,357),
                 rand(.091,.22),rand(-.346,.346),.024)
-        save("stone" if stone else "wood",echo(x,.34,1.89),-13,-27)
+        if stone:
+            add(x,.008,ring(2105,.074,820,.094),.51)
+        else:
+            add(x,.015,ring(242,.084,150,.051),.82)
+        impact("stone" if stone else "wood",echo(x,.34,1.89),-11,-27)
 
     x = blank(.9)
     add(x,0,hiss(80,570,.081),1.)
     add(x,0,ring(171,.073,67),1.76)
     add(x,.043,hiss(361,3210,.122,.027),.358)
-    save("body",echo(x,.187,1.55),-13,-26)
+    impact("body",echo(x,.187,1.55),-13,-26)
 
     x = blank(.74)
     for i in range(37):
         add(x,rand(.002,.442),hiss(839,8382,rand(.008,.029)),rand(.09,.35),rand(-.69,.69))
     add(x,.045,hiss(101,893,.132,.049),.526)
-    save("paper",x,-16,-30)
+    # The wax seal cracks once, followed by the torn sheet fluttering.
+    add(x, .003, ring(865, .028, 396), .55)
+    add(x, .009, hiss(2011, 5409, .027), .29)
+    impact("paper",x,-11,-26)
+
+
+def shimmer(x, at, key, level):
+    # A soft brass plate resonates above the paired strings.
+    for ratio, gain, decay in [(1.,.7,.46),(2.012,.27,.38),(2.86,.15,.24),(4.14,.09,.22)]:
+        tone = ring(pitch(key)*ratio, decay)
+        tone *= 1.-np.exp(-clock(decay*6)/.007)
+        add(x, at, tone, gain*level, rand(-.3,.3))
 
 
 def signals():
-    x = blank(2.25)
-    # Warning bell and hurried receding boots.
-    for t in [0,.194]:
-        for f,g in [(657,.86),(1009,.39),(1774,.193)]:
-            add(x,t,ring(f,.365),g)
-        add(x,t,hiss(983,6901,.045),.441)
-    for i in range(9):
-        at = .22+i*.177+rand(-.014,.014)
-        pan = -.48+.12*i
-        force = 1.-i*.058
-        hit(x,at,rand(135,194),force,pan,.055)
-        add(x,at+.045,hiss(370,2980,.047),force*.23,pan)
-    save("alert",echo(x,.48,2.),-13,-25.5)
+    # A far harbor alarm answers the first impact. Boots in the scene are
+    # already synchronized to animated steps, so leave them their own space.
+    x = blank(1.68)
+    for at, level in [(.324,.93),(.534,.66)]:
+        for f,g in [(657,.83),(1009,.31),(1774,.162)]:
+            add(x,at,ring(f,.237),g*level)
+        add(x,at,hiss(962,4920,.027),.23*level)
+    save("alert",echo(x,.37,1.85),-16,-30.)
 
-    x = blank(5.39)
-    for t,k in [(0,-12),(.09,-5),(.193,0),(.56,4),(.73,7),(1.035,12)]:
-        add(x,t,oud(k),.83,rand(-.24,.24))
-    add(x,1.035,ring(pitch(24),.746),.44)
-    add(x,1.035,drum(False),.57)
-    save("win",echo(x,.543,3.5),-9,-23)
+    # Attack just after the effects. Land the final note when the outcome
+    # opens, leaving room above it for a first-time discovery.
+    x = blank(3.86)
+    add(x, .24, drum(False), .47)
+    for at,key,gain in [(.24,-12,.58),(.313,-5,.47),(.428,0,.73),
+                         (.709,4,.56),(.836,7,.56),(1.04,12,.9),(1.075,7,.34)]:
+        add(x,at,oud(key),gain,rand(-.24,.24))
+    add(x,1.04,drum(False),.46)
+    shimmer(x,1.03,24,.95)
+    save("win",echo(x,.46,2.62),-9,-23.5)
 
-    x = blank(4.64)
-    for t,k in [(0,5),(.178,4),(.52,1),(.58,-12)]:
-        add(x,t,oud(k),.64)
-    add(x,.58,ring(81,.911,61,.37),1.14)
-    add(x,.57,hiss(46,350,.446),.83)
-    save("lose",echo(x,.49,3.33),-10,-25)
+    x = blank(3.32)
+    for at,key,slide in [(.246,5,.09),(.438,4,.31),(.782,1,.59),(.97,-12,.74)]:
+        add(x,at,oud(key,slide),.67)
+    add(x,.93,ring(119,.47,72,.48),1.62)
+    add(x,.932,hiss(60,368,.31),.57)
+    add(x,.951,drum(False),.42)
+    save("lose",echo(x,.37,2.4),-11,-25.5)
+
+    # A case stamp is awarded only for a new success path.
+    x = blank(2.15)
+    hit(x,.58,284,.74,sustain=.039)
+    for at,k in [(.58,24),(.669,31),(.776,36)]:
+        shimmer(x, at, k, .81)
+    save("seal",echo(x,.36,1.68),-14,-29.)
+
+    x = blank(.67)
+    latch(x,0.,1834,.37)
+    shimmer(x,.012,19,.82)
+    shimmer(x,.084,24,.66)
+    save("ready",echo(x,.16,1.09),-18,-29.5)
+
+
+def rooftop():
+    # Warm wind between crenellations. Air whistles through two narrow
+    # shutters while sand crosses the roof in short diagonal gusts.
+    t = clock(22.)
+    x = blank(22.)
+    air = noise(t,98,489) * (.48+.15*np.sin(.79*t))
+    for ch in range(2):
+        breeze = noise(t,331,1146)*(.38+.17*np.sin(1.51*t+ch*.65))
+        hiss_band = noise(t,1717,5200)*(.094+.03*np.cos(1.19*t+ch*.83))
+        x[:,ch] = air + breeze + hiss_band
+    for f, at, pan in [(322,1.8,-.32),(498,6.,.45),(241,12.4,-.64),(317,18.1,.42)]:
+        u = clock(3.78)
+        gust = np.sin(np.pi*u/3.78)**2
+        phase = TAU*f/RATE*np.cumsum(1.+.063*gust+.009*noise(u,1.4,6.7))
+        add(x,at,gust*(np.sin(phase)*.126+noise(u,f*.95,f*1.22)*.36),1.,pan)
+        for off in rand(0.,3.78,121):
+            add(x,at+off,hiss(2200,7400,.003),rand(.07,.38),off*.47-.89)
+    for at in (4.5,12.8,16.1):
+        # Two distant calls from the swifts gliding over the roofs.
+        for j in range(2):
+            u = clock(.31)
+            f = 1680 + rand(570,830)*np.cos(10.1*u+j*.41)
+            add(x,at+j*.34,np.sin(TAU/RATE*np.cumsum(f))*np.sin(np.pi*u/.31)**3,.088,.43)
+    save("wind", echo(x,.26,2.04), -16,-31.5,wrap=2.)
+
+    # Warning rises twice and leaves room to hear the shutter failing.
+    x = blank(.715)
+    for at in (0.,.195):
+        add(x,at,ring(349,.071,448,.045),.63)
+        add(x,at,ring(704,.094,858,.048),.34)
+        add(x,at,hiss(140,761,.023),.27)
+    save("detected", echo(x,.24,.96),-13.,-26.)
+
+    x = blank(1.46)
+    add(x,.091,ring(730,.36,53,.218),1.1)
+    add(x,.095,ring(1440,.268,139,.18),.36)
+    for at, force in [(.092,.53),(.14,.41),(.179,.56),(.334,.35),(.429,.21)]:
+        add(x,at,hiss(1596,7400,.018,.0002),force)
+        add(x,at,ring(281,.036,86),force)
+    save("blackout", echo(x,.286,1.42),-12.,-26.)
 
 
 if __name__ == "__main__":
@@ -403,3 +503,4 @@ if __name__ == "__main__":
     gun()
     materials()
     signals()
+    rooftop()

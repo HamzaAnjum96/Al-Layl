@@ -12,8 +12,14 @@ func pts(a:Array) -> PackedVector2Array:
 func paint(c:Variant) -> Color:
 	return Color(c) if c is String else c
 
+func fill_shape(poly:PackedVector2Array, tint:Color) -> void:
+	draw_colored_polygon(poly,tint)
+
+func shade_shape(poly:PackedVector2Array, colors:PackedColorArray) -> void:
+	draw_polygon(poly,colors)
+
 func p(c:Variant,a:Array) -> void:
-	draw_colored_polygon(pts(a),paint(c))
+	fill_shape(pts(a),paint(c))
 
 func box(c:Variant,x:float,y:float,w:float,h:float) -> void:
 	draw_rect(Rect2(x,y,w,h),paint(c))
@@ -33,7 +39,7 @@ func g(c:Variant,d:Variant,a:Array,axis:=1) -> void:
 		hi = maxf(hi,v[axis])
 	var colors := PackedColorArray()
 	for v in poly: colors.append(paint(c).lerp(paint(d),(v[axis]-lo)/maxf(.001,hi-lo)))
-	draw_polygon(poly,colors)
+	shade_shape(poly,colors)
 
 static var _pool:GradientTexture2D
 
@@ -69,4 +75,4 @@ func arch(c:Variant,x:float,y:float,w:float,h:float,bottom:Variant=null) -> void
 func star(c:Variant,x:float,y:float,r:float) -> void:
 	var poly := PackedVector2Array()
 	for i in 16:poly.append(V(x,y)+Vector2.UP.rotated(i*PI/8.)*r*(.58 if i%2 else 1.))
-	draw_colored_polygon(poly,paint(c))
+	fill_shape(poly,paint(c))

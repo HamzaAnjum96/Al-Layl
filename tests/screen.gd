@@ -143,6 +143,22 @@ func main() -> void:
 	game.set_process(false)
 	tick(26)
 	await snap("briefing")
+	tap(Vector2(700, 220))
+	check(game.readying, "Scouting the artwork never starts the round")
+	tap(game.hud.OPEN_BOOK.get_center())
+	check(game.ledger_open and game.readying, "Open the contracts book")
+	tick(29)
+	await snap("book")
+	for key in game.stage.crowd.actors:
+		check(
+			(
+				key.z_index < game.get_node("Optics").z_index
+				and game.get_node("Optics").z_index < game.hud.z_index
+			),
+			"World cannot cover optics or controls"
+		)
+	tap(game.hud.tile_rect(0).get_center())
+	check(not game.ledger_open and game.selection == 0, "Choose first contract")
 	check(game.readying and game.session.elapsed == 0., "Briefing holds the clock")
 	for font in [game.hud.HEAD, game.hud.FONT]:
 		check(font.get_supported_chars().contains("×"), "Zoom glyph in the bundled typeface")
@@ -163,7 +179,7 @@ func main() -> void:
 	tick(8)
 	await snap("shards")
 	tick(110)
-	tap(ui.RESUME.get_center())
+	tap(ui.AGAIN.get_center())
 	check(game.rounds == 3 and game.result == "" and game.power == 1, "Replay")
 	var cable := Vector2(1253, 269)
 	touch(Vector2(850, 265), true)
@@ -199,7 +215,7 @@ func main() -> void:
 	tick(92)
 	check(game.result == "trapped", "Two-shot win")
 	await snap("stopped")
-	tap(ui.RESUME.get_center())
+	tap(ui.AGAIN.get_center())
 	shoot(Vector2(87, 630))
 	tick(10)
 	await snap("clay")
@@ -237,14 +253,18 @@ func main() -> void:
 	touch(Vector2(722, 480), true)
 	var torso := Vector2(game.stage.crowd.actors[0].position) - Vector2(0, 125)
 	drag(torso)
+	check(game.sight == "body" and game.stage.crowd.panic < 0., "Sight warns before a civilian hit")
 	touch(ui.FIRE, true, 1)
 	touch(ui.FIRE, false, 1)
 	touch(torso, false)
 	check(game.result == "innocent", "Second finger fires")
 	tick(100)
 	await snap("loss")
-	tap(ui.AGAIN.get_center())
+	tap(ui.LIBRARY.get_center())
+	check(game.ledger_open, "Loss opens contracts only by choice")
+	tap(ui.tile_rect(1).get_center())
 	check(game.readying and game.selection == 1, "Select next mission")
+	tick(32)
 	await snap("blackout")
 	tap(ui.RESUME.get_center())
 	tick(463)
@@ -263,17 +283,126 @@ func main() -> void:
 	tick(38)
 	tap(ui.CONTINUE.get_center())
 	var resumed: PackedByteArray = await frame_pixels()
-	check(resumed == rainy_frame and state() == retained, "Freeze rain and a single extinguished light")
+	check(
+		resumed == rainy_frame and state() == retained,
+		"Freeze rain and a single extinguished light"
+	)
 	shoot(game.stage.tackle.loads[3].at)
 	tick(108)
 	check(game.result == "dark" and game.won(), "Blackout ending")
 	await snap("dark")
 	tap(ui.LIBRARY.get_center())
-	tap(ui.PREV.get_center())
+	tap(ui.tile_rect(0).get_center())
 	check(
 		game.readying and game.selection == 0 and game.solutions.size() == 2,
 		"Return to previous progress"
 	)
+	tap(ui.RESUME.get_center())
+	touch(Vector2(682, 469), true)
+	touch(Vector2(900, 469), true, 1)
+	drag(Vector2(550, 469))
+	drag(Vector2(361, 469))
+	touch(Vector2(900, 469), false, 1)
+	touch(Vector2(361, 469), false)
+	check(
+		(
+			game.power == 4
+			and game.rounds == 3
+			and game.controls.finger == -1
+			and game.aim == Vector2(791, 469)
+		),
+		"Pinch to zoom without firing"
+	)
+	tap(ui.PAUSE)
+	tap(ui.LEAVE.get_center())
+	tap(ui.ACCEPT.get_center())
+	check(game.ledger_open and not paused, "Confirming leave opens contracts")
+	tap(ui.tile_rect(1).get_center())
+	tap(ui.RESUME.get_center())
+	tick(40)
+	await snap("wait")
+	tap(ui.SKIP.get_center())
+	check(
+		(
+			game.session.elapsed >= 6.49
+			and game.rounds == 3
+			and not game.can_skip()
+			and not game.session.facts.has("passed")
+		),
+		"Skip retains a real handoff window"
+	)
+	tick(57)
+	check(game.session.facts.passed, "Transfer continues after skip")
+	shoot(Vector2(1019, 433))
+	tick(84)
+	shoot(Vector2(1457, 575))
+	tick(92)
+	check(game.result == "dark", "Skip and solve")
+	tap(ui.RESUME.get_center())
+	check(game.readying and game.contract.id == "crossing", "Advance to the rooftops")
+	tick(40)
+	await snap("sunset")
+	tap(ui.RESUME.get_center())
+	tick(86)
+	await snap("crossing")
+	tick(121)
+	check(game.exposure() > 0., "Courier exposed by first beam")
+	await snap("beams")
+	var full_light: PackedByteArray = await frame_pixels()
+	tap(ui.PAUSE)
+	tick(104)
+	tap(ui.PAUSE)
+	var back_in_light: PackedByteArray = await frame_pixels()
+	check(back_in_light == full_light, "Searchlight lock survives pause")
+	shoot(Vector2(510, 256))
+	tick(67)
+	shoot(Vector2(1120, 219))
+	tick(263)
+	check(game.result == "safe", "Escort across the roof")
+	await snap("shelter")
+	tap(ui.AGAIN.get_center())
+	tick(155)
+	shoot(Vector2(225, 634))
+	tick(192)
+	shoot(Vector2(826, 642))
+	tick(44)
+	await snap("diversion")
+	tick(200)
+	check(game.result == "ghost", "Intact lamps alternate ending")
+	await snap("ghost")
+	tap(ui.RESUME.get_center())
+	check(game.ledger_open, "Last mission offers the contracts book")
+	tick(30)
+	await snap("ledger")
+	tap(ui.tile_rect(0).get_center())
+	tap(ui.RESUME.get_center())
+	shoot(Vector2(916, 221))
+	tick(5)
+	tap(ui.FIRE)
+	check(game.resisted > 0. and game.rounds == 2, "Cycling is indicated, no buffered shot")
+	tick(150)
+	shoot(game.stage.crowd.letter)
+	tick(93)
+	check(
+		game.result == "spill" and game.solutions.size() == 3, "Third solution in the first mission"
+	)
+	tap(ui.RESUME.get_center())
+	tap(ui.RESUME.get_center())
+	tap(ui.SKIP.get_center())
+	tick(60)
+	shoot(Vector2(1019, 380))
+	tick(65)
+	shoot(Vector2(1457, 515))
+	tick(165)
+	check(game.result == "chains" and game.solutions.size() == 2, "Chain-cut route in the rain")
+	tap(ui.LIBRARY.get_center())
+	tick(32)
+	for mission in game.catalog:
+		check(
+			game.record[mission.id].size() == mission.solution_count(),
+			"Every solution from touch input"
+		)
+	await snap("mastered")
 	print("Touch checks: ", checks - failed, " passed, ", failed, " failed")
 	game.sound.mute(true)
 	game.queue_free()

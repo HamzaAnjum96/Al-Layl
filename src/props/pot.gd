@@ -1,5 +1,5 @@
 @tool
-extends "res://src/ink.gd"
+extends "res://src/batch/plane.gd"
 ## A fired ceramic vessel. Its contour doubles as the hit test.
 const OUTLINE = [-15,0,-20,-9,-28,-42,-27,-53,-23,-61,-11,-72,-12,-80,-18,-85,-18,-90,18,-90,18,-85,12,-80,11,-72,23,-61,27,-53,28,-42,20,-9,15,0]
 @export_enum("Violet", "Amber") var glaze := 0:
@@ -22,7 +22,7 @@ func reset() -> void:
 	broken = false
 	queue_redraw()
 
-func _draw() -> void:
+func _paint_plane() -> void:
 	p("1211329b",[-17,-2,17,-5,91,6,63,13,4,4])
 	var rim := "ffad53" if glaze else "9c99d9"
 	var side := "c46a43" if glaze else "585392"

@@ -9,7 +9,7 @@ script = ExtResource("2")
 id = "innocent"
 requires = PackedStringArray("shot.body")
 title = "Civilian hit"
-description = "Everyone on the quay must survive."
+description = "Wait for a clear shot. The porter crosses the right lamp."
 
 [sub_resource type="Resource" id="lost"]
 script = ExtResource("2")
@@ -24,13 +24,23 @@ id = "alarm"
 requires = PackedStringArray("alarm")
 excludes = PackedStringArray("passed")
 title = "Too early"
-description = "Wait until the buyer holds the letter."
+description = "Wait for the man in white to take the letter."
+
+[sub_resource type="Resource" id="chains"]
+script = ExtResource("2")
+id = "chains"
+requires = PackedStringArray("passed", "out.market_light", "out.gate_light", "cut.market_light", "cut.gate_light")
+title = "Falling stars"
+description = "Both chains parted. The letter stayed safe."
+clue = "Look above the glass."
+success = true
 
 [sub_resource type="Resource" id="dark"]
 script = ExtResource("2")
 id = "dark"
 requires = PackedStringArray("passed", "out.market_light", "out.gate_light")
 title = "Lights out"
+clue = "The glass gives way with a single shot."
 description = "The buyer crossed the quay under cover of darkness."
 success = true
 
@@ -46,7 +56,7 @@ script = ExtResource("2")
 id = "empty"
 requires = PackedStringArray("spent")
 title = "Out of rounds"
-description = "The last shot gave them time to get away."
+description = "Follow the clock. Save a shot for each arch lamp."
 
 [sub_resource type="Resource" id="timeout"]
 script = ExtResource("2")
@@ -75,7 +85,7 @@ description = ""
 script = ExtResource("2")
 id = "lamps"
 requires = PackedStringArray("passed")
-title = "Extinguish both gate lamps"
+title = "Darken both lamps"
 description = ""
 
 [sub_resource type="Resource" id="wait"]
@@ -89,10 +99,13 @@ description = ""
 script = ExtResource("1")
 id = "blackout"
 title = "Blackout"
+motif = "lantern"
+skip_to = 6.5
+skip_label = "To handoff"
 objective = "Watch the exchange"
-brief = "After the handoff, put out both lamps by the arch. Keep the letter intact."
+brief = "After the handoff, darken both arch lamps. Protect the letter."
 stage = ExtResource("3")
 rounds = 3
 deadline = 23.0
-endings = Array[ExtResource("2")]([SubResource("innocent"), SubResource("lost"), SubResource("alarm"), SubResource("dark"), SubResource("escaped"), SubResource("empty"), SubResource("timeout")])
+endings = Array[ExtResource("2")]([SubResource("innocent"), SubResource("lost"), SubResource("alarm"), SubResource("chains"), SubResource("dark"), SubResource("escaped"), SubResource("empty"), SubResource("timeout")])
 hints = Array[ExtResource("2")]([SubResource("gate"), SubResource("market"), SubResource("lamps"), SubResource("wait")])

@@ -55,6 +55,12 @@ func reset() -> void:
 	light_layer.update(0.)
 	queue_redraw()
 
+func unsettled() -> bool:
+	for load_item in loads:
+		if load_item.visible and (load_item.cut or load_item.smashed) and not load_item.rest:
+			return true
+	return false
+
 func spill(at:Vector2) -> void:
 	spill_origin = at
 	spill_age = 0.

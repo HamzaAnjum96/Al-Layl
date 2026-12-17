@@ -1,0 +1,89 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
+[ext_resource type="PackedScene" path="res://missions/crossing/stage.tscn" id="3"]
+
+[sub_resource type="Resource" id="injured"]
+script = ExtResource("2")
+id = "injured"
+requires = PackedStringArray("shot.body")
+title = "Courier hit"
+description = "Wait for him to clear your line of fire."
+
+[sub_resource type="Resource" id="spotted"]
+script = ExtResource("2")
+id = "spotted"
+requires = PackedStringArray("detected")
+title = "Spotted"
+description = "Shoot the bright lens or break a jar to turn the beam."
+
+[sub_resource type="Resource" id="ghost"]
+script = ExtResource("2")
+id = "ghost"
+clue = "Draw the beams away with a little noise."
+requires = PackedStringArray("sheltered")
+excludes = PackedStringArray("west.out", "east.out")
+title = "Ghost walk"
+description = "He slipped past both searchlights. Neither went dark."
+success = true
+
+[sub_resource type="Resource" id="safe"]
+script = ExtResource("2")
+id = "safe"
+clue = "Try the glass or the suspension cables."
+requires = PackedStringArray("sheltered")
+title = "Across the rooftops"
+description = "The courier reached the arch unseen."
+success = true
+
+[sub_resource type="Resource" id="timeout"]
+script = ExtResource("2")
+id = "timeout"
+requires = PackedStringArray("timeout")
+title = "Trapped"
+description = "The watch found him before he reached the arch."
+
+[sub_resource type="Resource" id="exposed"]
+script = ExtResource("2")
+id = "exposed"
+requires = PackedStringArray("in.beam")
+title = "Turn the beam away"
+
+[sub_resource type="Resource" id="run"]
+script = ExtResource("2")
+id = "run"
+requires = PackedStringArray("clear")
+title = "Reach the arch"
+
+[sub_resource type="Resource" id="east"]
+script = ExtResource("2")
+id = "east"
+requires = PackedStringArray("west.clear")
+title = "Avoid the right beam"
+
+[sub_resource type="Resource" id="west"]
+script = ExtResource("2")
+id = "west"
+requires = PackedStringArray("east.out")
+title = "Avoid the left beam"
+
+[sub_resource type="Resource" id="distracted"]
+script = ExtResource("2")
+id = "distracted"
+requires = PackedStringArray("diversion")
+title = "Watch the beams"
+
+[resource]
+script = ExtResource("1")
+id = "crossing"
+motif = "sun"
+title = "The Crossing"
+objective = "Protect the courier"
+brief = "Guard his crossing. Break the lights or lure them away."
+stage = ExtResource("3")
+rounds = 3
+recovery = 0.56
+deadline = 15.0
+endings = Array[ExtResource("2")]([SubResource("injured"), SubResource("spotted"), SubResource("ghost"), SubResource("safe"), SubResource("timeout")])
+hints = Array[ExtResource("2")]([SubResource("exposed"), SubResource("run"), SubResource("east"), SubResource("west"), SubResource("distracted")])

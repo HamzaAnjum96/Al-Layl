@@ -26,6 +26,8 @@ const PIVOTS := [
 	Vector2(286,15),Vector2(128,73)]
 
 var hand := Vector2.ZERO
+## Progress of the hand toward a concealed pocket. Zero for an empty hand.
+var sash := 0.
 var _role := -1
 var _facing := 1
 var _action := ""
@@ -111,6 +113,10 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 	_facing = 1 if _yaw>=0 else -1
 	_turn = 1.-absf(_yaw)
 	_stance.sample(role,action,t,progress,1.74*index,span,slope)
+	if sash > 0.:
+		_stance.hands[1] = _stance.hands[1].lerp(_stance.hip + Vector2(14.,-6.),sash)
+		_stance.palms[1] = lerp_angle(_stance.palms[1],.61,sash)
+		_stance.hand_shape = Motion.PINCH
 	if t-_fade_started < _blend_time:
 		_stance.blend_from(_last,smoothstep(0.,_blend_time,t-_fade_started))
 	# A tail streaming west in the sea breeze swings down through vertical

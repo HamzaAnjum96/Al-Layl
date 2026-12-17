@@ -12,7 +12,7 @@ func _ready() -> void:
 			actor.preview_changed.connect(queue_redraw)
 
 func hit(at: Vector2) -> bool:
-	var v := (at-position).rotated(-rotation).abs()
+	var v := (transform.affine_inverse()*at).abs()
 	return visible and v.x<=25. and v.y<=16.
 
 func release(floor_point: Vector2) -> void:

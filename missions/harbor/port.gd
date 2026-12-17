@@ -62,16 +62,32 @@ func _landed(at: Vector2, kind: String) -> void:
 
 
 func _observe() -> void:
-	pending = tackle.falling
+	pending = tackle.unsettled()
+	publish("letter.loose", crowd.loose)
+	publish("letter.exposed", crowd.visible_letter and crowd.post.visible)
 	publish("cargo.released", tackle.falling or tackle.gate_blocked)
 	publish("gate.blocked", tackle.gate_blocked)
 	publish("car.disabled", car.disabled)
-	publish("escaped", crowd.escaped)
+	publish("escaped", crowd.escaped or (_alarm and crowd.past_gate))
 	publish("riding", crowd.riding)
 	publish("sail.down", not harbor.cuts.is_empty())
 	for fixture in tackle.loads:
 		if fixture.kind == "lamp":
-			publish("out." + String(fixture.name).to_snake_case(), fixture.smashed)
+			var key := String(fixture.name).to_snake_case()
+			publish("out." + key, fixture.smashed)
+			publish("cut." + key, fixture.cut)
+
+
+func quiet_deadline() -> float:
+	return crowd.deadline
+
+
+func sight(at: Vector2) -> String:
+	# Share the same picker as a shot, including cover, without firing.
+	var who: int = crowd.target($Company.transform.affine_inverse() * at)
+	if who == crowd.actors.size():
+		return "paper"
+	return "body" if who >= 0 else ""
 
 
 func shoot(at: Vector2) -> String:

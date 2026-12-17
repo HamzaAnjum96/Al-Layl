@@ -1,5 +1,5 @@
 @tool
-extends "res://src/ink.gd"
+extends "res://src/batch/plane.gd"
 @export var projection := Vector2(-96.,333.)
 var broken := false
 
@@ -14,7 +14,7 @@ func strike(point:Vector2) -> String:
 		return "glass"
 	return ""
 
-func _draw() -> void:
+func _paint_plane() -> void:
 	if broken:
 		arch("0e1030",0,0,21,99)
 		p("964455",[-10,63,-7,56,-8,93,-4,84,7,99,-10,99])

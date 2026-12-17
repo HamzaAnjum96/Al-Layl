@@ -47,6 +47,7 @@ var _flatten := Vector2.ZERO
 var _flat := [false, false]
 var _out := [false, false]
 var _punctures := PackedVector2Array()
+var _door_marks := PackedVector2Array()
 var _shattered := [Vector2.INF, Vector2.INF, Vector2.INF]
 var _burning := false
 var _ignition_time := 0.
@@ -143,6 +144,8 @@ func reset() -> void:
 	_chassis.transform = Transform2D.IDENTITY
 	_out.fill(false)
 	_punctures.clear()
+	_door_marks.clear()
+	_door.queue_redraw()
 	_shattered.fill(Vector2.INF)
 	_clock = 0.
 	_spin = 0.
@@ -154,6 +157,8 @@ func reset() -> void:
 
 func board(progress: float, role := "") -> void:
 	var swing := smoothstep(.4,.635,progress)*(1.-smoothstep(.776,.985,progress))
+	if _door.visible != (swing > .001) and not _door_marks.is_empty():
+		_damage.queue_redraw()
 	_door.visible = swing > .001
 	_cab.visible = _door.visible
 	if _door.visible:
@@ -193,6 +198,7 @@ func _paint_door() -> void:
 	_door.draw_polyline(trim,Color("0e0b28"),6.,true)
 	_door.draw_polyline(trim,Color("bc7581"),2.,true)
 	_door.draw_line(trim[0],trim[1],Color("ffe899"),3.6,true)
+	_scars(_door,_door_marks)
 
 func headlight_power() -> float:
 	return .5 * (float(_lamps[0].visible) + float(_lamps[1].visible))
@@ -284,7 +290,13 @@ func damage(p: Vector2, part: String) -> void:
 			var i := _pane(q)
 			if i>=0: _shattered[i] = q
 		"metal":
-			_punctures.append(q)
+			# Store dents in the panel's own space so they follow its hinge.
+			var door_local := _door.transform.affine_inverse()*q if _door.visible else q
+			if door_hit(p) or (not _door.visible and Geometry2D.is_point_in_polygon(q,_points(PANEL))):
+				_door_marks.append(door_local)
+				_door.queue_redraw()
+			else:
+				_punctures.append(q)
 		_: return
 	_wobble = 2.4 if disabled else .87
 	_damage.queue_redraw()
@@ -338,12 +350,16 @@ func _paint_damage() -> void:
 			_damage.draw_polyline(fracture,Color("abc0df"),.54,true)
 			_damage.draw_line(point.lerp(b,.2),point.lerp(b,.44),Color("9091be"),.6,true)
 		_damage.draw_circle(point,3.4,Color("0d0b28"),true,-1.,true)
-	for p in _punctures:
-		_damage.draw_set_transform(p,cos(p.x)*1.65)
-		_damage.draw_colored_polygon(_points([-6,5,-2,-1,-1,-7,2,-3,6,-2,2,1,2,7,-1,3]),Color("65567a"))
-		_damage.draw_arc(Vector2(.4,.7),3.9,.13,2.65,9,Color("f8b879"),1.25,true)
-		_damage.draw_circle(Vector2.ZERO,3.45,Color("050720"),true,-1.,true)
-	_damage.draw_set_transform(Vector2.ZERO)
+	_scars(_damage,_punctures)
+	if not _door.visible: _scars(_damage,_door_marks)
+
+func _scars(panel: Node2D, marks: PackedVector2Array) -> void:
+	for p in marks:
+		panel.draw_set_transform(p,cos(p.x)*1.65)
+		panel.draw_colored_polygon(_points([-6,5,-2,-1,-1,-7,2,-3,6,-2,2,1,2,7,-1,3]),Color("65567a"))
+		panel.draw_arc(Vector2(.4,.7),3.9,.13,2.65,9,Color("f8b879"),1.25,true)
+		panel.draw_circle(Vector2.ZERO,3.45,Color("050720"),true,-1.,true)
+	panel.draw_set_transform(Vector2.ZERO)
 
 func _paint_plumes() -> void:
 	if engine_running and not disabled:

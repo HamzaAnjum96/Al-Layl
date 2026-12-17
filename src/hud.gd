@@ -1,4 +1,4 @@
-extends "res://src/ink.gd"
+extends "res://src/ui/heraldry.gd"
 ## The dial and buttons stay outside the magnified world.
 const HEAD = preload("res://art/Head.ttf")
 const FONT = preload("res://art/Text.ttf")
@@ -9,7 +9,7 @@ const RED := Color("ff5141")
 const FIRE := Vector2(1512, 813)
 const SCOPE := Vector2(1369, 825)
 const PAUSE := Vector2(1541, 54)
-const RESUME := Rect2(1260, 758, 274, 89)
+const RESUME := Rect2(1248, 756, 294, 98)
 const AGAIN := Rect2(1030, 753, 200, 99)
 const MUTE := Rect2(1156, 11, 293, 98)
 const RESTART := Rect2(1030, 749, 218, 111)
@@ -19,17 +19,46 @@ const ACCEPT := Rect2(70, 766, 260, 81)
 const NEXT := Rect2(1457, 20, 109, 100)
 const PREV := Rect2(1186, 20, 116, 100)
 const LIBRARY := Rect2(33, 20, 311, 100)
+const OPEN_BOOK := Rect2(908, 19, 260, 101)
+const SKIP := Rect2(30, 127, 260, 82)
+const SOUND := Rect2(788, 19, 106, 101)
+const RETURN := Rect2(45, 23, 322, 100)
+const ACCENT := Color("ffbc57")
 var game
+
+
+func tile_rect(i: int) -> Rect2:
+	return Rect2(84 + 492 * i, 191, 448, 590)
+
+
+func _brief_action(at: Vector2) -> String:
+	if game.ledger_open:
+		if RETURN.has_point(at):
+			return "book"
+		for i in 3:
+			var index: int = game.page * 3 + i
+			if index < game.catalog.size() and tile_rect(i).has_point(at):
+				return "pick_%d" % index
+		if game.catalog.size() <= 3:
+			return ""
+	else:
+		if RESUME.has_point(at):
+			return "start"
+		if SOUND.has_point(at):
+			return "mute"
+		if OPEN_BOOK.has_point(at) and not game.preview:
+			return "book"
+	if not game.preview and game.catalog.size() > 1:
+		if NEXT.has_point(at):
+			return "next"
+		if PREV.has_point(at):
+			return "prev"
+	return ""
 
 
 func button_at(at: Vector2) -> String:
 	if game.readying:
-		if not game.preview and game.catalog.size() > 1:
-			if NEXT.has_point(at):
-				return "next"
-			if PREV.has_point(at):
-				return "prev"
-		return "start"
+		return _brief_action(at)
 	if game.paused:
 		return _pause_action(at)
 	if game.result != "":
@@ -51,18 +80,28 @@ func _pause_action(at: Vector2) -> String:
 	return ""
 
 
+func primary_action() -> String:
+	if not game.won() or game.preview:
+		return "replay"
+	return "next" if game.selection + 1 < game.catalog.size() else "book"
+
+
 func _menu_action(at: Vector2) -> String:
 	if game.finish < game.RESULTS_AT:
 		return ""
 	if RESUME.has_point(at):
-		return "replay"
-	if AGAIN.has_point(at) and not game.preview and game.catalog.size() > 1:
-		return "next"
-	return "brief" if LIBRARY.has_point(at) else ""
+		return primary_action()
+	if game.preview:
+		return ""
+	if AGAIN.has_point(at):
+		return "replay" if game.won() else "briefing"
+	return "book" if LIBRARY.has_point(at) else ""
 
 
 func _play_action(at: Vector2) -> String:
-	if at.distance_to(PAUSE) < 59. or Rect2(0, 0, 440, 100).has_point(at):
+	if game.can_skip() and SKIP.has_point(at):
+		return "skip"
+	if at.distance_to(PAUSE) < 59. or _objective().grow(8.).has_point(at):
 		return "pause"
 	if at.distance_to(FIRE) < 80.:
 		return "fire"
@@ -126,6 +165,34 @@ func diamond(at: Vector2, s: float, c: Color) -> void:
 func reticle() -> void:
 	var at: Vector2 = game.screen(game.aim)
 	var z: float = smoothstep(1.05, 1.58, game.zoom)
+	var blocked: bool = game.sight == "body"
+	var bright: bool = game.sight in ["paper", "lens"]
+	var line_color := Color("ff5740") if blocked else GOLD if bright else Color("fff7ce")
+	if blocked and not game.paused:
+		var w := 16. + 5. * z
+		for sign_x in [-1., 1.]:
+			var axis := Vector2(sign_x, 1) * w
+			draw_line(at - axis, at + axis, INK, 6., true)
+			draw_line(at - axis, at + axis, RED, 3.3, true)
+		if z > .7:
+			var spot: Vector2 = (at + V(0., -99.)).clamp(V(115., 134.), V(1485., 774.))
+			panel(Rect2(spot - V(99, 22), V(198, 44)), 10., Color("210b1ae6"), RED, 1.6)
+			label("HOLD FIRE", spot + V(0, 9), 23, Color("ffb785"), FONT)
+	if bright and not game.paused:
+		for j in 4:
+			draw_arc(at, 26. + z * 12., j * PI * .5 + .32, j * PI * .5 + 1.22, 12, CREAM, 2.2, true)
+	if game.flash_left > 0. and game.last_kind != "air":
+		var u: float = 1. - game.flash_left / .32
+		var pos: Vector2 = game.screen(game.last_impact)
+		for j in 4:
+			var dir := Vector2.ONE.rotated(j * PI / 2.)
+			draw_line(
+				pos + dir * (12. + 11. * u),
+				pos + dir * (22. + 17. * u),
+				Color(CREAM, 1. - u),
+				3.,
+				true
+			)
 	if z > .001:
 		var ink := Color(.03, .019, .069, z)
 		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -142,7 +209,7 @@ func reticle() -> void:
 			var a: Vector2 = at + dir * (9. + game.shake * 16.)
 			var b: Vector2 = a + dir * 14.
 			draw_line(a, b, Color(.12, .033, .091, .53 * (1 - z)), 5.1, true)
-			draw_line(a, b, Color(1., .96, .8, 1. - z), 2.6, true)
+			draw_line(a, b, Color(line_color, 1. - z), 2.6, true)
 		draw_circle(at, 1.75, Color(1., .91, .71, 1. - z), true, -1, true)
 
 
@@ -207,33 +274,157 @@ func primary(text: String, action: String) -> void:
 	chevron(r.end - V(37, 44), 1., BLUE)
 
 
+func _fitted(msg: String, x: float, y: float, size: int, c: Color, font: Font, w: float) -> void:
+	var pixels := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	left(msg, x, y, mini(size, floori(w * size / maxf(1., pixels))), c, font, w)
+
+
+func _band() -> void:
+	shade(false, 1.)
+	g("0c0c2d4a", "07071af9", [0, 720, 1130, 708, 1600, 685, 1600, 900, 0, 900])
+	l("ebbf735c", [0, 735, 141, 735, 169, 711, 1077, 711, 1112, 732, 1600, 732], 1.7)
+	g("d9b76b88", "d9b76b00", [187, 710, 1100, 710, 1100, 712, 187, 712], 0)
+
+
+func _arrows(n: int, total: int) -> void:
+	chevron(PREV.get_center(), -1., GOLD)
+	chevron(NEXT.get_center(), 1., GOLD)
+	label("%02d  /  %02d" % [n, total], V(1376, 80), 28, PALE, FONT)
+
+
+func _sound_icon() -> void:
+	var c := SOUND.get_center()
+	draw_set_transform(c)
+	p(GOLD, [-22, -6, -13, -6, -2, -16, -2, 16, -13, 6, -22, 6])
+	if game.muted:
+		l(GOLD, [6, -7, 20, 7], 3.)
+		l(GOLD, [6, 7, 20, -7], 3.)
+	else:
+		for r in [12., 21.]:
+			draw_arc(V(-1, 0), r, -.82, .82, 17, GOLD, 2.8, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _book_icon() -> void:
+	var c := OPEN_BOOK.get_center()
+	for i in [-1., 1.]:
+		draw_set_transform(c + V(-83., 0.), 0., V(i, 1))
+		l(GOLD, [0, 16, 0, -12, 7, -15, 20, -15, 20, 12, 8, 12, 0, 16], 2.4)
+	draw_set_transform(Vector2.ZERO)
+	label("Contracts", c + V(28, 10), 29, GOLD, FONT)
+
+
 func intro() -> void:
-	shade(true, .64)
-	shade(false, .97)
-	crest(V(85, 73), 1.04)
-	left("Al Layl", 146, 88, 46)
-	if game.catalog.size() > 1 and not game.preview:
-		chevron(PREV.get_center(), -1., GOLD)
-		chevron(NEXT.get_center(), 1., GOLD)
-		label(
-			"%02d   /   %02d" % [game.selection + 1, game.catalog.size()],
-			V(1378, 79),
-			27,
-			PALE,
-			FONT
-		)
-	left(game.contract.title, 62, 798, 55)
-	left(game.contract.brief, 65, 851, 26, Color("e5e5ff"), FONT, 1170.)
-	if game.solutions.size() > 0:
-		diamond(V(1190, 802), 16., GOLD)
+	shade(true, .83)
+	crest(V(84, 75), 1.1)
+	left("Al Layl", 145, 94, 56)
+	_sound_icon()
+	if not game.preview:
+		_book_icon()
+		if game.catalog.size() > 1:
+			_arrows(game.selection + 1, game.catalog.size())
+	_band()
+	var slide := 1. - smoothstep(0., .39, game.brief_time)
+	insignia(V(109, 802), .92 - .18 * slide, game.contract.motif, game.brief_time)
+	_fitted(game.contract.title, 217 + 48. * slide, 792, 65, PALE, HEAD, 718.)
+	_fitted(game.contract.brief, 219, 849 + 19. * slide, 29, Color("f6f0eb"), FONT, 994.)
+	var n: int = game.contract.solution_count()
+	for i in mini(n, 6):
+		tick_mark(V(1184. - (mini(n, 6) - 1 - i) * 39., 773), i < game.solutions.size())
 	primary("Begin", "start")
+
+
+func _caption(mission, found: Dictionary) -> String:
+	if not found.is_empty():
+		for rule in mission.endings:
+			if rule.success and not found.has(rule.id) and rule.clue != "":
+				return rule.clue
+		if found.size() == mission.solution_count():
+			return "All solutions found"
+	return mission.objective
+
+
+func _book_entry(index: int, found: Dictionary) -> void:
+	var bounds := tile_rect(index % 3)
+	var delay: float = (index % 3) * .04
+	bounds.position.y += 34. * (1. - smoothstep(delay, delay + .29, game.book_age))
+	var top := bounds.position
+	var mission = game.catalog[index]
+	var chosen: bool = game.held == "pick_%d" % index
+	var border := GOLD if chosen or index == game.selection else Color("9c896b")
+	panel(bounds.grow(5.), 13., Color("24204b") if chosen else Color("0b0c28"), border, 2.)
+	panorama(top, mission.motif)
+	box(border, top.x, top.y + 233, 448, 2)
+	insignia(top + V(224, 233), .71, mission.motif, game.brief_time)
+	var center := top + V(224, 0)
+	var state := (
+		"MASTERED"
+		if found.size() == mission.solution_count()
+		else "CLEARED" if not found.is_empty() else "CONTRACT"
+	)
+	label("%s   %02d" % [state, index + 1], center + V(0, 338), 24, ACCENT, FONT)
+	var w := HEAD.get_string_size(mission.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 49).x
+	label(mission.title, center + V(0, 405), mini(49, floori(410. * 49. / maxf(w, 1.))))
+	var n: int = mission.solution_count()
+	if n <= 8:
+		for j in n:
+			tick_mark(center + V((j - (n - 1) * .5) * 47., 454), j < found.size(), 1.19)
+	else:
+		label("%d / %d" % [found.size(), n], center + V(0, 462), 26, GOLD, FONT)
+	var caption := _caption(mission, found)
+	draw_multiline_string(
+		FONT, top + V(27, 522), caption, HORIZONTAL_ALIGNMENT_CENTER, 394., 25, 2, Color("e1d9cf")
+	)
+
+
+func ledger() -> void:
+	box("060720eb", 0, 0, 1600, 900)
+	chevron(V(60, 70), -1., GOLD)
+	left("Back", 87, 81, 30, GOLD, FONT)
+	label("Contracts", V(800, 116), 64)
+	diamond(V(592, 94), 15., GOLD)
+	diamond(V(1008, 94), 15., GOLD)
+	var total := 0
+	var cleared := 0
+	var discoveries := 0
+	for i in game.catalog.size():
+		var mission = game.catalog[i]
+		var found: Dictionary = game.record.get(mission.id, {})
+		total += mission.solution_count()
+		discoveries += found.size()
+		if not found.is_empty():
+			cleared += 1
+		if i >= 3 * game.page and i < 3 * (game.page + 1):
+			_book_entry(i, found)
+	if game.catalog.size() > 3:
+		_arrows(game.page + 1, ceili(game.catalog.size() / 3.))
+	var tally := (
+		"%d / %d contracts cleared       ·       %d / %d solutions found"
+		% [cleared, game.catalog.size(), discoveries, total]
+	)
+	if discoveries == total:
+		tally = "Every solution found    ·    %d / %d" % [discoveries, total]
+		for x in [525., 1075.]:
+			star(ACCENT, x, 849, 16)
+			glow(V(x, 849), 46., "ff791540")
+	elif cleared == game.catalog.size():
+		tally = "All contracts cleared       ·       %d / %d solutions found" % [discoveries, total]
+	label(tally, V(800, 859), 28, GOLD, FONT)
 
 
 func aim_buttons() -> void:
 	var hold: bool = game.held == "fire"
 	dot("070922c2", FIRE.x, FIRE.y, 62.)
 	circle(FIRE, 61., PALE, 2.25)
-	var gold := GOLD if not hold else Color("ff985b")
+	var gold := (
+		Color("ff734a")
+		if game.resisted > 0.
+		else (
+			Color("ada6a5")
+			if game.cooldown > 0. or game.rounds == 0
+			else GOLD if not hold else Color("ff985b")
+		)
+	)
 	circle(FIRE, 51., Color(gold, .57), 1.5)
 	circle(FIRE, 24., gold, 1.8)
 	for dir in [Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT]:
@@ -259,37 +450,72 @@ func aim_buttons() -> void:
 		box(GOLD, PAUSE.x + x - 2.5, PAUSE.y - 11, 5, 22)
 
 
+func _headline() -> String:
+	return game.session.hint.title if game.session.hint else game.contract.objective
+
+
+func _objective() -> Rect2:
+	var width := HEAD.get_string_size(_headline(), HORIZONTAL_ALIGNMENT_LEFT, -1, 34).x + 107.
+	return Rect2(34, 27, width, 68)
+
+
 func status() -> void:
-	var headline: String = game.contract.objective
-	if game.session.hint:
-		headline = game.session.hint.title
-	var width := HEAD.get_string_size(headline, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x + 109.
-	panel(Rect2(34, 27, width, 64), 15., Color("070a24ec"), Color(GOLD, .86), 1.8)
-	diamond(V(72, 59), 17., GOLD)
-	left(headline, 108, 70, 32)
-	var fraction := clampf(1. - float(game.session.elapsed) / game.contract.deadline, 0., 1.)
-	var warning := GOLD if fraction > .26 else RED
-	var x := 47.
-	var length := width - 26.
-	draw_line(V(x, 97), V(x + length, 97), Color("19112c"), 4.)
-	draw_line(V(x, 97), V(x + length * fraction, 97), warning, 3.)
+	var bounds := _objective()
+	var c := GOLD.lerp(
+		Color("ff931d"), (.5 - .5 * cos(game.highlight * 11.)) * smoothstep(0., .35, game.highlight)
+	)
+	panel(bounds, 15., Color("070a24ec"), c, 1.8)
+	diamond(V(72, 61), 17., c)
+	left(_headline(), 108, 73, 34)
+	var remain: float = maxf(0., game.limit - game.session.elapsed)
+	if game.session.facts.get("alarm", false):
+		remain = maxf(0., game.contract.deadline - game.session.elapsed)
+	# Once the chase starts the carrier may leave before the hard limit.
+	if (not game.session.facts.get("alarm", false) or remain < 5.) and game.exposure() <= .001:
+		var tint := Color("ff8a66") if remain <= 5. else CREAM
+		var at := V(bounds.end.x + 54., 61.)
+		panel(Rect2(at - V(42, 29), V(84, 58)), 13., Color("080923e9"), Color("b8996c"), 1.4)
+		label("%ds" % ceili(remain), at + V(0, 10), 28, tint, FONT)
+	if game.can_skip():
+		var fill := Color("443054") if game.held == "skip" else Color("090d29d9")
+		panel(SKIP, 15., fill, Color("e4c584bb"))
+		chevron(V(60, 168), 1., GOLD)
+		chevron(V(74, 168), 1., GOLD)
+		_fitted(game.contract.skip_label, 99, 179, 30, PALE, FONT, 178.)
+	var danger: float = game.exposure()
+	if danger > .001:
+		var warn := Color("ffbf52").lerp(RED, danger)
+		panel(Rect2(598, 30, 404, 80), 15., Color("160a23ed"), warn)
+		label("IN THE LIGHT", V(800, 69), 26, CREAM, FONT)
+		box("53333d", 622, 84, 356, 9)
+		box(warn, 622, 84, 356. * danger, 9)
 	for i in game.contract.rounds:
 		var xx: float = 60. + i * 26.
-		var c := GOLD if i < game.rounds else Color("685978")
-		p(c, [xx - 5, 824, xx - 4, 814, xx, 805, xx + 4, 814, xx + 5, 824])
-		p(c, [xx - 6, 856, xx - 5, 825, xx + 5, 825, xx + 6, 856])
-		box(c, xx - 7, 859, 14, 3)
+		var brass := GOLD if i < game.rounds else Color("685978")
+		p(brass, [xx - 5, 824, xx - 4, 814, xx, 805, xx + 4, 814, xx + 5, 824])
+		p(brass, [xx - 6, 856, xx - 5, 825, xx + 5, 825, xx + 6, 856])
+		box(brass, xx - 7, 859, 14, 3)
+	if game.resisted > 0.:
+		label("Cycling", V(1512, 715), 26, GOLD, FONT, true)
 	if game.message_time > .0 and not game.message.is_empty():
 		label(
 			game.message, V(800, 844), 26, Color(PALE, minf(game.message_time * 4., 1.)), FONT, true
 		)
 	elif (
 		game.rounds == game.contract.rounds
+		and danger <= .001
 		and game.power == 1
-		and .55 < game.time
-		and game.time < 4.6
+		and game.solutions.is_empty()
+		and .55 < game.session.elapsed
+		and game.session.elapsed < 4.6
 	):
-		label("Tap to aim     ·     1× to zoom", V(825, 842), 23, PALE, FONT, true)
+		var mobile := OS.has_feature("mobile") or OS.has_feature("web")
+		var guide := (
+			"Tap to aim      ·      Pinch to zoom      ·      Tap the trigger to fire"
+			if mobile
+			else "Click to aim      ·      Z to zoom      ·      Space to fire"
+		)
+		label(guide, V(814, 842), 26, PALE, FONT, true)
 
 
 func pause_panel() -> void:
@@ -314,7 +540,7 @@ func pause_panel() -> void:
 	left(game.contract.title, 259, 80, 29, Color("c5cbe3"), FONT, 410.)
 	label("Restart", RESTART.get_center() + V(0, 10), 28, PALE, FONT)
 	if not game.preview:
-		label("Missions", LEAVE.get_center() + V(0, 10), 28, PALE, FONT)
+		label("Contracts", LEAVE.get_center() + V(0, 10), 28, PALE, FONT)
 	var n: int = game.rounds
 	var ammo := "1 round left" if n == 1 else "%d rounds left" % n
 	label(ammo + "   ·   %d×" % game.power, V(833, 74), 24, Color("d8dcf6"), FONT)
@@ -322,21 +548,40 @@ func pause_panel() -> void:
 
 
 func summary_panel() -> void:
-	shade(true, .68)
-	shade(false, 1.)
-	chevron(V(67, 70), -1., GOLD)
-	left("Missions", 102, 80, 27, PALE, FONT)
+	shade(true, .79)
+	_band()
+	if not game.preview:
+		chevron(V(67, 70), -1., GOLD)
+		left("Contracts", 103, 81, 29, PALE, FONT)
 	var outcome = game.session.outcome
-	var tone := GOLD if outcome.success else Color("ffac81")
-	left(outcome.title, 62, 793, 55, tone)
-	left(outcome.description, 65, 844, 25, PALE, FONT, 960.)
-	if not game.preview and game.catalog.size() > 1:
-		label("Next mission", AGAIN.get_center() + V(0, 10), 27, GOLD)
-	var n: int = game.contract.solution_count()
-	if outcome.success and n > 1:
-		var total := "%d / %d solutions" % [game.solutions.size(), n]
-		label(total, V(1427, 77), 25, GOLD, FONT)
-	primary("Replay", "replay")
+	var tone := GOLD if outcome.success else Color("ff9c75")
+	var u := smoothstep(.93, 1.22, game.finish)
+	var scale_in := 1.27 - .36 * u + .05 * sin(PI * u)
+	insignia(V(108, 802), scale_in, "won" if outcome.success else "miss", game.time)
+	_fitted(outcome.title, 214, 790, 56, tone, HEAD, 747.)
+	_fitted(outcome.description, 217, 849, 27, PALE, FONT, 775.)
+	var top_line := (
+		"NEW SOLUTION" if game.discovered else "CLEARED" if outcome.success else "ATTEMPT FAILED"
+	)
+	label(top_line, V(1374, 65), 27, tone, FONT)
+	var count: int = game.contract.solution_count()
+	var stat: String = (
+		"%d / %d solutions" % [game.solutions.size(), count]
+		if outcome.success
+		else game.contract.title
+	)
+	label(stat, V(1374, 104), 25, PALE, FONT)
+	if not game.preview:
+		label(
+			"Replay" if outcome.success else "Briefing",
+			AGAIN.get_center() + V(0, 10),
+			29,
+			GOLD,
+			FONT
+		)
+	var act := primary_action()
+	var title := "Next" if act == "next" else "Finish" if act == "book" else "Retry"
+	primary(title, act)
 
 
 func _draw() -> void:
@@ -344,7 +589,9 @@ func _draw() -> void:
 		return
 	if not game.readying and not game.paused and game.result != "":
 		modulate.a = smoothstep(.9, 1.24, game.finish)
-	if game.readying:
+	if game.ledger_open:
+		ledger()
+	elif game.readying:
 		intro()
 	elif game.paused:
 		pause_panel()

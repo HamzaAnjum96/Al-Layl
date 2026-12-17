@@ -1,0 +1,81 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://missions/crossing/route.gd" id="1"]
+[ext_resource type="Script" path="res://missions/crossing/backdrop.gd" id="2"]
+[ext_resource type="Script" path="res://missions/crossing/watchlight.gd" id="3"]
+[ext_resource type="PackedScene" path="res://src/actors/person.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://src/props/pot.tscn" id="5"]
+[ext_resource type="Script" path="res://src/fx.gd" id="6"]
+[ext_resource type="Shader" path="res://missions/crossing/runner.gdshader" id="7"]
+
+[sub_resource type="Shader" id="ShadowInk"]
+code = "shader_type canvas_item;
+varying vec3 ink;
+void vertex() { ink = COLOR.rgb; }
+void fragment() { COLOR.rgb = ink; }"
+
+[sub_resource type="ShaderMaterial" id="Indigo"]
+shader = SubResource("ShadowInk")
+
+[sub_resource type="ShaderMaterial" id="Sundown"]
+resource_local_to_scene = true
+shader = ExtResource("7")
+
+[node name="Crossing" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Rooftops" type="Node2D" parent="."]
+script = ExtResource("2")
+
+[node name="West" type="Node2D" parent="."]
+position = Vector2(510, 256)
+script = ExtResource("3")
+
+[node name="East" type="Node2D" parent="."]
+position = Vector2(1120, 219)
+script = ExtResource("3")
+side = 1
+phase = 3.14159
+
+[node name="Pots" type="Node2D" parent="."]
+
+[node name="WestJar" parent="Pots" instance=ExtResource("5")]
+position = Vector2(225, 681)
+glaze = 1
+
+[node name="CourtyardJar" parent="Pots" instance=ExtResource("5")]
+position = Vector2(826, 677)
+scale = Vector2(1.12,1.12)
+glaze = 1
+
+[node name="EastJar" parent="Pots" instance=ExtResource("5")]
+position = Vector2(1348, 677)
+glaze = 1
+
+[node name="Shadows" type="CanvasGroup" parent="."]
+self_modulate = Color(1, 1, 1, 0.55)
+
+[node name="Cast" type="Node2D" parent="Shadows"]
+texture_filter = 6
+material = SubResource("Indigo")
+
+[node name="Arch" type="Marker2D" parent="."]
+position = Vector2(1465,690)
+
+[node name="Courier" parent="." instance=ExtResource("4")]
+position = Vector2(135, 690)
+scale = Vector2(1.02,1.02)
+role = "courier"
+job = "deliver"
+station = NodePath("../Arch")
+sprint = 201.0
+
+[node name="Rig" parent="Courier" index="0"]
+material = SubResource("Sundown")
+
+[node name="Effects" type="Node2D" parent="."]
+script = ExtResource("6")
+ground_y = 689.0
+mote_count = 10
+
+[editable path="Courier"]
