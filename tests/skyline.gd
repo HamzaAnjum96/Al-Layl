@@ -35,9 +35,9 @@ func _run() -> void:
 	var live := await capture()
 	# Side-by-side detail sheet of the two visible districts. The hotel
 	# and street hide the central gap and the skyline’s lower edge.
-	var districts := Image.create_empty(764, 662, false, live.get_format())
-	districts.blit_rect(live, Rect2i(0, 0, 376, 662), Vector2i.ZERO)
-	districts.blit_rect(live, Rect2i(1212, 0, 388, 662), Vector2i(376, 0))
+	var districts := Image.create_empty(1112, 662, false, live.get_format())
+	districts.blit_rect(live, Rect2i(0, 0, 556, 662), Vector2i.ZERO)
+	districts.blit_rect(live, Rect2i(1044, 0, 556, 662), Vector2i(556, 0))
 	check(districts.save_png("res://build/skyline.png") == OK, "Write the city reference")
 	var count := 0
 	for blocks in Skyline.BLOCKS:
@@ -53,10 +53,10 @@ func _run() -> void:
 	var attempts := 0
 	while n < 1000 and attempts < 3000:
 		attempts += 1
-		var x := rng.randi_range(0, 369)
+		var x := rng.randi_range(0, 551)
 		if n % 2 == 1:
 			x = 1599 - x
-		var pixel := Vector2i(x, rng.randi_range(217, 743))
+		var pixel := Vector2i(x, rng.randi_range(191, 743))
 		var point := Vector2(pixel) + Vector2(.5, .5)
 		var expected := skyline.address(point)
 		if expected == Vector3i.ZERO:
@@ -72,7 +72,7 @@ func _run() -> void:
 	# the outage, including its effect on the surrounding glow.
 	var lum := -1.
 	var brightest := Vector2i.ZERO
-	for x in range(115, 180):
+	for x in range(244, 317):
 		for y in range(280, 389):
 			var level := live.get_pixel(x, y).get_luminance()
 			if level > lum:

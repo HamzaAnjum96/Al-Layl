@@ -10,8 +10,12 @@ const LAMPS := Avenue.LAMPS
 const START := 14.
 const INTERVAL := 26.
 const SPEED := 620.
-const CAR := 456.
-const LENGTH := 4. * CAR
+const CAR := 304.
+const CARS := 6
+const LENGTH := CARS * CAR
+const TOP := 481.
+const HIGH := 76.
+const COACH_SCALE := Vector2(CAR / 456., HIGH / 107.)
 var _street := Avenue.new()
 var _cars: Array[Taxi] = []
 var _train: Array[Local] = []
@@ -28,22 +32,23 @@ var _ready_to_draw := false
 func _ready() -> void:
 	_street.name = "MarloweAvenue"
 	add_child(_street)
-	for i in 4:
+	for i in CARS:
 		var carriage := Local.new()
 		carriage.name = "Carriage%d" % i
 		carriage.car = i
 		carriage.visible = false
+		carriage.scale = COACH_SCALE
 		add_child(carriage)
 		_train.append(carriage)
-	for i in 3:
+	for i in 4:
 		var cab := Taxi.new()
 		cab.name = "Taxi%d" % i
 		cab.dark = i == 1
-		cab.left = i != 2
-		cab.speed = 120. if cab.left else 193.
-		cab.span = 2760. if cab.left else 2330.
-		cab.offset = [1616., 248., 1308.][i]
-		var size := .84 if cab.left else 1.14
+		cab.left = i < 2
+		cab.speed = 109. if cab.left else 153.
+		cab.span = 2170. if cab.left else 2250.
+		cab.offset = [1417., 338., 1288., 274.][i]
+		var size := .46 if cab.left else .57
 		cab.scale = V(size if cab.left else -size, size)
 		cab.parallax = 5. if cab.left else 12.
 		add_child(cab)
@@ -67,6 +72,7 @@ func reset() -> void:
 	for car in _train:
 		car.holes.clear()
 		car.queue_redraw()
+	_street.dark_lamps = -1
 	_street.blade = 1.
 	_street.marquee = 1.
 	_street.broken.clear()
@@ -74,11 +80,12 @@ func reset() -> void:
 	present(0., Vector2.ZERO, 0.)
 
 
-func set_neon(blade: float, marquee: float) -> void:
+func set_neon(blade: float, marquee: float, dark_lamps := -1) -> void:
 	blade = snappedf(clampf(blade, 0., 1.), .05)
 	marquee = snappedf(clampf(marquee, 0., 1.), .05)
-	if _street.blade == blade and _street.marquee == marquee:
+	if _street.blade == blade and _street.marquee == marquee and _street.dark_lamps == dark_lamps:
 		return
+	_street.dark_lamps = dark_lamps
 	_street.blade = blade
 	_street.marquee = marquee
 	_street.queue_redraw()
@@ -95,15 +102,15 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	var phase := fposmod(t - START, INTERVAL)
 	var nose := 1600. - SPEED * phase
 	var rolling := nose + LENGTH > 0. and t >= START
-	_pass = Rect2(nose, 537, LENGTH, 107) if rolling else Rect2()
-	for i in 4:
+	_pass = Rect2(nose, TOP, LENGTH, HIGH) if rolling else Rect2()
+	for i in CARS:
 		var x := nose + CAR * i
 		var car := _train[i]
 		car.visible = rolling and x > -CAR - 140. and x < 1800.
 		if car.visible:
-			car.position = V(x, 537)
+			car.position = V(x, TOP)
 	for cab in _cars:
-		cab.tick(t, drift, 839. if cab.left else 887.)
+		cab.tick(t, drift, 813. if cab.left else 855.)
 	if flash != _flash:
 		_flash = flash
 		_street.modulate = Color.WHITE + Color(.31, .46, .59, 0.) * _flash
@@ -119,7 +126,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		puff.position = STEAM + V(wind + gust * 27. + drift.x * 4., -h * (141. + 95. * burst))
 		puff.scale = V(spread * (1. + .26 * sin(i * 14.)), spread * (1. + .6 * burst))
 		puff.rotation = .22 * sin(h * 9. + i * 17.)
-		puff.modulate.a = (.38 + burst * .45) * smoothstep(.0, .18, h) * (1. - smoothstep(.53, 1., h))
+		puff.modulate.a = (.29 + burst * .5) * smoothstep(.0, .18, h) * (1. - smoothstep(.53, 1., h))
 	_mist.queue_redraw()
 
 
@@ -132,8 +139,8 @@ func _burst() -> float:
 func _paint_wisp(w: Node2D, i: int) -> void:
 	var q := -1. if i % 2 else 1.
 	w.draw_set_transform(Vector2.ZERO, 0., V(q, 1.))
-	w.glow(Vector2.ZERO, 93., "97f6f8af", .69)
-	w.g("d6fbffcc", "91c3de25", [-14, 48, -8, 32, -13, 8, -36, -8, -39, -27, -25, -46, -3, -44, -14, -36, 9, -43, 34, -31, 41, -8, 32, 2, 5, -5, 22, 12, 9, 31])
+	w.glow(Vector2.ZERO, 93., "9abbd7ab", .69)
+	w.g("dce7f9cc", "9fadc225", [-14, 48, -8, 32, -13, 8, -36, -8, -39, -27, -25, -46, -3, -44, -14, -36, 9, -43, 34, -31, 41, -8, 32, 2, 5, -5, 22, 12, 9, 31])
 	w.p("cdedfa85", [-28, -9, -36, -27, -19, -38, 1, -26, -17, -30, -21, -21])
 	w.p("dcf3ff70", [11, -42, 35, -22, 25, -24, 30, -13, 15, -27, -1, -31])
 
@@ -142,6 +149,15 @@ func _paint_water() -> void:
 	# Steam always starts in the grate. A punctured valve produces a
 	# brighter jet there, then returns to its usual slow convection.
 	var k := _burst()
+	# Small, short-lived rings make the long pools of light flutter.
+	for i in 18:
+		var u := fposmod(_clock * 1.9 + i * .618, 1.)
+		var x := fposmod(i * 1479.38, 1590.) + 5.
+		var y := 789. + fposmod(i * 541.81, 103.)
+		var radius := 1. + u * 13.
+		var color := Color("f9db97" if absf(x - 800.) < 112. else "b0bfe0", .3 * (1. - u))
+		_mist.l(color, [x - radius, y, x, y - 2. * u], .85)
+		_mist.l(color, [x, y + 2. * u, x + radius, y], .85)
 	_mist.draw_set_transform(STEAM)
 	_mist.glow(Vector2.ZERO, 65., "b6cef480", .21)
 	for i in 3:
@@ -159,35 +175,35 @@ func _paint_water() -> void:
 			var q := 1. if i % 3 else -1.
 			var x := q * (117. + 39. * sin(i * 6.71)) * u
 			var y := u * (u - 1.) * (190. + 70. * sin(i * 2.1)) * power + 33. * u - 4.
-			_mist.l("aff7ffda", [x, y, x - q * 7., y - (2. * u - 1.) * 17.], 1.8)
-			_mist.glow(V(x, y), 9., "66caff89")
+			_mist.l("cce0fada", [x, y, x - q * 7., y - (2. * u - 1.) * 17.], 1.8)
+			_mist.glow(V(x, y), 9., "7eaeeb89")
 		_mist.glow(V(6, -2), 33., "c9ebff8a")
 	_mist.draw_set_transform(Vector2.ZERO)
 
 
 func strike(at: Vector2) -> String:
 	if _pass.has_point(at):
-		var index := clampi(floori((at.x - _pass.position.x) / CAR), 0, 3)
+		var index := clampi(floori((at.x - _pass.position.x) / CAR), 0, CARS - 1)
 		var car := _train[index]
-		car.holes.append(at - car.position)
+		car.holes.append(car.transform.affine_inverse() * at)
 		car.queue_redraw()
 		return "train"
-	if at.y < 646.:
+	if at.y < Avenue.RAIL:
 		return ""
 	for i in range(_cars.size() - 1, -1, -1):
 		var part := _cars[i].strike(at, _clock)
-		# The two westbound cars share speed and route length. Their
+		# Cars in each lane share speed and route length. Their
 		# phase difference gives the next approach without a per-frame
 		# collision solver, even if the follower is currently offscreen.
-		if part == "wheel" and i < 2:
+		if part == "wheel":
 			var leader := _cars[i]
-			var next := _cars[1 - i]
+			var next := _cars[i ^ 1]
 			if next.stop < 0.:
 				var distance := fposmod(leader.offset - next.offset, next.span)
-				next.stop = _clock + (distance - 227.) / next.speed
+				next.stop = _clock + (distance - 273. * next.scale.y) / next.speed
 		if not part.is_empty():
 			return part
-	if at.y < 665.:
+	if at.y < Avenue.TRUSS:
 		return "metal"
 	for i in 4:
 		var lamp: Vector2 = LAMPS[i] if i < 2 else Avenue.GLOBES[i - 2]
@@ -205,6 +221,4 @@ func strike(at: Vector2) -> String:
 	if absf(at.x - Avenue.HYDRANT.x) < 16. and absf(at.y - Avenue.HYDRANT.y + 6.) < 21.:
 		_open = _clock
 		return "metal"
-	if at.y > 759. or at.x > 1378. or at.x < 237.:
-		return "stone"
-	return ""
+	return _street.strike(at)

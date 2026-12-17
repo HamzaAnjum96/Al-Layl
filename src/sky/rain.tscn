@@ -13,6 +13,9 @@ uniform float clock;
 uniform vec2 parallax;
 uniform float breeze;
 uniform float strength;
+// The city has a much deeper field. Attenuate rain across the narrow
+// guest windows. Keep the streaks bright on the open streets and sky.
+uniform bool avenue = false;
 uniform float speed;
 uniform vec4 pools[4];
 uniform vec3 headlights;
@@ -63,6 +66,10 @@ void vertex() {
 	// plane and just a few soft, longer strokes close to the scope.
 	float span = (mix(18.,57.,depth*depth) + near_field*35.) * (.84+.35*phase);
 	float width = mix(6.5,11.5,depth) + near_field*10.;
+	if (avenue) {
+		span *= .65;
+		width *= .63;
+	}
 	float last = (1.-UV.y)*span;
 	VERTEX = head + vec2((UV.x-.5)*width-last*(gust+.038*sin(wobble)),-last);
 	float lantern = catch_light(head,pools[0]) + catch_light(head,pools[1])
@@ -78,6 +85,11 @@ void vertex() {
 	float silver = moonlight(head);
 	float visible = max(silver, smoothstep(.055,.35,warm));
 	visible *= 1.-smoothstep(736.,788.,head.y+.053*head.x);
+	if (avenue) {
+		float hotel = 1.-smoothstep(245.,318.,abs(head.x-800.));
+		float floor = smoothstep(107.,184.,head.y)*(1.-smoothstep(613.,687.,head.y));
+		visible = (.53 + .24*depth - .43*hotel*floor)*(1.-smoothstep(742.,817.,head.y));
+	}
 	heat = smoothstep(.06,.86,warm) * (1.-.7*near_field);
 	float flare = pow(.5+.5*sin(clock*2.21 + phase*37.+fract(fall)*7.1),6.);
 	blur = near_field + .24 * (1.-smoothstep(.06,.38,depth));
@@ -85,6 +97,7 @@ void vertex() {
 	// On a long lens foreground streaks soften, keeping the letter legible.
 	float focus = smoothstep(1.,4.,length(MODEL_MATRIX[0].xy));
 	opacity *= mix(1.,.72-.34*near_field,focus);
+	if (avenue) opacity *= mix(.8,.39,focus);
 	COLOR = vec4(ink.rgb,ink.a*visible*(opacity*1.19+heat*.29)*strength);
 }
 

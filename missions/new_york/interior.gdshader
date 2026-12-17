@@ -1,9 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// A single pass over the room paint. The guest and front glazing are
-// separate layers, so no change of lighting can alter the picking mask.
-uniform vec4 state = vec4(1., 0., 0., 0.); // house light, sheet lightning, sweep, match
+// One material over the cached paint. Guests and glass are independent.
+uniform vec4 state = vec4(1., 0., 0., 0.); // mains, lightning, sweep, match
 uniform vec2 bulb;
 uniform vec2 phase; // local flicker, picture roll
 varying vec2 xy;
@@ -13,31 +12,41 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 day = COLOR.rgb;
-	float value = dot(day, vec3(.32,.53,.15));
+	vec3 lit = COLOR.rgb;
+	float value = dot(lit, vec3(.32,.53,.15));
 	vec2 q = (xy - bulb) * vec2(.024,.023);
 	float warmth = max(0.,1. - dot(q,q));
-	day *= 1. + phase.x*warmth;
-	float gleam = state.y + .86*state.z;
-	float window = smoothstep(.0,.76,value);
-	vec3 night = vec3(.019,.026,.079) + vec3(.116,.154,.29)*value;
-	night += vec3(.39,.53,.74)*window*gleam;
-	// Let the enamel keep its green when the moving beam crosses the desk.
-	// The shade casts a short shadow on a wall that would otherwise clip white.
-	float enamel = smoothstep(.14,.32,day.g-day.r);
-	float bank = 1. - step(.5,length(bulb - vec2(18.,58.)));
-	vec2 shadow = (xy - bulb + vec2(0.,6.)) * vec2(.035,.05);
-	float shade = bank*(1. - smoothstep(.28,1.2,dot(shadow,shadow)));
-	day *= 1. - shade * (1. - enamel) * .47 * (1. - step(.91,value));
-	vec3 splash = vec3(.14,.22,.31)*gleam*window*(1. - enamel);
-	vec3 paint = mix(night, day + splash, state.x);
-	// Pool reflected from the wall behind a hand holding the match.
+	lit *= 1. + phase.x*warmth;
+	float gleam = min(1.25,state.y + .86*state.z);
+	float bounce = smoothstep(.0,.76,value);
+
+	// Preserve the green shade under direct, reflected and emergency light.
+	// The opaque glass also casts a short, deep shadow on the plaster.
+	float bank = 1. - step(.5,abs(bulb.x-18.)+abs(bulb.y-58.));
+	float enamel = bank * smoothstep(.11,.34,lit.g-max(lit.r,lit.b));
+	vec2 shadow = (xy - bulb + vec2(0.,6.)) * vec2(.034,.05);
+	float shade = bank * (1. - smoothstep(.22,1.23,dot(shadow,shadow)));
+	lit *= 1. - shade * (1. - enamel) * .43 * (1. - step(.91,value));
+
+	vec3 dark = vec3(.013,.019,.058) + vec3(.12,.161,.30)*value;
+	vec3 sheen = mix(vec3(.38,.55,.82), vec3(.10,.18,.28), state.x);
+	vec3 paint = mix(dark,lit,state.x) + gleam * bounce * sheen * (1.-enamel);
+	paint += enamel * vec3(.0,.75,.36) * gleam * (1.-state.x) * value;
+
+	// Light reflected on the wall behind the hand.
 	vec2 m = (xy - vec2(67.,39.)) * vec2(.017,.018);
 	float halo = max(0.,1. - dot(m,m));
-	paint += state.w * vec3(1.,.39,.073) * halo*halo * (.15+.62*window);
+	paint += state.w * vec3(1.,.39,.073) * halo*halo * (.15+.72*bounce);
 	if (phase.y >= 0.) {
 		float bar = 1. - smoothstep(.0,4.,abs(xy.y - phase.y));
-		paint += vec3(.048,.083,.12)*bar*warmth*window*state.x;
+		paint += vec3(.048,.083,.12)*bar*warmth*bounce*state.x;
+	}
+
+	// The fine surface grain stays fixed to the paint and vanishes at distance.
+	float close_up = 1. - smoothstep(.14,.38,fwidth(xy.x));
+	if (close_up > .0) {
+		float noise = fract(52.982 * fract(dot(floor(xy*4.),vec2(.06711,.00584))));
+		paint += (noise-.5) * (.014+.026*bounce) * close_up;
 	}
 	COLOR.rgb = paint;
 }

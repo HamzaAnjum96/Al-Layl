@@ -7,6 +7,7 @@ const FIELD := Vector2i(640, 360)
 var game
 var failed := 0
 var count := 0
+var color_frame: Image
 
 
 func _initialize() -> void:
@@ -69,10 +70,13 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var street := capture("city")
 	var hotel = game.stage
+	var room = hotel.target
+	var breaker: Vector2 = hotel.service.box_at(room.index / 4)
 	if street:
-		probe(street, "Floor breaker", hotel.service.box_at(1), 6, 35)
-		probe(street, "Switchboard", hotel.service.BELL, 6, 35)
-	game.aim = hotel.center(hotel.target.index)
+		for row in 6:
+			probe(street, "Floor %d breaker" % (7 - row), hotel.service.box_at(row), 4, 35)
+		probe(street, "Switchboard", hotel.service.BELL, 5, 35)
+	game.aim = hotel.center(room.index)
 	game.power = 4
 	for i in 30:
 		game._process(.05)
@@ -80,18 +84,22 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var suite := capture("hotel")
 	if suite:
-		var corner: Vector2 = hotel.target.position
-		probe(suite, "Green lamp", corner + Vector2(18, 58), 10, 42)
-		# Sample the bird against the lit cage. A wider ring measures the window jamb.
-		probe(suite, "Bird silhouette", corner + Vector2(91, 34), 6, 42, true)
-	game.fire(hotel.service.box_at(1))
+		var lamp: Vector2 = room.position + Vector2(18, 58) * room.scale
+		var bird: Vector2 = room.position + Vector2(91, 34) * room.scale
+		probe(suite, "Green lamp", lamp, 6, 42)
+		probe_color("Green lamp", lamp, true)
+		# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
+		probe(suite, "Bird silhouette", bird, 3, 42, true, 9)
+	game.fire(breaker)
 	for i in 170:
 		game._process(.05)
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	var flame := capture("match")
 	if flame:
-		probe(flame, "Match", hotel.target.position + Vector2(71, 34), 11, 40)
+		var spark: Vector2 = room.position + Vector2(71, 34) * room.scale
+		probe(flame, "Match", spark, 7, 40)
+		probe_color("Match", spark, false)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")
 	game.queue_free()
 	await create_timer(.35).timeout
@@ -105,6 +113,7 @@ func probe_chain(image: Image, item) -> void:
 
 func capture(id: String) -> Image:
 	var src := root.get_texture().get_image()
+	color_frame = src
 	if root.size != PHONE or src.get_size() != FIELD:
 		failed += 1
 		push_error(
@@ -124,6 +133,22 @@ func capture(id: String) -> Image:
 		failed += 1
 		push_error("Failed to save " + id)
 	return gray
+
+
+# The clues must also keep their distinctive green and amber at phone size.
+func probe_color(label: String, world: Vector2, green: bool) -> void:
+	var center := Vector2i((game.screen(world) * Vector2(FIELD) / game.SIZE).round())
+	var sum := Color(0., 0., 0., 0.)
+	for y in range(-4, 5):
+		for x in range(-4, 5):
+			sum += color_frame.get_pixelv(center + Vector2i(x, y))
+	var avg := sum / 81.
+	var contrast := avg.g - maxf(avg.r, avg.b) if green else avg.r - maxf(avg.g, avg.b)
+	count += 1
+	print(label, " RGB ", avg.to_html(false))
+	if contrast < .10:
+		push_error("%s lost its identifying color at 360p" % label)
+		failed += 1
 
 
 # Compare the lightest tenth of the target (darkest for guards and chains)

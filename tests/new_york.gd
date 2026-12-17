@@ -46,9 +46,13 @@ func run_for(seconds: float) -> void:
 
 func select_room(n: int) -> void:
 	var rect: Rect2 = game.hud.DIRECTORY
-	var cell := Vector2(n % 6 + .5, n / 6 + .5)
-	tap(rect.position + cell * rect.size / Vector2(6, 4))
+	var cell := Vector2(n % 4 + .5, n / 4 + .5)
+	tap(rect.position + cell * rect.size / Vector2(4, 6))
 	check(game.aim.distance_to(game.stage.center(n)) < .01, "Directory pans to %s" % n)
+
+
+func room_point(room, local: Vector2) -> Vector2:
+	return room.position + local * room.scale
 
 
 func pixels() -> PackedByteArray:
@@ -82,16 +86,31 @@ func main() -> void:
 	check(not game.readying and s.rooms.size() == 24 and game.rounds == 5, "Start with 24 suites")
 	check(not t.mark.visible and not t.guest.visible, "Target starts behind the jamb")
 	var a: int = t.index
+	check(s.shades.size() == 24, "Each suite has a curtained annex")
 	var rooms := 0
 	for r in s.rooms:
 		if r.motif == "suite":
 			rooms += 1
-		check(s.room_at(s.center(r.index)) == r, "Panes share hit geometry")
+		var index: int = r.index
+		var origin := Vector2(575 + 116 * (index % 4), 155 + 85 * (index / 4))
+		check(
+			r.position.is_equal_approx(origin) and r.scale.is_equal_approx(Vector2(.6, .6))
+			and s.center(index).is_equal_approx(room_point(r, Vector2(54, 44))),
+			"Room %d uses the visible grid" % index
+		)
+		check(s.room_at(s.center(index)) == r, "Panes share hit geometry")
+		var shade_center: Vector2 = s.annex_at(index) + Vector2(15.5, 26.4)
+		check(
+			s.suite_at(shade_center) == r and s.room_at(shade_center) == null
+			and s.focus_label(shade_center) == s.focus_label(s.center(index))
+			and s.shades[index].lit == r.lit and not s.shades[index].torn,
+			"Annex %d is distinct and starts on the same circuit" % index
+		)
 	check(rooms == 2, "Two rooms fit the dossier")
 	run_for(5.)
 	await snap("nyc-wide")
 	tap(s.center(a))
-	for power in [2, 4, 8]:
+	for power in [2, 4, 8, 12]:
 		tap(game.hud.SCOPE)
 		run_for(.65)
 		check(game.zoom == power and game.power == power, "Discrete scope stop %s" % power)
@@ -109,11 +128,18 @@ func main() -> void:
 	for i in 100:
 		game._process(.05)
 		check(not t.mark.visible, "No premature appearance")
-	tap(s.service.box_at(a / 6))
+	tap(s.service.box_at(a / 4))
 	tap(game.hud.FIRE)
-	check(game.last_kind == "fuse" and "breaker" in cues and not t.lit, "Floor fuse")
+	check(
+		game.last_kind == "fuse" and "breaker" in cues and not t.lit
+		and s.service.mask == (63 ^ (1 << (a / 4))),
+		"Floor fuse"
+	)
 	for i in 24:
-		check(s.rooms[i].lit == (i / 6 != a / 6), "Only one floor goes dark")
+		check(
+			s.rooms[i].lit == (i / 4 != a / 4) and s.shades[i].lit == s.rooms[i].lit,
+			"Only the selected floor and its annexes go dark"
+		)
 	for i in 32:
 		game._process(.05)
 		check(not (t.guest.visible and t.mark.visible), "Cross the jamb before swapping guests")
@@ -126,7 +152,9 @@ func main() -> void:
 	tap(game.hud.SCOPE)
 	run_for(.65)
 	tap(game.hud.SCOPE)
-	run_for(4.55)
+	run_for(.65)
+	tap(game.hud.SCOPE)
+	run_for(3.9)
 	check(
 		t.mark.visible and t.open > .97 and t._flare > .5 and "match" in cues,
 		"Match illuminates open sash"
@@ -140,12 +168,12 @@ func main() -> void:
 	run_for(1.)
 	check(at == s.clock and paused == await pixels(), "Frozen scene, optics and match during pause")
 	tap(game.hud.CONTINUE.get_center())
-	check(not game.paused and game.power == 8 and game.rounds == 4, "Resume at 8× without a reset")
+	check(not game.paused and game.power == 12 and game.rounds == 4, "Resume at 12× without a reset")
 	winner("match")
 	await snap("nyc-win")
 	tap(game.hud.AGAIN.get_center())
 	check(
-		game.result == "" and s.target.index != a and s.service.mask == 15,
+		game.result == "" and s.target.index != a and s.service.mask == 63,
 		"New solution changes address"
 	)
 	t = s.target
@@ -157,10 +185,13 @@ func main() -> void:
 	)
 	run_for(4.3)
 	tap(s.center(t.index))
-	for i in 3:
+	for i in 4:
 		tap(game.hud.SCOPE)
 	run_for(1.)
-	check(t.mark.visible and t.mark.on_call() and t.interior._off_hook, "Lift the receiver")
+	check(
+		game.zoom == 12 and t.mark.visible and t.mark.on_call() and t.interior._off_hook,
+		"Inspect the receiver at 12×"
+	)
 	await snap("nyc-call")
 	run_for(5.3)
 	check(not t.mark.on_call() and not t.interior._off_hook, "Return the receiver")
@@ -169,24 +200,24 @@ func main() -> void:
 	t = s.target
 	run_for(15.95)
 	check(
-		s.street.train_rect().has_point(s.center(22)) and "rail" in cues,
+		s.street.train_rect().has_point(s.center(17)) and "rail" in cues,
 		"Train arrives after warning"
 	)
 	await snap("nyc-train")
 	check(
-		game.fire(s.center(22)) == "train" and s.rooms[22].glass.marks.is_empty(),
+		game.fire(s.center(17)) == "train" and s.rooms[17].glass.marks.is_empty(),
 		"Steel stops the shot"
 	)
 	run_for(7.65)
 	check(t.mark.visible and t.route == "wait", "Natural break after train")
-	var miss: Vector2 = t.position + Vector2(7, 9)
+	var miss := room_point(t, Vector2(7, 9))
 	check(game.fire(miss) == "glass" and t.glass.marks.size() == 1, "Miss breaks glazing")
 	run_for(2.)
 	check(not t.mark.visible, "Smoker left through the side")
 	run_for(13.45)
 	check(t.mark.visible and t.mark.position.y == 94., "Second opportunity, same plane")
 	tap(s.center(t.index))
-	for i in 3:
+	for i in 4:
 		tap(game.hud.SCOPE)
 	run_for(1.5)
 	await snap("nyc-smoke")
@@ -198,17 +229,29 @@ func main() -> void:
 	var guest = s.rooms[4]
 	check(
 		(
-			game.fire(guest.position + guest.guest.position + Vector2(0, -48)) == "body"
+			game.fire(room_point(guest, guest.guest.position + Vector2(0, -48))) == "body"
 			and game.result == "innocent"
 		),
 		"A civilian is protected"
 	)
 	game.reset()
-	check(game.fire(Vector2(331, 252)) == "neon" and s.hotel.blade_power < 1., "Neon goes out")
+	# The narrow window is a separate surface, even on an occupied suite.
+	var annex: Vector2 = s.annex_at(s.target.index) + Vector2(15.5, 26.4)
+	check(
+		game.fire(annex) == "curtain" and s.shades[s.target.index].torn
+		and s.target.glass.marks.is_empty() and game.result == "",
+		"Cut a curtain without breaking the neighboring sash"
+	)
+	for i in 24:
+		check(s.shades[i].torn == (i == s.target.index), "Curtain damage stays local")
+	game.reset()
+	check(not s.shades[s.target.index].torn, "Retry repairs the curtains")
+	check(game.fire(Vector2(573, 695)) == "neon" and s.hotel.blade_power < 1., "Neon goes out")
 	run_for(1.)
 	var r = s.rooms[0]
 	check(
-		game.fire(r.position + r.interior.fixture) == "lamp" and not r.lit,
+		game.fire(room_point(r, r.interior.fixture)) == "lamp"
+		and not r.lit and not s.shades[0].lit and s.shades[1].lit,
 		"Independent lamp failure"
 	)
 	run_for(1.)
@@ -217,7 +260,7 @@ func main() -> void:
 	)
 	run_for(1.)
 	check(
-		game.fire(Vector2(780, 690)) == "neon" and s.hotel.marquee_power == 0., "Marquee goes out"
+		game.fire(Vector2(800, 682)) == "neon" and s.hotel.marquee_power == 0., "Marquee goes out"
 	)
 	run_for(1.)
 	game.fire(Vector2(1455, 100))

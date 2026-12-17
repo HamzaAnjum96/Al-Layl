@@ -1,9 +1,9 @@
 extends "res://src/batch/plane.gd"
-## A Checker-era silhouette assembled in side elevation. All damage
-## lives on this particular cab. The axle contact line is local y = 0.
-const SHELL := [0, -17, 3, -43, 11, -47, 46, -50, 73, -78, 88, -82, 156, -82, 170, -78, 193, -53, 231, -50, 237, -45, 236, -14, 221, -10, 15, -9]
-const WHEELS := [47., 193.]
-const HEAD := Vector2(6, -36)
+## Depression-era yellow cab. The contour and damage are in the same
+## axle-relative coordinates, including when the whole chassis is mirrored.
+const SHELL := [1, -17, 2, -29, 11, -37, 15, -54, 76, -60, 90, -91, 100, -96, 178, -96, 193, -90, 210, -52, 224, -50, 233, -37, 236, -15, 199, -11, 48, -11]
+const WHEELS := [45., 191.]
+const HEAD := Vector2(11, -40)
 const TEXT = preload("res://art/Text.ttf")
 var left := true
 var speed := 135.
@@ -22,7 +22,7 @@ var _wound := -1
 func _ready() -> void:
 	for x in WHEELS:
 		var rim := Node2D.new()
-		rim.position = V(x, -17)
+		rim.position = V(x, -20)
 		rim.draw.connect(_hub.bind(rim))
 		add_child(rim)
 		_rims.append(rim)
@@ -41,25 +41,25 @@ func tick(t: float, drift: Vector2, ground: float) -> void:
 	var elapsed := maxf(0., t - stop) if stop >= 0. else .0
 	var brake := clampf(elapsed / .65, 0., 1.)
 	var distance := (t - elapsed + .65 * brake * (1. - .5 * brake)) * speed
-	var route := fposmod(distance + offset, span) - 410.
+	var route := fposmod(distance + offset, span) - 230.
 	var x := 1600. - route if left else route
 	var y := ground + .38 * sin(distance * .085) + drift.y * 2.
 	position = V(x + drift.x * parallax, y)
 	for i in _rims.size():
-		_rims[i].rotation = -distance / (17. * scale.y)
+		_rims[i].rotation = -distance / (20. * scale.y)
 
 
 func strike(at: Vector2, t: float) -> String:
 	var q := transform.affine_inverse() * at
 	for i in WHEELS.size():
-		if q.distance_squared_to(V(WHEELS[i], -17)) < 355.:
+		if q.distance_squared_to(V(WHEELS[i], -20)) < 420.:
 			if _wound < 0:
 				if stop < 0. or stop > t:
 					stop = t
 				_wound = i
 				queue_redraw()
 			return "wheel"
-	if not dark and topper and Rect2(100, -97, 42, 17).has_point(q):
+	if not dark and topper and Rect2(107, -111, 49, 18).has_point(q):
 		topper = false
 		queue_redraw()
 		return "glass"
@@ -68,7 +68,7 @@ func strike(at: Vector2, t: float) -> String:
 		queue_redraw()
 		return "headlight"
 	if Geometry2D.is_point_in_polygon(q, pts(SHELL)):
-		if q.y < -51.:
+		if q.y < -62.:
 			hole = q
 			queue_redraw()
 			return "glass"
@@ -88,143 +88,91 @@ func _paint_plane() -> void:
 	# checker band, brake light and a smear of the coach paint.
 	p("08091be8", [-13, -1, 20, -8, 211, -10, 251, -2, 195, 3, 47, 4])
 	g("ff8e1d85" if not dark else "48b0f252", "ea541300", [2, 3, 224, 1, 237, 32, -19, 35])
-	for x in WHEELS:
-		p("050619ad", [x - 17, 0, x + 18, 0, x + 25, 13, x - 6, 23])
-		dot("100d1f", x - 4, -17, 17.)
-		p("262040", [x - 19, -19, x - 10, -32, x + 4, -34, x + 17, -26, x + 17, -8, x - 7, -16])
-		dot("0a091a", x, -17, 17.)
-		dot("4e5270", x, -17, 11.7)
-		dot("19152e", x, -17, 10.6)
-		dot("928da0", x, -17, 9.2)
-		p("393248", [x - 9, -16, x + 8, -20, x + 7, -11, x + 2, -8, x - 5, -10])
-		dot("e3d4c3", x, -17, 4.)
-		dot("48354e", x, -16, 2.)
-		l("fff3c9", [x - 6, -24, x, -26], 1.5)
-		l("fa9864", [x, -8, x + 6, -10], 1.4)
-	# Faceted window glass and a solid driver, then lit lacquer.
-	var warm := "ffbf27" if not dark else "5997b5"
-	var low := "bd5122" if not dark else "282342"
-	var sky := "ffe65e" if not dark else "a7ebfa"
-	p("110f24", SHELL.slice(0, 24) + [213, -11, 209, -26, 202, -34, 193, -37, 184, -34, 175, -27, 171, -13, 69, -13, 65, -28, 55, -36, 42, -37, 29, -31, 26, -13, 5, -13])
-	g(sky, warm, [37, -47, 73, -78, 88, -82, 156, -82, 170, -78, 195, -50, 185, -43, 70, -44])
-	g("4f7aaa", "1c1b39", [53, -50, 80, -76, 118, -76, 118, -49], 0)
-	g("372455", "974440", [123, -76, 158, -76, 168, -72, 186, -50, 124, -49], 0)
-	p("a3f7ffb2", [54, -50, 80, -76, 86, -76, 65, -50])
-	p("402843", [72, -48, 98, -76, 113, -76, 85, -47])
-	p("100f20", [68, -48, 71, -55, 84, -48, 87, -55, 93, -58, 89, -59, 87, -68, 94, -72, 101, -70, 102, -62, 99, -57, 115, -51, 117, -48])
-	p("e98943", [87, -67, 94, -72, 100, -70, 94, -70])
-	p("16132c", [128, -49, 144, -61, 144, -69, 151, -73, 157, -70, 161, -64, 156, -62, 155, -58, 172, -50])
-	p("b1cdff35", [130, -76, 160, -76, 139, -50, 123, -50])
-	l("0d112b", [121, -75, 122, -47], 2.3)
-	l("fff1a2", [58, -65, 76, -79, 116, -81], 1.)
-	l("d9e3ef", [168, -75, 184, -53], 1.5)
-	g(
-		warm,
-		low,
-		[
-			2,
-			-23,
-			3,
-			-43,
-			12,
-			-47,
-			54,
-			-51,
-			197,
-			-51,
-			231,
-			-50,
-			236,
-			-45,
-			235,
-			-19,
-			215,
-			-15,
-			213,
-			-24,
-			207,
-			-32,
-			197,
-			-37,
-			186,
-			-37,
-			181,
-			-33,
-			172,
-			-26,
-			170,
-			-16,
-			69,
-			-15,
-			66,
-			-26,
-			58,
-			-35,
-			50,
-			-37,
-			37,
-			-35,
-			27,
-			-27,
-			24,
-			-15,
-			4,
-			-15
-		]
-	)
-	p(warm, [8, -46, 65, -49, 216, -47, 228, -43, 188, -41, 89, -44, 18, -40])
-	g("fff3b5", sky, [8, -46, 55, -51, 99, -51, 49, -47, 13, -44], 0)
-	l("fff9cf", [43, -49, 145, -50], 1.2)
-	p("de4a182a", [64, -43, 164, -46, 133, -19, 72, -18])
+	# The hood and passenger saloon sit behind swept black mudguards.
+	var warm := "ffb21a" if not dark else "495878"
+	var low := "95431a" if not dark else "131321"
+	var sky := "ffce66" if not dark else "99bfdf"
+	g(warm, low, SHELL)
+	p("110f1e", [75, -58, 90, -91, 100, -96, 178, -96, 193, -90, 210, -53])
+	l(sky, [75, -58, 90, -91, 100, -96, 178, -96, 193, -90, 210, -53], 2.5)
+	l("ffefbf", [100, -97, 161, -97], .9)
+	g("836255", "121626", [83, -62, 96, -88, 129, -88, 129, -62], 0)
+	g("654037", "1c2138", [135, -88, 178, -88, 188, -84, 201, -61, 135, -62], 0)
+	p("faffff8a", [84, -62, 96, -87, 103, -87, 91, -62])
+	p("0c0c17", [100, -61, 100, -68, 108, -71, 105, -80, 111, -85, 117, -83, 118, -80, 121, -78, 118, -71, 128, -65, 128, -61])
+	p("291e29", [100, -80, 111, -87, 119, -84, 119, -80])
+	l("f8bc61", [107, -85, 111, -87, 119, -84], 1.)
+	p("090c18", [143, -61, 152, -68, 150, -77, 144, -79, 151, -80, 153, -85, 166, -84, 167, -80, 173, -79, 168, -77, 167, -70, 177, -63, 179, -61])
+	p("cce9ff33", [164, -88, 188, -84, 168, -62, 149, -62])
+	l(sky, [132, -90, 132, -59], 2.)
+	l("242234", [175, -88, 177, -61], 2.5)
+	l(sky, [17, -54, 76, -60, 197, -59], 2.1)
+	l("160e1b", [74, -57, 78, -19, 173, -19], 1.3)
+	l("472228", [131, -55, 131, -20], 1.3)
+	l("592323", [176, -55, 176, -45], 1.3)
+	for i in 7:
+		l("7d3f1c" if not dark else "141220", [33 + i * 5, -51, 31 + i * 5, -45], 2.)
+	for i in 6:
+		l("f7d087", [12 + i * .5, -34 - i * 3.6, 22 + i * .3, -34 - i * 3.6], 1.2)
 	if not dark:
-		for x in 17:
-			box("121225", 74 + x * 5., -44 + 2.6 * (x % 2), 5., 2.8)
-	l("392139", [69, -16, 67, -45], 1.)
-	l("392139", [119, -47, 119, -16], 1.1)
-	l("392139", [163, -46, 170, -32], 1.)
-	for x in [107., 150.]:
-		box("432633", x, -37, 8.6, 2.)
-		l("ffffcb", [x, -38, x + 7, -38], 1.)
-	dot("3c2230" if not dark else "211731", 93, -28, 7.3)
-	l(sky, [89, -30, 97, -30], 1.3)
-	l(sky, [93, -30, 93, -25], 1.4)
-	p("160f29", [56, -50, 55, -54, 61, -56, 68, -54, 66, -50])
-	l("ffde77", [72, -17, 169, -17], 1.2)
-	l("d0dbeb", [71, -15, 169, -15], 1.3)
-	p("f2d4ad", [0, -24, 21, -20, 21, -17, 1, -18])
-	p("909cb9", [215, -22, 239, -25, 239, -20, 216, -18])
-	p("7e3329", [218, -40, 236, -44, 237, -31, 224, -31])
-	box("ff4943", 230, -41, 7, 9)
-	box("ffdc7e", 234, -41, 3, 7)
-	box("f5a465", 225, -27, 10, 3)
-	glow(V(235, -36), 37., "ff1f22dc")
-	l("ea3329", [229, 3, 252, 4], 1.6)
-	l("e17c69", [220, 7, 239, 7], 1.)
+		for i in 20:
+			box("140f20", 77 + i * 5., -55 + 3 * (i % 2), 5., 3.)
+	for x in [116., 161.]:
+		box("241825", x, -44, 8, 3)
+		box("ffe0a1", x, -44, 8, 1.6)
+	if not dark:
+		dot("301c21", 100, -35, 9.)
+		l(sky, [95, -38, 105, -38], 2.)
+		l(sky, [100, -38, 100, -30], 2.)
+	p("111023", [68, -20, 165, -20, 171, -11, 63, -11])
+	box("393039", 68, -13, 98, 4)
+	l("94745e", [71, -13, 162, -13], 1.3)
+	p("1f1725", [186, -47, 217, -47, 229, -40, 230, -31, 202, -40])
+	box("ff5634", 226, -36, 8, 7)
+	box("ffdf78", 228, -36, 5, 3)
+	glow(V(232, -33), 40., "ff391eca")
+	glow(V(232, 5), 42., "ff3d2167", .4)
+	l("e04b32", [213, 9, 241, 8], 1.7)
+	l("a445388b", [224, 15, 243, 15], 2.)
+	for x in WHEELS:
+		p("050619ad", [x - 21, 0, x + 19, 0, x + 25, 16, x - 6, 27])
+		p("0b0b18", [x - 39, -17, x - 35, -33, x - 24, -42, x - 7, -46, x + 10, -45, x + 24, -36, x + 36, -17])
+		l("48425a", [x - 37, -33, x - 24, -42, x - 7, -46, x + 10, -45, x + 24, -36, x + 36, -17], 3.5)
+		l("e2b267", [x - 33, -37, x - 24, -42, x - 7, -46, x + 5, -46], 1.4)
+		dot("070a12", x, -20, 20.)
+		dot("ddc9a7", x, -20, 15.3)
+		dot("11101e", x, -20, 12.)
+		dot("8c8084", x, -20, 9.)
+		dot("312e3d", x, -20, 7.)
+		dot("f5cd89", x, -20, 3.)
+		l("ffefca", [x - 6, -26, x, -29], 1.4)
+	p("d4c29d", [-4, -25, 18, -20, 17, -16, -4, -18])
+	p("9898a6", [213, -21, 240, -25, 240, -19, 217, -16])
 	if topper and not dark:
-		p("22132b", [97, -82, 101, -93, 137, -93, 141, -82])
-		g("ffffc5", "ffc652", [101, -83, 104, -91, 134, -91, 137, -83])
+		p("180e1a", [105, -96, 110, -109, 151, -109, 157, -96])
+		g("fff9c5", "ffbf42", [110, -97, 113, -107, 149, -107, 152, -97])
 		_flush()
-		draw_set_transform(V(119, -84.), 0., V(.22 if left else -.22, .22))
-		draw_string(TEXT, V(-63, 0), "TAXI", HORIZONTAL_ALIGNMENT_CENTER, 126., 38, Color("241632"))
+		draw_set_transform(V(131, -98.), 0., V(.25 if left else -.25, .25))
+		draw_string(TEXT, V(-63, 0), "TAXI", HORIZONTAL_ALIGNMENT_CENTER, 126., 38, Color("1b1120"))
 		place(Vector2.ZERO)
-		glow(V(118, -88), 32., "ff902956", .6)
+		glow(V(131, -103), 40., "ffbb5369", .66)
 	if lamp:
-		g("ffc85a00", "ffcf6dab", [10, -41, -190, -22, -189, 10, 10, -31], 0)
+		g("ffc85a00", "ffcf6dab", [11, -44, -229, -22, -229, 13, 11, -35], 0)
 		glow(V(-54, -24), 142., "ffb6486e", .22)
 		glow(V(-77, 5), 113., "ffad488c", .096)
 		for i in 4:
 			var dx := -24. - i * 21.
 			p("ffcd8075", [dx - 85, 3 + i * 3, dx, 3 + i * 3, dx + 27, 5 + i * 3, dx - 61, 4 + i * 3])
-		dot("ffcd65", 6, -36, 6)
+		dot("ffcd65", 11, -40, 6)
 		glow(HEAD, 58., "ff9d39f1")
 		_flush()
 		glass_glint(HEAD, 90., "ffcc7977")
-		dot("ffffdf", 6, -36, 4.4)
+		dot("ffffdf", 11, -40, 4.4)
 	else:
-		dot("21152d", 6, -36, 5.)
+		dot("21152d", 11, -40, 5.)
 	if hole.is_finite():
 		star("e9e5e7", hole.x, hole.y, 6.)
 		dot("130f23", hole.x, hole.y, 3.7)
 	if _wound >= 0:
-		star("afa6a6", WHEELS[_wound] - 8., -13., 3.)
+		star("afa6a6", WHEELS[_wound] - 8., -15., 3.)
 		p("18152a", [WHEELS[_wound] - 18, -7, WHEELS[_wound] + 18, -7, WHEELS[_wound] + 25, 1, WHEELS[_wound] - 26, 1])

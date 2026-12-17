@@ -8,6 +8,7 @@ const MID = Vector2(800, 450)
 const SIZE = MID * 2.
 const RESULTS_AT := 1.12
 const MATERIALS := {
+	"curtain": "glass",
 	"mark": "body",
 	"decoy": "body",
 	"train": "metal",
@@ -26,6 +27,7 @@ const MATERIALS := {
 	"lamp": "glass"
 }
 const FEEDBACK := {
+	"curtain": "Curtain torn",
 	"train": "Train in the way",
 	"fuse": "Floor dark",
 	"phone": "Line ringing",
@@ -463,10 +465,9 @@ func unproject(pixel: Vector2) -> Vector2:
 func change_power(dir := 1) -> void:
 	if paused or result != "" or readying:
 		return
-	if dir > 0:
-		power = 1 if power == contract.max_power else power * 2
-	else:
-		power = maxi(1, power >> 1)
+	var powers := contract.lens_stops()
+	var stop := powers.find(power)
+	power = powers[(stop + 1) % powers.size()] if dir > 0 else powers[maxi(stop - 1, 0)]
 	sound.play("scope")
 	hud.queue_redraw()
 

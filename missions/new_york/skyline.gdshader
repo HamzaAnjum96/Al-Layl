@@ -10,11 +10,11 @@ uniform float clock = 0.;
 uniform float outages[8];
 uniform bool ids = false;
 varying vec4 layout_data;
-varying float altitude;
+varying vec2 site;
 
 void vertex(){
 	layout_data=round(COLOR*255.);
-	altitude=VERTEX.y;
+	site=VERTEX;
 }
 
 float permute(float k) {
@@ -42,7 +42,7 @@ void fragment() {
 		float family = permute(block*94.+col*155.);
 		float pace = fract(.053*clock + pulse*7.13);
 		float shade_open = smoothstep(.03,.13,pace)*(1.-smoothstep(.77,.97,pace));
-		float light = step(.453+.15*depth_wash+band*.13-family*.16,pick);
+		float light = step(.525+.035*depth_wash+band*.13-family*.16,pick);
 		light *= mix(1.,shade_open,step(.77,pulse));
 		for(int i=0;i<8;i++) {
 			if(outages[i] == code) { light=0.; }
@@ -70,25 +70,36 @@ void fragment() {
 		} else if(pulse<.58) {
 			panes *= 1.-curtain*.53;
 		}
-		float flicker = .94+.06*sin(clock*2.+seed);
-		vec3 honey = mix(vec3(.85,.33,.126),vec3(1.,.843,.57),pulse);
-		vec3 frost = mix(vec3(.12,.28,.56),vec3(.45,.84,.96),pulse);
-		vec3 source = mix(honey,frost,step(.40+.4*family,band));
+		// Window twinkle runs on the mission clock. It freezes during pause.
+		float wink = smoothstep(.92,.995,sin(clock*(.27+pick*.71)+seed));
+		float flicker = .89+.23*wink;
+		vec3 honey = mix(vec3(.98,.44,.145),vec3(1.,.814,.47),pulse);
+		vec3 frost = mix(vec3(.216,.385,.75),vec3(.58,.83,1.),pulse);
+		vec3 source = mix(honey,frost,step(.47+.31*family-depth_wash*.24,band));
 		vec3 body = shade.rgb*(.89+profile*.09-side*.29);
 		body += vec3(.074,.079,.173)*(1.-smoothstep(.012,.36,UV.x))*(1.-depth_wash*.45);
 		float ribs = 1.-smoothstep(.021,.086,abs(q.x-.11));
-		body += vec3(.066,.07,.142)*ribs*(.31+.69*broad)*(1.-side);
-		body *= 1.-.23*step(.94,q.y);
-		float fall = .14+.07*side+.47*smoothstep(.31,1.,UV.y);
-		float power = light*flicker*(1.-fall)*(.97-.57*depth_wash);
+		body += vec3(.042,.052,.098)*ribs*(.28+.72*broad)*(1.-side);
+		body *= 1.-.12*step(.94,q.y);
+		float fall = .18+.17*side+.24*smoothstep(.31,1.,UV.y);
+		float distance_dim = .69-.22*depth_wash;
+		float power = light*flicker*(1.-fall)*distance_dim*(.52+.66*pulse);
 		vec3 glass = mix(body*.64,source,power*panes*1.06);
 		vec3 building = mix(body,glass,inside);
-		float glare = max(.0,1.-dot(d,d)*4.);
-		building+=source*(glare*glare*.14*power);
+		float glare = max(.0,1.-dot(d,d)*3.1);
+		building+=source*(glare*glare*.25*power);
 		// Silver on cornices, steam pooling in the lower streets.
-		building+=vec3(.21,.29,.52)*(1.-smoothstep(.035,.16,grid.y));
-		float mist = smoothstep(272.,744.,altitude)*(.17+.36*depth_wash);
-		building=mix(building,vec3(.231,.278,.515),mist);
+		building+=vec3(.13,.18,.28)*(1.-smoothstep(.035,.16,grid.y));
+		// Air in the gaps between the two banks of buildings.
+		float mist = smoothstep(.25,1.,UV.y)*depth_wash + .12*depth_wash;
+		float blue = .51+.49*sin(.016*site.x-UV.y);
+		vec3 haze = mix(vec3(.105,.167,.38),vec3(.215,.394,.66),blue);
+		building=mix(building,haze,.64*mist);
+		float glint = 1.-smoothstep(.013,.099,1.-UV.x);
+		float distant = smoothstep(.73,.95,depth_wash);
+		building+=vec3(.35,.175,.128)*distant*glint*(1.-UV.y);
+		float pier = smoothstep(.78,1.,UV.y)*distant;
+		building+=vec3(.07,.19,.255)*pier;
 		building+=vec3(.33,.39,.57)*flash*((.12+depth_wash*.37)+ribs*.13);
 		COLOR=vec4(building,1.);
 	}

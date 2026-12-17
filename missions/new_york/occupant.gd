@@ -17,7 +17,7 @@ enum {
 	L_HAND,
 	JOINTS
 }
-enum { INK, NEAR, FAR, SILK, SEAM, LIGHT, JEWEL, METAL, WHITE }
+enum { INK, NEAR, FAR, SILK, SEAM, LIGHT, JEWEL, METAL, WHITE, LINEN, FOLD, RIM }
 enum {
 	BELLE,
 	READER,
@@ -80,6 +80,7 @@ var _spark := Vector2.ZERO
 var _match := 0.
 var _breath := 0.
 var _puff := 0.
+var _drag_cycle := 0.
 var _switch := false
 var _pickup := 0.
 var _drag_at := -INF
@@ -125,6 +126,18 @@ func _tailor() -> void:
 	# The cut order is also the overpainting order.
 	for part in JOINTS:
 		_group = part
+		if _look == SMOKER and part in [R_THIGH, L_THIGH]:
+			_cut(
+				FAR if part == R_THIGH else NEAR,
+				[-3.3, -1.6, 3.5, -2, 3.36, 5.8, 2.55, 17.9, -2.44, 17.8, -3.68, 5.2],
+				true
+			)
+			_cut(SILK, [3.39, 1., 3.36, 5.8, 2.55, 17.72, 1.11, 12.54, 1.88, 13.36])
+			_cut(INK if part == R_THIGH else FAR, [-1.3, -.4, .13, 16.82, -1.8, 13.61])
+			continue
+		if _look == SMOKER and part in [R_SLEEVE, L_SLEEVE, R_CUFF, L_CUFF]:
+			_rolled_sleeve(part)
+			continue
 		match part:
 			R_THIGH, L_THIGH:
 				var w := 2. if _dress else 3.3
@@ -176,6 +189,210 @@ func _tailor() -> void:
 				_profile()
 
 
+func _rolled_sleeve(part: int) -> void:
+	if part == R_SLEEVE or part == L_SLEEVE:
+		_cut(
+			LINEN,
+			[
+				-2.85,
+				-1.3,
+				.3,
+				-2,
+				2.89,
+				-.31,
+				2.3,
+				4.4,
+				2.83,
+				5.4,
+				2.29,
+				9.78,
+				-2.67,
+				9.65,
+				-3.19,
+				6.87,
+				-2.57,
+				5.83,
+				-3.24,
+				1.2
+			],
+			true
+		)
+		_cut(
+			FOLD,
+			[
+				2.47,
+				-.53,
+				2.3,
+				4.4,
+				2.83,
+				5.4,
+				2.26,
+				9.49,
+				-2.4,
+				8.65,
+				.88,
+				7.33,
+				-.05,
+				6.87,
+				1.91,
+				5.27
+			]
+		)
+		_cut(RIM, [-3.24, 1.2, -2.85, -1.3, .3, -2, 2.89, -.31, .04, -1.09, -2.22, -.58, -2.97, 4.])
+		_cut(INK, [-2.3, 9.26, 2.23, 9.25, 2.06, 11.42, .7, 12.79, -1.86, 11.86], true)
+		_cut(WHITE, [-3.37, 7.45, 3.09, 7.97, 2.55, 10.02, -3.06, 9.73], true)
+		_cut(FOLD, [-3.1, 8.27, 2.94, 9.25, 2.55, 10.02, -.94, 9.81])
+		return
+	_cut(
+		INK,
+		[-1.85, -.85, 1.71, -.94, 1.95, 2.3, 1.23, 8.84, 1.29, 10.6, -1.03, 10.6, -2.1, 2.95],
+		true
+	)
+	_cut(SEAM, [-1.86, -.78, -1.44, 2.99, -1.17, 9.6, -2.1, 2.95])
+	_cut(NEAR, [1.71, -.72, 1.95, 2.3, 1.25, 8.3, .42, 7.21])
+	if part == L_CUFF:
+		_cut(METAL, [-1.79, 7.7, 1.5, 7.31, 1.44, 8.94, -1.49, 9.22])
+		_cut(NEAR, [-2.17, 8.1, -.78, 6.74, .54, 6.84, 1.74, 8.08, .8, 9.66, -.77, 9.81])
+		_cut(WHITE, [-1.6, 8.14, -.65, 7.23, .28, 7.28, 1.26, 8.17, .42, 9.26, -.5, 9.27])
+		_cut(METAL, [-.33, 7.51, .07, 8.19, .94, 8.46, -.39, 8.54])
+
+
+func _braces() -> void:
+	# Soft white cotton is broken into lit and folded shapes. Leather
+	# braces aim at the waistband and leave room for the knotted silk.
+	_cut(
+		LINEN,
+		[
+			-9.95,
+			-20.92,
+			-2.8,
+			-23.67,
+			3.53,
+			-23.84,
+			10.58,
+			-20.36,
+			7.17,
+			-7.5,
+			7.81,
+			-5.04,
+			6.48,
+			-3.13,
+			-6.44,
+			-3.62,
+			-7.16,
+			-6.12,
+			-6.45,
+			-8.04
+		],
+		true
+	)
+	_cut(
+		FOLD,
+		[
+			-9.95,
+			-20.92,
+			-4.32,
+			-17.1,
+			-3.36,
+			-10.67,
+			2.54,
+			-5.72,
+			-3.24,
+			-7.83,
+			-1.76,
+			-5.74,
+			-6.57,
+			-3.86,
+			-7.16,
+			-6.12,
+			-6.45,
+			-8.04
+		]
+	)
+	_cut(WHITE, [10.58, -20.36, 7.17, -7.5, 7.81, -5.04, 4.08, -4.5, 5.44, -8.93, 4.47, -12.78])
+	_cut(
+		RIM,
+		[
+			-9.95,
+			-20.92,
+			-2.8,
+			-23.67,
+			3.53,
+			-23.84,
+			10.58,
+			-20.36,
+			10.11,
+			-18.63,
+			3.28,
+			-22.18,
+			-3.45,
+			-22.31
+		]
+	)
+	_cut(NEAR, [-7.27, -22, -4.98, -22.82, -3.74, -4.1, -5.68, -4.23])
+	_cut(INK, [6.49, -22.39, 8.41, -21.47, 6.94, -4.16, 5.27, -4.13])
+	_cut(SILK, [-7.27, -22, -6.62, -22.22, -5.39, -7.2, -5.79, -7.7])
+	_cut(METAL, [-6.37, -12.14, -4.1, -12.49, -4.07, -11.73, -6.31, -11.36])
+	_cut(METAL, [5.79, -12.55, 7.64, -12.19, 7.53, -11.55, 5.73, -11.87])
+	_cut(FOLD, [-3.93, -23.61, .64, -22.3, 4.77, -23.62, 4.66, -18.16, 1.3, -20.35, -2.29, -17.13])
+	_cut(
+		INK,
+		[
+			-.78,
+			-21.32,
+			1.1,
+			-22.74,
+			3.01,
+			-21.2,
+			2.08,
+			-19.05,
+			2.54,
+			-8.13,
+			1.02,
+			-5.64,
+			-.91,
+			-8.46,
+			.34,
+			-18.83
+		]
+	)
+	_cut(SILK, [1.29, -18.83, 2.08, -19.05, 2.54, -8.13, 1.02, -5.64])
+	_cut(WHITE, [-2.94, -24.96, .72, -22.67, -1.95, -18.64, -4.23, -23.02])
+	_cut(WHITE, [1.58, -22.78, 3.23, -24.57, 4.94, -22.91, 4.26, -19.33])
+	_cut(JEWEL, [-1.34, -13.49, 3.08, -14.69, 3.11, -13.58, -1.32, -12.57])
+	_cut(RIM, [.51, -13.97, 3.08, -14.69, 3.11, -14.26])
+	# A high waist and two diagonal pocket welts.
+	_cut(
+		NEAR,
+		[
+			-6.79,
+			-5.,
+			6.92,
+			-4.64,
+			7.01,
+			.09,
+			6.22,
+			2.1,
+			1.86,
+			.33,
+			.71,
+			3.56,
+			-.51,
+			2.21,
+			-6.39,
+			2.62,
+			-7.12,
+			.11
+		],
+		true
+	)
+	_cut(INK, [-6.79, -5., 6.92, -4.64, 7.13, -2.48, -7.17, -2.68])
+	_cut(METAL, [-.58, -4.91, 2.98, -4.81, 3.01, -2.45, -.77, -2.56])
+	_cut(FAR, [-.12, -4.42, 2.56, -4.38, 2.51, -2.93, -.19, -2.98])
+	_cut(SILK, [4.11, -1.86, 7.18, -.61, 7.09, .07])
+	_cut(FAR, [-5.89, -1.92, -2.79, -1.98, -4.7, 1.42, -6.39, 2.62, -7.12, .11])
+
+
 func _jacket() -> void:
 	var width := 7.5 if _dress else 10.3
 	var narrow := 4.1 if _dress else 6.4
@@ -184,6 +401,9 @@ func _jacket() -> void:
 		width += 1.5
 		narrow += 1.25
 	_cut(INK, [-2., -29., 2., -28, 3.5, -21, -3.5, -20], true)
+	if _look == SMOKER:
+		_braces()
+		return
 	if _dress:
 		var sweep := 24. if _look in [DIVA, STARLET] else 13.
 		_cut(
@@ -225,7 +445,7 @@ func _jacket() -> void:
 		if _look in [DANCER, TROUPE]:
 			_cut(JEWEL, [-4, -24, 5, -22, 4, -19, -6, -21, -8, -16, -13, -12, -10, -18])
 		return
-	var flap := 8 if _look in [SMOKER, CAMERA, CLERK, PORTER] else 14
+	var flap := 8 if _look in [CAMERA, CLERK, PORTER] else 14
 	_cut(
 		NEAR,
 		[
@@ -268,20 +488,24 @@ func _jacket() -> void:
 	_cut(SILK, [-4, -24, -8, -18, -5, -18.2, -6, -16.3, 1, -6])
 	_cut(SEAM, [2, -23, 6, -21, 7, -18, 5, -18, 6, -16, 1, -6])
 	_cut(INK, [-3, -23, 4, -23, 1, -6])
-	if _look == SMOKER:
-		# A bright triangular blade can be verified even with the cigarette lowered.
-		_cut(WHITE, [-3, -24, .2, -22.4, -1.6, -19.6, -4.4, -23])
-		_cut(WHITE, [4, -23.6, 1.45, -22.3, 3.36, -20, 5, -22.4])
+	if _look == GUARD:
+		# Storm flap, high collar and a second row of horn buttons.
+		_cut(NEAR, [-5, -19, -9, -27, -5, -26, 1, -7], true)
+		_cut(SILK, [-9, -27, -5, -26, .1, -11])
+		_cut(RIM, [-9, -27, -5, -26, -4, -22.9, -5.6, -25.4])
+		_cut(LIGHT, [-2.6, -22.6, 3.5, -22.5, 1, -14.8])
 		_cut(
-			WHITE,
-			[-.6, -21.5, 2.48, -21.6, 1.8, -19.5, 2.5, -11.7, 1.1, -8.35, -.53, -12, .47, -19.5]
+			INK,
+			[-1.4, -21.6, 1, -22.5, 2.7, -21.7, 1.68, -19.8, 2, -15.1, 1, -12, .27, -16, .31, -19.8]
 		)
-		_cut(LIGHT, [.79, -20, 1.8, -19.5, 2.5, -11.7, 1.1, -8.35])
-		_cut(JEWEL, [4.77, -14, 5.47, -16.1, 6.22, -15.62, 7.27, -16.8, 7.54, -14.7])
-	elif _look == GUARD:
-		_cut(SILK, [-6, -23, -9, -27, -5, -26, 1, -7], true)
-		_cut(SEAM, [-8, -27, -5, -26, -.9, -13])
-		_cut(METAL, [-1, -22, 2, -21, .5, -14])
+		_cut(FAR, [-6.8, -6.52, 7.45, -6.14, 7.9, -4.6, -7.12, -4.9])
+		_cut(METAL, [-.9, -6.4, 2.6, -6.36, 2.6, -4.58, -.92, -4.71])
+		_cut(FAR, [-.41, -6.1, 2.1, -6.02, 2.1, -4.92, -.41, -5])
+		for side in [-2.2, 3.65]:
+			for y in [-2., 2.8]:
+				_cut(SILK, [side - .64, y, side, y - .7, side + .66, y, side, y + .7])
+				_cut(METAL, [side - .6, y, side, y - .7, side + .56, y - .12, side, y - .29])
+		return
 	else:
 		_cut(LIGHT, [-3, -23, 4, -23, 1, -11.5])
 		_cut(JEWEL, [-2.4, -22, .56, -21.07, 3.5, -22, 3.54, -19.24, .55, -20.14, -2.3, -19.33])
@@ -320,7 +544,117 @@ func _profile() -> void:
 	)
 	_cut(SEAM, [4.26, -8.66, 4.77, -5, 4.2, -4.1, 4.47, -1.41, 3.74, -4.3])
 	match _look:
-		SMOKER, CLERK:
+		SMOKER:
+			# Two pomade highlights run parallel to the swept silhouette.
+			_cut(
+				INK,
+				[
+					-4.21,
+					-1.28,
+					-5.54,
+					-5.57,
+					-8.9,
+					-9.93,
+					-5.8,
+					-9.46,
+					-8.27,
+					-12.32,
+					-4.83,
+					-11.62,
+					.58,
+					-14.12,
+					4.16,
+					-13.82,
+					6.47,
+					-11.3,
+					5.98,
+					-8.8,
+					3.99,
+					-8.39,
+					.61,
+					-9.19,
+					-2.44,
+					-6.04,
+					-2.59,
+					-2.31
+				],
+				true
+			)
+			_cut(
+				NEAR,
+				[
+					-4.21,
+					-1.3,
+					-5.54,
+					-5.57,
+					-8.9,
+					-9.93,
+					-5.32,
+					-9.27,
+					.09,
+					-11.53,
+					4.85,
+					-10.26,
+					.56,
+					-10.24,
+					-3.37,
+					-7.13
+				]
+			)
+			_cut(
+				SILK,
+				[
+					-6.81,
+					-11.65,
+					-4.81,
+					-11.62,
+					.58,
+					-14.12,
+					4.16,
+					-13.82,
+					6.47,
+					-11.3,
+					5.96,
+					-8.88,
+					3.46,
+					-11.88,
+					.18,
+					-12.12,
+					-4.35,
+					-10.33
+				]
+			)
+			_cut(
+				RIM,
+				[
+					-8.27,
+					-12.32,
+					-4.83,
+					-11.62,
+					.58,
+					-14.12,
+					4.16,
+					-13.82,
+					6.47,
+					-11.3,
+					5.98,
+					-8.8,
+					5.67,
+					-11.06,
+					3.81,
+					-12.87,
+					.27,
+					-13.37,
+					-4.73,
+					-11.24
+				]
+			)
+			_cut(
+				SEAM,
+				[-6.76, -9.95, -3.38, -9.91, 1.57, -11.65, 3.68, -10.57, 1.27, -10.81, -3.17, -9.41]
+			)
+			_cut(SILK, [-1.75, -2.08, 2.6, -.22, 3.89, .2, -.5, -.13])
+		CLERK:
 			_cut(
 				NEAR,
 				[
@@ -388,6 +722,48 @@ func _profile() -> void:
 			_cut(FAR, [-6.3, -14.8, -2.7, -16.1, 5, -15.4, 5.5, -12.1, -5.9, -11.6])
 			_cut(SEAM, [-6.7, -12.42, 5.54, -11.2, 6.05, -9.4, -6.9, -10.55])
 			_cut(LIGHT, [-6.97, -10.34, 6.23, -9.54, 10.53, -7.69, 5.29, -8.78])
+			if _look == GUARD:
+				_cut(
+					NEAR,
+					[
+						-6.47,
+						-14.82,
+						-2.8,
+						-16.21,
+						-.5,
+						-15.49,
+						-3.34,
+						-15.34,
+						-5.19,
+						-12.5,
+						-6.63,
+						-12.5
+					]
+				)
+				_cut(SILK, [2.41, -15.22, 5, -15.55, 5.68, -11.2, 3.76, -11.49])
+				_cut(
+					RIM,
+					[
+						-6.4,
+						-15,
+						-2.8,
+						-16.21,
+						1.3,
+						-15.08,
+						5,
+						-15.55,
+						5.58,
+						-12.1,
+						4.65,
+						-14.91,
+						1.19,
+						-14.57,
+						-2.8,
+						-15.86
+					]
+				)
+				_cut(INK, [-4.5, -12.31, -1.7, -11.89, -2.13, -9.52, -4.56, -10.18])
+				_cut(METAL, [-4.5, -12.31, -1.7, -11.89, -3.67, -11.69, -4.56, -10.18])
 		BELLE, TROUPE:
 			_cut(
 				NEAR,
@@ -540,6 +916,13 @@ func _shade_wardrobe(light: Color) -> void:
 		BRASS.lerp(slate, .7 * (1. - life)),
 		Color("f6f8fc").lerp(Color("8d95b9"), .88 * (1. - life))
 	]
+	# The breaker takes away direct amber. Blue street spill still catches
+	# the white collar and outlines both dark silhouettes.
+	var fill := smoothstep(.26, .98, key.r)
+	palette.append(Color("6c79ac").lerp(Color("f2dbbc"), fill))
+	palette.append(Color("41416f").lerp(Color("a2756d"), fill))
+	palette.append(Color("889dd3").lerp(Color("fff0ac"), fill))
+	palette[WHITE] = Color("9faee0").lerp(Color("fff6dd"), fill)
 	for i in palette.size():
 		palette[i].a = 1.
 	for i in _palette.size():
@@ -633,6 +1016,17 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	var lean := .044 * sin(phase * .97) + .032
 	var nod := .052 * sin(phase * 1.5)
 	var shoulder := .0
+	var elapsed := t - _drag_at
+	_puff = 0.
+	if action == "smoke":
+		_drag_cycle = fposmod(phase * .219, 1.)
+		if elapsed >= 0. and is_finite(elapsed):
+			_drag_cycle = fposmod(.53 + elapsed * .219, 1.)
+		_puff = _draw_in(_drag_cycle)
+		var release := smoothstep(.62, .83, _drag_cycle) * (1. - smoothstep(.88, 1., _drag_cycle))
+		nod += .082 * _puff - .113 * release
+		lean += .047 * _puff - .036 * release
+		rise -= .34 * _puff
 	if walk:
 		lean = .145
 		rise = -absf(cos(stride)) * 1.6
@@ -673,12 +1067,11 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	var head := Transform2D(lean + nod, neck)
 	_joint[HEAD] = head
 	var mouth := head * V(4.1, -2.45)
-	var elbow_l := body * V(-6.8 + shoulder, -19.3)
+	var elbow_l := body * V((-7.47 if _look == SMOKER else -6.8) + shoulder, -19.3)
 	var elbow_r := body * V(6.36 - shoulder, -19.)
 	var wrist_l := body * V(-6., -3.)
 	var wrist_r := body * V(11., .3)
 	var beat := _activity
-	_puff = 0.
 	_breath = 0.
 	if walk:
 		wrist_l = elbow_l + V(-11.5 * sin(stride), 16.8 + 2.16 * cos(stride))
@@ -713,19 +1106,13 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		_breath = smoothstep(.46, .57, u)
 		_puff = _breath
 	elif action == "smoke":
-		var elapsed := t - _drag_at
-		var cycle := fposmod(phase * .219, 1.)
-		if elapsed >= 0. and is_finite(elapsed):
-			cycle = fposmod(.53 + elapsed * .219, 1.)
-		var puff := smoothstep(.27, .47, cycle) * (1. - smoothstep(.65, .84, cycle))
-		var rest := body * V(16.5, -15. + rise * 5.)
-		wrist_r = rest.lerp(mouth + V(2.26, 2.91), puff)
+		var rest := body * V(16., -14.6 + rise * 4.)
+		wrist_r = rest.lerp(mouth + V(2.26, 2.91), _puff)
 		if elapsed >= 0. and elapsed < .39:
 			var take := smoothstep(0., .39, elapsed)
 			wrist_r = (body * V(12., -6.)).lerp(wrist_r, take)
 			wrist_l = (body * V(2.69, -7.1)).lerp(wrist_l, take)
-		_tip = (wrist_r + V(8., -3.3)).lerp(mouth + V(7.2, 1.35), puff)
-		_puff = puff
+		_tip = (rest + V(8., -3.3)).lerp(mouth + V(7.2, 1.35), _puff)
 		_breath = 1.
 	elif action == "idle":
 		match _look:
@@ -756,7 +1143,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	_arm(L_SLEEVE, elbow_l, wrist_l)
 	if action == "smoke":
 		# Aim the last bone at the moving filter of the cigarette.
-		var grip := (_tip - V(6.7, -.95)).lerp(mouth + V(2.41, .3), _puff)
+		var grip := _tip - V(6.7, -.95).lerp(V(4.79, 1.05), _puff)
 		_bone(R_HAND, wrist_r, wrist_r + (grip - wrist_r).limit_length(2.84), 2.84)
 	queue_redraw()
 
@@ -794,13 +1181,18 @@ func _draw() -> void:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
+func _draw_in(cycle: float) -> float:
+	return smoothstep(.27, .47, cycle) * (1. - smoothstep(.65, .84, cycle))
+
+
 func _cigarette() -> void:
 	var t := _time
 	var mouth := _joint[HEAD] * V(4.15, -2.37)
-	var foot := mouth if _action == "match" else (_tip - V(8., -.95)).lerp(mouth, _puff)
+	var foot := mouth if _action == "match" else _tip - V(8., -.95).lerp(V(7.2, 1.35), _puff)
 	var stem := (_tip - foot).normalized()
 	draw_line(foot, _tip, DARK, 1.57, false)
-	draw_line(foot + stem * .7, _tip, PALE, 1.03, false)
+	draw_line(foot + stem * .38, _tip, PALE, 1.03, false)
+	draw_line(foot, foot + stem * 1.77, Color("c58543"), .97, false)
 	if _action == "match":
 		var wrist := _joint[R_HAND].origin
 		draw_line(wrist, _spark, Color("9b4d23"), 1.02, true)
@@ -862,32 +1254,49 @@ func _cigarette() -> void:
 	glow(_tip, 8. + 5. * _puff, Color(1., .16, .01, pulse))
 	dot(Color(1., .17, .018, _breath), _tip.x, _tip.y, 1.35)
 	dot(Color(1., .91, .53, pulse), _tip.x, _tip.y, .74)
-	# One ribbon curls, unfolds, then shears with the draft. Both edges
-	# share the same centerline so the wisps never pop at a pose change.
+	_plume()
+
+
+func _plume() -> void:
+	# Two translucent streams fold over one another. Sample the past
+	# gesture for the high wisps so only the root is pinned to the ember.
+	# Keep the curl between the face and cage as the hand comes down.
 	var vertices := PackedVector2Array()
 	var shades := PackedColorArray()
 	var faces := PackedInt32Array()
-	var lit := Color("d7e8ff").lerp(PALE, _match)
+	var lit := Color("e7f4ff").lerp(PALE, _match)
+	var lit_match := _action == "match"
 	for bank in 2:
-		var opacity := .92 if bank == 0 else .56
-		var start := _time * (2.88 + bank * .26) + bank * 2.31
-		for i in 27:
-			var u := i / 26.
-			var x := (9. + 6.3 * sin(start - 7.3 * u) + bank * 3.) * u
-			var plume := _tip + V(x, -u * (24. + 4. * bank))
-			var width := .65 + u * (2.97 + bank * 1.44)
+		var opacity := .96 if bank == 0 else .59
+		var start := _time * (2.57 + bank * .27) + bank * 2.19
+		for i in 33:
+			var u := i / 32.
+			var past := 1. if lit_match else _draw_in(fposmod(_drag_cycle - u * .208, 1.))
+			var curl := sin(start - 9.76 * u) + .24 * cos(start * 1.43 - 13. * u)
+			var side := (5.3 + bank * 1.49) * curl + (-6.7 + bank * 2.8 + 11. * past)
+			var trail := (_puff - past) * smoothstep(0., .66, u)
+			var x := side * u + trail * 7.76
+			var y := -u * (31. + 4. * bank)
+			var plume := _tip + V(x, y)
+			var width := .79 + (u * 3.86 + bank * 1.22) * (1. + .48 * sin(start - 7. * u))
 			var j := vertices.size()
 			vertices.append(plume - V(width, 0))
-			vertices.append(plume)
+			vertices.append(plume - V(width * .18, 0))
+			vertices.append(plume + V(width * .35, 0))
 			vertices.append(plume + V(width, 0))
+			var alpha := (1. - u) * opacity * _breath
 			shades.append(Color(lit, 0.))
-			shades.append(Color(lit, (1. - u) * opacity * _breath))
+			shades.append(Color(lit, alpha))
+			shades.append(Color(lit, alpha * .5))
 			shades.append(Color(lit, 0.))
 			if i > 0:
-				for ix in [
-					j - 3, j - 2, j, j, j - 2, j + 1, j - 2, j - 1, j + 1, j + 1, j - 1, j + 2
-				]:
-					faces.append(ix)
+				for k in range(j, j + 3):
+					faces.append(k - 4)
+					faces.append(k - 3)
+					faces.append(k)
+					faces.append(k)
+					faces.append(k - 3)
+					faces.append(k + 1)
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), faces, vertices, shades)
 
 

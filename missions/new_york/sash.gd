@@ -1,5 +1,5 @@
 extends "res://src/ink.gd"
-## The moving pane, half-closed Venetian blinds and reflected neon sit in
+## The moving pane, half-closed Venetian blinds and reflected light sit in
 ## front of the tenant. Cracks stay attached to the sash when it moves.
 const LIFT := 72.
 var index := 0
@@ -54,9 +54,9 @@ func _draw() -> void:
 		Color(blue, .05 + _glint * .19),
 		[shift + 17, 0, shift + 20, 0, shift + 20 - cut * .56, cut, shift + 17 - cut * .56, cut]
 	)
-	if index % 6 < 2:
-		g("ff3b5512", "ff233400", [0, 4, 6, 4, 6, cut, 0, cut], 0)
-		l("e594955b", [2., 3, 2, cut], .9)
+	if index % 4 == 0:
+		g("ff974514", "ff802400", [0, 4, 6, 4, 6, cut, 0, cut], 0)
+		l("ffc07867", [2., 3, 2, cut], .9)
 	if _flare > .0:
 		glow(V(67, 39), 53., Color(1., .41, .075, .29 * _flare))
 	if _glint > 0.:

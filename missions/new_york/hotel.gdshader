@@ -1,13 +1,12 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Brass catches the moving projector without a second render of the facade.
-// Window edges are local stage coordinates, independent of the scope.
+// Transoms and polished sills borrow light from the two panes below them.
+// Local coordinates keep the highlights registered even at full zoom.
 uniform vec4 lamps[24];
 uniform float hand;
 uniform float lightning;
 uniform float clock;
-uniform float blade;
 uniform float marquee;
 
 void vertex() {
@@ -15,33 +14,25 @@ void vertex() {
 	vec3 ink = COLOR.rgb;
 	float value = dot(ink,vec3(.29,.60,.11));
 	float ridge = smoothstep(.044,.43,value);
-	if (p.x>382. && p.x<1207. && p.y>185. && p.y<649.) {
-		vec2 cell = (p-vec2(455.,241.))/vec2(135.,119.);
-		vec2 i = clamp(floor(cell+.5),vec2(0.),vec2(5.,3.));
-		vec3 warmth = lamps[int(i.x)+6*int(i.y)].rgb;
-		vec2 d = abs((cell-i)*vec2(135.,119.));
-		float edge = (1.-smoothstep(50.,66.,d.x))*(1.-smoothstep(43.,58.,d.y));
-		float sill = smoothstep(.346,.39,cell.y-i.y);
-		ink += warmth*edge*(.11+.43*ridge+.29*sill);
+	if (p.x>562. && p.x<1038. && p.y>141. && p.y<641.) {
+		vec2 cell = (p-vec2(625.5,181.4))/vec2(116.,85.);
+		vec2 i = clamp(floor(cell+.5),vec2(0.),vec2(3.,5.));
+		vec3 warmth = lamps[int(i.x)+4*int(i.y)].rgb;
+		vec2 d = (cell-i)*vec2(116.,85.);
+		float edge = 1.-smoothstep(49.,58.,abs(d.x));
+		float side = 1.-smoothstep(26.4,33.,abs(d.y));
+		float sill = 1.-smoothstep(.5,4.,abs(d.y-28.4));
+		float head = 1.-smoothstep(2.8,5.,abs(d.y+32.));
+		ink += warmth*edge*(side*(.03+.25*ridge)+ridge*(.64*head+.41*sill));
+		float rain = sin(p.x*.14+p.y*.59+clock*2.);
+		ink += vec3(.18,.34,.47)*ridge*sill*smoothstep(.58,.96,rain);
 	}
-	float shaft = 1.-smoothstep(23.,123.,abs(p.x-hand+.25*(p.y-450.)));
-	ink += vec3(.47,.67,1.)*(lightning*.68 + shaft*.34)*(.06+ridge*.68);
-	if(p.x<565. && p.y>164. && p.y<641.){
-		float warm = (1.-smoothstep(372.,550.,p.x))*smoothstep(160.,245.,p.y)*(1.-smoothstep(520.,638.,p.y));
-		ink += vec3(1.,.047,.101)*blade*warm*(.036+.39*ridge);
-		// A fading channel of glass occasionally shivers on the fourth letter.
-		if(blade>0. && p.x<362. && p.y>420. && p.y<490.){
-			float stutter = smoothstep(.945,.985,sin(clock*1.12))*smoothstep(.32,.85,sin(clock*39.));
-			ink *= 1.-stutter*.53;
-		}
-	}
-	if (p.y<32. && abs(p.x-1066.)<18. && ink.r>.7) {
-		// Aviation beacon on the aerial.
-		ink *= .16+.84*smoothstep(.09,.83,cos(clock*2.25));
-	}
-	if (p.y>643.) {
-		float lamp = 1.-smoothstep(178.,359.,abs(p.x-793.));
-		ink += vec3(.04,.94,.94)*marquee*lamp*(.036+.18*ridge);
+	// The moonlit edge grows brighter as a beam moves along a rib.
+	float shaft = 1.-smoothstep(28.,114.,abs(p.x-hand+.24*(p.y-450.)));
+	ink += vec3(.43,.65,1.)*(lightning*.65 + shaft*.29)*(.06+ridge*.66);
+	if(p.y>650.) {
+		float canopy = 1.-smoothstep(82.,150.,abs(p.x-800.));
+		ink += vec3(1.,.56,.13)*marquee*canopy*(.025+.086*ridge);
 	}
 	COLOR.rgb = ink;
 }

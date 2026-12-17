@@ -53,7 +53,7 @@ Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path wi
 ## Campaign and timing
 
 - Each success rule has a stable ID. Saved progress is keyed by contract and rule. Give success rules distinct titles and a **Clue** that hints at the route. Put a specific route before a broader one that would also match it.
-- **Max Power** sets the final zoom stop at 4× or 8×. The hotel uses 8×. See [Five Thousand Windows](NEW_YORK.md) for room geometry, gesture timings and picking priority.
+- **Max Power** sets the final zoom stop at 4×, 8× or 12×. The hotel uses 12×. The dial, wheel and pinch gestures use the same sequence of stops. See [Five Thousand Windows](NEW_YORK.md) for room geometry, gesture timings and picking priority.
 - **Motif** selects a drawing for the book and briefing. The shipped options are `letter`, `watch` and `city`. The watch motif also selects the rooftop wind mix. The book paginates after three missions.
 - **Decisive Fact** can name a fact that becomes true on a route-clearing shot before the mission ends. For example, The Crossing uses `clear`. The impact panel plays only on a shot that changes this fact, while the courier must still reach cover to win. For immediate wins or delayed load impacts leave the field blank. The 0.36-second effect runs alongside the game and never changes the rule clock.
 - **Skip To** is an optional time in seconds. **Skip Label** names the button. Use it for a quiet period with no essential player input. The simulation runs every intermediate step with incidental sounds suppressed. The button disappears after a shot.

@@ -2,31 +2,32 @@ extends "res://src/batch/plane.gd"
 ## A 108 by 88 hotel interior, in local opening coordinates. Only damage
 ## changes the triangulated art. The room shader handles transient light.
 const LIGHT = preload("res://missions/new_york/interior.gdshader")
+# Tungsten, candle and occasional reflected blue from the street sign.
 const COLORS := [
-	"ff9e38",
-	"7ddce1",
-	"ff8f55",
-	"ffbc58",
-	"b6adff",
-	"ed7887",
-	"95a5ff",
-	"fcbb52",
-	"ff8f55",
-	"79d2bd",
-	"ee778e",
-	"ffaf4d",
-	"f3a948",
-	"ec7895",
-	"9daeff",
-	"ffac40",
-	"ff8053",
-	"8ce3eb",
-	"80dfcc",
-	"ffac4d",
-	"fe7649",
-	"c6aaff",
-	"ffbd5c",
-	"ed7991"
+	"e58632",
+	"f6af4a",
+	"f58227",
+	"faab55",
+	"539cca",
+	"eb783d",
+	"8ba7db",
+	"ffae41",
+	"f18a32",
+	"ff9f38",
+	"d87033",
+	"ea9840",
+	"f39a3b",
+	"d5774c",
+	"64a7ce",
+	"eea544",
+	"f47931",
+	"689fbf",
+	"508692",
+	"ec9b43",
+	"fb8434",
+	"7aa4d2",
+	"eba459",
+	"dc823e"
 ]
 enum {
 	STUDY,
@@ -55,10 +56,10 @@ enum {
 	TAILOR
 }
 enum { BANK, STANDARD, SHADE, DROP, ORB, SCREEN, DRESSING, SCONCE }
-const INK := Color("180f29")
-const DARK := Color("100e22")
-const BONE := Color("fff3c6")
-const KEY := Color("ffca61")
+const INK := Color("130b19")
+const DARK := Color("090a15")
+const BONE := Color("fff3be")
+const KEY := Color("f5b657")
 const PLACE := Vector2(91, 32)
 var fixture := Vector2.ZERO
 var poster := Vector2.INF
@@ -84,18 +85,9 @@ var _elapsed := 0.
 
 static func light_color(index: int, motif: String) -> Color:
 	if motif == "suite":
-		return Color("ffb74d")
-	# The single-clue rooms retain the guests' individual palettes.
-	if motif == "bird":
-		match index:
-			SUITE:
-				return Color("78dfbc")
-			GUITAR:
-				return Color("ff9250")
-			TAILOR:
-				return Color("87dff3")
-	if motif == "lamp" and index == OBSERVATORY:
-		return Color("d58fdc")
+		return Color("ffa432")
+	if motif == "bird" and index == SUITE:
+		return Color("558fa2")
 	return Color(COLORS[posmod(index, COLORS.size())])
 
 
@@ -105,9 +97,9 @@ func configure(index: int, motif: String) -> void:
 	spill = light_color(index, motif)
 	_set = SUITE if motif == "suite" else _index
 	# Preserve a cool base even in the brightest rooms.
-	_shade = Color("25113c").lerp(spill, .24)
-	_halo = spill.lerp(BONE, .68)
-	_panel = INK.lerp(spill, .15)
+	_shade = Color("180e21").lerp(spill, .135)
+	_halo = spill.lerp(BONE, .58)
+	_panel = INK.lerp(spill, .11)
 	_light.shader = LIGHT
 	material = _light
 	reset()
@@ -238,6 +230,35 @@ func present(t: float, power: bool, lamp: bool, flash: float, sweep: float, flar
 		_light.set_shader_parameter("phase", V(flicker, roll))
 
 
+# The general-purpose feather would spread a highlight across half a
+# rotary dial here. Polygon ink keeps brass edges sharp at scope distance.
+func dot(c: Variant, x: float, y: float, r: float) -> void:
+	var shape := PackedVector2Array()
+	var points := 16 if r < 2. else 32
+	for i in points:
+		shape.append(V(x, y) + Vector2.from_angle(i * TAU / points) * r)
+	fill_shape(shape, paint(c))
+
+
+func l(c: Variant, a: Array, w := 1.5) -> void:
+	var tint := paint(c)
+	var start := V(a[0], a[1])
+	var axis := (V(a[2], a[3]) - start).normalized()
+	var normal := axis.orthogonal() * w * .5
+	for i in range(2, a.size(), 2):
+		var end := V(a[i], a[i + 1])
+		var next := axis
+		if i + 2 < a.size():
+			next = (V(a[i + 2], a[i + 3]) - end).normalized()
+		var corner := (axis + next).orthogonal() * (w * .5 / maxf(.45, 1. + axis.dot(next)))
+		fill_shape(
+			PackedVector2Array([start - normal, end - corner, end + corner, start + normal]), tint
+		)
+		start = end
+		normal = corner
+		axis = next
+
+
 func _paint_plane() -> void:
 	_wall()
 	if poster.is_finite() and _set != EASEL:
@@ -246,12 +267,17 @@ func _paint_plane() -> void:
 		_scraps()
 	_set_dressing()
 	_fixture()
+	if _kind == BANK:
+		_ledger()
 	if cage.is_finite():
 		_bird()
 	elif _fallen:
 		_fall()
-	# A deep lower sill anchors even rooms with no bedside furniture.
-	g(Color(DARK, 0.), Color(DARK, .78), [0, 76, 108, 76, 108, 88, 0, 88])
+	# Cast from the two deep window reveals, in front of the room paint.
+	g("080818c9", "08081800", [0, 0, 10, 0, 10, 88, 0, 88], 0)
+	g("08081800", "080818cf", [98, 0, 108, 0, 108, 88, 98, 88], 0)
+	g("080818e8", "08081800", [0, 0, 108, 0, 108, 19, 0, 14])
+	g("06091a00", "06091af0", [0, 76, 108, 76, 108, 88, 0, 88])
 	box(DARK, 0, 86.3, 108, 1.7)
 
 
@@ -259,40 +285,60 @@ func _wall() -> void:
 	var x := fixture.x
 	var y := fixture.y
 	var left := x < 54.
-	var angle := 8. if left else -8.
-	var color := spill.lerp(_shade, .23 if _index % 4 else .32)
-	g(_shade, color, [0, 0, 108, 0, 108, 85, 0, 85])
-	g(Color(spill, .44), Color(spill, .03), [0, 0, 108, 0, 108, 85, 0, 85], 0 if left else 1)
-	# Backlight behind the guest. Leave the center of the field open.
-	glow(V(54, 43), 75., Color(spill, .52), .89)
-	if _kind in [DROP, DRESSING, ORB, SCONCE]:
+	var cold := spill.b > spill.r
+	var umber := _shade.lerp(spill, .32)
+	var key := spill.lerp(BONE, .28 if cold else .19)
+	g(_shade, umber, [0, 0, 108, 0, 108, 40, 0, 40])
+	g(umber, _shade, [0, 40, 108, 40, 108, 88, 0, 88])
+	# A recessed wall lamp provides the key behind the head. Hard-edged
+	# interrupted beams sit under a much softer bounce in the plaster.
+	if _kind == BANK:
+		g(Color(spill, .23), Color(_halo, .51), [7, 0, 99, 0, 34, 56, 6, 55])
+		g(Color(_halo, .66), Color(spill, .21), [7, 62, 30, 62, 71, 86, -11, 86])
+		p(Color(INK, .34), [0, 0, 11, 0, 24, 53, 4, 56])
+		p(Color(_halo, .17), [13, 55, 53, 0, 86, 0, 31, 54])
+	elif _kind in [DROP, DRESSING, ORB, SCONCE]:
 		g(
-			Color(_halo, .62),
+			Color(_halo, .68),
 			Color(spill, .24),
-			[x - 6, y - 3, x + 7, y - 3, x + 74, 86, x - 47, 86]
+			[x - 5, y - 1, x + 7, y - 1, x + 86, 86, x - 72, 86]
 		)
-		p(Color(_halo, .2), [x - 3, y - 1, x + 7, y - 1, x + 44, 84, x - 16, 84])
+		p(Color(_halo, .23), [x - 3, y - 1, x + 7, y - 1, x + 42, 84, x - 26, 84])
 	elif _kind == SCREEN:
-		g(Color(spill, .03), Color(_halo, .63), [0, 9, x, 53, x, 67, 0, 83], 0)
+		g(Color(spill, .04), Color(_halo, .72), [0, 9, x, 53, x, 67, 0, 83], 0)
 	else:
-		g(Color(spill, .28), Color(_halo, .69), [x - 39, 0, x + 69, 0, x + 7, y - 4, x - 10, y - 3])
-		g(Color(_halo, .86), Color(spill, .43), [x - 9, y, x + 8, y, x + 66, 84, x - 38, 84])
-	# Long diagonal shadows and venetian light on the back wall.
-	var type := _index % 6
-	match type:
-		0, 3:
-			for i in 6:
-				var h := -11. + i * 8.
-				p(
-					Color(_panel, .32 - i * .031),
-					[0, h, 108, h + angle * 2., 108, h + 4 + angle * 2., 0, h + 4]
-				)
-		1, 4:
-			p(Color(_halo, .25), [0, 0, 38, 0, 76, 83, 52, 83])
-			p(Color(_halo, .12), [43, 0, 52, 0, 89, 83, 79, 83])
-		2, 5:
-			g(Color(_halo, .34), Color(spill, .04), [41, 0, 77, 0, 45, 83, 10, 83])
-			p(Color(_halo, .14), [81, 0, 91, 0, 60, 83, 49, 83])
+		g(Color(spill, .19), Color(_halo, .58), [x - 39, 0, x + 69, 0, x + 7, y - 4, x - 10, y - 3])
+		g(Color(_halo, .91), Color(spill, .18), [x - 9, y, x + 8, y, x + 66, 84, x - 38, 84])
+	# Narrow hot core and a broad penumbra keep both crossing directions clear.
+	glow(V(53, 37), 74., Color(spill, 1.), .83)
+	glow(V(54, 39), 47., Color(key, .97), 1.09)
+	g(Color(INK, .48), Color(INK, .0), [0, 0, 34, 0, 34, 72, 0, 72], 0)
+	g(Color(INK, .0), Color(INK, .51), [73, 0, 108, 0, 108, 72, 73, 72], 0)
+	if _motif == "suite":
+		# Cast image of the opposite block, high above the lamp.
+		p(Color(_halo, .28), [8, 56, 102, 0, 108, 0, 108, 13, 23, 62])
+		p(Color(KEY, .19), [25, 62, 108, 16, 108, 20, 33, 62])
+		p(Color(_panel, .34), [29, 0, 44, 0, 0, 41, 0, 32])
+		if cage.is_finite():
+			p(Color(INK, .46), [94, 18, 108, 7, 108, 44, 98, 49])
+	else:
+		match _index % 3:
+			0:
+				var rise := 17. if left else -17.
+				for i in 6:
+					var h := -11. + i * 8.
+					p(
+						Color(_panel, .35 - i * .03),
+						[0, h, 108, h + rise, 108, h + 4 + rise, 0, h + 4]
+					)
+			1:
+				p(Color(_halo, .23), [0, 0, 38, 0, 76, 83, 52, 83])
+				p(Color(_halo, .13), [43, 0, 52, 0, 89, 83, 79, 83])
+			2:
+				p(Color(_halo, .16), [42, 0, 68, 0, 28, 71, 14, 71])
+				p(Color(INK, .18), [82, 0, 105, 0, 77, 71, 62, 71])
+	_paneling()
+
 	if _motif == "lamp" and _index == OBSERVATORY:
 		# Individual constellations above the telescope.
 		for i in 19:
@@ -332,19 +378,40 @@ func _wall() -> void:
 	elif _index % 3 == 1:
 		for i in 9:
 			box(Color(_panel, .14), 4 + i * 13, 0, .9, 72)
-	if _index % 2 == 0:
-		box(Color(_panel, .36), 0, 63, 108, 19)
-		box(Color(_halo, .44), 0, 62, 108, 1)
-		for i in 5:
-			box(Color(_panel, .24), 4 + i * 23, 65, 1, 17)
-	if _index % 5 != 2:
-		g(Color(INK, .58), Color(INK, .06), [0, 0, 108, 0, 108, 14, 0, 8])
-		box(Color(_halo, .33), 0, 6, 108, .7)
-	if _index % 5 in [2, 3] or _set == STAGE:
-		_drape(false)
-	if _index % 5 in [0, 4] or _set == STAGE:
-		_drape(true)
+	if _motif != "suite":
+		if _index % 5 in [2, 3] or _set == STAGE:
+			_drape(false)
+		if _index % 5 in [0, 4] or _set == STAGE:
+			_drape(true)
 	box(_panel, 0, 82, 108, 6)
+
+
+func _paneling() -> void:
+	# Continuous cornice, recessed picture panels and waxed walnut dado.
+	box(Color(_panel, .63), 0, 6, 108, 3)
+	box(Color(_halo, .35), 0, 8, 108, .7)
+	var base := 58. if _motif == "suite" else 62.
+	if _motif == "suite" or _index % 2 == 0:
+		for start in [4., 35., 76.]:
+			var w := 37. if start == 35. else 27.
+			var rim := Color(_shade, .27)
+			box(rim, start, 11, w, .65)
+			box(rim, start, 11, .8, base - 16)
+			box(rim, start + w, 11, .8, base - 16)
+			box(rim, start, base - 5, w, .6)
+			box(Color(_halo, .23), start + 1., 12, .38, base - 18)
+			box(Color(_halo, .18), start + w - 1., 12, .36, base - 18)
+			p(Color(_panel, .24), [start, 11, start + 6, 11, start, 17])
+	g(Color(_shade, .59), Color(INK, .82), [0, base, 108, base, 108, 85, 0, 85])
+	box(Color(_panel, .78), 0, base, 108, 2.7)
+	box(Color(_halo, .55), 0, base, 108, .69)
+	box(Color(INK, .48), 0, base + 3, 108, .9)
+	for i in 5:
+		var x := i * 23.
+		box(Color(DARK, .47), x + 1, base + 6, 1, 14)
+		box(Color(_halo, .26), x + 2, base + 6, .5, 14)
+		box(Color(_halo, .26), x + 2, base + 6, 19, .45)
+		box(Color(INK, .62), x + 21, base + 6, 1, 14)
 
 
 func _drape(right: bool) -> void:
@@ -526,114 +593,99 @@ func _fixture() -> void:
 
 
 func _bank() -> void:
-	# Green enamel, ivory lower lip, hinged brass standard and chain.
-	p(INK, [6, 78, 10, 75, 26, 75, 30, 78])
-	box(KEY, 11, 75, 14, 1.)
-	box(INK, 16, 59, 3.8, 16)
-	box(KEY, 17, 60, 1.1, 14)
+	# Emerald glass swings on a cast brass yoke.
+	p(INK, [6, 78, 8, 75, 14, 74, 16, 72, 20, 72, 22, 74, 28, 75, 30, 78])
+	box("b47331", 10, 75, 16, .9)
+	box(KEY, 12, 75, 8, .36)
+	box(INK, 16, 59, 4, 15)
+	box("ab5720", 16.6, 60, 2, 13)
+	box(_halo, 17, 60, .67, 13)
 	dot(INK, 18, 71, 2.4)
-	l(INK, [5, 58, 5, 64, 18, 68, 31, 64, 31, 58], 1.7)
-	l(KEY, [6, 59, 6, 63, 18, 67, 30, 63, 30, 59], .69)
+	dot(KEY, 17.4, 70.4, .82)
+	l(INK, [5, 58, 5, 64, 11, 67, 18, 68, 25, 67, 31, 64, 31, 58], 1.7)
+	l(KEY, [5.35, 59, 5.35, 63.7, 11, 66.6, 18, 67.6, 25, 66.6, 30.65, 63.7, 30.65, 59], .58)
 	if _broken:
 		p(Color("008558"), [6, 56, 13, 58, 9, 62, 5, 61])
 		return
-	glow(fixture, 24., "9fff7e88", .72)
-	p(INK, [3, 62, 3, 56, 8, 51, 27, 51, 33, 56, 33, 62])
-	g("00fc9b", "008351", [4, 61, 4, 56, 8, 52, 27, 52, 32, 56, 32, 61])
-	p("79ffbb", [5, 56, 9, 53, 27, 53, 30, 55, 10, 55, 7, 58])
-	box("006349", 4, 59.6, 28, 1.5)
-	box("ffffc1", 4, 61, 28, 1.75)
-	l(INK, [27, 63, 27, 71], .7)
-	dot(KEY, 27, 71, 1.4)
+	glow(fixture, 22., "40ff768d", .69)
+	# A blown-glass bevel, a broad reflection and two thin glints.
+	p(INK, [3, 62, 3, 55, 7, 51, 11, 50, 26, 50, 30, 51, 33, 55, 33, 62])
+	g("007044", "00fa7b", [4, 61, 4, 55, 8, 52, 11, 51, 26, 51, 29, 52, 32, 55, 32, 61])
+	p("00a649", [4, 56, 8, 52, 13, 51, 27, 51, 31, 54, 19, 53, 9, 54])
+	p("05eb64", [4, 57, 8, 53, 13, 52, 23, 52, 11, 54, 6, 58])
+	p("84ffc4", [6, 55, 10, 52, 19, 52, 11, 53, 8, 55])
+	p("007b4a", [28, 52, 32, 55, 32, 61, 30, 61, 31, 57])
+	p("72ffb8", [21, 54, 23, 53, 26, 53, 24, 54])
+	box("00583f", 4, 60, 28, 1.)
+	box("ffffc1", 4, 61, 28, 1.42)
+	g("ffd167a1", "ffae1d00", [5, 62, 31, 62, 38, 78, 0, 78])
+	l(INK, [27, 63, 27, 71], .48)
+	for j in 6:
+		dot(KEY, 27, 63.45 + j * 1.18, .34)
+	dot(INK, 27, 71, 1.22)
+	dot(KEY, 26.8, 70.9, .83)
 	for lock in [4., 32.]:
-		dot(INK, lock, 58, 2.)
-		dot(KEY, lock, 58, 1.15)
+		dot(INK, lock, 58, 1.95)
+		dot(KEY, lock, 58, 1.24)
+		dot(_panel, lock, 58, .71)
+		dot(BONE, lock - .25, 57.55, .36)
+
+
+func _ledger() -> void:
+	# Open, gilt-edged leather ledger. The strip of ribbon catches the rim.
+	p(DARK, [3, 79, 7, 73, 18, 74, 30, 73, 37, 79, 22, 80, 19, 81, 15, 80])
+	p("903920", [4, 79, 8, 74, 18, 75, 30, 74, 35, 79, 20, 80, 18, 80, 14, 79])
+	p("b86623", [5, 78, 8, 73, 18, 74, 28, 73, 34, 78, 20, 79, 18, 79.6, 15, 79])
+	g("ffe69b", "ffc259", [5.5, 77.6, 8, 72.8, 14, 72.7, 18, 74.6, 18, 79, 14, 77.7])
+	g("fff5ba", "efa944", [18, 74.6, 24, 72.5, 29, 72.8, 33, 77.7, 23, 77.8, 18, 79], 0)
+	p("9a5a28", [16, 73.8, 18, 74.6, 21, 73.4, 18.5, 76.4, 18, 79])
+	p("9c1e1a", [18, 78, 19, 77.9, 21, 82, 19.9, 81, 19, 82])
+	for i in 3:
+		l("a76228", [8. - i * .38, 74 + i, 13, 74 + i, 15.3, 74.6 + i], .23)
+		l("ac6331", [22, 74 + i, 25, 73.7 + i, 28 + i * .61, 73.9 + i], .23)
 
 
 func _bird() -> void:
-	# The warm aperture behind the wire ribs keeps the canary readable
-	# independently of the room's decorative wallpaper.
+	# A lit opening with brass bars and a small, dark singing bird.
 	var x := PLACE.x
 	var y := PLACE.y
 	box(INK, x - .8, 0, 1.6, 16.)
-	dot(_panel, x, y - 16., 3.1)
-	dot(KEY, x, y - 16., 1.5)
-	glow(V(x, y), 25., Color(BONE, .86), 1.3)
-	p(
-		Color(KEY, .74),
-		[
-			x - 12,
-			y + 12,
-			x - 12,
-			y - 5,
-			x - 9,
-			y - 11,
-			x,
-			y - 15,
-			x + 9,
-			y - 11,
-			x + 12,
-			y - 5,
-			x + 12,
-			y + 12
-		]
-	)
-	for w in [12., 6.4]:
-		var frame := [
-			x - w,
-			y + 12,
-			x - w,
-			y - 5,
-			x - w * .68,
-			y - 11,
-			x,
-			y - 15,
-			x + w * .68,
-			y - 11,
-			x + w,
-			y - 5,
-			x + w,
-			y + 12
-		]
-		l(INK, frame, 1.9 if w > 10 else .92)
-		l(_halo, [x + w - .8, y + 9, x + w - .8, y - 6], .72)
-	l(_panel, [x - 12, y - 4, x + 12, y - 4], 1.)
-	l(INK, [x - 9, y + 7, x + 8, y + 7], 1.35)
-	p(
-		INK,
-		[
-			x - 9,
-			y + 10,
-			x - 5,
-			y + 4,
-			x - 5,
-			y + 1,
-			x - 2,
-			y,
-			x + 1,
-			y - 3,
-			x + 4,
-			y - 3,
-			x + 5,
-			y - 1,
-			x + 8,
-			y,
-			x + 5,
-			y + 1,
-			x + 4,
-			y + 4,
-			x + 1,
-			y + 6,
-			x - 4,
-			y + 5
-		]
-	)
-	l(INK, [x + 1, y + 5, x, y + 7], .9)
-	p("9e4230", [x - 5, y + 4, x - 2, y + 1, x + 2, y + 2, x + 1, y + 4])
-	box(INK, x - 14, y + 11, 28, 4.)
-	box(KEY, x - 12, y + 11.7, 24, 1.1)
-	p(_panel, [x - 10, y + 15, x + 10, y + 15, x + 6, y + 18, x - 6, y + 18])
-	dot(INK, x, y + 19., 1.5)
+	box(KEY, x - .55, 8, .39, 7)
+	dot(INK, x, y - 16, 2.7)
+	dot(KEY, x, y - 16, 1.45)
+	dot(INK, x, y - 16, .88)
+	glow(PLACE, 22., Color(BONE, .86), 1.18)
+	place(PLACE)
+	g("f99b29b0", "fff3ada5", [-12, 12, -12, -5, -9, -11, 0, -15, 9, -11, 12, -5, 12, 12])
+	for w in [12., 6.6]:
+		var rail := [-w, 12, -w, -5, -w * .68, -11, 0, -15, w * .68, -11, w, -5, w, 12]
+		l(INK, rail, 1.86 if w > 10. else .82)
+		if w > 10.:
+			l(KEY, [-11.25, 11, -11.25, -5, -7.55, -10.6, -1, -13.45], .44)
+			l("a95016", [8.78, -11, 12.52, -5, 12.52, 11], .46)
+		else:
+			l("ffc962", [6.1, -5, 6.1, 10], .36)
+	box(_panel, -12, -5, 24, 1.35)
+	box(KEY, -11, -4.9, 22, .39)
+	for stud in [-12., 12.]:
+		dot(INK, stud, -4.35, 1.36)
+		dot(KEY, stud, -4.4, .6)
+	l(INK, [-9, 7.6, 8, 7.6], 1.12)
+	p(INK, [-10, 9, -6, 4, -5, 1, -2, 0, 1, -2.8, 4, -2.8, 5, -1, 8, 0, 5, .8, 4, 4, 1, 6, -4, 5])
+	p("472025", [-10, 9, -5, 3, -3, 4])
+	p("9f3a19", [-5, 4, -3, 1, 2, 1.65, 1, 3.7, -1, 4.5])
+	p("f19636", [-5, 4, -3, 1, 1, 1.5, -2, 2])
+	p("ac4717", [1, -2.8, 4, -2.8, 5, -1, 3, -2])
+	l(INK, [1, 5.6, 0, 7.6], .8)
+	l(INK, [-1, 5, -2, 7.6], .8)
+	box(INK, -14, 11, 28, 4.)
+	box(KEY, -13, 11.7, 26, .77)
+	box("853e26", -10, 14, 20, .44)
+	p(_panel, [-10, 15, 10, 15, 6, 18, -6, 18])
+	p("905727", [-9, 15, 9, 15, 8, 15.8, -8, 15.8])
+	dot(INK, 0, 19, 1.72)
+	dot(KEY, -.3, 18.45, .56)
+	place(Vector2.ZERO)
 
 
 func _fall() -> void:
@@ -858,11 +910,16 @@ func _set_dressing() -> void:
 
 
 func _desk(x: float, y: float, w: float) -> void:
+	var timber := Color("623123").lerp(_panel, .37)
 	box(_panel, x + 3, y + 1, w - 6, 88. - y)
-	box(INK, x, y, w, 3.)
-	box(Color(_halo, .65), x, y, w, .74)
-	box(DARK, x + 3, y + 6, w - 6, 1)
-	box(_shade, x + w * .5 - 3, y + 4, 6, 1)
+	g(timber, INK, [x, y, x + w, y, x + w, y + 3, x, y + 3])
+	box(Color(_halo, .8), x, y, w, .66)
+	box(DARK, x + 1, y + 2.75, w - 2, .83)
+	box(_shade, x + 4, y + 4, w - 8, 4)
+	box(Color(timber, .85), x + 5, y + 4.75, w - 10, 2.75)
+	box(Color(_halo, .43), x + 5, y + 4, w - 10, .47)
+	box(DARK, x + w * .5 - 4, y + 5, 8, 2)
+	box(KEY, x + w * .5 - 3.5, y + 5, 7, .72)
 
 
 func _files(x: float, y: float) -> void:
@@ -908,16 +965,26 @@ func off_hook(value: bool) -> void:
 func _phone(x: float, y: float) -> void:
 	place(V(x, y))
 	p(INK, [-10, 0, -9, -4, -6, -7, -5, -10, 4, -10, 7, -6, 10, 0])
+	p(_shade, [-9, -1, -8, -4, -5, -8, -3, -8, -5, -4, -6, -1])
+	box(DARK, -10, -1, 20, 1)
+	box(KEY, -5, -10, 9, .72)
 	if not _off_hook:
 		p(
 			INK,
 			[-11, -8, -10, -12, -5, -14, 5, -14, 10, -12, 11, -8, 6, -8, 5, -11, -5, -11, -6, -8]
 		)
-		l(_halo, [-5, -14, 4, -14], .7)
-	dot(_shade, 0, -5, 3.8)
-	dot(INK, 0, -5, 2.3)
-	dot(KEY, 0, -5, 1.2)
-	l(INK, [9, -9, 12, -7, 12, -1, 15, -1], .84)
+		p("9f5729", [-10, -11, -5, -14, 5, -14, 8, -12.5, 3, -13, -4, -13])
+		l(_halo, [-5, -14, 4, -14], .48)
+		box("b76e3b", -11, -8.6, 5, .5)
+		box("b76e3b", 6, -8.6, 5, .5)
+	dot(_shade, 0, -5, 4.)
+	dot("d29040", 0, -5, 3.5)
+	dot(INK, 0, -5, 1.84)
+	dot(BONE, 0, -5, 1.2)
+	for i in 10:
+		var v := Vector2.from_angle(i * .54 + .92) * 2.68
+		dot(DARK, v.x, v.y - 5, .51)
+	l(INK, [9, -9, 12, -7, 12, -1, 15, -1], .85)
 	place(Vector2.ZERO)
 
 

@@ -14,7 +14,7 @@ const Rule = preload("res://src/runtime/rule.gd")
 ## Artwork on the contracts page. Empty uses the campaign crest.
 @export var motif: String = ""
 @export_group("Timing")
-@export_enum("4:4", "8:8") var max_power := 4
+@export_enum("4:4", "8:8", "12:12") var max_power := 4
 ## Optional advance button for missions with a quiet opening. Simulates every step.
 @export_range(0., 30., .05) var skip_to := 0.
 @export var skip_label := "Skip ahead"
@@ -29,6 +29,15 @@ const Rule = preload("res://src/runtime/rule.gd")
 @export var endings: Array[Rule]
 ## First matching hint replaces the objective while the round runs.
 @export var hints: Array[Rule]
+
+
+func lens_stops() -> Array[int]:
+	var values: Array[int] = [1, 2, 4]
+	if max_power >= 8:
+		values.append(8)
+	if max_power >= 12:
+		values.append(12)
+	return values
 
 
 func solution_count() -> int:
@@ -75,8 +84,8 @@ func validate() -> PackedStringArray:
 		problems.append("The stage root must extend src/runtime/stage.gd.")
 	if skip_to < 0. or skip_to >= deadline:
 		problems.append("A skippable opening must end before the deadline.")
-	if max_power not in [4, 8]:
-		problems.append("Scope must stop at 4× or 8×.")
+	if max_power not in [4, 8, 12]:
+		problems.append("Scope must stop at 4×, 8× or 12×.")
 	if rounds < 1 or rounds > 8 or recovery <= 0 or deadline <= 0:
 		problems.append("Check ammunition, shot recovery and time limit.")
 	var wins := 0

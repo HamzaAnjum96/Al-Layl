@@ -15,7 +15,7 @@ const PREV := Rect2(1186, 20, 116, 100)
 const LIBRARY := Rect2(33, 20, 311, 100)
 const OPEN_BOOK := Rect2(908, 19, 260, 101)
 const CASE_FILE := Rect2(31, 113, 214, 65)
-const DIRECTORY := Rect2(1284, 159, 282, 200)
+const DIRECTORY := Rect2(1323, 168, 240, 318)
 const SKIP := Rect2(30, 127, 260, 82)
 const FLASHES := Rect2(395, 19, 366, 101)
 const PAUSE_FLASHES := Rect2(607, 616, 386, 105)
@@ -107,7 +107,7 @@ func _play_action(at: Vector2) -> String:
 			return "pause"
 		if game.zoom > 1.8 and DIRECTORY.has_point(at):
 			var grid: Vector2 = (at - DIRECTORY.position) / DIRECTORY.size
-			return "suite_%d" % (floori(grid.y * 4) * 6 + floori(grid.x * 6))
+			return "suite_%d" % (floori(grid.y * 6) * 4 + floori(grid.x * 4))
 	if game.can_skip() and SKIP.has_point(at):
 		return "skip"
 	var objective := _objective()
@@ -476,10 +476,11 @@ func aim_buttons() -> void:
 	draw_set_transform(Vector2.ZERO)
 	socket(SCOPE, 47., GOLD, game.held == "zoom")
 	label("%d×" % game.power, SCOPE + V(1., 9.), 32, CREAM)
-	var stops := 4 if game.contract.max_power == 8 else 3
+	var powers = game.contract.lens_stops()
+	var stops: int = powers.size()
 	for i in stops:
-		var pos := SCOPE + Vector2.DOWN.rotated(((stops - 1) * .5 - i) * .41) * 34.
-		var active: bool = game.power == 1 << i
+		var pos := SCOPE + Vector2.DOWN.rotated(((stops - 1) * .5 - i) * .38) * 34.
+		var active: bool = game.power == powers[i]
 		if active:
 			star(ACCENT, pos.x, pos.y, 6.)
 		else:
@@ -711,23 +712,26 @@ func _surveillance() -> void:
 	if game.zoom <= 1.8:
 		return
 	var loc: String = game.stage.focus_label(game.aim)
-	var suite = game.stage.room_at(game.aim)
-	panel(Rect2(1273, 110, 304, 260), 14., Color("070b22eb"), Color("b49162"), 1.7)
-	label(loc, V(1425, 145), 25, PALE, HEAD)
+	var suite = game.stage.suite_at(game.aim)
+	panel(Rect2(1314, 117, 258, 379), 14., Color("070b22eb"), Color("b49162"), 1.7)
+	label(loc, V(1443, 153), 25, PALE, HEAD)
 	for i in 24:
-		var origin := DIRECTORY.position + V(47 * (i % 6), 50 * (i / 6))
+		var origin := DIRECTORY.position + V(60 * (i % 4), 53 * (i / 4))
 		var lit: bool = game.stage.rooms[i].lit
 		var active: bool = game.stage.rooms[i] == suite
 		var col := Color("b28f66") if lit else Color("48507b")
 		if active:
 			col = CREAM
-		var at := origin + V(6, 7)
-		draw_rect(Rect2(at, V(35, 36)), Color(col, .43 if active else .16))
-		draw_rect(Rect2(at, V(35, 36)), col, false, 2.)
+		var at := origin + V(6, 6)
+		draw_rect(Rect2(at, V(48, 41)), Color(col, .43 if active else .16))
+		draw_rect(Rect2(at, V(48, 41)), col, false, 2.)
+		draw_line(at + V(34, 1), at + V(34, 40), col, 1.3)
+		for k in [39, 43]:
+			draw_line(at + V(k, 6), at + V(k, 35), Color(col, .61), 1.2)
 		if active:
-			star(CREAM, at.x + 17.5, at.y + 18, 11.)
+			star(CREAM, at.x + 17, at.y + 20.5, 11.)
 		elif lit:
-			draw_line(at + V(9, 18), at + V(26, 18), col, 2.)
+			draw_line(at + V(9, 20), at + V(26, 20), col, 2.)
 		else:
 			draw_line(at + V(9, 27), at + V(26, 9), col, 2.)
 
@@ -779,9 +783,15 @@ func _dossier() -> void:
 		]
 	)
 	p("30233c", [-56, -74, -20, -69, 9, -79, 43, -59, 0, -63, -34, -46])
-	p("fff1c3", [-40, 28, -11, 19, 7, 42, -8, 94])
+	p("fff1c3", [-106, 60, -40, 28, -11, 19, 28, 57, 51, 114, -110, 114])
+	p("cc9065", [-101, 65, -76, 89, -89, 114, -110, 114])
+	p("d59b66", [13, 38, 29, 58, 50, 114, 31, 114])
+	p("372a47", [-75, 45, -62, 38, -46, 115, -58, 115])
+	p("372a47", [6, 35, 19, 48, 30, 114, 20, 114])
 	p("130f29", [-23, 41, -14, 34, -8, 44, -12, 49, 0, 76, -11, 97, -18, 54])
-	p("372a47", [-83, 61, -42, 27, -9, 108, -76, 68, -49, 66])
+	p("130f29", [-13, 73, -2, 72, 6, 114, -9, 114])
+	l("c93423", [-16, 75, 3, 73], 3.)
+	l("dca15d", [-66, 84, -52, 81], 4.)
 	l(light, [18, -6, 62, -2], 5.)
 	dot("ff5a28", 63, -2, 6.)
 	glow(V(63, -2), 39., Color("ff8035dd"))
@@ -789,7 +799,9 @@ func _dossier() -> void:
 	draw_set_transform(Vector2.ZERO)
 	l("805d46", [564, 220, 564, 518], 1.4)
 	left("Grey   /   The Marlowe", 613, 257, 45, PALE)
-	_fitted("Green lamp. Brass cage. Slick hair and a pale tie.", 614, 308, 29, CREAM, FONT, 700.)
+	_fitted(
+		"Green lamp. Brass cage. White shirt, dark suspenders.", 614, 308, 29, CREAM, FONT, 700.
+	)
 	_fitted("Wait for smoke. The man in the hat is a guest.", 614, 350, 29, PALE, FONT, 700.)
 	l("805d46", [614, 379, 1306, 379], 1.4)
 	_fitted(
@@ -802,4 +814,4 @@ func _dossier() -> void:
 		701.
 	)
 	_fitted("The blue switchboard below rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
-	_fitted("Zoom in and tap the room grid to move the scope.", 614, 514, 27, SKY, FONT, 701.)
+	_fitted("Zoom in. Tap a pair of windows to center the scope.", 614, 514, 27, SKY, FONT, 701.)
