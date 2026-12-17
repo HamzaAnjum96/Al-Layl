@@ -20,6 +20,12 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 - Move `Transport/Sedan` to change both the parked and boarding positions. Adjust the surface polygons for water, wood and masonry when changing the set. Those polygons are hidden during play.
 - The Last Ferry uses `missions/harbor/ferry.tscn` for its silver shower. Its shared base `missions/harbor/stage.tscn` remains dry.
 
+## Visible people and cover
+
+If a player can see a person, they can hit them. This includes bystanders, passengers behind clear glass, crew, people in motion and any exposed part of a silhouette. Trace hits through the same transforms used to draw the figure. Resolve opaque cover in front-to-back order. A window frame can stop the shot, but a room rectangle or the empty space between wheels cannot.
+
+Play the hit and any dropped prop before presenting failure. Lock further shots as soon as the outcome is known. Test a moving limb, a partially obscured actor and a fully covered actor at normal and maximum magnification. Characters stay on one depth plane as long as any part is visible. They can enter a different plane only after a complete exit.
+
 ## Light and exits
 
 Build one `src/lighting/light_map.gd` per stage. Clear it at presentation, stamp each working lamp with `pool()` or `cone()`, then call `publish()` once. Bind the same texture to the materials and share the map with Effects. Use stage coordinates for both the stamps and the receivers so zooming cannot slide the light across a costume. Check that shadows, light catches on rain and the corresponding puddle streak vanish when a fixture breaks.

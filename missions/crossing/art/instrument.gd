@@ -14,8 +14,17 @@ var broken := false:
 			queue_redraw()
 
 
+const SHELL := [-49,-17,-30,-39,0,-48,30,-39,49,-17,49,17,28,40,0,53,-28,40,-49,17]
+
+
+func covers(at: Vector2) -> bool:
+	return (at.length_squared() <= 47.*47.
+		or (absf(at.x) <= 54. and at.y >= -16. and at.y <= 15.)
+		or Geometry2D.is_point_in_polygon(at, pts(SHELL)))
+
+
 func _paint_plane() -> void:
-	p(INK, [-49,-17,-30,-39,0,-48,30,-39,49,-17,49,17,28,40,0,53,-28,40,-49,17])
+	p(INK, SHELL)
 	p(BRASS, [-48,-15,-30,-38,-7,-44,-33,-32])
 	p(COPPER, [18,-42,31,-38,45,-20,30,-35])
 	p(COPPER, [-42,23,-21,39,0,50,23,37,41,25,25,40,0,52,-28,40])

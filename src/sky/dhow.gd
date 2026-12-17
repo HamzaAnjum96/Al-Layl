@@ -19,7 +19,16 @@ var released := -1.
 var slump := 0.
 var lantern_on := true
 var clock := 0.
+const JACKET := [-4,1,-6,-10,-2,-12,-2,-15,1,-15,1,-12,5,-10,4,1]
+const SASH := [-5,0,5,-2,5,.5,-5,2]
+const FACE := [-3,0,-4,-6,-3,-9,3,-8,4,-6,3.3,-2,1,.6,-2,0]
+const WRAP := [-6,-4,-4,-9,2,-10,5,-7,2,-7,-2,-6]
+const TAIL := [-6,-4,-2,-6,4,-7,0,-5,-3,-5,-7,1]
+const BROW := [-4,-9,2,-10,4,-9,-4,-8]
 var startled := -1000.
+var injured := -1
+var _impact := 0.
+var _brace := 0.
 @onready var crew:Node2D = $Deckhands
 var cloth_outline := pts(SAIL)
 var hull := pts(HULL)
@@ -31,6 +40,7 @@ func alarm() -> void:
 	if startled<0.:startled=clock
 
 func reset() -> void:
+	injured = -1
 	lantern_on = true
 	startled = -1000.
 	cuts.clear()
@@ -108,7 +118,14 @@ func _cord(foot:Vector2) -> void:
 	draw_polyline(falling,Color(TAR),1.63,true)
 	draw_polyline(landing,Color(TAR),1.63,true)
 
+func crew_at(local: Vector2) -> int:
+	if not Rect2(343,394,160,93).has_point(local): return -1
+	for i in [1,0]:
+		if i != injured and _aboard(local,i): return i
+	return -1
+
 func hit(local:Vector2) -> String:
+	if crew_at(local) >= 0: return "body"
 	if lantern_on and local.distance_to(LAMP)<11.:return "lamp"
 	if _stay(local,AFT) or _stay(local,BOW):return "sail"
 	var cloth := _rig().affine_inverse()*local
@@ -118,7 +135,6 @@ func hit(local:Vector2) -> String:
 		or Rect2(273,298,51,23).has_point(local)
 		or Rect2(190,450,116,33).has_point(local)
 		or Rect2(190,473,325,28).has_point(local)
-		or _aboard(local,0) or _aboard(local,1)
 		or Geometry2D.get_closest_point_to_segment(cloth,BOOM,TIP).distance_to(cloth)<5.):
 		return "boat"
 	return ""
@@ -126,6 +142,12 @@ func hit(local:Vector2) -> String:
 func strike(local:Vector2) -> String:
 	var surface := hit(local)
 	match surface:
+		"body":
+			var sailor := crew_at(local)
+			_brace = _duck(sailor)
+			_impact = clock
+			injured = sailor
+			crew.queue_redraw()
 		"lamp": lantern_on = false
 		"sail":
 			cuts[AFT if _stay(local,AFT) else BOW] = Vector3(local.x,local.y,clock)
@@ -335,14 +357,22 @@ func _hull() -> void:
 		p("fff1ae",[279,474,309,473,365,471,337,474,291,475])
 		p("fff4bc",[437,462,465,457,451,461,441,462])
 
+func _fall(i: int) -> float:
+	return smoothstep(.025,.54,clock-_impact) if i == injured else 0.
+
 func _duck(i:int) -> float:
+	if i == injured: return _brace*(1.-_fall(i))
 	return smoothstep(.12,.62,clock-startled-.115*i) if startled>=0. else 0.
 
 # Deckhands keep their original scale. Bend the coat at the waist and tuck the
 # chin on the way down, so their silhouettes and aim contours stay together.
 func _station(i:int) -> Transform2D:
 	var size := .94+.32*i
-	return Transform2D(0.,V(size if i==0 else -size,size),0.,V(390,468) if i==0 else V(446,459))
+	var home := Transform2D(0.,V(size if i==0 else -size,size),0.,V(390,468) if i==0 else V(446,459))
+	# The stricken sailor falls outwards onto the deck. The other ducks.
+	if i != injured: return home
+	var fall := _fall(i)
+	return home * Transform2D(-1.55*fall, V(-2.4*sin(PI*fall),-4.8*fall))
 
 func _torso(i:int, duck:float) -> Transform2D:
 	var sway := sin(clock*1.646+.12+i*2.)
@@ -362,17 +392,18 @@ func _aboard(local:Vector2, i:int) -> bool:
 	if absf(q.x)>24. or q.y < -42. or q.y>2.:return false
 	var duck := _duck(i)
 	var body := _torso(i,duck)
-	if (Rect2(-5.6,-10.,11.,11.).has_point(_head(i,body,duck).affine_inverse()*q)
-		or Rect2(-6.,-12.,12.,14.).has_point(body.affine_inverse()*q)
-		or Geometry2D.is_point_in_polygon(q,_coat(body,duck))):
+	var face := _head(i,body,duck).affine_inverse()*q
+	for part in [FACE,WRAP,TAIL,BROW]:
+		if Geometry2D.is_point_in_polygon(face,pts(part)): return true
+	var chest := body.affine_inverse()*q
+	if Geometry2D.is_point_in_polygon(chest,pts(JACKET)) or Geometry2D.is_point_in_polygon(chest,pts(SASH)):
 		return true
+	if Geometry2D.is_point_in_polygon(q,_coat(body,duck)): return true
 	for front in [true,false]:
 		var sleeve := _sleeve(i,body,duck,front)
-		if Geometry2D.get_closest_point_to_segment(q,sleeve[0],sleeve[1]).distance_squared_to(q)<4.:
-			return true
-		var hand := sleeve[2]+(sleeve[2]-sleeve[1]).normalized()*2.
-		if Geometry2D.get_closest_point_to_segment(q,sleeve[1],hand).distance_squared_to(q)<4.:
-			return true
+		if sleeve[1].distance_squared_to(q) <= 1.65*1.65: return true
+		for piece in _arm_parts(sleeve,i==0 and front):
+			if Geometry2D.is_point_in_polygon(q,piece): return true
 	return false
 
 func _shape(color:String, flat:Array) -> void:
@@ -441,16 +472,16 @@ func _sailors() -> void:
 		crew.draw_colored_polygon(PackedVector2Array([coat[2],coat[3],coat[4],V(3,-2)]),Color("473851" if i==0 else "39406b"))
 		crew.draw_colored_polygon(PackedVector2Array([coat[3],coat[4],coat[4]-V(2.4,3)]),Color(rim if i==0 else "61739e"))
 		crew.draw_set_transform_matrix(home*body)
-		_shape(TAR,[-4,1,-6,-10,-2,-12,-2,-15,1,-15,1,-12,5,-10,4,1])
+		_shape(TAR,JACKET)
 		_shape("302248" if i==0 else "242c59",[-5,0,-6,-10,-2,-12,3,-7,2,0])
 		_shape("5f689b",[-6,-10,-2,-12,-5,-8,-5,-4])
-		_shape("ad5f4b" if i==0 else "8a3752",[-5,0,5,-2,5,.5,-5,2])
+		_shape("ad5f4b" if i==0 else "8a3752",SASH)
 		_shape(rim,[-5,0,2,-1.4,-4,.6])
 		crew.draw_set_transform_matrix(home*_head(i,body,duck))
-		_shape(TAR,[-3,0,-4,-6,-3,-9,3,-8,4,-6,3.3,-2,1,.6,-2,0])
-		_shape("df7236" if i==0 else "c1d1f9",[-6,-4,-4,-9,2,-10,5,-7,2,-7,-2,-6])
-		_shape("733052" if i==0 else "5b5f91",[-6,-4,-2,-6,4,-7,0,-5,-3,-5,-7,1])
-		_shape("ffe1a9" if lantern_on else "c7ccf2",[-4,-9,2,-10,4,-9,-4,-8])
+		_shape(TAR,FACE)
+		_shape("df7236" if i==0 else "c1d1f9",WRAP)
+		_shape("733052" if i==0 else "5b5f91",TAIL)
+		_shape("ffe1a9" if lantern_on else "c7ccf2",BROW)
 		_shape(rim,[4,-6,3.3,-2,1,.6,2.6,-2.4])
 		crew.draw_set_transform_matrix(home)
 		_arm(_sleeve(i,body,duck,true),rim,i==0)
@@ -466,23 +497,30 @@ func _sleeve(i:int, body:Transform2D, duck:float, front:bool) -> PackedVector2Ar
 		var elbow := V(9,-16) if i==0 else V(11,-17)
 		var wrist := V(16,-19.+1.38*pulse) if i==0 else V(5,-13)
 		return PackedVector2Array([body*V(4,-9),
-			elbow.lerp(V(12,-7),duck)+V(1,-2)*raise,
-			wrist.lerp(V(14,-17),duck)+V(4,-6)*raise])
+			(elbow.lerp(V(12,-7),duck)+V(1,-2)*raise).lerp(V(0,-21),_fall(i)),
+			(wrist.lerp(V(14,-17),duck)+V(4,-6)*raise).lerp(V(2,-13),_fall(i))])
 	return PackedVector2Array([body*V(-5,-9),
 		(V(-9,-15) if i==0 else V(-11,-16)).lerp(V(-8,-10),duck),
 		(V(-6,-10) if i==0 else V(-4,-13)).lerp(V(-6,-2),duck)])
 
-func _arm(joints:PackedVector2Array, edge:String, gesture:bool) -> void:
+func _arm_parts(joints:PackedVector2Array, gesture:bool) -> Array[PackedVector2Array]:
 	var shoulder := joints[0]
 	var elbow := joints[1]
 	var wrist := joints[2]
 	var upper := (elbow-shoulder).normalized().orthogonal()
 	var fore := (wrist-elbow).normalized().orthogonal()
-	var dark := Color(TAR)
-	crew.draw_colored_polygon(PackedVector2Array([shoulder-upper*2.,shoulder+upper*2.,elbow+upper*1.6,elbow-upper*1.6]),dark)
-	crew.draw_colored_polygon(PackedVector2Array([shoulder+upper,shoulder+upper*2.,elbow+upper*1.6,elbow+upper]),Color(edge))
 	var palm := wrist-fore.orthogonal()*1.9
-	crew.draw_colored_polygon(PackedVector2Array([elbow-fore*1.72,elbow+fore*1.72,palm+fore,palm-fore]),dark)
-	crew.draw_circle(elbow,1.65,dark,true,-1.,false)
+	var parts: Array[PackedVector2Array] = [
+		PackedVector2Array([shoulder-upper*2.,shoulder+upper*2.,elbow+upper*1.6,elbow-upper*1.6]),
+		PackedVector2Array([shoulder+upper,shoulder+upper*2.,elbow+upper*1.6,elbow+upper]),
+		PackedVector2Array([elbow-fore*1.72,elbow+fore*1.72,palm+fore,palm-fore])
+	]
 	if gesture:
-		crew.draw_colored_polygon(PackedVector2Array([wrist-fore,wrist+fore*2.5,palm+fore,palm+fore*1.5-fore.orthogonal()*1.6,palm-fore]),dark)
+		parts.append(PackedVector2Array([wrist-fore,wrist+fore*2.5,palm+fore,palm+fore*1.5-fore.orthogonal()*1.6,palm-fore]))
+	return parts
+
+func _arm(joints:PackedVector2Array, edge:String, gesture:bool) -> void:
+	var parts := _arm_parts(joints,gesture)
+	for index in parts.size():
+		crew.draw_colored_polygon(parts[index],Color(edge if index==1 else TAR))
+	crew.draw_circle(joints[1],1.65,Color(TAR),true,-1.,false)

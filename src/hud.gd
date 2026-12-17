@@ -15,7 +15,7 @@ const PREV := Rect2(1186, 20, 116, 100)
 const LIBRARY := Rect2(33, 20, 311, 100)
 const OPEN_BOOK := Rect2(908, 19, 260, 101)
 const CASE_FILE := Rect2(31, 113, 214, 65)
-const DIRECTORY := Rect2(1323, 168, 240, 318)
+const DIRECTORY := Rect2(1157, 165, 408, 177)
 const SKIP := Rect2(30, 127, 260, 82)
 const FLASHES := Rect2(395, 19, 366, 101)
 const PAUSE_FLASHES := Rect2(607, 616, 386, 105)
@@ -107,7 +107,7 @@ func _play_action(at: Vector2) -> String:
 			return "pause"
 		if game.zoom > 1.8 and DIRECTORY.has_point(at):
 			var grid: Vector2 = (at - DIRECTORY.position) / DIRECTORY.size
-			return "suite_%d" % (floori(grid.y * 6) * 4 + floori(grid.x * 4))
+			return "suite_%d" % (floori(grid.y * 3) * 8 + floori(grid.x * 8))
 	if game.can_skip() and SKIP.has_point(at):
 		return "skip"
 	var objective := _objective()
@@ -713,27 +713,27 @@ func _surveillance() -> void:
 		return
 	var loc: String = game.stage.focus_label(game.aim)
 	var suite = game.stage.suite_at(game.aim)
-	panel(Rect2(1314, 117, 258, 379), 14., Color("070b22eb"), Color("b49162"), 1.7)
-	label(loc, V(1443, 153), 25, PALE, HEAD)
+	panel(Rect2(1147, 114, 428, 238), 14., Color("070b22ed"), Color("b49162"), 1.7)
+	label(loc, V(1361, 151), 26, PALE, HEAD)
+	l("765347", [1463, 169, 1463, 337], 1.3)
 	for i in 24:
-		var origin := DIRECTORY.position + V(60 * (i % 4), 53 * (i / 4))
-		var lit: bool = game.stage.rooms[i].lit
-		var active: bool = game.stage.rooms[i] == suite
-		var col := Color("b28f66") if lit else Color("48507b")
+		var origin := DIRECTORY.position + V(51 * (i % 8), 59 * (i / 8))
+		var r = game.stage.rooms[i]
+		var active: bool = r == suite
+		var lit: bool = r.lit and r.level > .2
+		var col := Color("d2a36a") if lit else Color("656892")
 		if active:
 			col = CREAM
-		var at := origin + V(6, 6)
-		draw_rect(Rect2(at, V(48, 41)), Color(col, .43 if active else .16))
-		draw_rect(Rect2(at, V(48, 41)), col, false, 2.)
-		draw_line(at + V(34, 1), at + V(34, 40), col, 1.3)
-		for k in [39, 43]:
-			draw_line(at + V(k, 6), at + V(k, 35), Color(col, .61), 1.2)
+		var at := origin + V(7., 6.)
+		draw_rect(Rect2(at, V(37, 47)), Color(col, .43 if active else .16))
+		draw_rect(Rect2(at, V(37, 47)), col, false, 1.75)
+		draw_line(at + V(0, 10), at + V(37, 10), col, 1.32)
 		if active:
-			star(CREAM, at.x + 17, at.y + 20.5, 11.)
+			star(CREAM, at.x + 18.5, at.y + 28, 10.)
 		elif lit:
-			draw_line(at + V(9, 20), at + V(26, 20), col, 2.)
+			draw_line(at + V(12, 28), at + V(25, 28), col, 2.)
 		else:
-			draw_line(at + V(9, 27), at + V(26, 9), col, 2.)
+			draw_line(at + V(10, 35), at + V(26, 18), col, 2.)
 
 
 func _dossier() -> void:
@@ -813,5 +813,5 @@ func _dossier() -> void:
 		FONT,
 		701.
 	)
-	_fitted("The blue switchboard on the right rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
-	_fitted("Zoom in. Tap a pair of windows to center the scope.", 614, 514, 27, SKY, FONT, 701.)
+	_fitted("The blue box on the right rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
+	_fitted("Zoom in. Tap a window on the grid to center it.", 614, 514, 27, SKY, FONT, 701.)

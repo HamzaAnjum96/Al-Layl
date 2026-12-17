@@ -33,11 +33,8 @@ func _run() -> void:
 	# Test a drifted camera instead of the default editing pose.
 	skyline.present(4.63, Vector2(.312, -.658), 0.)
 	var live := await capture()
-	# Side-by-side detail sheet of the two visible districts. The hotel
-	# and street hide the central gap and the skyline’s lower edge.
-	var districts := Image.create_empty(1112, 662, false, live.get_format())
-	districts.blit_rect(live, Rect2i(0, 0, 556, 662), Vector2i.ZERO)
-	districts.blit_rect(live, Rect2i(1044, 0, 556, 662), Vector2i(556, 0))
+	# The Marlowe occupies the right bank. Keep the unobstructed western view.
+	var districts := live.get_region(Rect2i(0, 0, 548, 754))
 	check(districts.save_png("res://build/skyline.png") == OK, "Write the city reference")
 	var count := 0
 	for blocks in Skyline.BLOCKS:
@@ -53,10 +50,8 @@ func _run() -> void:
 	var attempts := 0
 	while n < 1000 and attempts < 3000:
 		attempts += 1
-		var x := rng.randi_range(0, 551)
-		if n % 2 == 1:
-			x = 1599 - x
-		var pixel := Vector2i(x, rng.randi_range(191, 743))
+		var x := rng.randi_range(0, 524)
+		var pixel := Vector2i(x, rng.randi_range(427, 645))
 		var point := Vector2(pixel) + Vector2(.5, .5)
 		var expected := skyline.address(point)
 		if expected == Vector3i.ZERO:
@@ -68,12 +63,12 @@ func _run() -> void:
 		n += 1
 	check(n == 1000 and seen.size() >= 30, "Expected coverage across the skyline")
 	skyline.debug_addresses(false)
-	# Locate a live lamp on the west spire and confirm the shader draws
+	# Locate a live lamp on the lit spire and confirm the shader draws
 	# the outage, including its effect on the surrounding glow.
 	var lum := -1.
 	var brightest := Vector2i.ZERO
-	for x in range(244, 317):
-		for y in range(280, 389):
+	for x in range(362, 399):
+		for y in range(480, 530):
 			var level := live.get_pixel(x, y).get_luminance()
 			if level > lum:
 				lum = level
@@ -83,6 +78,19 @@ func _run() -> void:
 	check(not skyline.switch_off(sample), "Repeated impact on the same room")
 	var broken := await capture()
 	check(broken.get_pixelv(brightest).get_luminance() < lum * .57, "Switched room dims")
+	var lamp: Vector2 = skyline._bridge.bulbs[6] + skyline._bridge.position
+	check(skyline.switch_off(lamp) and not skyline.switch_off(lamp), "Trip a single quay lamp")
+	var without_lamp := await capture()
+	var shore := Vector2i(lamp)
+	check(
+		without_lamp.get_pixelv(shore).get_luminance() < broken.get_pixelv(shore).get_luminance(),
+		"Quay lamp goes out"
+	)
+	var river := Rect2i(shore.x - 8, 660, 16, 41)
+	check(
+		without_lamp.get_region(river).get_data() != broken.get_region(river).get_data(),
+		"Quay reflection follows the source"
+	)
 	skyline.reset()
 	check((await capture()).get_data() == live.get_data(), "Reset restores the captured frame")
 	print(

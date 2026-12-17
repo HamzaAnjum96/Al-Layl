@@ -1,578 +1,406 @@
 extends "res://src/batch/plane.gd"
-## Thumbnail silhouettes and calligraphic light. The crowns sit on the
-## same moving plates as their windows, with a drifting veil of low cloud.
-enum { SKY = 4, CLOUD, BEAM, FLASH, BLIMP }
+## The far bank seen between the girder and the hotel. All the linework is
+## retained, including the necklace of lamps. Only the river animates here.
+const Air := preload("res://missions/new_york/skyline_air.gdshader")
+const Water := preload("res://missions/new_york/skyline_water.gdshader")
+enum { SKY = 4, CLOUD, MOON, FLASH, WATER, BRIDGE }
+const MOON_AT := Vector2(335., 319.)
 var kind := SKY
+var blocks: Array = []
+var bulbs: Array[Vector2] = []
+var dark: Array[int] = []
+
+
+func _ready() -> void:
+	if kind == SKY or kind == WATER:
+		var light := ShaderMaterial.new()
+		light.shader = Air if kind == SKY else Water
+		material = light
 
 
 func _paint_plane() -> void:
 	match kind:
 		SKY:
-			_sky()
+			# Leave room for the wedge of sky above the slanted cornice,
+			# without evaluating cloud noise behind the whole building.
+			box("ffffff", 0, 0, 575, 760)
+			box("ffffff", 575, 0, 1025, 122)
 		CLOUD:
 			_clouds()
-		BEAM:
-			_search()
-		BLIMP:
-			_blimp()
+		MOON:
+			_crescent()
 		FLASH:
-			g("acbcffb0", "c8e7ff00", [0, 0, 1600, 0, 1600, 525, 0, 525])
-			glow(Vector2(1221, 204), 591., "c8e7ff8f", .34)
-		0:
-			_far()
-		1:
-			_spires()
-		2:
-			_market()
-		3:
-			_tenements()
+			g("c5dbff28", "b7caffcd", [0, 100, 1600, 100, 1600, 665, 0, 665])
+			glow(V(477, 390), 551., "c8e7ff8f", .54)
+		WATER:
+			box("ffffff", -8, 648, 602, 113)
+		BRIDGE:
+			bulbs.clear()
+			_shore()
+			_bridge()
+		_:
+			_roofs()
+			if kind == 1:
+				_spire()
+			if kind == 3:
+				g("8884f400", "ab80df54", [0, 520, 551, 520, 551, 648, 0, 648])
 
 
-func _sky() -> void:
-	g("02071c", "15204a", [0, 0, 1600, 0, 1600, 139, 0, 139])
-	g("15204a", "442142", [0, 139, 1600, 139, 1600, 205, 0, 205])
-	g("442142", "9f2539", [0, 205, 1600, 205, 1600, 257, 0, 257])
-	g("9f2539", "2b3154", [0, 257, 1600, 257, 1600, 350, 0, 350])
-	box("101632", 0, 350, 1600, 550)
-	glow(V(217, 254), 270., "ff4220bd", .32)
-	glow(V(1330, 257), 305., "ff375f9f", .29)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1931
-	for i in 65:
-		var at := V(rng.randf() * 1600, rng.randf() * 174.)
-		dot(Color(.57, .65, .91, rng.randf_range(.25, .55)), at.x, at.y, rng.randf_range(.42, 1.03))
+func _crescent() -> void:
+	# Both arcs share their tips. A cool outer halo and warm thin rim
+	# keep the silhouette solid through the long end of the lens.
+	glow(MOON_AT, 188., "335fffa3")
+	glow(MOON_AT, 107., "69c8ff93")
+	glow(MOON_AT + V(-13., 13.), 67., "a3dbffb0")
+	var radius := 41.5
+	var alpha := -.63
+	var sweep := acos(13. / radius)
+	var outer := PackedVector2Array()
+	var shades := PackedColorArray()
+	for i in 129:
+		var at := alpha + sweep + 2. * (PI - sweep) * i / 128.
+		var point := MOON_AT + Vector2.from_angle(at) * radius
+		var hue := Color("ddf6ff").lerp(Color("fffac5"), smoothstep(328., 360., point.y))
+		outer.append(point)
+		shades.append(hue)
+	var inner := MOON_AT + Vector2.from_angle(alpha) * 26.
+	for i in range(1, 96):
+		var at := alpha - PI + sweep - 2. * sweep * i / 96.
+		var point := inner + Vector2.from_angle(at) * radius
+		outer.append(point)
+		shades.append(Color("ffffff"))
+	shade_shape(outer, shades)
+	stroke(outer, Color("e3fbff96"), .54)
+	# A pale line of cloud skims the lower tip.
+	p("ffe3c278", [316, 357, 343, 350, 357, 351, 334, 355])
+	p("fcf8dd62", [346, 348, 370, 344, 390, 338, 379, 343])
 
 
 func _clouds() -> void:
-	# Staggered angles break up the long runs of the towers.
-	for x in [-116., 1000.]:
-		place(V(x, 8. if x < 0. else -17.), 0., V(1., 1.))
-		g(
-			"040922bb",
-			"0c1637aa",
-			[-30, 0, 760, -75, 728, -10, 608, 26, 432, 38, 295, 71, 193, 65, 106, 85, -30, 89]
-		)
-		g(
-			"0b123700",
-			"27366bce",
-			[136, 110, 274, 68, 325, 66, 493, 27, 607, 32, 716, 24, 428, 66, 363, 68],
-			0
-		)
-		g(
-			"1a2456a1",
-			"11163824",
-			[74, 129, 230, 95, 172, 100, 375, 54, 226, 73, 153, 97, 62, 107],
-			0
-		)
-		p("323e777f", [130, 99, 200, 91, 336, 67, 208, 97])
-		g(
-			"41477996",
-			"10163847",
-			[161, 137, 260, 121, 284, 121, 532, 78, 693, 73, 563, 98, 448, 94, 284, 136],
-			0
-		)
-		p("333e7c5b", [204, 148, 381, 115, 368, 121, 474, 99, 359, 131])
-		p("6973ac85", [489, 99, 535, 92, 555, 94, 606, 88, 547, 97])
-		g(
-			"2224508d",
-			"070f2cbb",
-			[
-				38,
-				171,
-				224,
-				139,
-				275,
-				140,
-				353,
-				126,
-				329,
-				135,
-				460,
-				117,
-				507,
-				123,
-				673,
-				81,
-				705,
-				118,
-				552,
-				145,
-				497,
-				141,
-				392,
-				167,
-				107,
-				179
-			],
-			0
-		)
-		p("491f438c", [86, 201, 135, 178, 242, 171, 421, 149, 273, 176, 334, 176, 208, 189])
-		p("83506d8b", [37, 215, 208, 195, 318, 188, 406, 169, 347, 190, 208, 201])
-		g(
-			"ac4b578b",
-			"461c5092",
-			[226, 230, 361, 206, 433, 206, 597, 178, 497, 207, 538, 202, 449, 219, 378, 215],
-			0
-		)
-		p("fd757977", [182, 245, 335, 226, 252, 241])
-		p("d4456277", [489, 225, 554, 208, 633, 201, 688, 186, 666, 207, 597, 213])
-	place(Vector2.ZERO)
+	# Long angular brush strokes follow wind blowing off the river.
 	g(
-		"24337234",
-		"4c52888c",
-		[60, 113, 235, 68, 378, 45, 565, -12, 690, -36, 653, -16, 371, 61, 238, 75],
-		0
-	)
-	p("8788c766", [257, 64, 456, 24, 351, 52])
-	g(
-		"232b63b8",
-		"1921548c",
-		[970, 128, 1168, 79, 1292, 69, 1536, 26, 1376, 67, 1321, 70, 1141, 111],
-		0
-	)
-	g("313162ae", "1e2d5988", [1671, 11, 1648, 68, 1382, 117, 1511, 79, 1457, 83, 1499, 70], 0)
-	p("6472ac75", [1087, 152, 1245, 109, 1218, 122])
-	p("9a5c7966", [1333, 144, 1496, 118, 1540, 118, 1599, 109, 1568, 126, 1502, 126])
-
-
-func _blimp() -> void:
-	# No text or logo, just stripes catching the blue of the low cloud.
-	var hull := "080e27"
-	p(hull, [22, 0, 45, -18, 57, -18, 54, 18, 45, 18])
-	p("253256", [39, -14, 44, -19, 57, -19, 56, -17])
-	p(
-		hull,
+		"0d1c5364",
+		"213d9d87",
 		[
-			-56,
-			0,
-			-53,
-			-7,
-			-43,
-			-13,
-			-24,
-			-16,
-			4,
-			-15,
-			21,
-			-12,
-			47,
-			-3,
-			47,
-			3,
-			22,
-			11,
-			-3,
-			15,
-			-32,
-			14,
-			-48,
-			9,
-			-54,
-			4
-		]
-	)
-	p(
-		"26345d",
-		[-55, -2, -51, -10, -39, -15, -20, -17, 9, -15, 32, -8, 13, -11, -29, -12, -44, -10]
-	)
-	p("17244b", [-52, -3, -46, -8, -29, -11, 8, -11, 36, -5, 16, -7, -39, -5])
-	p("40223d", [-53, 4, -36, 10, -22, 11, 10, 10, 28, 8, 7, 14, -20, 16, -41, 13])
-	p("b57770", [-44, 11, -22, 14, 1, 13, -13, 15, -31, 14])
-	p(hull, [-22, 14, 2, 14, -1, 20, -18, 20])
-	for i in 5:
-		box("ffaf68", -18 + i * 3.5, 16, 2., 1.8)
-	box("050a22", 27, -2, 36, 3)
-	dot("ff6f3e", 55, -18, 1.5)
-	glow(V(54, -18), 10., "ff3b37a8")
-
-
-func _search() -> void:
-	# Broad reflected scattering, narrow ivory core. The city masks the source.
-	g("c7e5ff00", "abcfffb4", [-112, -512, 109, -512, 16, -8, 0, 0, -6, -8])
-	g("defbff00", "ecfcffd4", [-62, -475, 27, -475, 4, 0, -4, 0])
-	g("c6daff00", "c6daffaf", [-81, -455, -75, -455, -4, 0, -6, 0])
-	glow(V(0, -196), 65., "f8fcff6a", .22)
-
-
-func _river() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1902
-	for x in [-55., 990.]:
-		place(V(x, 366))
-		g("36436b", "0b1933", [0, 0, 675, 0, 675, 86, 0, 86])
-		for i in 170:
-			var y := rng.randf_range(2., 69.)
-			var at := rng.randf_range(0., 642.)
-			var w := rng.randf_range(7., 43.)
-			p("6b89c048" if i % 4 == 0 else "0c173268", [at, y, at + w, y, at + w * .7, y + 1.8])
-		# The riverside warehouses interrupt the luminous fog at street level.
-		for i in 28:
-			var start := 24. * i
-			var deck := rng.randf_range(2., 16.)
-			box("152040ac", start, -deck, 25, deck + 1.)
-			box("1c2241b0", start + 12, -deck - 5, 8, 6)
-			if i % 3 == 1:
-				box("e1a567", start + 5, -deck + 2, 2.5, 1.7)
-				box("ffcb8f", start + 9, -deck + 2, 2.5, 1.7)
-			if i % 7 == 0:
-				box("222a50", start + 4, -deck - 16, 3, 16)
-				dot("f58870", start + 5, -deck - 16, 1.3)
-		box("324165", 0, -2, 672, 3)
-		for i in 17:
-			var at := rng.randf_range(19., 657.)
-			var hue := Color("ffb978" if i % 3 == 1 else "9acbff", .72)
-			dot(hue, at, -.8, 1.5)
-			glow(V(at, -1), 17., Color(hue, .23))
-			for j in 9:
-				var y := rng.randf_range(2., 51.)
-				var w := rng.randf_range(2., 6. + y * .17)
-				var dx := at + rng.randf_range(-1., 1.) * (1. + y * .21)
-				p(Color(hue, .73 - y * .0109), [dx - w, y, dx + w, y, dx + w * .22, y + 1.8])
-	place(Vector2.ZERO)
-	# A suspension bridge crosses the gap between the two eastern piers.
-	place(V(1294, 374))
-	for side in [1., -1.]:
-		place(V(1294, 374), 0., V(side, 1))
-		for i in range(1, 7):
-			var x := i * 11.
-			var y := -7. - 45. * pow(x / 66., 2.)
-			l("1d2547", [x, y, x, -4], 1.)
-			dot("ecd2ab", x, y, 1.14)
-		p("181f3d", [57, 41, 62, -59, 67, -59, 73, 39])
-		box("293456", 59, -52, 11, 4)
-		l("697e9c", [61, -58, 66, -58], 1.7)
-		l("2f3d65", [66, -49, 77, -30, 93, -12, 110, -8], 1.8)
-		l("151b35", [0, -7, 17, -11, 33, -20, 48, -31, 63, -53], 2.)
-		dot("ff896b", 64, -61, 1.35)
-		glow(V(64, -62), 10., "ff49358b")
-	place(V(1294, 374))
-	box("131832", -142, -6, 288, 8)
-	box("455882", -142, -6, 288, 1.3)
-	for i in 23:
-		box("db9b63", -103 + i * 9, -5, 3, 1)
-	place(Vector2.ZERO)
-
-
-func _far() -> void:
-	_river()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1998
-	for v in [
-		V(5, 207),
-		V(70, 241),
-		V(141, 218),
-		V(200, 266),
-		V(280, 221),
-		V(368, 249),
-		V(430, 198),
-		V(487, 232),
-		V(547, 237),
-		V(1068, 224),
-		V(1130, 191),
-		V(1202, 223),
-		V(1304, 257),
-		V(1374, 240),
-		V(1441, 201),
-		V(1513, 207),
-		V(1578, 219)
-	]:
-		place(v)
-		var h := rng.randf_range(18., 68.)
-		var w := rng.randf_range(10., 20.)
-		box("2b2b4d", -w, -13, w * 2, 13)
-		box("322d51", 4, -21, 5, 15)
-		l("29274e", [-4, -12, -4, -h], 1.65)
-		l("767aa9", [-w, -1, -w, -13, w, -13], 1.15)
-		box("97728f", -w, -14, 2, 10)
-		box("ce7b87", -w + 5, -9, 3, 2)
-		if h > 37.:
-			box("2c2a4e", -w * .49, -28, w, 16)
-			l("795570", [-w * .49, -27., w * .51, -27.], 1.5)
-			box("ff768b", -5., -h, 2, 2)
-	place(Vector2.ZERO)
-	# Far galleries against the last warm light on the cloud base.
-	for at in [V(430, 198), V(1130, 191), V(134, 218), V(1512, 207)]:
-		place(at, 0., Vector2(.8, 1. if at.x == 1130 else .66))
-		p(
-			"252444",
-			[
-				-34,
-				0,
-				-34,
-				-16,
-				-18,
-				-16,
-				-14,
-				-36,
-				-8,
-				-36,
-				0,
-				-92,
-				8,
-				-36,
-				14,
-				-36,
-				20,
-				-14,
-				34,
-				-14,
-				34,
-				0
-			]
-		)
-		p("605574", [-7, -19, 0, -91, 8, -18])
-		box("cc8278", -17, -19, 34, 2)
-		for x in range(-14, 16, 6):
-			box("e2a274", x, -14, 2, 7)
-		p("fbb175", [-3, -22, 0, -68, 1, -35])
-		glow(V(0, -25), 24., "ffb24b67")
-	place(Vector2.ZERO)
-
-
-func _spires() -> void:
-	# Vertical gold trim dissolves into the blue haze along the lower floors.
-	for x in [235., 1389.]:
-		var w := 91. if x < 500. else 97.
-		var y := 226. if x < 500. else 194.
-		place(V(x, y))
-		glow(V(.47 * w, -33), 113., "ff874334")
-		for i in [0, 1, 3, 7, 9, 10]:
-			var u: float = w * .1 * i
-			var height := 123. if i % 2 == 0 else 70.
-			g("c9874fa9", "75436400", [u, 0, u + 1.35, 0, u + 1.35, height, u, height])
-		box("101531", 0, 52, w, 5)
-		box("684f65", 0, 52, w, 1)
-		# Edge catches and the row of ventilators under the crown.
-		for k in 12:
-			box("936068", 2. + k * w / 12., 5., .9, 3.)
-		box("cf985f", 0, 0, w, 1.3)
-	place(Vector2.ZERO)
-
-	# West: a ribbed brass radio tower, narrow copper needles and a pair
-	# of side pylons bracketing the elevated exchange.
-	place(V(280.5, 226), 0., Vector2(.91, .81))
-	var shade := Color("1f204d")
-	var blue := Color("465895")
-	var gold := Color("f7af60")
-	p(
-		shade,
-		[
-			-49,
-			0,
-			-49,
-			-12,
-			-41,
-			-12,
-			-40,
-			-37,
-			-30,
-			-37,
-			-28,
-			-50,
-			-19,
-			-50,
-			-14,
-			-85,
-			-8,
-			-86,
-			0,
-			-148,
-			8,
-			-86,
-			14,
-			-85,
-			19,
-			-50,
-			29,
-			-50,
-			35,
-			-30,
-			41,
-			-30,
-			43,
-			-12,
-			49,
-			-12,
-			49,
-			0
-		]
-	)
-	g("272956", "534878", [-30, -.5, -30, -50, -14, -50, -8, -85, 0, -148, 0, -.5], 0)
-	p("56649d", [-26, -51, -14, -51, -9, -82, -13, -43, -29, -43])
-	p("323267", [10, -80, 16, -51, 27, -51, 27, -24, 14, -24])
-	p("d58d60", [-6, -62, 0, -148, 3, -62])
-	p("fff7ba", [-2, -79, 0, -134, 0, -79])
-	p("354376", [-50, 0, -38, -70, -33, -36, -27, 0])
-	p("202456", [25, 0, 38, -78, 43, -30, 49, 0])
-	for dir in [-1., 1.]:
-		for i in 4:
-			var x: float = dir * (4. + i * 5.5)
-			var h := 73. - i * 12.
-			var ink := Color("f2a465") if i % 2 == 0 else Color("556fa9")
-			g(ink, "63516a", [x - 1, -h, x + 1, -h - 12, x + 1, -8, x - 1, -8])
-		l(blue, [dir * 38, -68, dir * 42, -26], 1.5)
-		l(gold, [dir * 39, -53, dir * 39, -11], 1.65)
-		l(blue, [dir * 42, -10, dir * 49, -10], 1.4)
-		l("a5c7ee", [dir * 40, -9, dir * 24, -9], 1.4)
-		g("ffc27e", "ffc27e00", [dir * 35, -7, dir * 36, -7, dir * 36, 83, dir * 35, 83])
-	l("c0cff7", [-48, 0, -43, -11, -17, -11, 0, -26, 17, -11, 46, -11], 1.9)
-	p(gold, [-16, -7, 0, -24, 16, -7, 0, -15])
-	p("ffdda2", [-7, -6, 0, -14, 7, -6])
-	box("957d87", -28, -3, 56, 2)
-	glow(V(0, -27), 53., "ff956c68")
-	for h in [150., 82.]:
-		dot("fff4c3", 0, -h, 1.7)
-		glow(V(0, -h), 12., "ff3c48d3")
-	place(Vector2.ZERO)
-	# East: stepped crown carrying a suspended blue-lit rotunda.
-	place(V(1437.5, 194), 0., Vector2(.99, 1.03))
-	p(
-		"151a48",
-		[
-			-49,
-			0,
-			-45,
-			-15,
-			-36,
-			-15,
-			-36,
-			-34,
-			-23,
-			-34,
-			-23,
-			-61,
-			-18,
-			-61,
-			-13,
-			-69,
+			-75,
+			255,
+			60,
+			178,
+			290,
+			106,
+			227,
+			141,
+			358,
+			97,
+			594,
 			-4,
-			-73,
-			0,
-			-132,
-			5,
-			-73,
-			13,
-			-69,
-			18,
-			-61,
-			23,
-			-61,
-			23,
-			-34,
-			36,
-			-34,
-			36,
-			-15,
-			44,
-			-15,
-			49,
-			0
-		]
-	)
-	g(
-		"413453",
-		"26316b",
-		[
-			-46,
-			0,
-			-45,
-			-14,
-			-34,
-			-14,
-			-34,
-			-34,
-			-21,
-			-34,
-			-21,
-			-60,
-			-15,
-			-60,
-			-6,
-			-72,
-			0,
-			-123,
-			0,
-			0
+			654,
+			6,
+			602,
+			99,
+			294,
+			197,
+			116,
+			197
 		],
 		0
 	)
-	p("ffe5a5", [-5, -65, 0, -130, 1, -63])
-	l("fdb071", [-17, -61, -10, -68, -2, -70, 11, -68], 2.)
-	l("eb905b", [-36, -35, -24, -35, -24, -60, 22, -60], 1.65)
-	box("202552", -20, -57, 39, 19)
-	for j in 7:
-		box("fab877" if j % 2 == 0 else "ffda8d", -17 + j * 5, -54, 2.5, 14.)
-		box("9396ca", -33 + j * 10, -33, 2., 15.)
-	l("d49372", [-36, -17, 34, -17], 1.8)
-	l("f2b687", [-34, -30, -17, -30, -17, -37, 18, -37, 18, -30, 33, -30], 1.6)
-	for j in 12:
-		box("ce8e67" if j % 5 else "f9ae6e", -40 + j * 7, -11, 2.3, 9.)
-	glow(V(0, -42), 38., "ffad768d")
-	dot("ffeaba", 0, -134, 2.)
-	glow(V(0, -134), 17., "ff144cbb")
-	place(Vector2.ZERO)
+	p("1739938c", [0, 238, 227, 167, 207, 181, 478, 104, 342, 160, 117, 202])
+	g(
+		"1026657a",
+		"3e64eda0",
+		[
+			90,
+			288,
+			265,
+			223,
+			307,
+			220,
+			453,
+			176,
+			557,
+			135,
+			604,
+			132,
+			433,
+			210,
+			387,
+			212,
+			295,
+			242,
+			274,
+			240
+		],
+		0
+	)
+	p("3a6cd6b1", [224, 251, 350, 204, 320, 221, 479, 170, 389, 207, 375, 212])
+	p("5e9bff6e", [309, 247, 478, 189, 413, 218, 342, 242])
+	p("3f76ed56", [185, 292, 253, 258, 274, 259, 286, 252, 313, 251, 254, 272])
+	g(
+		"294ebf3c",
+		"4381e483",
+		[207, 306, 367, 262, 434, 236, 542, 201, 644, 205, 428, 250, 371, 270],
+		0
+	)
+	p("74aeff45", [385, 252, 509, 216, 487, 228, 531, 218, 476, 241])
+	p("1d48b362", [224, 333, 479, 252, 428, 273, 643, 222, 391, 308, 383, 297])
+	g(
+		"3550a926",
+		"578afaa3",
+		[2, 445, 185, 407, 260, 388, 320, 386, 535, 318, 498, 345, 310, 399, 175, 433],
+		0
+	)
+	p("7998f778", [194, 433, 264, 409, 305, 406, 388, 377, 363, 391, 407, 378, 356, 399])
+	p("7ea9ff59", [261, 439, 361, 401, 481, 370, 387, 407])
+	p("273f8f33", [41, 471, 275, 424, 370, 407, 498, 361, 586, 370, 450, 412])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4093
+	for i in 53:
+		var x := rng.randf_range(20., 588.)
+		var y := rng.randf_range(154., 465.) - x * .26
+		var w := rng.randf_range(24., 123.)
+		var h := w * rng.randf_range(.24, .36)
+		var col := Color("7aafff", rng.randf_range(.05, .21))
+		p(col, [x, y, x + w * .54, y - h * .59, x + w, y - h, x + w * .43, y - h * .35])
 
 
-func _tank(pos: Vector2, scale_factor: float) -> void:
-	place(pos, 0., Vector2.ONE * scale_factor)
-	for dir in [-1., 1.]:
-		l("0a0d1e", [dir * 17, -40, dir * 18, 0], 4.)
-		l("131535", [dir * 17, -25, -dir * 17, 0], 2.5)
-		l("303654", [dir * 15, -22, -dir * 15, -2], .8)
-	box("0a0d1e", -25, -76, 50, 50)
-	g("211d3a", "1a1837", [-25, -76, -4, -76, -4, -26, -25, -26], 0)
+func _roofs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1980 + kind * 7733
+	var stone := Color(["55599f", "303a82", "222c61", "1a2358"][kind])
+	for spec in blocks:
+		if kind == 1 and spec[0] == 356:
+			continue
+		var w := float(spec[2])
+		var portion := rng.randf_range(.43, .88)
+		var cornice := w * portion
+		var h := rng.randf_range(3., 13.)
+		var x := float(spec[0]) + .5 * w
+		var y := float(spec[1])
+		var off := rng.randf_range(-w * .07, w * .07)
+		var face := stone.lerp(Color("6167cb"), rng.randf_range(.04, .22))
+		var side := stone.lerp(Color("1e246e"), .48)
+		box(face, x - cornice * .5, y - h, cornice, h)
+		box(side, x + cornice * .25, y - h, cornice * .25, h)
+		box("a1b6f156", x - cornice * .5, y - h, cornice, .83)
+		box(stone, x + off - cornice * .21, y - h - 3., cornice * .42, 3.)
+		if spec[0] in [294, 74, 427, 186]:
+			var spire := 19. if spec[0] == 294 else 12.
+			p(face, [x - cornice * .38, y - h - 2, x, y - h - spire, x + cornice * .38, y - h - 2])
+			p(side, [x, y - h - 2, x, y - h - spire, x + cornice * .38, y - h - 2])
+			p("ffb587ab", [x - 1., y - h - 2, x, y - h - spire + 2, x + .4, y - h - 2])
+			box("f7c894", x - cornice * .26, y - h - 3., cornice * .52, .88)
+			box("ffceaa", x - .4, y - h - spire - 3., .85, 4.)
+		if rng.randf() > .57 and h > 6.:
+			for i in 4:
+				box("fdba80ad", x + cornice * (-.4 + .14 * i), y - h + 3., 1.36, 2.15)
+		if rng.randf() < .61:
+			var height := rng.randf_range(6., 30.)
+			var top := y - h - height
+			box(side, x - .7, top, 1.4, height)
+			box(face, x - 2., y - h - height * .66, 4., height * .66)
+			box("bea4cb", x - .62, top, .64, height)
+			box("ffc387", x - .8, top - .92, 1.6, 1.6)
+			if height > 19.:
+				glow(V(x, top), 8., "f45c68b6")
+	# Fog sinks into the alleys at different rates.
+	g("8084f600", "667fd542", [-18, 513, 528, 513, 528, 642, -18, 642])
+
+
+func _spire() -> void:
+	# Brass setbacks, the illuminated drum and a single fine gold needle.
+	place(V(381, 469))
+	glow(V(0, -15), 87., "ff83ae48")
+	var night := "273381"
+	var bronze := "af7193"
+	p(
+		night,
+		[
+			-25,
+			0,
+			-25,
+			-3,
+			-19,
+			-3,
+			-19,
+			-15,
+			-14,
+			-15,
+			-14,
+			-22,
+			-8,
+			-22,
+			-5,
+			-36,
+			5,
+			-36,
+			8,
+			-22,
+			14,
+			-22,
+			14,
+			-15,
+			19,
+			-15,
+			19,
+			-3,
+			25,
+			-3,
+			25,
+			0
+		]
+	)
+	g("3354ae", "1c245e", [-25, -3, 25, -3, 25, 0, -25, 0], 0)
+	box("c38bad", -19, -14, 38, 2)
+	for i in 9:
+		var x := -16. + 3.93 * i
+		box("fff6b5" if i in [0, 4, 8] else "ffa35c", x, -13, 2.4, 7.8)
+		g("dc8170c1", "ffaf4700", [x, -5, x + 2, -5, x + 2, 10, x, 10])
+	box(night, -14.5, -21.5, 29, 6.4)
 	for i in 7:
-		box("968199" if i == 0 else "3a3260", -24 + i * 4, -74, 1, 43)
-	for y in [-74, -63, -39, -29]:
-		box("090e2b", -27, y, 54, 2.7)
-		box("a56369", -27, y, 14, 1)
-	p("151332", [-32, -76, 0, -96, 31, -76])
-	p("33355f", [-32, -76, 0, -96, -6, -76])
-	l("ca9896", [-33, -76, -2, -96, 6, -90], 1.2)
-	box("080e24", -2, -100, 4, 5)
+		box("ffaf6e", -13 + i * 3.9, -20, 2.55, 4.)
+	box("f5b395", -20, -15.5, 40, 1.48)
+	box("fdc98d", -14, -22, 28, 1.)
+	g("d18096", "ffedd2", [-8, -22, -6, -33, -3, -36, 4, -36, 7, -31, 8, -22], 0)
+	box("e1c8c8", -2.4, -43, 4.8, 8.85)
+	box(bronze, -8.8, -30.6, 17.6, 1.3)
+	p("fff2c3", [-1.06, -35, 0, -74, 1.06, -35])
+	l("ffdab5", [0, -42, 0, -74], .91)
+	box("fff1cb", -1., -74, 2., 2.)
+	box("ffc170", -4.3, -40., 8.6, 1.2)
+	box("ffb673", -4.3, -44., 8.6, .9)
+	glow(V(0, -15), 29., "ffad639c")
+	glow(V(0, -35), 15., "ffe78d77")
+	glow(V(0, -73), 7., "fba5a7a0")
+	for x in [-24., -15., 15., 24.]:
+		g("ffbe808f", "ff8c2f00", [x, -3, x + 1., -3, x + 1., 62., x, 62.])
 	place(Vector2.ZERO)
 
 
-func _market() -> void:
-	_tank(V(68, 513), .95)
-	_tank(V(1548, 452), .89)
-	for v in [V(284, 467), V(390, 521), V(483, 457), V(1172, 482), V(1425, 452)]:
-		place(v)
-		box("12152c", -13, -13, 30, 13)
-		box("171837", -7, -29, 5, 29)
-		l("404467", [-5, -32, -5, -63], 1.1)
-		box("ffa47e", -6, -62, 3, 3)
-		l("444375", [-20, -51, 9, -51], 1.6)
-		l("444375", [-14, -45, 4, -45], 1.5)
+func _shore() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1701
+	box("394382", -15., 639, 563, 9)
+	for i in 43:
+		var x := i * 13.
+		var y := rng.randf_range(625., 641.)
+		var w := rng.randf_range(10., 27.)
+		g("292b6d", "504f96", [x, y, x + w, y, x + w, 642, x, 642])
+		box("a8799d", x, y, w, .69)
+		if i % 3 == 2:
+			box("2b306f", x + w * .25, y - 5., 3., 5.)
+			box("e4967c", x + w * .25, y - 5., .87, 5.)
+		for j in 4:
+			if rng.randf() > .41:
+				box("ac9fca" if i % 3 == 0 else "ed9a77", x + j * 3.2, y + 3.6, 1.76, 1.59)
+	box("9f69a1", -4, 645., 552, 1.6)
+	glow(V(249., 640.), 318., "cf77c762", .12)
+	glow(V(379., 643.), 169., "eda88b6c", .17)
+	for i in 15:
+		var x := 17. + 36. * i
+		_bulb(V(x, 646.), 1.31 if i % 2 == 1 else 1.)
+		box("e0a4aa", x + 8., 645., 2., 1.1)
+
+
+func _bulb(at: Vector2, size: float, world := Vector2.INF) -> void:
+	bulbs.append(at if world == Vector2.INF else world)
+	if dark.has(bulbs.size() - 1):
+		box("1b2756", at.x - size, at.y - size, size * 2., size * 2.)
+		return
+	glow(at, 11. * size, "ff763dc8")
+	glow(at, 5. * size, "f9aa57ce")
+	var diamond := PackedVector2Array(
+		[at + V(0, -1.27 * size), at + V(size, 0), at + V(0, size * 1.27), at - V(size, 0)]
+	)
+	fill_shape(diamond, Color("fff3bb"))
+
+
+func _deck(x: float) -> float:
+	return 592. + x * .063
+
+
+func _span(left: Vector2, right: Vector2, sag: float, width: float, count: int) -> void:
+	var last := left
+	for i in range(1, count + 1):
+		var u := float(i) / count
+		var end := left.lerp(right, u) + V(0, 4. * sag * u * (1. - u))
+		if i < count:
+			box("192459ba", end.x - .42, end.y, .72, _deck(end.x) - end.y)
+			box("1c286ca4", end.x - 3.7, end.y + 3., .59, _deck(end.x) - end.y - 3.)
+		l("16215d", [last.x, last.y, end.x, end.y], width)
+		l("1d316abb", [last.x - 3, last.y + 2, end.x - 3, end.y + 2], width * .7)
+		if i % 2 == 1:
+			_bulb(end, width * .65)
+		last = end
+
+
+func _pier(pos: Vector2, k: float) -> void:
+	place(pos, 0., Vector2.ONE * k)
+	var dark := "101941"
+	var blue := "24366d"
+	var light := "674f81"
+	# Visible side faces and the narrow inner slot between the two piers.
+	for dx in [-9., 9.]:
+		p(dark, [dx - 5, 0, dx + 4, 0, dx + 5, 77, dx + 9, 127, dx - 9, 127, dx - 5, 77])
+		p(blue, [dx - 5, 0, dx - 1, 0, dx - 1, 78, dx + 1, 125, dx - 9, 125, dx - 5, 77])
+		box(light, dx - 5.1, 0., .91, 68.)
+		box(blue, dx - 3.5, -4., 6.5, 4.)
+		box(dark, dx - 1.3, -8., 2.62, 5.)
+		box(light, dx - 2.6, -8., 5.2, .72)
+		box("e4a587", dx - 6., 1., 10., 1.)
+		box("5465b4", dx - 5., 4., 8., 1.)
+	box(dark, -7, 7, 14, 5)
+	box("243677", -5, 10, 12, 1.)
+	p(dark, [-7, 13, 7, 13, 7, 23, 0, 15, -7, 25])
+	box(dark, -17, 82, 34, 5)
+	box(blue, -17, 82, 34, 1.3)
+	l("202b5c", [-6, 29, 6, 38, -6, 49, 6, 58], 1.25)
+	l("202c62", [6, 29, -6, 38, 6, 49, -6, 58], 1.25)
+	box(dark, -19, 111., 38, 12.)
+	box(blue, -20., 110., 40, 2.5)
+	box("272260", -22., 122., 44., 8.)
+	glow(V(0., 119.), 37., "394cbb5a", .66)
+	for dx in [-9., 9.]:
+		_bulb(V(dx, -7.), .92, pos + V(dx, -7.) * k)
 	place(Vector2.ZERO)
 
 
-func _tenements() -> void:
-	_tank(V(190, 621), .76)
-	_tank(V(1278, 571), 1.27)
-	for i in [
-		V(16, 584), V(140, 584), V(254, 621), V(465, 609), V(1171, 605), V(1376, 571), V(1515, 615)
-	]:
-		place(i)
-		box("0a0e22", -18, -18, 37, 20)
-		l("2f3254", [-18, -6, -18, -18, 20, -18], 1.45)
-		for d in [-1, 1]:
-			box("0b1027", d * 11 - 4, -31, 8, 14)
-			box("131632", d * 11 - 5, -35, 10, 5)
-			l("404475", [d * 11 - 5, -35, d * 11 + 5, -35], 1.4)
-	place(Vector2.ZERO)
-	# Recessed stair landings and their shadows pick out the nearer brick walls.
-	for loc in [V(15, 584), V(232, 621), V(1471, 615)]:
-		place(loc)
-		for j in 3:
-			var y := j * 45. + 10.
-			box("04081da8", -11, y + 16, 62, 9)
-			box("070d21", -8, y, 58, 4)
-			box("3b4361", -8, y, 58, 1)
-			for k in 7:
-				box("0b0e21", k * 8 - 4, y - 12, 1.7, 12)
-			l("0c1028", [-8, y - 12, 49, y - 12], 2.)
-			l("2b2e4e", [-6, y - 13, 28, y - 13], 1.)
-			l("080b1f", [43, y + 4, -1, y + 45], 6.)
-			l("343555", [39, y + 3, -1, y + 40], 1.)
-	place(Vector2.ZERO)
+func _bridge() -> void:
+	var west := V(163, 529)
+	var east := V(357, 590)
+	var bank := V(443, 605)
+	var dark := "0f1d51"
+	_span(V(-92, 572), west, 32., 1.52, 30)
+	_span(west, east, 29.6, 1.42, 25)
+	_span(east, bank, 12., .95, 12)
+	_span(bank, V(579, 618), 5., .75, 14)
+	_pier(west, 1.08)
+	_pier(east, .49)
+	_pier(bank, .36)
+	# Double truss under the walkway. The span and the interval between
+	# rail lights narrow as they approach the right bank.
+	p(dark, [-10, _deck(-10), 545, _deck(545), 545, _deck(545) + 5, -10, _deck(-10) + 16])
+	p("222c6c", [-10, _deck(-10), 545, _deck(545), 545, _deck(545) + 2, -10, _deck(-10) + 6])
+	p("bd809e", [-10, _deck(-10), 545, _deck(545), 545, _deck(545) + .64, -10, _deck(-10) + 1.4])
+	var x := -7.
+	var i := 0
+	while x < 545.:
+		var u := clampf((x + 10.) / 555., 0., 1.)
+		var w := lerpf(19., 5., u)
+		var h := lerpf(18., 4., u)
+		var y := _deck(x)
+		p("253573", [x, y + h * .42, x + w * .44, y + h * .82, x + w * .89, y + h * .42])
+		p("1c2865", [x, y + h * .55, x + w * .38, y + h * .89, x, y + h * .91])
+		box(dark, x, y - h * .6, 1.17 - u * .65, h * .69)
+		if i % 2 == 0:
+			_bulb(V(x, y - .5 * h), 1.74 - .97 * u)
+		if i % 3 == 0:
+			box("eb9d76", x + w * .22, y - .97, w * .39, 1.)
+		x += w
+		i += 1
+	# The near bank takes the weight of the massive riveted footing.
+	p("122350", [138, 657, 162, 655, 189, 659, 190, 667, 139, 667])
+	p("293f75", [138, 657, 150, 658, 151, 668, 139, 666])
+	p("142353", [134, 666, 195, 666, 198, 671, 135, 671])
+	l("5363a3", [136, 669, 196, 670], .84)
+	glow(V(165, 671), 66., "162260bb", .175)

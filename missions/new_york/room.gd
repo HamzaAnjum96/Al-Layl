@@ -1,14 +1,17 @@
 extends Control
 ## One shallow playing plane per suite. Clip shoulders at the actual jambs.
 ## A guest has to clear a side of the window before the next one can enter.
+const P = preload("res://missions/new_york/projection.gd")
 const Interior = preload("res://missions/new_york/interior.gd")
 const Actor = preload("res://missions/new_york/occupant.gd")
 const Glass = preload("res://missions/new_york/sash.gd")
+const Drape = preload("res://missions/new_york/curtain.gd")
+const Mask = preload("res://missions/new_york/reveal.gdshader")
 const SIZE := Vector2(108, 88)
 # Actors are drawn from the shoes up, but this opening shows only the
 # upper body. A fixed crop keeps their belts on the sill at every zoom.
-const FIGURE_SCALE := Vector2(1.68, 1.68)
-const FLOOR_LINE := 145.5
+const FIGURE_SCALE := Vector2(1.55, 1.19)
+const FLOOR_LINE := 126.
 const ENTRY := -52.
 const EXIT := 160.
 const DESK := 52.5
@@ -16,6 +19,10 @@ const CALL_LENGTH := 11.8
 const SHUT := 10000.
 var interior = Interior.new()
 var glass = Glass.new()
+var drape := Drape.new()
+var level := 1.
+var _mask := ShaderMaterial.new()
+var _previous := Transform2D.IDENTITY
 var guest = Actor.new()
 var mark
 var index: int
@@ -43,31 +50,53 @@ var _flare := 0.
 var _bell := -100.
 
 
+func _place_actor(person: Node2D) -> void:
+	person.scale = FIGURE_SCALE
+	person.material = _mask
+	# Guests walk on the same slope as the sill. Counter most of the
+	# return wall shear across their shoulders so they keep their balance.
+	if index % P.COLUMNS >= 6:
+		var axes := P.pose(P.opening(index), P.APERTURE, SIZE)
+		var pose := person.transform
+		pose.x = Vector2(1.91, -1.91 * .9 * axes.x.y / axes.y.y)
+		person.transform = pose
+
+
 func furnish(n: int, style: String, who: String) -> void:
 	index = n
 	motif = style
 	role = who
 	size = SIZE
-	clip_contents = true
+	# The shared clipping shader follows both sloping sills. Godot's
+	# Control scissor is aligned to the viewport and would cut off corners.
+	_mask.shader = Mask
+	if style.is_empty():
+		level = .06 if n in [1, 4, 6, 9, 11, 15, 17, 22] else .85
+	elif style == "bird" and n != 8:
+		level = .56
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	interior.configure(n, style)
 	add_child(interior)
 	# A visitor in the correct room is still not proof of identity.
 	guest.configure(n, "guard" if who in ["target", "guard"] else "guest")
-	guest.scale = FIGURE_SCALE
+	_place_actor(guest)
 	add_child(guest)
 	if who == "target":
 		mark = Actor.new()
 		mark.configure(n, "smoker")
-		mark.scale = FIGURE_SCALE
+		_place_actor(mark)
 		add_child(mark)
 		mark.hide()
+	drape.configure(n, interior.spill)
+	drape.material = _mask
+	add_child(drape)
+	glass.material = _mask
 	add_child(glass)
 	glass.index = n
 	glass.high_blinds = style == "suite"
 	_shift = fposmod(n * 7.789, 21.)
 	_dark_at = 31. + fposmod(n * 16.31, 46.) if style == "" else SHUT
-	vacant = n in [0, 11, 18, 22] and style.is_empty()
+	vacant = n in [1, 6, 9, 11, 17, 22] and style.is_empty()
 	guest.visible = not vacant
 
 
@@ -169,7 +198,7 @@ func _enter(t: float) -> void:
 
 
 func _edge() -> Color:
-	return interior.spill.lerp(Color("ffdab1"), .3) if lit else Color("44456c")
+	return Color("44456c").lerp(interior.spill.lerp(Color("ffdab1"), .3), level if lit else 0.)
 
 
 func _tenant(t: float) -> void:
@@ -227,6 +256,14 @@ func _tenant(t: float) -> void:
 
 
 func present(now: float, t: float, power: bool, flash: float, sweep: float) -> void:
+	if get_global_transform() != _previous:
+		_previous = get_global_transform()
+		var inv := get_global_transform().affine_inverse()
+		var across := Vector3(inv.x.x, inv.y.x, inv.origin.x)
+		var down := Vector3(inv.x.y, inv.y.y, inv.origin.y)
+		for mat in [_mask, interior.material]:
+			mat.set_shader_parameter("across", across)
+			mat.set_shader_parameter("down", down)
 	_now = now
 	var mains := power and now < _dark_at
 	lit = mains and not broken
@@ -251,7 +288,8 @@ func present(now: float, t: float, power: bool, flash: float, sweep: float) -> v
 		var flame: Vector2 = mark.ignition_point()
 		interior.reflect_flame(flame)
 		glass.flame = flame
-	interior.present(t, mains, not broken, flash, sweep, _flare)
+	interior.present(t, mains, not broken, flash, sweep, _flare, level)
+	drape.present(t, self, flash, sweep)
 	glass.paint_window(open, lit, sweep, flash, _flare, _now - _bell)
 
 
@@ -271,6 +309,8 @@ func strike(point: Vector2) -> String:
 	elif is_visible_at(guest, point):
 		_dead = guest
 		kind = "decoy" if role in ["guard", "target"] else "body"
+	elif drape.strike(point, _now):
+		return "curtain"
 	elif not broken and point.distance_to(interior.fixture) < 11.:
 		broken = true
 		kind = "lamp"

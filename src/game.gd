@@ -75,6 +75,7 @@ var pending_action := ""
 var _owns_pause := false
 var muted := false
 var finish := 0.
+var _body_first := false
 var time := 0.
 var aim := MID
 var drift := Vector2.ZERO
@@ -191,6 +192,7 @@ func reset(briefing := false) -> void:
 	session.ended.connect(_outcome)
 	time = 0.
 	finish = 0.
+	_body_first = false
 	paused = false
 	readying = briefing
 	lead = 0. if briefing else 1.
@@ -276,8 +278,12 @@ func _outcome(rule) -> void:
 	finish = 0.
 	message_time = 0.
 	controls.clear()
-	sound.play("win" if rule.success else "lose")
-	vibrate(45)
+	# Lock the attempt immediately. Give the victim the full reaction
+	# before playing the failure sting or pulling the camera out.
+	_body_first = not rule.success and MATERIALS.get(last_kind, last_kind) == "body"
+	if not _body_first:
+		sound.play("win" if rule.success else "lose")
+		vibrate(45)
 
 
 func won() -> bool:
@@ -344,7 +350,10 @@ func _process(delta: float) -> void:
 		finish += dt
 		if discovered and finish >= .59 and finish - dt < .59:
 			sound.play("seal")
-		if finish > .55:
+		if _body_first and finish >= .88 and finish - dt < .88:
+			sound.play("lose")
+			vibrate(45)
+		if finish > (.9 if _body_first else .55):
 			power = 1
 		if finish >= 2.2:
 			stage.offset += dt
@@ -435,11 +444,11 @@ func tap_aim(pixel: Vector2) -> void:
 func refresh() -> void:
 	if contract.motif == "city":
 		stage.reduced = impact.reduced
-	stage.present(drift)
-	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	$World.scale = Vector2.ONE * zoom
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake
 	$World.position = MID - _centre() * zoom + recoil
+	stage.present(drift)
+	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	front.update_scene(time, drift, shake, zoom)
 	front.raise = smoothstep(0., 1., lead) * (1. - smoothstep(.44, 1.24, finish))
 	hud.modulate.a = 1. if readying or paused else smoothstep(0., .75, lead)

@@ -111,6 +111,9 @@ func test_letter() -> void:
 		"Watching does not alert anyone"
 	)
 	check(first.distance_to(game.stage.crowd.letter) > 35., "The courier approaches the buyer")
+	var post = game.stage.crowd.post
+	var thumb: Vector2 = post.transform * post._grips[0] * Vector2(1,-3)
+	check(game.stage.sight(thumb) == "body", "The thumb is in front of the envelope")
 	shoot(game.stage.crowd.letter, "paper")
 	check(
 		game.result == "paper" and game.won() and not game.stage.crowd.visible_letter,
@@ -229,13 +232,14 @@ func test_exits() -> void:
 	var buyer = crowd.actors[1]
 	var jamb: float = crowd.gate.position.x + crowd.jamb_offset
 	stage.start()
-	# The near side covers everyone walking behind it, even before
-	# anyone reaches for the far door. The scope and shot must agree.
+	# The side glass is transparent, the metalwork is not.
 	var center: Vector2 = car.transform * Vector2(169, -103)
 	buyer.position.x = center.x
 	check(buyer.hit(center) and buyer.position.y < car.position.y, "Buyer behind parked car")
-	check(stage.sight(center) == "" and stage.shoot(center) == "glass", "Glass shields passer-by")
-	check(crowd.injured < 0 and not car.disabled, "Glass absorbs the shot")
+	var door_metal: Vector2 = car.transform * Vector2(169, -63)
+	check(buyer.hit(door_metal) and stage.sight(door_metal) == "", "Solid door hides the buyer")
+	check(stage.sight(center) == "body" and stage.shoot(center) == "body", "Shoot through glass")
+	check(crowd.injured == 1 and car._shattered[1] != Vector2.INF, "Hit buyer and glass together")
 
 	# With a later alarm, the buyer holds the seal. Check the same door
 	# and window fit the second costume on its own fixed ground line.
@@ -248,6 +252,12 @@ func test_exits() -> void:
 		crowd.riding and crowd.carrier == "buyer" and buyer.hit(passenger),
 		"The buyer also rides behind the glass"
 	)
+
+	var seated_x: float = buyer.position.x - car.position.x
+	check(stage.shoot(passenger) == "body", "Passenger is exposed through the window")
+	follow_lanes(stage, crowd.actors, .6, 60, "Collapse into seat")
+	check(crowd.injured == 1 and buyer.action == "slump", "No standing inside the car")
+	check(is_equal_approx(buyer.position.x - car.position.x, seated_x), "Passenger stays in the seat as the car slows")
 
 	for hz in [30, 60, 120]:
 		stage.start()
@@ -312,8 +322,8 @@ func test_exits() -> void:
 		var window: Vector2 = car.transform * Vector2(169, -103)
 		check(crowd.riding and courier.visible and courier.hit(window), "Same actor behind glass")
 		check(
-			crowd.target(window) == -1 and stage.sight(window) == "" and stage.shoot(window) == "glass",
-			"Window shields the passenger"
+			crowd.target(window) == 0 and stage.sight(window) == "body",
+			"Window exposes the passenger"
 		)
 		var seat: float = courier.position.x - car.position.x
 		follow_lanes(stage, crowd.actors, .32, hz, "Travel with the sedan")
@@ -457,6 +467,20 @@ func test_props() -> void:
 func test_boat() -> void:
 	restart()
 	var boat = game.stage.harbor
+	var dhow = boat.dhow
+	for i in 2:
+		if i == 1:
+			shoot(SKY, "air")
+			tick(60)
+		var duck: float = dhow._duck(i)
+		var head: Vector2 = dhow.transform * dhow._station(i) * dhow._head(i,dhow._torso(i,duck),duck) * Vector2(0,-4)
+		check(game.stage.sight(head) == "body", "Deckhand visible in scope")
+		shoot(head, "body")
+		check(game.result == "innocent" and dhow.injured == i, "Hit the deckhand before failure")
+		tick(39)
+		check(dhow._fall(i) > .99, "Deckhand falls on deck")
+		restart()
+		check(dhow.injured == -1, "Restore the crew")
 	shoot(boat.dhow.position + Vector2(300, 412), "boat")
 	check(boat.sail_holes.size() == 1 and boat.holes.is_empty(), "Hit the cloth")
 	tick(42)
@@ -701,6 +725,8 @@ func test_crossing() -> void:
 		check(not lamp.off and not lamp.broken and not lamp.fallen, "Fresh guard and lens")
 		check(stage.sight(lamp.position) == "lens", "Live lens is a distinct target")
 		check(stage.sight(lamp.operator_at) == "operator", "Aiming at a guard is permitted")
+		var knot: Vector2 = lamp.position + lamp._guard.scale * (lamp._guard._head * Vector2(-18,2))
+		check(stage.sight(knot) == "operator", "Trailing head wrap follows the guard")
 		check(stage.sight(lamp.position-Vector2(0,83)) == "", "No invisible suspension cable")
 	tick(187)
 	var guard: Vector2 = stage.left.operator_at

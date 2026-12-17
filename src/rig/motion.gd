@@ -188,7 +188,8 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			skirt = Vector2(1.-.32*low,1.-.55*low)
 			fold = low
 			hand_shape = OPEN if p < .5 else PINCH
-		"board":
+		"board", "slump":
+			if action == "slump": p = 1.
 			# Reach the door latch with the free hand. Keep the letter
 			# close to the chest as the carrier lowers into the seat.
 			var latch := smoothstep(.0,.45,p)
@@ -208,6 +209,12 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			fold = .66*seat
 			tuck = smoothstep(.52,.74,p)
 			skirt = Vector2(1.-.67*tuck,1.-.72*seat-.18*tuck)
+			if action == "slump":
+				# Fold into the seat instead of standing up inside the sedan.
+				lean += 1.28*u
+				nod += 1.72*u
+				hands[0] = hands[0].lerp(Vector2(36,-21),u)
+				hands[1] = hands[1].lerp(Vector2(18,-13),u)
 		"down":
 			hip = hip.lerp(Vector2(-10,-17),u)
 			lean = lerpf(lean,-1.54,u)

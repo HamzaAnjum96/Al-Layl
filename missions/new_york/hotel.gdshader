@@ -1,47 +1,75 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Retained stonework. Each recessed pair shares one source of indirect
-// light. A switch changes those colours without re-laying the geometry.
 uniform vec4 lamps[24];
 uniform float hand;
 uniform float lightning;
 uniform float clock;
-uniform float marquee = 1.;
 uniform float mains = 1.;
+varying vec2 facade;
+varying float inked;
 
-void vertex() {
-	vec2 p = VERTEX;
-	vec3 ink = COLOR.rgb;
-	float value = dot(ink,vec3(.29,.60,.11));
-	float ridge = smoothstep(.044,.43,value);
-	if (p.x>562. && p.x<1038. && p.y>141. && p.y<641.) {
-		vec2 cell = (p-vec2(625.5,181.4))/vec2(116.,85.);
-		vec2 i = clamp(floor(cell+.5),vec2(0.),vec2(3.,5.));
-		vec3 warmth = lamps[int(i.x)+4*int(i.y)].rgb;
-		vec2 d = (cell-i)*vec2(116.,85.);
-		float edge = 1.-smoothstep(49.,57.,abs(d.x));
-		float side = 1.-smoothstep(26.4,32.,abs(d.y));
-		float sill = 1.-smoothstep(.5,4.,abs(d.y-28.4));
-		float head = 1.-smoothstep(1.,3.,abs(d.y+30.));
-		ink += warmth*edge*(side*(.025+.238*ridge)+ridge*(.17*head+.235*sill));
-		float rain = sin(p.x*.14+p.y*.59+clock*2.);
-		ink += vec3(.18,.34,.47)*ridge*sill*smoothstep(.58,.96,rain);
-	}
-	// With the lamps out, slate-blue skylight replaces the warm bounce
-	// across the sandstone, strongest along the polished cut faces.
-	if (p.y>136. && p.y<647.) {
-		vec3 moon = ink*vec3(.67,.80,.94)+vec3(.006,.047,.126)*ridge;
-		ink = mix(moon,ink,mains);
-	}
-	if (p.y>=647.) {
-		float canopy = 1.-smoothstep(82.,150.,abs(p.x-800.));
-		ink += vec3(1.,.56,.13)*marquee*canopy*(.025+.086*ridge);
-		// Downstairs only the moon remains when mains power goes out.
-		vec3 cold = vec3(.019,.023,.066)+vec3(.094,.119,.187)*value;
-		ink = mix(cold,ink,mains);
-	}
-	float shaft = 1.-smoothstep(28.,114.,abs(p.x-hand+.24*(p.y-450.)));
-	ink += vec3(.43,.65,1.)*(lightning*.65 + shaft*.29)*(.06+ridge*.66);
-	COLOR.rgb = ink;
+void vertex(){
+ // Additional unprojected position in UV. Halos use texture coordinates.
+ inked=step(1.5,UV.x);
+ facade=UV-vec2(160.,0.);
+ vec2 p=facade;
+ vec3 ink=COLOR.rgb;
+ float val=dot(ink,vec3(.29,.60,.11));
+ float raised=smoothstep(.07,.48,val);
+ if(inked>.5){
+  if(p.y<433. && p.x>45.){
+   vec2 cell=vec2((p.x-100.)/140.,(p.y-86.)/142.);
+   if(p.x>900.)cell.x=6.+(p.x-970.)/140.;
+   vec2 i=clamp(floor(cell+.5),vec2(0.),vec2(7.,2.));
+   vec3 warmth=lamps[int(i.x)+8*int(i.y)].rgb;
+   vec2 d=(cell-i)*vec2(140.,142.);
+   float edge=1.-smoothstep(41.,52.,abs(d.x));
+   float sill=1.-smoothstep(.0,5.,abs(d.y-48.));
+   float head=1.-smoothstep(2.,11.,abs(d.y+49.));
+   ink+=warmth*edge*(sill*(.16+.34*raised)+head*.084);
+   ink+=vec3(.18,.32,.53)*raised*sill*smoothstep(.61,.96,sin(p.x*.083-p.y*.87+clock*1.8));
+  }
+  if(p.y>437.){
+    vec3 cold=vec3(.032,.032,.108)+vec3(.12,.163,.32)*val;
+    ink=mix(cold,ink,mains);
+  }else{
+    ink*=mix(vec3(.54,.71,1.),vec3(1.),mains);
+  }
+  float beam=1.-smoothstep(27.,152.,abs(VERTEX.x-hand+.24*(VERTEX.y-450.)));
+  ink+=vec3(.43,.56,1.)*(lightning*.79+beam*.24)*(.06+raised*.64);
+  if(p.x>901.)ink*=vec3(.57,.59,.82);
+  COLOR.rgb=ink;
+ }
+}
+
+float graze(vec2 p){
+ return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));
+}
+void fragment(){
+ vec3 c=COLOR.rgb;
+ if(inked>.5){
+  vec2 p=facade;
+  float relief=.65*graze(floor(p*1.32))+.35*graze(floor(p*vec2(.41,.87)));
+  float stretch=graze(floor(p*vec2(2.9,.23)));
+  float amount=.64+.36*(1.-smoothstep(.17,.66,fwidth(p.x)));
+  c+=amount*((relief-.5)*.063+(stretch-.5)*.013)*(.38+max(c.r,c.b));
+  // A wash of cool air over the river end of the facade.
+  float mist=1.-smoothstep(0.,320.,p.x);
+  c+=vec3(.049,.078,.165)*mist*.57;
+  // Gloss on the upper courses catches the train of low clouds.
+  float rooftop=1.-smoothstep(2.,390.,p.y+p.x*.12);
+  c+=vec3(.034,.068,.174)*rooftop*(.2+1.8*c.r);
+  // Wrought iron outside the western rooms sinks into the bridge shadow.
+  float shadow=1.-smoothstep(80.,97.,p.x+.39*p.y);
+  c*=1.-vec3(.43,.32,.16)*shadow;
+  // A reflected band sweeps slowly across the curved doors.
+  if(p.y>511. && p.y<655. && abs(p.x-450.)<106.){
+   float dx=p.x+.33*p.y+clock*8.;
+   float patina=pow(.5+.5*sin(.108*dx),11.);
+   float gold=1.-smoothstep(.0,57.,abs(mod(dx,130.)-75.));
+   c+=vec3(.11,.135,.17)*patina*gold*(.2+c.r);
+  }
+ }
+ COLOR.rgb=c;
 }

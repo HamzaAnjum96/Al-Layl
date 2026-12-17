@@ -48,24 +48,51 @@ func center() -> Vector2:
 	return _pose * V(0,-19)
 
 
-func _along(point: Vector2, a: Vector2, b: Vector2, width: float) -> bool:
-	return point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,a,b)) <= width*width
+# Sample the painted contours only while aiming near the watchman. This
+# keeps both mirrors, even a flapping sash or a fingertip, in sync between
+# physics updates and renders. No GPU readback or stale frame of hit data.
+var _picking := false
+var _point := Vector2.ZERO
+var _local := Vector2.ZERO
+var _hit := false
 
 
 func hit(at: Vector2) -> bool:
-	if _fall > 0. or at.y >= 39.:
+	if _fall > 0. or at.y >= 39. or not Rect2(-164,-72,178,112).has_point(at):
 		return false
-	var head := _head.affine_inverse()*at
-	if (head/V(13.5,16.)).length_squared() < 1.:
-		return true
-	var chest := _pose.affine_inverse()*at
-	if chest.y > -40. and chest.y < 3. and absf(chest.x) < 15. - .12*chest.y:
-		return true
-	return (
-		_along(at, _shoulder, _elbow, 7.) or _along(at, _elbow, _hand, 5.)
-		or _along(at, _reach, _near_elbow, 6.) or _along(at, _near_elbow, _grip, 4.)
-		or _along(at, HIP, V(-100,41), 11.) or _along(at, HIP, V(-76,41), 11.)
-	)
+	_picking = true
+	_point = at
+	_hit = false
+	_paint_plane()
+	_picking = false
+	return _hit
+
+
+func place(at: Vector2, angle := 0., stretch := Vector2.ONE) -> void:
+	if _picking: _local = Transform2D(angle, stretch, 0., at).affine_inverse() * _point
+	else: super(at, angle, stretch)
+
+
+func place_matrix(pose: Transform2D) -> void:
+	if _picking: _local = pose.affine_inverse() * _point
+	else: super(pose)
+
+
+func fill_shape(poly: PackedVector2Array, tint: Color) -> void:
+	if _picking: _hit = _hit or Geometry2D.is_point_in_polygon(_local, poly)
+	else: super(poly, tint)
+
+
+func dot(c: Variant, x: float, y: float, r: float) -> void:
+	if _picking: _hit = _hit or _local.distance_squared_to(V(x,y)) <= r*r
+	else: super(c, x, y, r)
+
+
+func l(c: Variant, a: Array, w := 1.5) -> void:
+	if _picking:
+		var nearest := Geometry2D.get_closest_point_to_segment(_local, V(a[0],a[1]), V(a[2],a[3]))
+		_hit = _hit or nearest.distance_squared_to(_local) <= w*w*.25
+	else: super(c, a, w)
 
 
 func _sleeve(start: Vector2, end: Vector2, width: float, coat: String) -> void:

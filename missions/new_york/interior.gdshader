@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+#include "res://missions/new_york/reveal.gdshaderinc"
 
 // One material over the cached paint. Guests and glass are independent.
 uniform vec4 state = vec4(1., 0., 0., 0.); // mains, lightning, sweep, match
@@ -9,10 +10,12 @@ uniform vec2 phase; // local flicker, picture roll
 varying vec2 xy;
 
 void vertex() {
-	xy = VERTEX;
+	pane = local_point(MODEL_MATRIX * vec4(VERTEX,0.,1.));
+	xy = pane;
 }
 
 void fragment() {
+	if(covered(pane)) discard;
 	vec3 lit = COLOR.rgb;
 	float value = dot(lit, vec3(.32,.53,.15));
 	vec2 q = (xy - bulb) * vec2(.024,.023);
@@ -49,5 +52,10 @@ void fragment() {
 		float noise = fract(52.982 * fract(dot(floor(xy*4.),vec2(.06711,.00584))));
 		paint += (noise-.5) * (.014+.026*bounce) * close_up;
 	}
+	// Haze settles towards the jambs, leaving one clear pool around the source.
+	float edge = smoothstep(.28,.57,abs(xy.x/108.-.5));
+	float shade_top = 1.-smoothstep(0.,33.,xy.y);
+	paint *= 1.-.23*edge-.21*shade_top;
+	paint += state.x * (1.-enamel) * (1.-edge) * vec3(.11,.044,.012)*warmth;
 	COLOR.rgb = paint;
 }

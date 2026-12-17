@@ -4,65 +4,66 @@ extends Node2D
 const Windows := preload("res://missions/new_york/skyline.gdshader")
 const Painter := preload("res://missions/new_york/skyline_art.gd")
 # x, y, width, height, columns, floors, architecture. Heights overlap
-# the next row to cover the gaps opened by parallax.
+# the next row to cover the gaps opened by parallax. The four rows share one distant riverbank.
 const BLOCKS := [
 	[
-		[-34, 207, 80, 159, 9, 16, 0],
-		[46, 241, 45, 125, 5, 12, 1],
-		[91, 218, 87, 148, 10, 14, 1],
-		[178, 266, 73, 100, 9, 10, 2],
-		[244, 221, 87, 145, 10, 15, 2],
-		[331, 249, 59, 117, 8, 11, 0],
-		[390, 198, 79, 168, 10, 16, 1],
-		[469, 232, 58, 134, 7, 12, 0],
-		[527, 237, 76, 129, 10, 12, 1],
-		[1006, 224, 87, 142, 9, 13, 0],
-		[1093, 191, 77, 175, 10, 17, 2],
-		[1170, 223, 78, 143, 9, 13, 2],
-		[1248, 257, 98, 109, 11, 11, 0],
-		[1346, 240, 61, 126, 8, 12, 1],
-		[1407, 201, 73, 165, 9, 16, 2],
-		[1480, 207, 68, 159, 9, 15, 0],
-		[1548, 219, 85, 147, 11, 14, 1],
+		[-15, 514, 48, 128, 9, 16, 0],
+		[31, 494, 26, 148, 5, 12, 1],
+		[55, 468, 32, 174, 10, 14, 1],
+		[87, 508, 27, 134, 9, 10, 2],
+		[114, 502, 41, 140, 10, 15, 2],
+		[155, 485, 31, 157, 8, 11, 0],
+		[186, 516, 47, 126, 10, 16, 1],
+		[233, 500, 30, 142, 7, 12, 0],
+		[263, 494, 31, 148, 10, 12, 1],
+		[294, 452, 19, 190, 9, 13, 0],
+		[313, 492, 38, 150, 10, 17, 2],
+		[351, 526, 25, 116, 9, 13, 2],
+		[376, 506, 35, 136, 11, 11, 0],
+		[411, 480, 35, 162, 8, 12, 1],
+		[446, 473, 22, 169, 9, 16, 2],
+		[468, 497, 39, 145, 9, 15, 0],
+		[507, 475, 47, 167, 11, 14, 1],
 	],
 	[
-		[-25, 324, 143, 203, 10, 13, 2],
-		[118, 415, 117, 147, 10, 11, 1],
-		[235, 226, 91, 320, 10, 27, 2],
-		[326, 432, 145, 102, 12, 8, 0],
-		[471, 361, 116, 133, 12, 10, 1],
-		[1022, 342, 155, 187, 14, 14, 1],
-		[1177, 416, 212, 111, 17, 9, 0],
-		[1389, 194, 97, 302, 10, 25, 3],
-		[1486, 395, 156, 133, 12, 10, 1],
+		[7, 519, 54, 127, 10, 13, 2],
+		[74, 488, 36, 158, 10, 11, 1],
+		[356, 469, 50, 177, 10, 27, 2],
+		[158, 515, 37, 131, 12, 8, 0],
+		[202, 534, 51, 112, 12, 10, 1],
+		[284, 501, 45, 145, 14, 14, 1],
+		[459, 507, 60, 139, 17, 9, 0],
+		[427, 485, 35, 161, 10, 25, 3],
+		[496, 484, 34, 162, 12, 10, 1],
 	],
 	[
-		[-20, 513, 185, 148, 13, 9, 1],
-		[165, 467, 164, 199, 12, 12, 2],
-		[329, 521, 117, 153, 9, 10, 0],
-		[446, 457, 163, 242, 11, 14, 1],
-		[1021, 482, 210, 206, 13, 12, 2],
-		[1231, 497, 175, 169, 13, 11, 1],
-		[1406, 452, 221, 184, 16, 10, 2],
+		[-7, 548, 72, 100, 13, 9, 1],
+		[114, 521, 52, 127, 12, 12, 2],
+		[225, 572, 38, 76, 9, 10, 0],
+		[310, 520, 45, 128, 11, 14, 1],
+		[389, 522, 48, 126, 13, 12, 2],
+		[467, 558, 43, 90, 13, 11, 1],
+		[504, 503, 62, 145, 16, 10, 2],
 	],
 	[
-		[-40, 584, 213, 198, 10, 9, 2],
-		[173, 621, 197, 163, 10, 8, 0],
-		[370, 609, 212, 172, 9, 8, 1],
-		[1027, 605, 201, 172, 9, 8, 0],
-		[1228, 571, 204, 211, 11, 9, 1],
-		[1432, 615, 206, 171, 11, 8, 0],
+		[10, 567, 77, 81, 10, 9, 2],
+		[95, 586, 84, 62, 10, 8, 0],
+		[218, 596, 68, 52, 9, 8, 1],
+		[303, 574, 62, 74, 9, 8, 0],
+		[386, 588, 66, 60, 11, 9, 1],
+		[450, 599, 63, 49, 11, 8, 0],
 	],
 ]
-const COLORS := [Color("1c264f"), Color("10152f"), Color("0d112b"), Color("08091b")]
-const TRAVEL := [Vector2(21, 9), Vector2(14, 6), Vector2(8, 4), Vector2(4, 2)]
+const COLORS := [Color("5964b2"), Color("353f88"), Color("222d70"), Color("151e56")]
+const TRAVEL := [Vector2(7, 1.5), Vector2(6, 1.5), Vector2(5, 1), Vector2(4, 1)]
 var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
-var _fans: Array[Node2D] = []
 var _clouds: Node2D
 var _storm: Node2D
-var _zeppelin: Node2D
+var _water: Node2D
+var _bridge: Painter
+var _shore_dark := 0
 var _count := 0
 var _breaks := PackedFloat32Array([0., 0., 0., 0., 0., 0., 0., 0.])
 var _broken := 0
@@ -71,17 +72,19 @@ var _broken := 0
 func _ready() -> void:
 	_make_art(Painter.SKY)
 	_clouds = _make_art(Painter.CLOUD)
-	for i in 4:
-		_fans.append(_make_art(Painter.BEAM))
-	_zeppelin = _make_art(Painter.BLIMP)
+	_make_art(Painter.MOON)
 	_storm = _make_art(Painter.FLASH)
 	for i in BLOCKS.size():
 		_mesh(i)
-		_roofs.append(_make_art(i))
+		var details = _make_art(i)
+		details.blocks = BLOCKS[i]
+		_roofs.append(details)
+	_water = _make_art(Painter.WATER)
+	_bridge = _make_art(Painter.BRIDGE)
 	present(0., Vector2.ZERO, 0.)
 
 
-func _make_art(layer: int) -> Node2D:
+func _make_art(layer: int) -> Painter:
 	var p := Painter.new()
 	p.kind = layer
 	add_child(p)
@@ -126,19 +129,12 @@ func _mesh(depth: int) -> void:
 func present(t: float, drift: Vector2, flash: float) -> void:
 	if _plates.is_empty():
 		return
-	_clouds.position = Vector2(31. * sin(t * .057), 0.) + drift * Vector2(18, 9)
-	_zeppelin.position = (
-		Vector2(1289. - 122. * sin(t * .019), 84. + 7. * sin(t * .31)) + drift * Vector2(23, 8)
-	)
-	_zeppelin.rotation = -.043 + .029 * sin(t * .17)
+	_clouds.position = Vector2(-43. * sin(t * .045), 0.) + drift * Vector2(9, 1)
 	_storm.modulate.a = clampf(flash, 0., 1.)
-	for i in 4:
-		var angle := .25 * sin(t * (.29 + i * .018) + i * .83)
-		var dir := 1. if i < 2 else -1.
-		var beam := _fans[i]
-		beam.position = Vector2([167., 360., 1114., 1428.][i], 284.) + drift * TRAVEL[0]
-		beam.rotation = dir * (angle + [.54, -.39, -.39, .71][i])
-		beam.modulate.a = .294 + .084 * sin(t * .51 + i * 4.)
+	_bridge.position = drift * Vector2(3, 1)
+	_water.position = _bridge.position
+	_water.material.set_shader_parameter("clock", t)
+	_water.material.set_shader_parameter("flash", flash)
 	for depth in _plates.size():
 		var layer := _plates[depth]
 		layer.position = drift * TRAVEL[depth]
@@ -169,12 +165,36 @@ func _publish() -> void:
 
 
 func reset() -> void:
+	if not _bridge.dark.is_empty():
+		_bridge.dark.clear()
+		_bridge.queue_redraw()
+		_shore_dark = 0
+		_water.material.set_shader_parameter("dark_lamps", _shore_dark)
 	_broken = 0
 	_breaks.fill(0.)
 	_publish()
 
 
 func switch_off(at: Vector2) -> bool:
+	# The cables and lamps are nearer than the distant windows. The first
+	# fifteen lamps are on the quay and cast a streak onto the water.
+	var location := at - _bridge.position
+	var closest := -1
+	var radius_sq := 12.25
+	for index in _bridge.bulbs.size():
+		var d := _bridge.bulbs[index].distance_squared_to(location)
+		if d < radius_sq:
+			radius_sq = d
+			closest = index
+	if closest >= 0:
+		if _bridge.dark.has(closest):
+			return false
+		_bridge.dark.append(closest)
+		_bridge.queue_redraw()
+		if closest < 15:
+			_shore_dark |= 1 << closest
+			_water.material.set_shader_parameter("dark_lamps", _shore_dark)
+		return true
 	var room := address(at)
 	if room == Vector3i.ZERO:
 		return false

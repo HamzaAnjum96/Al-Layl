@@ -26,7 +26,7 @@ Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse t
 
 Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Contracts** ask before discarding a paused attempt.
 
-A red cross warns of a protected person at the harbor or on the rooftops. In New York the reticle stays neutral. Use the case file, observe the guests and check the cigarette. The trigger still works. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
+A red cross warns of a protected person at the harbor or on the rooftops. In New York the reticle stays neutral. Use the case file, observe the guests and check the cigarette. Visible people can be hit, including the deckhands and passengers behind glass. A wrong shot shows the reaction before the failure screen. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
 
 After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions and mute locally. On the next launch it opens the first uncleared contract, or the book if all three are clear. No account or network connection is needed.
 
@@ -69,7 +69,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** places the player behind an open casement overlooking six floors of a New York brownstone hotel. Each suite has a waist-high window beside a curtained one. The pair shares the glow of one room. Either street-level transformer cuts power to the entire hotel. Rain catches the entrance lamps and moving searchlights, with a quieter layer across the guest windows.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. Six windows face the street and two wrap around the corner on each of three guest floors. Each figure follows its window’s perspective. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 

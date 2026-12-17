@@ -36,6 +36,7 @@ const SPOKES := preload("res://src/vehicle/spokes.svg")
 const BEAM := preload("res://src/vehicle/beam.svg")
 const HEADLAMP := preload("res://src/vehicle/headlamps.svg")
 
+static var _opaque: BitMap
 var disabled := false
 var _clock := 0.
 var _load := 0.
@@ -119,6 +120,10 @@ func _sprite(parent: Node, label: String, texture: Texture2D, centre: Vector2, s
 	return item
 
 func reset() -> void:
+	if _opaque == null:
+		# Retain a one-bit silhouette, including seat backs, pillars and trim.
+		_opaque = BitMap.new()
+		_opaque.create_from_image_alpha(BODY.get_image(), .9)
 	disabled = false
 	_burning = false
 	_ignition_time = 0.
@@ -242,14 +247,24 @@ static func _pane(p: Vector2) -> int:
 		if Geometry2D.is_point_in_polygon(p,_points(PANES[i])): return i
 	return -1
 
+func covers(p: Vector2) -> bool:
+	if p.x < -8. or p.x > 367. or p.y < -146. or p.y > 4.: return false
+	if _on_tire(p): return true
+	var local := (_chassis.transform * _paintwork.transform).affine_inverse() * p
+	var rect := _paintwork.get_rect()
+	return rect.has_point(local) and _opaque.get_bitv(Vector2i(local - rect.position))
+
+func _on_tire(p: Vector2) -> bool:
+	var i := _nearest(p,AXLES)
+	var tyre := (p - Vector2(AXLES[i]) - Vector2.DOWN*_flatten[i])/Vector2(25.,26.-_flatten[i])
+	return tyre.length_squared() <= 1.
+
 func hit(p: Vector2) -> String:
 	# This also runs under the reticle. Reject distant probes before
 	# constructing the individual panel contours.
 	if p.x < -8. or p.x > 367. or p.y < -146. or p.y > 4.: return ""
 	var local := _chassis.transform.affine_inverse()*p
-	var i := _nearest(p,AXLES)
-	var tyre := (p - Vector2(AXLES[i]) - Vector2.DOWN*_flatten[i])/Vector2(25.,26.-_flatten[i])
-	if tyre.length_squared()<=1.: return "wheel"
+	if _on_tire(p): return "wheel"
 	if not Geometry2D.is_point_in_polygon(local,_points(SHELL)): return ""
 	if local.distance_to(LIGHTS[_nearest(local,LIGHTS)])<=13.: return "lamp"
 	if _pane(local)>=0: return "glass"
@@ -305,7 +320,7 @@ func _paint_damage() -> void:
 		if _shattered[i]==Vector2.INF: continue
 		var glass := _points(PANES[i])
 		var point: Vector2 = _shattered[i]
-		_damage.draw_colored_polygon(glass,Color("070a20bd"))
+		_damage.draw_colored_polygon(glass,Color("070a2053"))
 		for j in 4:
 			var a := glass[j]
 			var b := glass[(j+1)%4]

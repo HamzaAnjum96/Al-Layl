@@ -67,11 +67,11 @@ func _draw() -> void:
 	if _glint > 0.:
 		p(Color(.67, .82, 1., _glint * .21), [0, 0, 108, 0, 108, 56, 0, 82])
 		glass_glint(V(87, 11), 32., Color(.67, .84, 1., _glint * .4))
-	var slats := 2 + posmod(index * 7, 4)
+	var slats := 1 + posmod(index * 7, 3)
 	if high_blinds:
 		slats = 3
-	elif index in [6, 11, 18, 22]:
-		slats = 10
+	elif index in [2, 20, 23]:
+		slats = 11
 	for i in slats:
 		var y := 2. + i * 4.4 - _rise * .68
 		if y < 0.:

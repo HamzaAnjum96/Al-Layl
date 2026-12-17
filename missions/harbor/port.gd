@@ -88,7 +88,9 @@ func sight(at: Vector2) -> String:
 	var who: int = crowd.target($Company.transform.affine_inverse() * at)
 	if who == crowd.actors.size():
 		return "paper"
-	return "body" if who >= 0 else ""
+	if who >= 0: return "body"
+	var deck: Vector2 = harbor.dhow.transform.affine_inverse() * at
+	return "body" if harbor.dhow.crew_at(deck) >= 0 else ""
 
 
 func shoot(at: Vector2) -> String:

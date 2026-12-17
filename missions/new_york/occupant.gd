@@ -123,7 +123,11 @@ func _cut(slot: int, coords: Array, solid := false) -> void:
 		_palette.append(slot)
 	_count += outline.size()
 	_cuts[_group].append_array(outline)
+	# Every cut of clothing and trim participates in picking, including
+	# outer hair and hat details outside the original base silhouette.
 	if solid:
+		_collision[_group].push_front(outline)
+	else:
 		_collision[_group].append(outline)
 
 

@@ -276,14 +276,18 @@ func spill(at: Vector2) -> void:
 	if not interrupted: _spill = at
 
 func target(at: Vector2) -> int:
-	# Foreground metal and glass shield every actor, even before boarding.
-	if vehicle and vehicle.visible and vehicle.hit(vehicle.transform.affine_inverse()*at) != "": return -1
+	# Use the visible metalwork. A figure framed by the glass is exposed.
+	if vehicle and vehicle.visible and vehicle.covers(vehicle.transform.affine_inverse()*at): return -1
 	var occluded := _under_arch and at.x >= gate.position.x + jamb_offset
 	# The loose letter keeps a world-space transform. Its depth is the
 	# carrier's, so a passer-by between us and the seal can stop a shot.
-	var paper: bool = not occluded and visible_letter and post.hit(at)
-	var front := float(_owner.position.y) if paper else -INF
-	var victim := actors.size() if paper else -1
+	var front := -INF
+	var victim := -1
+	if not occluded and visible_letter and post.visible:
+		var holder = post.holder_at(at)
+		if holder or post.hit(at):
+			front = _owner.position.y
+			victim = actors.find(holder) if holder else actors.size()
 	for i in actors.size():
 		var actor = actors[i]
 		if occluded and actor == _owner: continue
@@ -322,8 +326,15 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 			var actor = actors[i]
 			if i == injured:
 				_wound_age += dt
-				actor.pose("down",minf(1.,_wound_age*2.2))
-				if actor == _owner: _drop(dt)
+				var seated: bool = actor == _owner and board >= SEATED
+				if seated and riding:
+					# Keep the seat registered to the chassis as the sedan coasts.
+					_car_speed = move_toward(_car_speed,0.,dt*440.)
+					var travel := dt*_car_speed
+					car.position.x -= travel
+					actor.position.x -= travel
+				actor.pose("slump" if seated else "down",minf(1.,_wound_age*2.2))
+				if actor == _owner and not seated: _drop(dt)
 			elif actor == _owner:
 				# Keep driving through the result beat so the plume and
 				# long cast shadow sweep clear after the bumper exits.

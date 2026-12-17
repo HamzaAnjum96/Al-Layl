@@ -1,25 +1,31 @@
 extends "res://src/ink.gd"
-## Side light of one suite. Only the neighbouring clear pane exposes an actor.
-## Both panes follow the same wall light, match, silhouette and opened sash.
+## The portieres sit inside the same projected frame as the sash and guests.
 const VELVET = preload("res://missions/new_york/curtain.gdshader")
-const EXTENT = Vector2(31., 52.8)
+const EXTENT = Vector2(108., 88.)
 var lit := true
 var torn := false
 var _when := -5.
 var _cloth := ShaderMaterial.new()
 var _sheet := Polygon2D.new()
 var _damage: Array[Vector2] = []
-var _number := 0
+var _width := 11.
+var _wind := 0.
+var _time := 0.
 
 
 func configure(index: int, tint: Color) -> void:
-	_number = index
 	_sheet.polygon = PackedVector2Array(
 		[Vector2.ZERO, Vector2(EXTENT.x, 0), EXTENT, Vector2(0, EXTENT.y)]
 	)
+	_width = [13., 23., 6., 10., 12., 16., 32., 14.][index % 8]
+	if index in [1, 9, 11, 17, 22]:
+		_width = 54.
+	if index in [19, 10, 3, 16]:
+		_width = 10.
 	_cloth.shader = VELVET
 	_cloth.set_shader_parameter("seed", float(index))
 	_cloth.set_shader_parameter("light", tint)
+	_cloth.set_shader_parameter("breadth", _width)
 	_sheet.material = _cloth
 	_sheet.show_behind_parent = true
 	add_child(_sheet)
@@ -27,15 +33,19 @@ func configure(index: int, tint: Color) -> void:
 
 func present(t: float, room: Control, flash: float, sweep: float) -> void:
 	lit = room.lit
-	var actor = room.mark if room.mark != null and room.mark.visible else room.guest
-	var passing: float = actor.position.x if actor.visible else -100.
-	var wind: float = .18 + .82 * room.open
-	_cloth.set_shader_parameter("scene", Vector4(float(lit), flash, sweep, room._flare))
-	_cloth.set_shader_parameter("motion", Vector4(t, wind, passing, t - _when if torn else -1.))
+	_time = room._now
+	_wind = (.15 + .85 * room.open) * sin(2.7 * t + room.index * 1.91)
+	var light := float(lit) * float(room.level)
+	_cloth.set_shader_parameter("scene", Vector4(light, flash, sweep, room._flare))
+	_cloth.set_shader_parameter("motion", Vector2(_wind, _time - _when if torn else -1.))
 
 
 func strike(point: Vector2, now: float) -> bool:
-	if not Rect2(Vector2.ZERO, EXTENT).has_point(point):
+	var y := point.y / 88.
+	var u := y - .62
+	var gather := .69 + .94 * u * u if _width < 40. else 1.
+	var edge := maxf(6., gather * _width + _wind * y * y * 3.)
+	if minf(point.x, EXTENT.x - point.x) > edge:
 		return false
 	_damage.append(point)
 	torn = true
@@ -46,36 +56,14 @@ func strike(point: Vector2, now: float) -> bool:
 
 
 func _draw() -> void:
-	# A slim double sash on alternate pairs. Nothing can project onto the
-	# clear glass next door, even at the long end of the lens.
-	var split := _number in [1, 4, 7, 10, 14, 16, 21]
-	box("05091c99", 0, 0, 31, 1.5)
-	box("05091c88", 0, 51.8, 31, 1)
-	if split:
-		box("070918", 14.4, 0, 2.2, 52.8)
-		box("6f5568", 15.97, 0, .34, 52.8)
-		box("e6a96c", 15.97, 30, .34, 9)
 	for h in _damage:
-		var limit := EXTENT - Vector2.ONE * .25
-		for j in 8:
-			var end := (
-				h + Vector2.from_angle(j * .785 + sin(j * 4.) * .27) * (5. + 3. * sin(j * 12.11))
-			)
-			var elbow := h.lerp(end, .66)
-			var next := elbow + elbow.direction_to(end).rotated(.76) * (1.2 + .6 * cos(j * 2.1))
+		for j in 7:
+			var ray := Vector2.from_angle(j * .90 + sin(j * 4.) * .27)
+			var bend := h + ray * (3. + 2. * cos(j))
 			draw_polyline(
-				PackedVector2Array(
-					[
-						h,
-						elbow.clamp(Vector2.ZERO, limit),
-						next.clamp(Vector2.ZERO, limit),
-						end.clamp(Vector2.ZERO, limit)
-					]
-				),
-				Color("ddddffa1"),
-				.36,
+				PackedVector2Array([h, bend, bend + ray.rotated(.51) * 4.4]),
+				Color("c8d4e887"),
+				.51,
 				true
 			)
-		var r := minf(1.04, minf(minf(h.x, h.y), minf(31. - h.x, 52.8 - h.y)))
-		if r > .05:
-			draw_circle(h, r, Color("08091b"), true, -1., true)
+		draw_circle(h, 1.48, Color("080819"), true, -1., true)

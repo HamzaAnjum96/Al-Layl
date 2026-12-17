@@ -67,7 +67,7 @@ void vertex() {
 	float span = (mix(18.,57.,depth*depth) + near_field*35.) * (.84+.35*phase);
 	float width = mix(6.5,11.5,depth) + near_field*10.;
 	if (avenue) {
-		span *= .65;
+		span *= .86;
 		width *= .63;
 	}
 	float last = (1.-UV.y)*span;
@@ -86,9 +86,9 @@ void vertex() {
 	float visible = max(silver, smoothstep(.055,.35,warm));
 	visible *= 1.-smoothstep(736.,788.,head.y+.053*head.x);
 	if (avenue) {
-		float hotel = 1.-smoothstep(245.,318.,abs(head.x-800.));
-		float floor = smoothstep(107.,184.,head.y)*(1.-smoothstep(613.,687.,head.y));
-		visible = (.53 + .24*depth - .43*hotel*floor)*(1.-smoothstep(742.,817.,head.y));
+		float hotel = smoothstep(421.,573.,head.x);
+		float floor = smoothstep(0.,108.,head.y)*(1.-smoothstep(613.,687.,head.y));
+		visible = (.66 + .25*depth - .43*hotel*floor)*(1.-smoothstep(742.,817.,head.y));
 	}
 	heat = smoothstep(.06,.86,warm) * (1.-.7*near_field);
 	float flare = pow(.5+.5*sin(clock*2.21 + phase*37.+fract(fall)*7.1),6.);

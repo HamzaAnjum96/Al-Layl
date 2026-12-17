@@ -15,6 +15,14 @@ func resolve_shot(at: Vector2) -> String:
 	var local: Vector2 = art.transform.affine_inverse() * at
 	var part: String = art.hit(local)
 	if not part.is_empty():
+		# A side window can break and expose the actor in one shot.
+		# Defer the actual victim selection to the next layer in the stack.
+		var stage = get_parent()
+		if not art.covers(local) and stage.sight(transform * at) != "":
+			if part == "glass":
+				art.damage(local, part)
+				stage.cue.emit("glass", at)
+			return ""
 		art.damage(local, part)
 	return "headlight" if part == "lamp" else part
 

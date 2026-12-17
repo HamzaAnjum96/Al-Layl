@@ -127,11 +127,18 @@ func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
 	_refresh_art()
 
 
+func _handle() -> Vector2:
+	return V(-34.,10.+side*aim/245.*8.)
+
+
 func inspect(point: Vector2) -> String:
+	var local := _housing.transform.affine_inverse() * point
+	if not fallen and _guard.hit(point*_guard.scale) and not _housing.covers(local):
+		var lever := point*_guard.scale
+		if lever.distance_squared_to(Geometry2D.get_closest_point_to_segment(lever,V(-22,5),_handle())) > 2.5*2.5:
+			return "operator"
 	if not broken and point.length_squared() <= 25.*25.:
 		return "lens"
-	if point.length_squared() > 30.*30. and not fallen and _guard.hit(point*_guard.scale):
-		return "operator"
 	return ""
 
 
@@ -289,8 +296,8 @@ func _beam() -> void:
 func _draw() -> void:
 	# The control lever and lamp sit above the cone in paint order.
 	draw_set_transform(Vector2.ZERO,0.,V(-side,1.))
-	var lever := -34.
-	var grip := 10.+side*aim/245.*8.
+	var lever := _handle().x
+	var grip := _handle().y
 	l("111229",[-22,5,lever,grip],5.)
 	l("b68260",[-22,4,lever,grip-2],1.)
 	draw_set_transform(Vector2.ZERO, _housing.rotation, _housing.scale)

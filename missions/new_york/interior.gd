@@ -209,12 +209,14 @@ func reflect_flame(point: Vector2) -> void:
 	_light.set_shader_parameter("flame", point)
 
 
-func present(t: float, power: bool, lamp: bool, flash: float, sweep: float, flare: float) -> void:
+func present(
+	t: float, power: bool, lamp: bool, flash: float, sweep: float, flare: float, intensity := 1.
+) -> void:
 	_elapsed = t
 	if _broken != (not lamp):
 		_broken = not lamp
 		queue_redraw()
-	var level := float(power and lamp)
+	var level := float(power and lamp) * intensity
 	var state := Vector4(level, flash, sweep, flare)
 	if state != _old:
 		_light.set_shader_parameter("state", state)

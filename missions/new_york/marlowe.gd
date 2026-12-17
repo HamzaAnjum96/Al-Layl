@@ -1,25 +1,26 @@
 extends "res://src/runtime/stage.gd"
-## Four interchangeable room arrangements. Retrying keeps the address stable,
-## discovering a new route advances the register on the next visit.
+## Three courses of eight windows. Windows seven and eight wrap round the corner.
+const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
-const REGISTER := [9, 14, 4, 19]
-const VISITORS := [16, 3, 20, 10]
 const Drape = preload("res://missions/new_york/curtain.gd")
-const FACADE := Rect2(556, 138, 488, 624)
-const FIRST := Vector2(575, 155)
-const PITCH := Vector2(116, 85)
-const COLUMNS := 4
-const ROOM_SCALE := Vector2(.6, .6)
-var shades: Array[Drape] = []
+const REGISTER := [19, 10, 3, 16]
+const VISITORS := [10, 3, 16, 19]
+const COLUMNS := P.COLUMNS
+const CABIN := Rect2(Vector2.ZERO, Room.SIZE)
 var skyline = preload("res://missions/new_york/skyline.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
 var service = preload("res://missions/new_york/service.gd").new()
 var street = preload("res://missions/new_york/street.gd").new()
+var sidewalk = preload("res://missions/new_york/sidewalk.gd").new()
+var bridge = preload("res://missions/new_york/trestle.gd").new()
 var shower = preload("res://src/sky/rain.tscn").instantiate()
 var gutters = preload("res://missions/new_york/gutters.gd").new()
 var fx = preload("res://src/fx.gd").new()
 var suites := Node2D.new()
 var rooms: Array[Room] = []
+var shades: Array[Drape] = []
+var planes: Array[Transform2D] = []
+var inverses: Array[Transform2D] = []
 var target: Room
 var variant := 0
 var reduced := false
@@ -29,33 +30,37 @@ func _ready() -> void:
 	fx.scale = Vector2.ONE * .25
 	fx.ground_y = 775. / fx.scale.x
 	fx.mote_count = 0
-	shower.drops = 775
-	shower.intensity = .73
-	shower.wind = -.39
-	shower.speed = .78
+	shower.drops = 1050
+	shower.intensity = .93
+	shower.wind = -.36
+	shower.speed = .74
 	shower.ripples = 0
 	shower.mist_centers = PackedVector2Array(
-		[Vector2(258, 424), Vector2(1361, 474), Vector2(330, 757), Vector2(1250, 769)]
+		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(1222, 758)]
 	)
-	for layer in [skyline, hotel, suites, service, street, shower, gutters, fx]:
+	for layer in [skyline, hotel, suites, service, street, sidewalk, bridge, shower, gutters, fx]:
 		add_child(layer)
 	shower.bank.material.set_shader_parameter("avenue", true)
+	for i in 24:
+		# A Node2D parent retains both axes of the projected window, including
+		# shear. Control.size and actor bones remain in the illustrator's units.
+		var frame := Node2D.new()
+		frame.transform = P.pose(P.opening(i), P.APERTURE, Room.SIZE)
+		planes.append(frame.transform)
+		inverses.append(frame.transform.affine_inverse())
+		suites.add_child(frame)
 	super()
 
 
 func start() -> void:
 	super()
-	for shade in shades:
-		suites.remove_child(shade)
-		shade.queue_free()
-	shades.clear()
 	for r in rooms:
-		suites.remove_child(r)
+		r.get_parent().remove_child(r)
 		r.queue_free()
 	rooms.clear()
+	shades.clear()
 	for i in 24:
 		var r := Room.new()
-		r.position = FIRST + Vector2(i % COLUMNS, i / COLUMNS) * PITCH
 		var style := ""
 		var who := "guest"
 		if i == REGISTER[variant % 4]:
@@ -65,68 +70,68 @@ func start() -> void:
 		elif i == VISITORS[variant % 4]:
 			who = "guard"
 			style = "suite"
-		elif i in [2, 7, 17, 21]:
+		elif i in [5, 12, 18]:
 			style = "lamp"
-		elif i in [5, 8, 13, 23]:
+		elif i in [8, 13, 21]:
 			style = "bird"
 		r.furnish(i, style, who)
 		rooms.append(r)
-		suites.add_child(r)
-		r.scale = ROOM_SCALE
-		var shade := Drape.new()
-		shade.configure(i, r.interior.spill)
-		shade.position = annex_at(i)
-		suites.add_child(shade)
-		shades.append(shade)
-	for layer in [skyline, hotel, service, street, fx]:
+		suites.get_child(i).add_child(r)
+		shades.append(r.drape)
+	for layer in [skyline, hotel, service, street, sidewalk, bridge, fx]:
 		layer.reset()
 
 
+func room_point(i: int, local: Vector2) -> Vector2:
+	return planes[i] * local
+
+
 func annex_at(i: int) -> Vector2:
-	return rooms[i].position + Vector2(70, 0)
+	return room_point(i, Vector2(4., 46.))
 
 
 func suite_at(at: Vector2) -> Room:
-	for r in rooms:
-		if Rect2(r.position, Vector2(101, 52.8)).has_point(at):
-			return r
-	return null
+	return room_at(at)
 
 
 func room_at(at: Vector2) -> Room:
-	for r in rooms:
-		if Rect2(r.position, Room.SIZE * r.scale).has_point(at):
-			return r
+	for i in rooms.size():
+		if CABIN.has_point(inverses[i] * at):
+			return rooms[i]
 	return null
 
 
 func center(i: int) -> Vector2:
-	return rooms[i].position + Room.SIZE * ROOM_SCALE * .5
+	return room_point(i, Room.SIZE * .5)
 
 
 func focus_label(at: Vector2) -> String:
-	if street.train_rect().has_point(at):
+	if street.train_at(at):
 		return "Local train"
 	var key: int = service.lookup(at)
 	if key == service.LINE:
 		return "Switchboard" if service.connected else "Line cut"
 	if key >= 0:
 		return "Transformer" if service.powered else "Power out"
-	var r = suite_at(at)
+	var r = room_at(at)
 	if r:
-		return "Room %d0%d" % [7 - r.index / COLUMNS, 1 + r.index % COLUMNS]
-	var addr: Vector3i = skyline.address(at)
-	if (
-		addr.x and at.y < 535. and not FACADE.has_point(at)
-		and not hotel.roof_at(at) and not service.STAIR.has_point(at)
-	):
-		return "Midtown"
+		return "Room %d0%d" % [4 - r.index / COLUMNS, 1 + r.index % COLUMNS]
+	if bridge.lamp_at().distance_to(at) < 39.:
+		return "River lamp"
+	if at.x < 520. and at.y < 648.:
+		return "East River"
 	return "The Marlowe"
 
 
 func _trigger(at: Vector2) -> String:
-	# Check the passing train and street first, in the same order as compositing.
-	var material: String = street.strike(at)
+	# Foreground occluders take priority in exactly the order they are painted.
+	var material: String = bridge.strike(at)
+	if material != "":
+		return material
+	material = sidewalk.strike(at)
+	if material != "":
+		return material
+	material = street.strike(at)
 	if material != "":
 		return material
 	material = service.strike(at)
@@ -142,20 +147,15 @@ func _trigger(at: Vector2) -> String:
 		return material
 	var room := room_at(at)
 	if room:
-		material = room.strike((at - room.position) / room.scale)
+		material = room.strike(inverses[room.index] * at)
 		if material == "mark":
 			publish("route." + target.route)
 		return material
-	for shade in shades:
-		if shade.strike(at - shade.position, clock + offset):
-			return "curtain"
 	material = hotel.strike(at)
 	if material != "":
 		return material
-	if FACADE.has_point(at):
+	if hotel.contains(at):
 		return "stone"
-	if at.y < 138. and hotel.roof_at(at):
-		return "metal"
 	if skyline.switch_off(at):
 		return "window"
 	return "air"
@@ -163,16 +163,18 @@ func _trigger(at: Vector2) -> String:
 
 func shoot(at: Vector2) -> String:
 	var kind := _trigger(at)
+	if at.y > 490. or kind in ["fuse", "rope", "body"]:
+		sidewalk.scare(at)
 	if kind not in ["train", "air", "window", "mark", "decoy", "body", "phone", "fuse"]:
 		for r in rooms:
-			if center(r.index).distance_squared_to(at) < 122. * 122.:
-				r.react(clock, r == suite_at(at))
+			if center(r.index).distance_squared_to(at) < 158. * 158.:
+				r.react(clock, r == room_at(at))
 	return kind
 
 
 func burst(at: Vector2, kind: String) -> void:
-	var r := suite_at(at)
-	var floor_y := r.position.y + 54. if r else minf(845., at.y + 72.)
+	var r := room_at(at)
+	var floor_y := room_point(r.index, Vector2(54., 89.)).y if r else minf(861., at.y + 68.)
 	fx.burst(at / fx.scale, kind, floor_y / fx.scale.y)
 
 
@@ -184,7 +186,7 @@ func advance(dt: float) -> void:
 	if target.route == "match" and before < ignition and clock >= ignition:
 		cue.emit("match", center(target.index))
 	if fposmod(clock + offset - 13., 26.) < dt:
-		cue.emit("rail", Vector2(1220, 600))
+		cue.emit("rail", Vector2(1220, 410))
 	idle(dt, clock + offset)
 
 
@@ -192,6 +194,10 @@ func idle(dt: float, at: float) -> void:
 	fx.update_scene(dt, at)
 	service.reduced = reduced
 	service.present(at, dt)
+	if bridge.advance(dt):
+		var landing: Vector2 = bridge.lamp_at()
+		impact.emit(landing, "lamp")
+		sidewalk.scare(landing)
 
 
 func aftermath(dt: float, at: float) -> void:
@@ -202,26 +208,28 @@ func present(drift: Vector2) -> void:
 	var t := clock + offset
 	var phase := fposmod(t + 12., 27.)
 	var flash := (
-		0. if reduced else .68 * smoothstep(.0, .16, phase) * (1. - smoothstep(.16, .88, phase))
+		0. if reduced else .61 * smoothstep(.0, .16, phase) * (1. - smoothstep(.16, .88, phase))
 	)
 	var sweep := -300. + 2200. * fposmod(t / 17. + .12, 1.)
 	skyline.present(t, drift, flash)
 	for r in rooms:
-		var beam := 1. - smoothstep(0., 128., absf(center(r.index).x - sweep))
+		var beam := .45 * (1. - smoothstep(0., 155., absf(center(r.index).x - sweep)))
 		r.present(clock, t, service.powered, flash, beam)
-		shades[r.index].present(t, r, flash, beam)
-		hotel.spills[r.index] = r.interior.spill if r.lit else Color.BLACK
+		hotel.spills[r.index] = r.interior.spill * r.level if r.lit else Color.BLACK
 	hotel.present(t, flash, sweep, service.powered)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.present(t, drift, flash)
+	sidewalk.present(t, service.powered, flash)
+	bridge.present(t, drift)
+	var at: Vector2 = bridge.lamp_at()
 	shower.bank.material.set_shader_parameter(
 		"pools",
 		PackedVector4Array(
 			[
-				Vector4(800, 705, 1. / 165., hotel.marquee_power),
-				Vector4(800, 130, 1. / 185., .09 + .14 * flash),
-				Vector4(294, 677, 1. / 114., .42),
-				Vector4(1284, 678, 1. / 114., .42)
+				Vector4(966, 628, 1. / 237., hotel.marquee_power),
+				Vector4(at.x, at.y, 1. / 120., float(bridge.lit)),
+				Vector4(807, 624, 1. / 107., float((hotel.dark_lamps() & 2) == 0)),
+				Vector4(1119, 618, 1. / 107., float((hotel.dark_lamps() & 4) == 0))
 			]
 		)
 	)

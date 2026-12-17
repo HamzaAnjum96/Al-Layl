@@ -7,9 +7,17 @@ var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _angle := 0.
 var _grips: Array[Transform2D] = []
+var _holders: Array[Node2D] = []
+static var _thumb: BitMap
+static var _envelope: BitMap
 var _shadow := 0.
 
 func _ready() -> void:
+	if _thumb == null:
+		_thumb = BitMap.new()
+		_thumb.create_from_image_alpha(GRIP.get_image(),.55)
+		_envelope = BitMap.new()
+		_envelope.create_from_image_alpha(SEAL.get_image(),.5)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if not Engine.is_editor_hint(): return
 	for actor in get_parent().get_children():
@@ -17,8 +25,22 @@ func _ready() -> void:
 			actor.preview_changed.connect(queue_redraw)
 
 func hit(at: Vector2) -> bool:
-	var v := (transform.affine_inverse()*at).abs()
-	return visible and v.x<=25. and v.y<=16.
+	var local := transform.affine_inverse()*at
+	return visible and _ink(_envelope,local,Rect2(-23,-14,46,29))
+
+# Thumbs are drawn above the seal. Pick the foremost one using the same
+# transforms as the art, including during hand-to-hand transfer.
+func holder_at(at: Vector2) -> Node2D:
+	var local := transform.affine_inverse()*at
+	for i in range(_grips.size()-1,-1,-1):
+		if _ink(_thumb,_grips[i].affine_inverse()*local,Rect2(-9,-7,16,10)):
+			return _holders[i]
+	return null
+
+func _ink(mask: BitMap, at: Vector2, rect: Rect2) -> bool:
+	if not rect.has_point(at): return false
+	var uv := (at-rect.position)/rect.size
+	return mask.get_bitv(Vector2i(uv*Vector2(mask.get_size())))
 
 func release(floor_point: Vector2) -> void:
 	_from = position
@@ -37,6 +59,7 @@ func fall(fraction: float) -> void:
 
 func hands(sender, receiver, passing: float, released: bool) -> void:
 	_grips.clear()
+	_holders.clear()
 	if not released:
 		_grip(sender,1.-smoothstep(.63,.95,passing))
 		_grip(receiver,smoothstep(.02,.32,passing))
@@ -57,6 +80,7 @@ func _grip(actor, pressure: float) -> void:
 	hand += across*(2.1*curl)
 	pressure *= smoothstep(.04,.47,scale.x/scale.y)
 	var thumb := Transform2D(axis*(.55+.45*pressure),across*(1.-.32*curl),hand-axis*(1.-pressure)*4.5)
+	_holders.append(actor)
 	_grips.append(transform.affine_inverse()*actor.transform*thumb)
 
 func _draw() -> void:

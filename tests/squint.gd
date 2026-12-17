@@ -76,8 +76,9 @@ func run() -> void:
 		for i in 2:
 			probe(street, "Transformer %d at 1×" % i, hotel.service.box_at(i), 3, 40)
 		probe(street, "Switchboard", hotel.service.BELL, 5, 35)
+		probe(street, "Hanging lamp", hotel.bridge.lamp_at(), 6, 45)
 	game.power = 4
-	game.aim = bank - Vector2(3, 21)
+	game.aim = bank - Vector2(8, 17)
 	for i in 24:
 		game._process(.05)
 	for i in 2:
@@ -93,8 +94,8 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var suite := capture("hotel")
 	if suite:
-		var lamp: Vector2 = room.position + Vector2(18, 58) * room.scale
-		var bird: Vector2 = room.position + Vector2(91, 34) * room.scale
+		var lamp: Vector2 = hotel.room_point(room.index, room.interior.fixture)
+		var bird: Vector2 = hotel.room_point(room.index, room.interior.cage + Vector2(0, 2))
 		probe(suite, "Green lamp", lamp, 6, 42)
 		probe_color("Green lamp", lamp, true)
 		# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
@@ -107,7 +108,7 @@ func run() -> void:
 	var flame := capture("match")
 	if flame:
 		var flame_at: Vector2 = room.mark.ignition_point()
-		var spark: Vector2 = room.position + flame_at * room.scale
+		var spark: Vector2 = hotel.room_point(room.index, flame_at)
 		probe(flame, "Match", spark, 7, 40)
 		probe_color("Match", spark, false)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")
