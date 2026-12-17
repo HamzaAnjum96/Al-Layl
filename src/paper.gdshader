@@ -1,5 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform vec3 pale = vec3(1.,.86,.67);
+uniform vec3 deep = vec3(.12,.016,.128);
+uniform float strength = .069;
 varying vec2 pt;
 
 void vertex() {
@@ -14,8 +17,11 @@ float fiber(vec2 p) {
 }
 
 void fragment() {
-	float speck = fiber(pt*.77);
+	// A second grain keeps the pigment fine in the scope. Both sets of
+	// fibres move with the stage, including through recoil.
+	float close = 1. - smoothstep(.25, .85, fwidth(pt.x));
+	float speck = mix(fiber(pt*.83), fiber(pt*2.92), close*.84);
 	float fleck = fiber(pt*.24);
 	float value = speck-.5 + .31 * (fleck-.5);
-	COLOR = vec4(mix(vec3(.12,.016,.128),vec3(1.,.86,.67),step(0.,value)),abs(value)*.069);
+	COLOR = vec4(mix(deep,pale,step(0.,value)),abs(value)*strength);
 }

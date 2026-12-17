@@ -56,7 +56,7 @@ var _origin: Array[Rect2] = []
 var _part: Array[Rect2] = []
 var _dye: Array[Color] = []
 
-const TAIL := 22
+const TAIL := 25
 var _silk := PackedVector2Array()
 var _under := PackedVector2Array()
 var _welt := PackedVector2Array()
@@ -72,13 +72,10 @@ func _init() -> void:
 	_patch.resize(16)
 	for strip in [_silk,_under,_welt,_shade,_light]:
 		strip.resize(TAIL*2)
-	for j in TAIL:
-		var mix := smoothstep(-.8,.9,cos(j*.51))
-		var tone := Color("c41239").lerp(Color("fa3045"),mix)
-		_shade[j] = tone
-		_shade[TAIL*2-1-j] = tone.darkened(.12)
-		_light[j] = tone.lightened(.26)
-		_light[TAIL*2-1-j] = tone
+
+const SILK_LIGHT := Color("ff4635")
+const SILK_DARK := Color("ae092a")
+const SILK_EDGE := Color("ff9952")
 
 func pose(role:String, action:String, t:float, progress:float, facing:int,
 		yaw:=2., span:=Motion.WALK_STEP, slope:=0., velocity_x:=0.,
@@ -229,14 +226,22 @@ func _wind(knot:Vector2) -> void:
 		var wave := sin(8.*u-t*3.91-.67)
 		var end := sin(3.*u-t*2.06)
 		var d := (12.*u*end+9.*sin(8.*u-t*3.91)*sqrt(u))*amplitude
-		var color_edge := (11.-6.*u+2.*wave)*smoothstep(1.01,.89,u)
+		# The highlight rolls over each travelling fold. The bias-cut ends
+		# part in the breeze and reunite as the courier bends into cover.
+		var roll := smoothstep(-.7,.6,cos(8.*u-t*3.91))
+		var tone := SILK_DARK.lerp(SILK_LIGHT,roll)
+		_shade[i] = tone
+		_shade[j] = tone.darkened(.16)
+		_light[i] = tone.lerp(SILK_EDGE,.33 + .40*roll)
+		_light[j] = tone
+		var color_edge := (14.-5.*u+2.*wave)*(1.-smoothstep(.84,1.02,u))
 		var s := origin+Vector2(-span*u,d+droop*u-6.).rotated(sweep)
 		_silk[i] = s
 		_silk[j] = s+Vector2(0.,color_edge).rotated(sweep)
 		_welt[i] = s
-		_welt[j] = s+Vector2(0.,color_edge*.23).rotated(sweep)
-		_under[i] = origin+Vector2(-span*.84*u,(16.*u*end+8.*wave*sqrt(u))*amplitude+droop*u+2.).rotated(sweep)
-		_under[j] = _under[i]+Vector2(0.,(10.-4.*u)*smoothstep(1.01,.84,u)).rotated(sweep)
+		_welt[j] = s+Vector2(0.,color_edge*(.05+.15*roll)).rotated(sweep)
+		_under[i] = origin+Vector2(-span*.87*u,(12.*u*end+13.*wave*sqrt(u)+8.*u)*amplitude+droop*u+3.).rotated(sweep)
+		_under[j] = _under[i]+Vector2(0.,(12.-3.*u)*(1.-smoothstep(.83,1.02,u))).rotated(sweep)
 
 func _draw() -> void:
 	if _role==0:

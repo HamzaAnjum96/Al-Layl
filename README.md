@@ -59,6 +59,17 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 The skyline, weather, props and lighting are layered Godot scenes. Repeated static shapes use [indexed vector batches](src/batch/plane.gd) so zoom preserves their outlines. The five performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.
 
+The moving scarf is drawn in `src/cast.gd`. The envelope uses `src/actors/seal.svg`. The quay and skyline use separate layers, with the paper grain anchored to the stage. The lamp, basket and crate share the paint routines in `src/props/body.gd`. Pottery uses the same contours for drawing and picking, including the open spaces in its handles.
+
+After editing the cast, rebuild the artwork and the picking mask together. The simulation suite checks the entire mask against the new atlas.
+
+```sh
+python3 src/rig/source/tailor.py
+godot --headless --script src/rig/source/mask.gd
+godot --headless --import
+godot --headless --script tests/check.gd
+```
+
 The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py` and `python3 tools/foley.py` with NumPy, SciPy and FFmpeg to regenerate them.
 
 The Noto fonts use the [SIL Open Font License](art/OFL.txt). See [Godot's license](art/GODOT-LICENSE.txt) and [third-party notices](art/GODOT-COPYRIGHT.txt). The APK includes these notices.

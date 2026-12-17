@@ -122,8 +122,15 @@ func _gulls() -> void:
 		var bird := Vector2(x,y) + Vector2(-33.+i*27.,-121.)*dt*dt
 		var flap := (.5+.5*sin(i+clock*(8.8+i*.33)))*(7.+5.*sin(phase)) - 6.
 		birds.draw_set_transform(bird,.18*cos(phase),Vector2.ONE*(.77-depth*.34))
-		var wings := PackedVector2Array([Vector2(-14,flap),Vector2(-6,flap*.6-2.),Vector2(0,0),
-				Vector2(5,flap*.75-3.),Vector2(14,flap)])
-		birds.draw_polyline(wings,Color("121943"),1.63,true)
-		birds.draw_circle(Vector2.ZERO,1.71,Color("111835"),true,-1,true)
+		# The pinions taper at both tips. The nearer wing lags behind the
+		# other so that a gull never becomes a single straight stroke.
+		var near_wing := flap*.6-2.2
+		var far_wing := flap*.63-3.6
+		var wings := PackedVector2Array([
+			Vector2(-15,flap),Vector2(-10,near_wing),Vector2(-6,near_wing-.65),Vector2(-1,-1.),
+			Vector2(0,-1.8),Vector2(1,-1.3),Vector2(6,far_wing-.8),Vector2(10,far_wing),Vector2(16,flap-.8),
+			Vector2(10,far_wing+1.3),Vector2(6,far_wing+1.6),Vector2(2,1.),Vector2(0,2.),
+			Vector2(-6,near_wing+1.8),Vector2(-10,near_wing+1.4)])
+		birds.draw_colored_polygon(wings,Color("111835"))
+		birds.draw_polyline(PackedVector2Array([Vector2(-14,flap),Vector2(-6,near_wing+.4),Vector2(0,.3),Vector2(6,far_wing+.4),Vector2(15,flap-.8)]),Color("151946"),1.27,true)
 	birds.draw_set_transform(Vector2.ZERO)

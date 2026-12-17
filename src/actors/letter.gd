@@ -1,11 +1,13 @@
 @tool
 extends "res://src/ink.gd"
 ## The document lives in world space, independent of either performer's rig.
+const SEAL := preload("res://src/actors/seal.svg")
 var _from := Vector2.ZERO
 var _to := Vector2.ZERO
 var _angle := 0.
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if not Engine.is_editor_hint(): return
 	for actor in get_parent().get_children():
 		if actor.has_signal("preview_changed"):
@@ -33,13 +35,4 @@ func _draw() -> void:
 			if actor.has_signal("preview_changed") and actor.job == "deliver" and actor.is_node_ready():
 				draw_set_transform(transform.affine_inverse()*actor.hand_point(19.),-.11*actor.facing)
 				break
-	box("4d2337", -22., -12., 44., 26.)
-	g("ffdea2", "fff3ca", [-22,-13,22,-13,22,12,-22,12])
-	p("df974f",[-22,12,0,-4,22,12])
-	p("fff6cf",[-22,12,0,-2,22,12])
-	p("cd7646",[-22,-12,0,6,22,-12])
-	p("fff7da",[-22,-13,0,3,22,-13])
-	dot("7d132c",0,1,5.55)
-	dot("ed2335",0,0,5.)
-	dot("b5152d",.45,.65,3.5)
-	star("ff8b44",0.,0.,2.55)
+	draw_texture_rect(SEAL,Rect2(-23.,-14.,46.,29.),false)

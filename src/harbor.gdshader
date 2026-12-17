@@ -27,12 +27,16 @@ vec3 air(vec2 p, float pixel) {
 	float altitude = p.y + 29.*cos(.004*p.x+.89);
 	vec3 ambient = mix(zenith.rgb, sky_blue.rgb, smoothstep(-30.,327.,altitude));
 	ambient = mix(ambient,haze.rgb,smoothstep(224.,436.,altitude));
-	ambient += vec3(.036,.106,.116)*exp(-.081*r*r);
+	// The western sky keeps a little violet afterglow between layers
+	// of cool haze, with the moon strongest on the lower cusp.
+	ambient += vec3(.04,.144,.178)*exp(-.089*r*r);
+	float west = (1.-smoothstep(80.,810.,p.x))*smoothstep(150.,375.,altitude);
+	ambient += vec3(.208,.043,.024)*west;
 	float phase = max(r-1.,.943-length(d-vec2(.409,-.352)));
 	float halo = max(0.,phase);
-	ambient += vec3(.135,.138,.151)*exp(-halo*2.96);
-	ambient += vec3(.167,.112,.063)*exp(-halo*12.2);
-	vec3 ivory = mix(vec3(1.,.99,.866),vec3(1.,.847,.615),smoothstep(.39,1.,d.y));
+	ambient += vec3(.162,.156,.15)*exp(-halo*2.56);
+	ambient += vec3(.24,.126,.058)*exp(-halo*9.8);
+	vec3 ivory = mix(vec3(1.,.99,.927),vec3(1.,.801,.483),smoothstep(.39,1.,d.y));
 	return mix(ambient,ivory,1.-smoothstep(-pixel/moon_size,pixel/moon_size,phase));
 }
 
@@ -63,10 +67,15 @@ vec3 water(vec2 p) {
 	vec2 c = crest(vec2(x/87. - .058*t, 26.*band-.173*t), t+4.);
 	float curve = sin(z*.243+t)*20.+sin(z*.085-1.4*t)*14.;
 	float path = x - curve - z*.16;
-	float glint = exp(-.0088*abs(path));
+	float glint = exp(-.0076*abs(path));
 	float near = smoothstep(0.,180.,z);
 	vec3 sea = mix(vec3(.174,.202,.468),vec3(.077,.077,.246),near);
 	sea += vec3(.075,.258,.426)*glint;
+	// Broken reflections of the eight bays under the causeway. Keep
+	// their warm and cold faces on the same plane as the silhouettes.
+	float colonnade = smoothstep(520.,604.,p.x)*(1.-smoothstep(27.,122.,z));
+	float arch = abs(fract((p.x-558.+curve*.3+4.*a.x)/40.+.5)-.5);
+	sea += vec3(.041,.053,.103)*colonnade*(.61-smoothstep(.195,.41,arch));
 	sea += vec3(.18,.221,.318)*((a.y-.53)*a.x + (b.y-.46)*b.x);
 	sea += vec3(.085,.114,.2)*c.x*(c.y-.36);
 	float flash = max(a.x*smoothstep(.6,.975,glint+.25*a.y),b.x*smoothstep(.7,1.,glint+.218*b.y));
@@ -74,14 +83,17 @@ vec3 water(vec2 p) {
 	sea = mix(sea,ray,flash);
 	sea += vec3(.156,.251,.35)*glint*c.x;
 	// Reflections of the pier lanterns and the little stern lamp.
-	float amber = exp(-abs(p.x-628.-curve*.3)*.043)+.58*exp(-abs(p.x-756.-curve*.7)*.052);
+	float amber = exp(-abs(p.x-638.-curve*.3)*.032)+.77*exp(-abs(p.x-758.-curve*.7)*.04);
 	amber += .7*exp(-abs(p.x-128.+curve*.6)*.024);
-	if (deck_light) amber += exp(-abs(p.x-347.-mooring.x+curve*.39)*.04);
-	sea += vec3(.958,.45,.116)*amber*(.116+.896*a.x+.381*c.x)*(1.-near*.74);
+	if (deck_light) {
+		amber += exp(-abs(p.x-347.-mooring.x+curve*.39)*.04);
+		amber += .62*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
+	}
+	sea += vec3(1.,.443,.087)*amber*(.144+1.126*a.x+.47*c.x)*(1.-near*.74);
 	// Dhow shadow at the waterline breaks up with the waves.
 	vec2 keel = p-vec2(345.,534.)-mooring;
 	float shadow = (1.-smoothstep(109.,180.,abs(keel.x+curve*.66)))*(1.-smoothstep(2.,44.,keel.y));
-	sea *= 1.-shadow*clamp(.957-.654*b.x-.423*c.x,0.,1.);
+	sea *= 1.-shadow*clamp(.882-.523*b.x-.381*c.x,0.,1.);
 	return sea;
 }
 

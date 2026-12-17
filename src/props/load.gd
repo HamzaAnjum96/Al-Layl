@@ -144,9 +144,9 @@ func intensity() -> float:
 	var t := clock + position.x*.057
 	return .889+.074*sin(t*5.71)+.038*sin(t*11.22)+.045*sin(t*2.81+.43*sin(t*6.3))
 
-func _draw() -> void:
+func _paint_plane() -> void:
 	if Engine.is_editor_hint():at = position
-	draw_set_transform(-position/scale,0.,Vector2.ONE/scale)
+	place(-position/scale,0.,Vector2.ONE/scale)
 	var eye := V(position.x,top)
 	var age := clampf(clock-snapped_at,0.,4.)
 	if kind=="cargo":
@@ -155,13 +155,27 @@ func _draw() -> void:
 		var y := floor_y+65.*scale.y
 		g(Color(.08,.06,.20,.42+.44*shade),"23164415",[x-89,y-3,x+85,y-4,x-28,y+71,x-427,y+95])
 		glow(V(x,y),143,Color(.08,.04,.21,.1+.86*shade),.15)
+		# The cast bronze cheek sits above the bearing. Keep the bright
+		# tether exposed where it crosses the wheel.
 		l("17143a",[eye.x,eye.y-46,eye.x,eye.y],11.)
-		dot("0c102b",eye.x,eye.y,23.)
-		draw_arc(eye,21,0.,TAU,48,Color("cc7340"),2.7,true)
-		draw_arc(eye,20,-2.91,-1.3,18,Color("ffd587"),2.5,true)
-		dot("70405b",eye.x,eye.y,14.)
-		dot("120e2a",eye.x,eye.y,8.)
-		dot("d18752",eye.x-1.,eye.y,4.)
+		l("794559",[eye.x-3,eye.y-41,eye.x-3,eye.y-23],2.3)
+		dot("100d28",eye.x,eye.y,23.)
+		dot("a5503a",eye.x,eye.y,21.5)
+		dot("f6ab54",eye.x-.6,eye.y-1.,20.3)
+		dot("271737",eye.x,eye.y,17.8)
+		dot("632d46",eye.x,eye.y+.4,14.7)
+		for j in 6:
+			var direction := Vector2.from_angle(j*TAU/6.+.28)
+			var tangent := direction.orthogonal()
+			var tip := eye+direction*13.8
+			fill_shape(PackedVector2Array([
+				eye+direction*9.,tip+tangent*4.2,tip-tangent*4.2]),Color("1d122e"))
+		dot("261231",eye.x,eye.y,9.2)
+		dot("ca653c",eye.x,eye.y,7.4)
+		dot("411e38",eye.x,eye.y,5.)
+		dot("ffce76",eye.x-1.,eye.y-1.,3.7)
+		_flush()
+		draw_arc(eye,20.,-2.8,-1.3,18,Color("ffe9a4"),2.6,true)
 	if not cut and not smashed:
 		if tether!=Vector2.ZERO:_cord(eye,eye+tether,5.8)
 	elif kind=="lamp":
@@ -172,15 +186,18 @@ func _draw() -> void:
 		_loose(eye,age,drop_length*.36,PI*.69)
 		if tether!=Vector2.ZERO:_loose(eye+tether,age,tether.length()*.73,PI)
 	if smashed:
-		if kind=="basket" and not rest:
-			for i in 9:
-				var offset := V(sin(17.*i+1.)*48.,cos(i*9.)*22.)
-				dot("e95b27" if i%2 else "ff9226",at.x+offset.x,at.y+offset.y,7.)
-		if rest and kind=="lamp":
-			for i in 7:
-				var x := at.x+sin(i*18.5)*36.
-				var y := at.y+fmod(i*7.,12.)
-				p("9e8397",[x,y,x-4,y-6,x+7,y+2])
+		if kind=="basket":
+			if rest:
+				_broken_rushes()
+			else:
+				for i in 9:
+					var offset := V(sin(17.*i+1.)*48.,cos(i*9.)*22.)
+					var fruit := at+offset
+					dot("a93529",fruit.x,fruit.y,8.)
+					dot("ff8c26",fruit.x-1.,fruit.y-1.,6.5)
+					dot("ffdf73",fruit.x-3.,fruit.y-3.,1.8)
+		elif rest and kind=="lamp":
+			_broken_lamp()
 		return
 	if kind=="lamp":
 		var light := intensity()
@@ -210,3 +227,29 @@ func _loose(anchor:Vector2,t:float,stretch:float,start:float) -> void:
 		var b := a+Vector2.from_angle(theta)*(stretch*.2)
 		_cord(a,b,3.5 if kind=="cargo" else 2.2)
 		a = b
+
+# Leave ragged sections of the weave and a broken rim at the impact point.
+# The scattered oranges and flying slivers are animated by the wharf.
+func _broken_rushes() -> void:
+	place(V(at.x,floor_y),0.,Vector2.ONE)
+	p("1d123797",[-55,0,42,-4,62,2,-12,6])
+	p("371433",[-49,-12,-31,-7,-29,-13,-24,-5,-17,-7,-8,-11,-11,-2,-35,3])
+	p("b94928",[-49,-12,-23,-4,-11,-6,-14,-2,-34,-1])
+	p("ffb554",[-49,-12,-23,-4,-37,-6])
+	p("53213a",[17,2,30,-11,32,-6,45,-12,38,2])
+	p("dd8647",[25,-2,47,-13,37,-4])
+	l("ab5934",[19,-3,53,1],2.6)
+	l("e89944",[-30,3,-7,-9],2.)
+
+func _broken_lamp() -> void:
+	place(V(at.x,floor_y),0.,Vector2.ONE)
+	p("100e30b9",[-48,6,-12,-1,26,-4,51,7,9,10])
+	p("29162f",[-17,-4,-12,-12,17,-1,18,3,-13,5])
+	p("6c2f37",[-16,-3,-11,-10,2,-5,8,2,-7,1])
+	p("d87843",[-12,-12,14,-2,2,-4,-14,-10])
+	p("261535",[-12,-10,-11,-6,-7,-7])
+	for i in 7:
+		var x := sin(i*18.5)*40.
+		var y := fmod(i*7.,12.)
+		p("64638d",[x,y,x-4,y-6,x+7,y+2])
+		p("dec09c",[x,y-1,x-4,y-6,x+5,y])

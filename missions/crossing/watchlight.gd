@@ -7,10 +7,9 @@ extends "res://src/ink.gd"
 @export_range(0., 5., .05) var diversion_time := 3.8
 const POST := 148.
 const BEAM_RADIUS := 119.
-const BRASS := "e39759"
-const GOLD := "ffd883"
 const Gantry = preload("res://missions/crossing/gantry.gd")
-const DARK := "140f29"
+const Ink = preload("res://src/ink.gd")
+const Instrument = preload("res://missions/crossing/art/instrument.gd")
 
 var off := false
 var locked := false
@@ -24,6 +23,9 @@ var _fallen := false
 var _shell := Vector2.ZERO
 var _alert := 0.
 var _support := Gantry.new()
+var _cone := Ink.new()
+var _links := Instrument.new()
+var _housing := Instrument.new()
 
 
 func _ready() -> void:
@@ -31,6 +33,12 @@ func _ready() -> void:
 	_support.side = side
 	_support.show_behind_parent = true
 	add_child(_support)
+	_cone.draw.connect(_beam)
+	_links.chain = true
+	_links.position = V(0, _chain_top())
+	for piece in [_cone, _links, _housing]:
+		piece.show_behind_parent = true
+		add_child(piece)
 
 
 func begin_round() -> void:
@@ -47,7 +55,7 @@ func begin_round() -> void:
 	_fallen = false
 	_support.marks.clear()
 	_support.queue_redraw()
-	queue_redraw()
+	_refresh_art()
 
 
 func _scan(t: float) -> float:
@@ -57,7 +65,7 @@ func _scan(t: float) -> float:
 func idle(t: float) -> void:
 	aim = move_toward(aim, _scan(t), maxf(0., t - _time) * 390.)
 	_time = t
-	queue_redraw()
+	_refresh_art()
 
 
 func distract(point: Vector2) -> void:
@@ -82,7 +90,7 @@ func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
 	_time = t
 	if off and (_cut < 0. or (_fallen and t - _cut > 3.)):
 		return
-	queue_redraw()
+	_refresh_art()
 	if off:
 		if _cut >= 0. and not _fallen:
 			var age := t - _cut
@@ -121,7 +129,7 @@ func resolve_shot(point: Vector2) -> String:
 		get_parent().cue.emit("blackout", position)
 		off = true
 		locked = false
-		queue_redraw()
+		_refresh_art()
 		return "lamp"
 	if _cut < 0. and absf(point.x) < 12. and point.y > _chain_top() and point.y < -34.:
 		_cut = _time
@@ -129,7 +137,7 @@ func resolve_shot(point: Vector2) -> String:
 			get_parent().cue.emit("blackout", position)
 		off = true
 		locked = false
-		queue_redraw()
+		_refresh_art()
 		return "rope"
 	if v.length() < 50.:
 		return "metal"
@@ -146,51 +154,102 @@ func resolve_shot(point: Vector2) -> String:
 	):
 		_support.marks.append(point)
 		_support.queue_redraw()
-		queue_redraw()
+		_refresh_art()
 		return "wood"
 	return ""
 
 
+func _refresh_art() -> void:
+	# The shaft runs behind the brass but in front of the post. Redraw
+	# both transient layers together so a hit extinguishes both at once.
+	_links.broken = _cut >= 0.
+	_housing.broken = off
+	_cone.queue_redraw()
+	queue_redraw()
+
+
 func _chain() -> void:
-	var loose := _cut >= 0.
 	var sway := 0.
-	if loose:
+	if _links.broken:
 		var age := maxf(0., _time - _cut)
 		sway = sin(age * 9.) * exp(-age * 2.) * .92 * side
-	draw_set_transform(V(0, _chain_top()), sway)
-	var end := 57 if loose else 89
-	draw_line(Vector2.ZERO, V(0, end), Color(DARK), 8., true)
-	for y in range(4, end - 3, 12):
-		draw_arc(V(0, y), 6., 0., TAU, 12, Color(DARK), 4., true)
-		draw_arc(V(0, y), 6., 2.2, 4.5, 6, Color(GOLD), 1.65, true)
-	draw_set_transform(Vector2.ZERO)
+	_links.rotation = sway
 
 
 func _beam() -> void:
+	if _cut >= 0.:
+		var contact := smoothstep(0., 1., _shell.y / (deck - position.y - 36.))
+		_cone.glow(
+			V(_shell.x, deck - position.y),
+			91. - 27. * contact,
+			Color(.12, .043, .14, .68 * contact),
+			.25
+		)
+	if off:
+		return
 	var length := deck - position.y
 	var x := aim
 	var w := BEAM_RADIUS
 	var pulse := .92 + .055 * sin(8. * _time + phase) + .024 * cos(18.2 * _time)
 	var color := Color("fff28d").lerp(Color("ff401f"), _alert)
 	var bright := Color("fffbd2").lerp(Color("ff7042"), _alert)
-	g(
+	_cone.g(
 		Color(color, .53),
 		Color(color, .29 * pulse),
 		[-29., 0., 29., 0., x + w, length, x - w, length]
 	)
-	g(
+	_cone.g(
 		Color(bright, .48),
 		Color(bright, .076),
 		[-23., 0., -12., 0., x - w * .49, length, x - w * .93, length]
 	)
-	g(
+	_cone.g(
 		Color(bright, .37),
 		Color(color, .05),
 		[2., 0., 13., 0., x + w * .74, length, x + .24 * w, length]
 	)
-	g(Color(bright, .35), Color(bright, .54), [21., 0., 28., 0., x + w, length, x + w - 9., length])
-	glow(V(x, length + 7.), w * 1.76, Color(color, .85 * pulse), .239)
-	glow(V(x, length + 11.), w * 1.17, Color(bright, .91 * pulse), .119)
+	_cone.g(
+		Color(bright, .35),
+		Color(bright, .54),
+		[21., 0., 28., 0., x + w, length, x + w - 9., length]
+	)
+	# The footprint flattens into an oval over the stone. Its tangent
+	# points stay on the two corners that locate the bottom of the cone.
+	_cone.g(
+		Color(color, .29 * pulse),
+		Color(color, .11 * pulse),
+		[
+			x - w,
+			length,
+			x + w,
+			length,
+			x + .86 * w,
+			length + 7.,
+			x + .46 * w,
+			length + 12.,
+			x - .47 * w,
+			length + 12.,
+			x - .89 * w,
+			length + 6.
+		]
+	)
+	_cone.p(
+		Color(bright, .48 * pulse),
+		[
+			x - .74 * w,
+			length + 8.,
+			x - .42 * w,
+			length + 7.,
+			x + .50 * w,
+			length + 8.,
+			x + .64 * w,
+			length + 9.,
+			x - .25 * w,
+			length + 11.
+		]
+	)
+	_cone.glow(V(x, length + 7.), w * 1.76, Color(color, .85 * pulse), .239)
+	_cone.glow(V(x, length + 11.), w * 1.17, Color(bright, .91 * pulse), .119)
 	# Dust is stationary in world space. The search cone reveals a slice.
 	for i in 72:
 		var k := float(i) * 5.37 + phase
@@ -199,7 +258,7 @@ func _beam() -> void:
 		var u := py / length
 		var visibility := 1. - smoothstep(.72, 1., absf(px - x * u) / lerpf(22., w, u))
 		if visibility > .05:
-			dot(
+			_cone.dot(
 				Color(bright, visibility * (.62 + .27 * cos(_time * 4.57 + k))),
 				px,
 				py,
@@ -209,50 +268,31 @@ func _beam() -> void:
 
 func _lamp() -> void:
 	var tilt := -atan2(aim, deck - position.y)
-	draw_set_transform(_shell, tilt * .42 + _spin)
-	p(DARK, [-16, -34, -12, -48, 12, -48, 16, -34])
-	box(BRASS, -17, -42, 34, 3)
-	dot(DARK, 0., 0., 46.)
-	draw_arc(Vector2.ZERO, 43., PI * .71, TAU * .928, 40, Color(BRASS), 3., true)
-	for x in [-1, 1]:
-		box("562737", x * 46 - 5, -17, 10, 34)
-		box(BRASS, x * 46 - 5, -16, 10, 3)
-		dot("ffdb83", x * 46, 0, 3.)
-	for i in 10:
-		var a := Vector2.from_angle(TAU * i / 10.) * 39.
-		dot("b66c48", a.x, a.y, 1.7)
-	dot("673040", 0., 0., 35.)
-	dot("b15d40", 0., 0., 31.5)
-	dot(DARK, 0., 0., 28.)
+	_housing.position = _shell
+	_housing.rotation = tilt * .42 + _spin
 	if off:
-		p("4e2846", [-21, -14, -10, -22, -2, -25, -5, -14, -16, -7, -14, 12, -23, 8])
-		p("833a43", [8, 5, 17, 1, 24, -8, 20, 11, 11, 19, -4, 23])
-		l("b95948", [-24, -8, -10, 1, -3, -5, 12, 5, 26, 6], 1.7)
-		l("dd8a55", [-4, -5, 3, -12, 0, -25], 1.5)
-	else:
-		var amber := Color("ffb928").lerp(Color("ff2716"), _alert)
-		glow(Vector2.ZERO, 134., Color(amber, .55))
-		glow(Vector2.ZERO, 71., Color(amber, .91))
-		dot(amber, 0., 0., 28.)
-		dot("fff2a8", 0., 0., 22.)
-		var pupil := V(aim * .028, 6.)
-		dot("fffceb", pupil.x, pupil.y, 15.)
-		draw_arc(Vector2.ZERO, 32., 3.3, 5.4, 20, Color("fff1a5"), 2., true)
-		p(Color("fff8b682"), [-86, -2, -12, -4, 96, 0, 4, 3, -10, 6])
-		glow(pupil, 45., "fffccb96")
+		return
+	# Stacked Fresnel steps concentrate the highlight as the beam swings.
+	draw_set_transform(_shell, _housing.rotation)
+	var amber := Color("ffab22").lerp(Color("ff2111"), _alert)
+	var glow_ring := Color("fff593").lerp(Color("ff8232"), _alert)
+	var pupil := V(aim * .028, 7.)
+	glow(Vector2.ZERO, 161., Color(amber, .46))
+	dot(amber, 0., 0., 31.)
+	dot(glow_ring, 0., 0., 27.)
+	dot(amber, 0., .86, 25.4)
+	dot(glow_ring, 0., 1.7, 21.)
+	dot("fffbd5", pupil.x, pupil.y, 14.)
+	draw_arc(Vector2.ZERO, 32., 3.28, 4.65, 20, Color("fff9cb"), 2., true)
+	draw_arc(Vector2.ZERO, 29., .13, 1.2, 17, Color("ffeda9"), 1.6, true)
+	p("fffad4bb", [-26, -6, -21, -15, -14, -21, 0, -24, -13, -17, -19, -9])
+	dot("fffce3", -13, -14, 2.3)
+	p("fff6a77e", [-93, 2, -6, -2, 98, 1, 7, 3, -5, 5])
+	glow(pupil, 65., "fffccb81")
+	glow(pupil, 137., "fff8a366", .085)
 	draw_set_transform(Vector2.ZERO)
 
 
 func _draw() -> void:
-	if _cut >= 0.:
-		var contact := smoothstep(0., 1., _shell.y / (deck - position.y - 36.))
-		glow(
-			V(_shell.x, deck - position.y),
-			91. - 27. * contact,
-			Color(.12, .043, .14, .68 * contact),
-			.25
-		)
 	_chain()
-	if not off:
-		_beam()
 	_lamp()

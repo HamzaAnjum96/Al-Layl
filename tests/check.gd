@@ -36,6 +36,7 @@ func run() -> void:
 	test_ammo()
 	test_trap()
 	test_props()
+	test_art()
 	test_boat()
 	test_missions()
 	test_workshop()
@@ -603,3 +604,47 @@ func test_cutoff() -> void:
 	check(not trial.ready_to_fire(), "No extra shot while waiting on physics")
 	trial.advance(2., true)
 	check(trial.outcome.id == "timeout", "A stuck prop cannot stop the clock forever")
+
+
+# Silhouettes matter at both ends of the zoom dial. A wardrobe rebuild
+# must also update the bit mask used for shots on Android.
+func test_art() -> void:
+	var source := Image.new()
+	var png := FileAccess.get_file_as_bytes("res://src/rig/wardrobe.png")
+	check(source.load_png_from_buffer(png) == OK, "Load the wardrobe atlas")
+	var mask := BitMap.new()
+	mask.create_from_image_alpha(source, .2)
+	var packed := preload("res://src/rig/wardrobe.res")
+	check(
+		mask.get_size() == packed.get_size()
+		and mask.convert_to_image().get_data() == packed.convert_to_image().get_data(),
+		"Picking mask agrees with all five costumes"
+	)
+
+	var pot := preload("res://src/props/pot.tscn").instantiate()
+	pot.position = Vector2(165, 420)
+	pot.scale = Vector2(1.12, 1.12)
+	for side in [-1., 1.]:
+		vessel_point(pot, Vector2(side * 31, -67), true)
+		vessel_point(pot, Vector2(side * 21, -70), false)
+		vessel_point(pot, Vector2(side * 2, -1), true)
+	pot.glaze = 1
+	vessel_point(pot, Vector2(31, -67), false)
+	vessel_point(pot, Vector2(26, -41), true)
+	vessel_point(pot, Vector2(4, -94), false)
+	pot.urn = true
+	vessel_point(pot, Vector2(29, -48), true)
+	vessel_point(pot, Vector2(0, -96), true)
+	vessel_point(pot, Vector2(20, -84), true)
+	vessel_point(pot, Vector2(20, -93), false)
+	pot.free()
+
+
+func vessel_point(pot, local: Vector2, solid: bool) -> void:
+	var point: Vector2 = pot.transform * local
+	var expected := "pot" if solid else ""
+	check(
+		pot.strike(point) == expected and pot.strike(point) == "",
+		"Breakable pottery silhouette at %s, solid %s" % [local, solid]
+	)
+	pot.reset()

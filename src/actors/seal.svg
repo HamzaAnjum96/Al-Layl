@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="368" height="232" viewBox="-23 -14 46 29">
+  <!-- The seal is the only red object on this sheet. Keep it solid at 1x. -->
+  <defs>
+    <linearGradient id="flap" x2=".18" y2="1">
+      <stop stop-color="#fffef4"/>
+      <stop offset="1" stop-color="#ffe6ac"/>
+    </linearGradient>
+    <linearGradient id="back" x2=".8" y2=".4">
+      <stop stop-color="#ffdfa2"/>
+      <stop offset="1" stop-color="#f5b86b"/>
+    </linearGradient>
+    <linearGradient id="wax" x2=".5" y2="1">
+      <stop stop-color="#ff472c"/>
+      <stop offset="1" stop-color="#ad082c"/>
+    </linearGradient>
+  </defs>
+  <path fill="#301431" d="M-22-12L22-13L22.6 13L-22 14Z"/>
+  <path fill="url(#back)" d="M-22-13L22-13L22 12L-22 13Z"/>
+  <path fill="#fff1ce" d="M-22-9L-8 0L-22 11ZM22-10L22 10L7 0Z"/>
+  <path fill="#c68252" d="M-22 12L.5-5L22 11L.5-2Z"/>
+  <path fill="url(#flap)" d="M-22 13L0-3L22 12Z"/>
+  <path fill="#db914e" d="M-19 12L-9 11.4L-14 11.1ZM18 11.25L9 10.9L16 10.7Z"/>
+  <path fill="#b45e3f" d="M-22-13L0 7L22-12L22-13Z"/>
+  <path fill="#e5a366" d="M-22-13L0 4L22-13Z"/>
+  <path fill="url(#flap)" d="M-22-13L-1.5 2L.7 2L22-13Z"/>
+  <path fill="#eeb16d" d="M-18-12L-8-6L-14-11L-5-12ZM17-12L7-6L14-11L4-12Z"/>
+  <path fill="#70132a" d="M-6 .3Q-6-5-1-5L3-4Q8-2 6 3L4 6Q-1 9-4 5L-6 3Z"/>
+  <path fill="url(#wax)" d="M-6 0Q-7-4-2-5L0-6Q4-6 5-3Q7-1 5 3Q4 6 2 5.5L-1 6Q-5 6-5 3L-6 2Z"/>
+  <circle fill="#9e092b" r="4.5"/>
+  <circle fill="#d9122b" r="4.1" cy=".25"/>
+  <path fill="#ffbe65" d="M-4-2Q-2-5 2-4Q-1-4-4-2M3-5L4-4L5-2Z"/>
+  <path fill="#ff913e" d="M0-3.5L1-1.2L3-1.5L2 .1L3 2L.9 1.7L0 3.6L-1 1.7L-3 2L-2 .1L-3-1.5L-1-1.2Z"/>
+  <path fill="#af0a31" d="M0-2L1.5 .1L0 2L-1.5 .1Z"/>
+  <path fill="#fff0b4" d="M-3-4.7L-1-5.4L.3-5.4L-2-4.7Z"/>
+</svg>

@@ -5,7 +5,7 @@ extends Node2D
 const Plate = preload("res://missions/crossing/art/citadel.gd")
 const Dust = preload("res://missions/crossing/art/sirocco.gd")
 const Sunset = preload("res://missions/crossing/art/sun.gdshader")
-const Paper = preload("res://missions/crossing/art/paper.gdshader")
+const Paper = preload("res://src/paper.gdshader")
 var _sun: Node2D
 var _ridges: Plate
 var _horizon: Plate

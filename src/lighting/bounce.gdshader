@@ -24,8 +24,8 @@ void fragment() {
 	float bounce = source.z*(1.0-smoothstep(.0,.78,h));
 	float light = warmth * (.2+.8*flank);
 	vec2 ray = dx*side - dy*(.85-bounce);
-	float hot = 1.0-texture(TEXTURE, UV + ray*2.5).a;
-	float cool = 1.0-texture(TEXTURE, UV - dx*.94 - dy*1.65).a;
+	float hot = 1.0-texture(TEXTURE, UV + ray*1.8).a;
+	float cool = 1.0-texture(TEXTURE, UV - dx*.75 - dy*1.24).a;
 	vec3 base = COLOR.rgb;
 	// Keep dark skin in silhouette and let paper-white linen take a tint.
 	float value = dot(base,vec3(.24,.58,.18));
@@ -34,8 +34,8 @@ void fragment() {
 	vec3 sky = vec3(.36,.48,1.);
 	vec3 direct = base * mix(vec3(.86,.90,1.02), vec3(1.09,.97,.84), light);
 	direct += amber * (light*.19 + .18*bounce) * (.18+.82*fabric);
-	direct += sky * cool*(.095 + .18*h)*(1.0 - .64*light);
-	direct += vec3(1.,.59,.24)*hot*(light*.61 + .11*bounce);
+	direct += sky * cool*(.055 + .127*h)*(1.0 - .64*light);
+	direct += vec3(1.,.59,.24)*hot*(light*.51 + .11*bounce);
 	COLOR.rgb = direct*mix(vec3(.44,.45,.71),vec3(1.0),source.w);
 	if(stage.x>=exit_jamb) discard;
 }

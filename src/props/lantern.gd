@@ -52,7 +52,7 @@ func setup(loads: Array, windows: Array, jars: Array) -> void:
 		var rim := preload("res://src/ink.gd").new()
 		rim.name = "RimLight"
 		rim.material = _add
-		rim.draw.connect(_glaze.bind(rim))
+		rim.draw.connect(_glaze.bind(rim, jar))
 		if jar.position.x < nearest.position.x:
 			rim.scale.x = -1.
 		jar.add_child(rim)
@@ -76,10 +76,20 @@ func _reflection(layer) -> void:
 	layer.glow(V(-20, -31), 11., "ffa33c7b", .6)
 
 
-func _glaze(layer) -> void:
-	layer.p("ff9932aa", [-18, -90, 14, -90, 1, -87, -18, -87])
-	layer.p("ff7c2bae", [-27, -42, -27, -53, -23, -61, -11, -72, -8, -72, -21, -56])
-	layer.p("ff883157", [-27, -44, -26, -51, -19, -58, -24, -41, -17, -2])
+# Shape the additive highlight to the profile instead of masking details
+# such as the open handle, lip and lid. Patches face the nearest emitter.
+func _glaze(layer, jar) -> void:
+	if jar.urn:
+		layer.p("ff9932aa", [-22,-86,10,-86,-22,-84])
+		layer.p("ff7c2ba0", [-32,-44,-32,-54,-26,-66,-14,-76,-9,-76,-22,-62])
+	else:
+		layer.p("ff9932aa", [-17,-90,14,-90,1,-88,-17,-87])
+		if jar.glaze:
+			layer.p("ff8c3585", [-29,-34,-28,-49,-23,-61,-11,-72,-9,-72,-20,-56])
+			layer.p("ff883149", [-29,-34,-28,-49,-23,-38,-20,-14,-23,-16])
+		else:
+			layer.p("ff7c2ba0", [-27,-42,-27,-53,-23,-61,-11,-72,-8,-72,-21,-56])
+			layer.p("ff993297", [-18,-80,-21,-81,-31,-77,-34,-68,-29,-75])
 	layer.glow(V(-20, -59), 39., "ff741c4f", 1.43)
 	layer.glow(V(-14, -88), 19., "ff9e2c7c", .43)
 

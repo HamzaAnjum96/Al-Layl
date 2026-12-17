@@ -1,16 +1,36 @@
-extends Node2D
-## Screen-space silhouettes. The fronds move as individual cutouts and the
-## smoke separates from the moving barrel at the moment of the shot.
-const INK := Color("090b24")
-const NIGHT := Color("0d1031")
-const BLUE := Color("171a42")
-const BLACK := Color("070818")
-const STEEL := Color("161632")
-const EDGE := Color("343055")
-const COPPER := Color("cc6a51")
-const CROWN := Vector2(69, 102)
-const TIP := Vector2(413, -1)
-var raise := 0.
+extends "res://src/ink.gd"
+## Each foreground layer is a cached batch of cut-paper shapes. Move the
+## cutouts as units. Only the short-lived muzzle flash needs new geometry.
+class Cutout extends "res://src/batch/plane.gd":
+	var illustrate: Callable
+
+	func _paint_plane() -> void:
+		illustrate.call(self)
+
+	func oval(c: String, x: float, y: float, rx: float, ry: float) -> void:
+		var poly := PackedVector2Array()
+		for i in 36:
+			poly.append(Vector2(x,y) + Vector2(rx,ry) * Vector2.from_angle(TAU*i/36.))
+		fill_shape(poly, Color(c))
+
+const CROWN := Vector2(65,101)
+const TIP := Vector2(413,-1)
+const INK := "090a20"
+const BLACK := "060619"
+enum {MOON, RAIN, SUN}
+var _sky := MOON
+var _trunk: Cutout
+var _high: Cutout
+var _middle: Cutout
+var _low: Cutout
+var _barrel: Cutout
+var _optic: Cutout
+var _glint: Cutout
+var raise := 0.:
+	set(value):
+		if raise == value: return
+		raise = value
+		if is_node_ready(): _pose_rifle()
 var _clock := 0.
 var _aim := Vector2.ZERO
 var _kick := 0.
@@ -30,7 +50,34 @@ func _init() -> void:
 	_glow.fill_from = Vector2(.5,.5)
 	_glow.fill_to = Vector2(1.,.5)
 
+func _cutout(illustration: Callable) -> Cutout:
+	var piece := Cutout.new()
+	piece.illustrate = illustration
+	piece.show_behind_parent = true
+	add_child(piece)
+	return piece
+
+func _ready() -> void:
+	_trunk = _cutout(_draw_trunk)
+	_high = _cutout(_draw_high)
+	_high.scale = Vector2(.81, .84)
+	_middle = _cutout(_draw_middle)
+	_middle.scale = Vector2(.846, 1.01)
+	_low = _cutout(_draw_low)
+	_barrel = _cutout(_draw_barrel)
+	_optic = _cutout(_draw_optic)
+	_glint = _cutout(_draw_glint)
+
 func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
+	var scene := get_parent()
+	var light := MOON
+	if scene and "contract" in scene and scene.contract:
+		light = SUN if scene.contract.motif == "sun" else (RAIN if scene.stage.rain else MOON)
+	if light != _sky:
+		_sky = light
+		for piece in get_children():
+			piece.queue_redraw()
+	var previous := _clock - _shot
 	if time < _clock:
 		_shot = -10.
 	if kick > _kick + .14 and zoom < 1.29:
@@ -42,65 +89,82 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	_focus = smoothstep(1.,1.3,zoom)
 	visible = _focus < 1.
 	modulate.a = 1. - _focus
-	if visible:
+	if previous <= 1.16 or _clock - _shot <= 1.16:
 		queue_redraw()
+	if visible:
+		_pose_palm()
+		_pose_rifle()
 
-func _p(c:Color, xy:Array) -> void:
-	var path := PackedVector2Array()
-	path.resize(xy.size() >> 1)
-	for i in path.size():
-		path[i] = Vector2(xy[i*2],xy[i*2+1])
-	draw_colored_polygon(path,c)
-
-func _oval(c:Color, centre:Vector2, size:Vector2) -> void:
-	var path := PackedVector2Array()
-	for i in 24:
-		path.append(centre + size * Vector2.from_angle(TAU*i/24.))
-	draw_colored_polygon(path,c)
-
-func _palm() -> void:
-	var wind := sin(_clock*.91)*.66 + sin(_clock*2.32)*.21 + sin(_clock*.31)*.45
+func _pose_palm() -> void:
+	var gust := sin(_clock*.91)*.66 + sin(_clock*2.32)*.21 + sin(_clock*.31)*.45
 	var shift := Vector2(-13.*_aim.x,-7.*_aim.y) - Vector2(90,112)*_focus
 	var base := CROWN + shift
-	draw_set_transform(shift)
-	# The irregular wedges on the trunk catch the blue light above the quay.
-	_p(INK,[-83,719,-71,526,-48,408,-36,350,-11,239,20,158,61,86,97,101,
-		72,153,69,170,57,185,42,236,40,262,31,297,18,374,12,450,2,538,-5,643,-25,724])
-	_p(NIGHT,[-10,333,-8,262,24,162,55,107,79,101,44,187,25,272])
-	for i in 10:
-		var h := 126.+i*(28.+2.3*i)
-		var x := 93.-105.*(1.-exp((110.-h)*.005))
+	_trunk.position = shift
+	_high.position = base
+	_high.rotation = -.026*gust
+	_middle.position = base
+	_middle.rotation = .032*sin(_clock*1.28-.4) + .018*gust
+	_low.position = base
+	_low.rotation = .074 + .049*gust + .021*sin(_clock*1.76)
+
+func _draw_trunk(a: Cutout) -> void:
+	var side := "29112c" if _sky == SUN else "101336"
+	var rim := "9e3c3f" if _sky == SUN else "464064"
+	a.p(INK,[-80,720,-52,355,-14,220,51,86,96,101,70,158,67,172,55,185,40,236,40,262,
+		31,297,18,374,12,450,2,538,-5,643,-25,724])
+	a.p(side,[-25,373,-8,246,41,135,81,101,26,245,-2,335])
+	for i in 9:
+		var y := 126.+i*(28.+2.3*i)
+		var x := 93.-105.*(1.-exp((110.-y)*.005))
 		var w := 41.+i*1.3
-		_p(INK,[x-w,h+6,x+2,h-8,x-12,h+25,x-w,h+24])
-		_p(BLUE,[x-w,h+6,x+2,h-8,x-4,h+1])
-	draw_set_transform(base,.031*wind)
-	_p(NIGHT,[-11,4,-90,-43,-105,-113,-47,-63,2,-3, -16,-49,21,-101,
-		14,-61,67,-122,52,-67,39,-54,52,-55,14,0])
-	_p(INK,[-90,-19,-64,-21,-79,-35,-19,-16,3,11,-59,8,-45,1,-112,8])
-	_p(INK,[0,-10,-48,9,-72,34,-52,30,-98,78,-103,140,-67,89,-64,107,
-		-38,64,-34,84,-15,42,17,12])
-	# Three overlapping fans, each with its own arc, notches and gust timing.
-	draw_set_transform(base,-.018*wind)
-	_p(NIGHT,[-2,16,33,-39,90,-91,175,-127,137,-103,216,-117,298,-112,
-		229,-106,258,-99,185,-90,199,-81,133,-66,141,-62,88,-35,37,7])
-	_p(INK,[0,-2,43,-40,79,-54,115,-78,110,-64,167,-95,215,-93,204,-84,
-		254,-84,305,-71,271,-72,306,-54,361,-8,311,-27,325,-6,267,-36,
-		281,-17,239,-38,248,-21,191,-38,200,-27,153,-33,171,-24,85,-13,6,19])
-	_p(BLUE,[12,3,78,-32,187,-56,132,-36])
-	draw_set_transform(base,-.157+.032*sin(_clock*1.28-.4)+.018*wind,Vector2(.747,.674))
-	_p(NIGHT,[-6,7,53,-11,133,-9,170,5,207,12,249,39,218,28,261,54,
-		293,91,337,166,254,86,276,130,214,72,236,119,184,60,201,96,157,57,
-		145,47,141,58,105,36,42,22,2,27])
-	_p(INK,[6,9,87,1,169,19,223,42,281,91,337,166,254,86,276,130,214,72,
-		236,119,184,60,201,96,157,57,143,45,141,58,105,36,42,22,2,27])
-	_p(BLUE,[18,7,91,1,152,16,88,9])
-	draw_set_transform(base,.049*wind+.021*sin(_clock*1.76),Vector2(.921,.835))
-	_p(INK,[0,-1,39,7,82,27,112,56,136,95,107,72,153,128,179,188,108,112,126,160,
-		90,106,101,143,69,91,76,118,47,84,38,53,33,74,16,39,8,20,-20,14])
-	_p(NIGHT,[8,8,47,15,118,85,46,27])
-	draw_set_transform(base,-.09+.043*sin(_clock*1.56+.27))
-	_p(INK,[7,6,69,25,106,51,94,38,149,67,217,126,150,88,161,105,127,73,
-		136,89,88,54,105,73,61,39,74,54])
+		a.p(INK,[x-w,y+6,x+2,y-8,x-12,y+25,x-w,y+24])
+		a.p(side,[x-w,y+9,x+2,y-8,x-18,y+7])
+		a.p(rim,[x-20,y-1,x+2,y-8,x-1,y-3,x-12,y+11,x-6,y-3])
+	# Shadowed tufts close to the stem, behind the three swaying fans.
+	a.p(INK,[-72,49,-11,58,65,100,41,59,94,4,85,41,144,-24,100,70,69,110,48,135,
+		23,175,23,156,-13,203,1,153,-30,160,31,118,-27,121,-6,114,-60,109,29,96])
+
+func _draw_high(a: Cutout) -> void:
+	var edge := "40142a" if _sky == SUN else "161841"
+	var rim := ["464377","3e5d76","832438"][_sky] as String
+	a.p(INK,[-8,5,17,-28,78,-87,185,-119,134,-95,226,-115,308,-111,
+		221,-101,247,-96,152,-77,183,-76,115,-54,125,-56,33,-5])
+	a.p(INK,[-3,-5,35,-29,76,-46,50,-28,123,-58,185,-65,158,-55,211,-60,266,-43,
+		237,-43,274,-29,311,-7,255,-25,276,-9,224,-22,251,-1,180,-18,200,-2,126,-10,
+		160,1,69,-3,32,1,9,17])
+	a.p(edge,[6,-2,89,-28,134,-34,183,-32,139,-29,66,-12])
+	# Wide sickle, split into longer strokes towards the tip.
+	a.p(INK,[0,0,48,-15,93,-18,70,-13,127,-20,183,-11,161,-7,207,0,253,20,
+		229,15,262,36,281,56,297,81,258,53,245,48,257,64,196,33,217,52,159,25,
+		177,40,116,14,126,25,70,6,12,8])
+	a.p(edge,[20,-4,79,-10,143,-9,173,-2,124,-5,74,-2])
+	a.p(edge,[91,-2,169,8,212,22,158,9])
+	a.p(rim,[231,16,253,20,243,15,225,10])
+	a.p(rim,[262,36,281,56,294,76,280,59])
+
+func _draw_middle(a: Cutout) -> void:
+	var tone := "31102b" if _sky == SUN else "181a43"
+	var rim := "762039" if _sky == SUN else "31335a"
+	a.p(INK,[1,-4,53,9,115,26,98,16,140,29,174,47,166,37,211,66,246,106,
+		210,81,225,95,178,67,194,88,151,61,167,80,119,51,136,65,84,34,94,44,
+		55,23,61,32,17,14,-1,20])
+	a.p(tone,[30,9,73,17,110,30,157,55,85,25])
+	a.p(rim,[169,42,201,61,216,74,197,60])
+
+func _draw_low(a: Cutout) -> void:
+	var tone := "32102b" if _sky == SUN else "14173e"
+	var rim := "853338" if _sky == SUN else "34335a"
+	a.p(INK,[-4,-2,29,8,48,22,35,12,72,34,108,64,99,52,137,85,163,136,145,115,
+		158,148,137,127,112,94,119,118,98,95,87,77,99,109,65,71,68,91,42,48,
+		43,63,18,32,15,51,-5,19])
+	a.p(tone,[6,4,48,30,83,59,104,82,80,63,43,36])
+	a.p(rim,[128,110,139,126,155,145,143,129])
+	a.p(INK,[-4,2,21,25,40,62,35,54,45,87,40,79,38,113,31,83,24,95,20,71,8,85,7,54,-2,67,-9,35,-15,47,-12,14])
+	a.p(tone,[3,22,24,51,34,83,22,61])
+	if _sky != SUN:
+		# The harbor lamp just grazes the downward-facing tips.
+		a.p("67405c",[23,91,21,76,25,85])
+		a.p("835063",[31,84,38,113,39,104])
 
 func _stock() -> Vector2:
 	return Vector2(286.+_aim.x*20.-_kick*29.,892.+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus+207.*(1.-raise))
@@ -108,50 +172,123 @@ func _stock() -> Vector2:
 func _pitch() -> float:
 	return -.137 + _aim.y*.045 - _kick*.109 + .003*sin(_clock*1.97) + _focus*.149
 
-func _rifle() -> void:
-	draw_set_transform(_stock(),_pitch())
-	# A solid shape with just enough cold metal along the lit edge.
-	_p(BLACK,[-105,11,-45,-16,19,-25,105,-25,217,-15,241,-10,244,8,
-		218,18,87,31,31,85,-197,95])
-	_p(STEEL,[-45,-16,19,-25,105,-25,217,-15,157,-15,94,-18,9,-18])
-	_p(INK,[51,-18,112,-16,243,-6,209,4,65,2])
-	_p(EDGE,[30,-24,101,-25,157,-20,59,-22])
-	_p(BLACK,[181,-12,396,-10,396,9,178,12])
-	_p(STEEL,[183,-11,395,-10,392,-5,211,-5])
-	_p(EDGE,[179,-12,393,-10,390,-8,216,-10])
-	_p(COPPER,[301,-10,369,-10,389,-9,332,-9])
-	_p(BLACK,[384,-13,406,-13,412,-8,412,8,407,12,384,12])
-	_oval(BLACK,Vector2(408,0),Vector2(6,11))
-	_p(STEEL,[384,-13,405,-13,410,-8,383,-8])
-	_p(EDGE,[384,-13,404,-13,406,-11,386,-11])
-	_p(COPPER,[401,-13,406,-13,409,-10])
-	# Mounts are closer to the viewer than the long flat-cut fore-end.
-	_p(BLACK,[11,-26,21,-34,132,-34,149,-26,148,-16,9,-20])
-	_p(STEEL,[23,-33,134,-33,139,-30,27,-29])
-	for x in [41,112]:
-		_p(BLACK,[x,-72,x+18,-72,x+18,-39,x+25,-30,x-7,-30,x,-39])
-		_p(STEEL,[x,-58,x+4,-54,x+3,-35,x,-38])
-	# The lens tube has a gentler slope than the barrel in perspective.
-	draw_set_transform(_stock() + Vector2(0,-75).rotated(_pitch()),_pitch()+.103)
-	_p(BLACK,[0,-16,160,-14,185,-24,211,-24,211,25,181,25,153,16,0,17])
-	_oval(BLACK,Vector2(210,0),Vector2(12,24))
-	_p(STEEL,[35,-16,157,-14,186,-24,211,-24,218,-19,185,-18,151,-10,42,-11])
-	_p(EDGE,[156,-14,186,-24,209,-24,185,-22])
-	_p(COPPER,[179,-22,186,-24,203,-24,188,-23])
-	_p(BLACK,[71,-24,103,-24,103,-10,71,-10])
-	_p(BLACK,[66,-29,107,-29,107,-19,66,-19])
-	_p(STEEL,[66,-29,107,-29,103,-26,66,-26])
-	_oval(INK,Vector2(85,1),Vector2(17,18))
-	_oval(BLACK,Vector2(82,2),Vector2(14,15))
-	_p(BLACK,[-30,-35,41,-35,58,-16,49,25,29,36,-30,36])
-	_p(INK,[-29,-35,38,-35,49,-21,31,35,-30,36])
-	_p(STEEL,[-29,-35,39,-35,44,-29,-14,-21])
-	_p(EDGE,[-29,-35,38,-35,44,-29,36,-33,-24,-30])
-	_oval(BLACK,Vector2(-29,0),Vector2(27,36))
-	_oval(NIGHT,Vector2(-30,0),Vector2(22,30))
-	_oval(INK,Vector2(-28,2),Vector2(20,28))
-	_p(BLUE,[-47,-15,-40,-24,-25,-28,-39,-21])
-	_p(EDGE,[-50,5,-47,-11,-45,-14])
+func _pose_rifle() -> void:
+	var up := raise > 0.
+	_barrel.visible = up
+	_optic.visible = up
+	_glint.visible = up
+	if not up: return
+	var angle := _pitch()
+	_barrel.position = _stock()
+	_barrel.rotation = angle
+	_optic.position = _barrel.position + Vector2(0,-75).rotated(angle)
+	_optic.rotation = angle+.103
+	# The small coating reflection slides over the glass as the eye moves.
+	var shift := Vector2(-2.6*_aim.x, 3.*_aim.y + sin(_clock*1.62) + 2.*_kick)
+	_glint.position = _optic.position + shift.rotated(_optic.rotation)
+	_glint.rotation = _optic.rotation
+	_glint.modulate.a = .73+.14*sin(_clock*.97) + .12*_aim.x
+
+func _draw_barrel(a: Cutout) -> void:
+	var metal := ["605f94","396073","733648"][_sky] as String
+	var rim := ["a28dc0","7bb8ad","ff995d"][_sky] as String
+	var wood := "471832" if _sky == SUN else "311b41"
+	# Blued metal with two clean, uninterrupted bands of reflected skyline.
+	a.p(BLACK,[177,-12,396,-9,396,9,178,12])
+	a.p("161831",[181,-11,395,-9,384,-4,187,-3])
+	a.p(metal,[190,-12,395,-10,380,-8,223,-9])
+	a.p(rim,[257,-11,376,-10,351,-9])
+	a.p(BLACK,[368,-12,377,-12,377,11,368,11])
+	a.p(metal,[368,-12,376,-12,376,-8,367,-7])
+	a.p(BLACK,[383,-13,405,-13,411,-10,413,1,409,11,406,13,383,13])
+	a.p(metal,[383,-13,405,-13,409,-10,393,-10,382,-7])
+	a.p(rim,[400,-13,405,-13,409,-10,404,-11])
+	a.p("20203d",[387,-5,404,-7,406,-5,391,-2])
+	a.p("7d433f",[386,-11,388,-11,387,10,385,8])
+	# Raised cheek, low walnut fore-end and a sliver of polished brass.
+	a.p(BLACK,[-110,11,-45,-16,19,-25,119,-25,187,-16,246,-15,250,-11,
+		244,8,220,18,87,31,31,85,-197,95])
+	a.g(wood,INK,[-93,7,-45,-15,-2,-20,128,-20,192,-9,246,-12,237,-6,99,-1,38,2,-34,1])
+	a.p(metal,[-43,-16,-1,-21,30,-20,-13,-18])
+	a.p("0a0a21",[69,-23,125,-19,235,-13,176,-9,73,-13])
+	a.p("7d433f",[138,-16,241,-14,214,-12])
+	a.p("d67946",[231,-15,246,-15,241,-13])
+	a.p(BLACK,[18,-24,30,-35,130,-35,148,-31,153,-22,30,-18])
+	a.p(metal,[28,-33,134,-34,145,-31,90,-30])
+	a.p(rim,[126,-34,134,-34,145,-31,137,-32])
+	a.p("292349",[47,-26,136,-28,136,-26,72,-23])
+	a.p("151632",[24,-12,52,-15,133,-12,108,-6,58,-4])
+	for x in [40,119]:
+		a.p(BLACK,[x,-70,x+18,-69,x+18,-40,x+25,-33,x-6,-33,x,-40])
+		a.p(metal,[x+13,-53,x+17,-58,x+17,-41,x+21,-36,x+13,-39])
+		a.p(INK,[x-6,-40,x+22,-41,x+22,-34,x-5,-34])
+		a.p(metal,[x+1,-40,x+20,-41,x+22,-39,x+8,-38])
+		a.oval("363155",x+3,-37,2,2)
+		a.oval("18132f",x+3,-36,1,1)
+
+func _draw_optic(a: Cutout) -> void:
+	var steel := ["292d56","193450","391835"][_sky] as String
+	var edge := ["646895","487588","8a3840"][_sky] as String
+	var rim := ["9b95c4","99dcd3","ffb36b"][_sky] as String
+	# The objective narrows into a shallow conical shoulder.
+	a.p(BLACK,[0,-16,147,-15,180,-24,208,-24,208,25,181,25,148,16,0,17])
+	a.oval(BLACK,208,0,11,24)
+	a.p(steel,[35,-16,147,-15,180,-24,208,-24,216,-18,183,-14,153,-6,43,-5])
+	a.p(edge,[35,-16,147,-15,180,-24,208,-24,185,-21,149,-12,42,-12])
+	a.p(rim,[136,-15,148,-15,180,-24,162,-17,151,-14])
+	a.p(INK,[151,3,181,-1,206,-3,203,15,183,17])
+	a.p(BLACK,[193,-24,200,-24,196,-10,196,8,201,25,195,25,190,7,190,-9])
+	a.p("a25a40",[194,-24,197,-24,194,-12,193,4,195,17,192,9,191,-8])
+	a.p("ffc271",[194,-24,197,-24,195,-17,192,-16])
+	# Fine focus rings and knurled turret. Keep the far side in deep shadow.
+	for x in [51,117]:
+		a.p(BLACK,[x,-19,x+20,-19,x+17,-8,x+17,9,x+20,19,x,19,x-3,7,x-3,-8])
+		a.p(steel,[x,-19,x+19,-19,x+17,-10,x-2,-7])
+		a.p(edge,[x,-19,x+19,-19,x+19,-16,x,-15])
+		a.p(rim,[x+11,-19,x+19,-19,x+19,-17])
+	a.box(BLACK,74,-26,30,19)
+	a.box(BLACK,69,-31,40,11)
+	a.p(steel,[69,-29,109,-30,109,-24,69,-23])
+	a.p(edge,[69,-31,109,-31,109,-29,69,-28])
+	for j in 5: a.box(BLACK,73+6*j,-29,2,6)
+	a.p(rim,[98,-31,108,-31,108,-29,103,-29])
+	a.oval(INK,89,1,19,19)
+	a.oval(steel,85,1,17,18)
+	a.oval(BLACK,83,2,16,17)
+	a.oval(steel,83,2,11,12)
+	a.oval(INK,82,3,10,11)
+	a.star("aa6248",82,3,6.)
+	a.oval(BLACK,82,3,2.8,2.8)
+	# Flared hood around the eyepiece.
+	a.p(BLACK,[-30,-35,32,-35,59,-14,53,20,28,36,-30,36])
+	a.p(INK,[-29,-34,33,-34,46,-22,31,35,-30,36])
+	a.p(steel,[-29,-35,33,-35,43,-26,19,-24,-1,-15])
+	a.p(edge,[-29,-35,33,-35,42,-27,32,-32,-16,-29])
+	a.p(rim,[9,-35,33,-35,37,-31,31,-33])
+	a.p(BLACK,[10,-35,20,-35,12,-21,9,-1,13,22,20,36,10,36,3,23,-1,-1,2,-21])
+	a.p("99553e",[14,-35,17,-35,11,-25,6,-5,7,12,4,5,4,-12,9,-28])
+	a.p("ffc271",[14,-35,18,-35,14,-29,10,-28])
+	a.oval(BLACK,-29,0,28,37)
+	a.oval(edge,-29,-1,25,34)
+	a.oval(BLACK,-30,0,25,33)
+	a.oval(steel,-30,0,21,29)
+	a.oval("0b0d27",-31,1,19,26)
+	# The horizon repeats in the dark glass, with one amber slit below it.
+	var glass := ["334373","1e5b69","9a3c42"][_sky] as String
+	a.g("11132d",glass,[-49,-6,-46,-14,-41,-20,-35,-24,-29,-25,-23,-23,-18,-19,-14,-14,
+		-12,-5,-13,2,-24,5,-45,11,-49,8])
+	a.p(INK,[-49,6,-39,5,-39,0,-34,-1,-34,-9,-32,-13,-30,-10,-30,2,-26,2,
+		-26,-3,-19,-4,-19,1,-13,-1,-15,10,-43,13])
+	a.p("965041",[-43,12,-29,7,-14,4,-30,10,-20,11,-33,12,-29,13,-41,15])
+	a.p("ffae60",[-27,7,-15,4,-23,7])
+	a.p(steel,[-47,14,-36,23,-29,26,-22,24,-27,27,-35,27,-41,23])
+	a.p(rim,[-53,-11,-48,-22,-43,-28,-49,-18])
+
+func _draw_glint(a: Cutout) -> void:
+	var accent := "ffc077" if _sky == SUN else "9ae7d7"
+	a.p(accent,[-46,-5,-42,-14,-34,-20,-29,-20,-40,-11])
+	a.p(accent,[-39,-10,-32,-15,-34,-12])
+	a.oval("fff9d8",-40,-14,1.9,1.9)
 
 func _blast() -> void:
 	var age := _clock-_shot
@@ -159,19 +296,26 @@ func _blast() -> void:
 		return
 	if age < .12:
 		var hot := 1.-age/.12
+		# Reflect the flare along the top plane and briefly in the viewer's glass.
+		draw_set_transform(_barrel.position, _barrel.rotation)
+		var flash := Color(1.,.54,.20,hot)
+		p(flash,[218,-14,382,-11,408,-13,411,-4,395,-7,285,-9])
+		draw_set_transform(_optic.position, _optic.rotation)
+		p(flash,[157,-13,184,-18,212,-21,218,-10,216,-6,192,-12])
+		p(flash,[-44,14,-27,6,-14,5,-23,14])
 		var muzzle := _stock()+TIP.rotated(_pitch())
 		draw_set_transform(muzzle,_pitch(),Vector2.ONE*(.4+.6*hot))
 		draw_texture_rect(_glow,Rect2(-87,-125,277,250),false,Color(1,1,1,hot))
-		_p(Color("ff8128"),[-4,6,3,1,-15,-48,31,-15,127,-47,66,-11,163,0,50,13,100,38,19,18,4,38])
-		_p(Color("fff39b"),[1,-7,19,-5,83,-27,52,-5,111,1,26,9,5,21])
-		_p(Color("fff8df"),[0,-5,52,1,0,6])
+		p(Color("ff8128"),[-4,6,3,1,-15,-48,31,-15,127,-47,66,-11,163,0,50,13,100,38,19,18,4,38])
+		p(Color("fff39b"),[1,-7,19,-5,83,-27,52,-5,111,1,26,9,5,21])
+		p(Color("fff8df"),[0,-5,52,1,0,6])
 	var u := age/1.16
 	var fade := smoothstep(.01,.18,u)*(1.-smoothstep(.22,1.,u))
 	var shift := Vector2(-126.*u*u, -115.*u)
 	draw_set_transform(_smoke+shift, .34*sin(5.*u), Vector2.ONE*(.49+u*1.18))
-	_p(Color(.92,.72,.75,.235*fade),[-15,17,12,4,16,-14,51,-36,16,-4,21,6,2,17,-36,22])
-	_p(Color(.99,.78,.74,.206*fade),[23,-25,62,-38,84,-64,76,-43,54,-34])
-	_p(Color(1.,.76,.59,.11*fade),[-26,25,-8,-2,9,-3,30,-39,71,-66,40,-34,33,-4])
+	p(Color(.92,.72,.75,.235*fade),[-15,17,12,4,16,-14,51,-36,16,-4,21,6,2,17,-36,22])
+	p(Color(.99,.78,.74,.206*fade),[23,-25,62,-38,84,-64,76,-43,54,-34])
+	p(Color(1.,.76,.59,.11*fade),[-26,25,-8,-2,9,-3,30,-39,71,-66,40,-34,33,-4])
 	if age > .01 and age < .35:
 		var a := age/.35
 		draw_set_transform(_smoke)
@@ -181,7 +325,5 @@ func _blast() -> void:
 			draw_line(tip,tip-d*13.*(1.-a),Color(1.,.68,.32,1.-a),1.9,true)
 
 func _draw() -> void:
-	_palm()
 	if raise > 0.:
-		_rifle()
 		_blast()

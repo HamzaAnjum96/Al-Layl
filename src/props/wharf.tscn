@@ -68,12 +68,12 @@ glaze = 1
 
 [node name="LeftPane" parent="." instance=ExtResource("4")]
 position = Vector2(1521,311)
-projection = Vector2(-202,349)
+projection = Vector2(-300,355)
 
 [node name="MiddlePane" parent="." instance=ExtResource("4")]
 position = Vector2(1549,308)
-projection = Vector2(-152,345)
+projection = Vector2(-250,351)
 
 [node name="RightPane" parent="." instance=ExtResource("4")]
 position = Vector2(1577,305)
-projection = Vector2(-102,340)
+projection = Vector2(-200,346)
