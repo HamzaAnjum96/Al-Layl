@@ -5,3 +5,6 @@ build/
 *.aab
 __pycache__/
 *.blend1
+*.jks
+*.p12
+export_credentials.cfg
