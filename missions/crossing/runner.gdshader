@@ -23,10 +23,10 @@ void fragment() {
 	float rim = 1.-texture(TEXTURE,UV + dx*1.24 - dy*1.36).a;
 	float beam = 1.-texture(TEXTURE,UV + dx*beam_side*2.5 - dy*2.86).a;
 	float cloth = smoothstep(.05,.42,dot(COLOR.rgb,vec3(.24,.59,.17)));
-	vec3 ground = COLOR.rgb * vec3(.94,.77,.80);
+	vec3 ground = COLOR.rgb * vec3(.79,.88,1.05);
 	vec3 lantern = COLOR.rgb * vec3(1.28,1.11,.87) + vec3(.21,.116,.04)*cloth;
 	vec3 lit = mix(ground,lantern,incidence);
-	lit += vec3(1.,.43,.095)*rim*(.35-.22*incidence);
+	lit += mix(vec3(.34,.57,1.),vec3(1.,.43,.095),arch)*rim*(.35-.22*incidence);
 	lit += vec3(1.,.86,.45)*beam*.52*incidence;
 	lit += vec3(1.,.15,.03)*exposure*.18;
 	COLOR.rgb = lit * mix(vec3(1.),vec3(.24,.18,.29),arch);

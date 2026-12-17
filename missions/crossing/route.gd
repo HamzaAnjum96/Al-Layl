@@ -23,7 +23,7 @@ var _safe := false
 var _wound := -1.
 var _flinch := 0.
 var _step := 0
-var _sun := 0.
+var _shelter := 0.
 var _pick_up := false
 
 
@@ -80,8 +80,9 @@ func sight(at: Vector2) -> String:
 	if runner.hit(at):
 		return "body"
 	for lamp in lamps:
-		if not lamp.off and lamp.position.distance_to(at) < 36.:
-			return "lens"
+		var target: String = lamp.inspect(at - lamp.position)
+		if not target.is_empty():
+			return target
 	return ""
 
 
@@ -91,13 +92,21 @@ func shoot(at: Vector2) -> String:
 		return "body"
 	for pot in pots:
 		if pot.strike(at) != "":
+			# The closer sentry investigates. The second keeps watch.
+			var listener
+			var range_left: float = left.HEARING
 			for lamp in lamps:
-				lamp.distract(pot.at)
-			publish("diversion")
+				var distance := absf(pot.at.x - lamp.position.x)
+				if not lamp.off and distance <= range_left:
+					listener = lamp
+					range_left = distance
+			if listener:
+				listener.distract(pot.at)
+				publish("diversion")
 			_observe()
 			return "pot"
 	var kind := super(at)
-	if kind not in ["lamp", "rope"]:
+	if kind not in ["lamp", "operator"]:
 		if kind == "air" and (at.y > 626. or at.x < 160. or at.x > 1390.):
 			kind = "stone"
 		_flinch = .42
@@ -187,7 +196,9 @@ func idle(dt: float, t: float) -> void:
 func aftermath(dt: float, t: float) -> void:
 	fx.update_scene(dt, t)
 	for lamp in lamps:
-		if not lamp.off and not lamp.locked:
+		if lamp.off:
+			lamp.tick(dt, t, runner.position, _exposure)
+		elif not lamp.locked:
 			lamp.idle(t)
 	_glaze()
 
@@ -207,7 +218,7 @@ func _relight() -> void:
 	_glaze()
 	var at: Vector2 = runner.position
 	var center := at - Vector2(0, 102)
-	_sun = smoothstep($Arch.position.x - 140., $Arch.position.x + 53., at.x)
+	_shelter = smoothstep($Arch.position.x - 140., $Arch.position.x + 53., at.x)
 	# Light comes from each fixed hinge, not from the travelling spot.
 	# A skirt or raised knee can cross the edge before the shoulder does.
 	var beam := 0.
@@ -232,11 +243,11 @@ func _relight() -> void:
 		_away = lerpf(_away, -1.28, door / (door + _secondary))
 		_secondary = maxf(door, _secondary)
 	_penumbra.set_shader_parameter("spill", _secondary)
-	_penumbra.set_shader_parameter("sun", 1. - smoothstep(-205., -61., threshold))
+	_penumbra.set_shader_parameter("moon", 1. - smoothstep(-205., -61., threshold))
 	runner.rig.material.set_shader_parameter("incidence", beam)
 	runner.rig.material.set_shader_parameter("beam_side", side)
 	runner.rig.material.set_shader_parameter("exposure", _exposure)
-	runner.rig.material.set_shader_parameter("arch", _sun)
+	runner.rig.material.set_shader_parameter("arch", _shelter)
 	cast.queue_redraw()
 
 
@@ -247,9 +258,9 @@ func _shadow() -> void:
 	var height: float = runner.scale.y
 	# Both projections share the feet. The primaries cannot swivel into
 	# one another or reverse direction as the beam passes over a runner.
-	var solar_angle := clampf((point.x - 696.) * .002, -1.13, 1.13)
+	var lunar_angle := clampf((point.x - 695.) * .002, -1.13, 1.13)
 	var projection := Transform2D(
-		Vector2.RIGHT * runner.scale.x, Vector2(-solar_angle, -.145) * height, point
+		Vector2.RIGHT * runner.scale.x, Vector2(-lunar_angle, -.145) * height, point
 	)
 	runner.rig.draw_shadow(cast, projection, Color.RED)
 	if _secondary > .001:
@@ -257,7 +268,7 @@ func _shadow() -> void:
 		runner.rig.draw_shadow(cast, projection, Color.GREEN)
 	for i in 2:
 		var foot: Vector2 = runner.rig.sole(i)
-		var contact := (1. - smoothstep(0., 22., -foot.y)) * (1. - _sun)
+		var contact := (1. - smoothstep(0., 22., -foot.y)) * (1. - _shelter)
 		if contact <= .001:
 			continue
 		cast.draw_set_transform(

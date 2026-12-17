@@ -30,19 +30,25 @@ Keep each NPC on one plane until the whole silhouette, including loose cloth, le
 - Check the exchange at 1× and 4× in grayscale. The brightest small shape between the hands should be the envelope. Use the `shade`, `light` and `gold` settings on each [distant plane](src/sky/harbor.tscn) to quiet competing highlights. Leave the interactive objects in the foreground legible.
 - Break each lamp in turn and pause after the first impact. Check the air, clothing, reflections and shadows against the same frame on resume. Rain and surface motion follow the stage clock.
 - Move the **Gate** marker with the arch and set **Jamb Offset** on People to the horizontal distance from the marker to the inside edge of the right pillar. A single plane clips the carrier, letter and hit region when they pass behind that edge. Check at 1× and 4×.
-- Set **Door Offset** on People to the horizontal distance from the sedan origin to the door. Align the car sill with the actors’ lane. The same rig sits behind the window and travels with the car. Cut the hoist before the handoff and watch the carrier board. Repeat with a wheel hit while the door is open. The carrier should step back out.
+- Set **Door Offset** on People in sedan-local units. Place the car in front of the cast and keep the near door shut. The carrier boards on the far side. A courtesy lamp comes on behind the glass while the suspension takes the weight. Hit a wheel during boarding and check the reverse movement. Check the trailing bumper clears the frame after scaling the car.
 - Sample the supplied mission clock for animation and shader parameters. The game pauses the world subtree, but the pause menu still receives input. A shader using global `TIME` would keep moving behind the menu.
 
 ## Rooftop escort
 
 Open `missions/crossing/stage.tscn`. Place the Courier, Arch and both light hinges in the same 1600 × 900 space. **Run Delay** controls the departure. **Lock Time** controls how long the runner can stay exposed before the watch spots him. A lamp’s **Phase** shifts its sweep. **Diversion Time** determines how long it looks toward a shattered pot. The same beam geometry drives lighting and detection.
 
-A jar within reach pulls the beam toward the impact. Breaking a lens or its chain removes light from the path. To preserve both routes, play through once with both fixtures intact and again with a fixture disabled. Test with different briefing lengths. A player studying the skyline should see the same challenge after pressing Begin.
+Each watchtower has two independently targetable parts. The lens is at the root. **Side** places the guard to its left or right. Both the figure and the aiming test follow the pose of the watchman’s head and hands. The courier is protected at every magnification.
+
+- **The watch falls** requires a guard casualty and a safe crossing. An unattended lamp tips down toward its own tower. Mixed solutions with a guard casualty earn this seal.
+- **Shattered glass** requires a safe crossing with a broken lens and both guards alive. The operator recoils and the beam goes dark.
+- **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it.
+
+Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path with different briefing lengths so every player gets the same opening sweep.
 
 ## Campaign and timing
 
 - Each success rule has a stable ID. Saved progress is keyed by contract and rule. Give success rules distinct titles and a **Clue** that hints at the route. Put a specific route before a broader one that would also match it.
-- **Motif** selects a drawing for the book and briefing. The shipped options are `letter`, `lantern` and `sun`. The sun also selects the rooftop wind mix. The book paginates after three missions.
+- **Motif** selects a drawing for the book and briefing. The shipped options are `letter`, `lantern` and `watch`. The watch motif also selects the rooftop wind mix. The book paginates after three missions.
 - **Skip To** is an optional time in seconds. **Skip Label** names the button. Use it for a quiet period with no essential player input. The simulation runs every intermediate step with incidental sounds suppressed. The button disappears after a shot. In Blackout the skip lands just before the transfer.
 - A stage can expose a nonmutating `sight(point)` for the reticle, `quiet_deadline()` for a shorter escape clock or `exposure_fraction()` for a danger meter. For physical effects already in motion, set `pending` until they settle. Firing stops at the contract deadline and resolution can wait up to 1.5 seconds for a committed shot.
 
@@ -61,8 +67,9 @@ The first matching ending is final. Order safety failures before wins, then exha
 | `spilled`, `dropped` | Fruit reaches the ground, or the carrier drops the envelope. |
 | `cut.market_light`, `cut.gate_light` | The corresponding suspension was severed. Require both `out.*` facts too if the lamps must hit the ground. |
 | `letter.exposed`, `letter.loose` | The intact envelope is visible, or the carrier has dropped it and has yet to pick it up. |
-| `west.out`, `east.out`, `clear` | A rooftop lamp is down, or both threats have been cleared or passed. |
-| `diversion`, `in.beam`, `detected`, `sheltered` | A jar broke, the runner is exposed, the meter filled, or the runner reached the arch. |
+| `shot.operator`, `shot.lamp` | A watchman was hit or a lens was broken. The courier still registers as `shot.body`. |
+| `west.out`, `east.out`, `clear` | A tower lost its operator or lens, or the runner cleared both threats. |
+| `diversion`, `in.beam`, `detected`, `sheltered` | A guard heard a jar break, the runner is exposed, the meter filled, or the runner reached the arch. |
 | `sail.down`, `bunting.cut` | The sail support breaks, or the string of flags is cut. |
 | `spent`, `timeout` | The last shot and pending cargo have resolved, or the contract clock runs out. |
 
@@ -71,7 +78,7 @@ The first matching ending is final. Order safety failures before wins, then exha
 - Keep an actor on the same depth plane for the entire time they are visible. Only change scale or switch planes after the whole figure has left the screen. Check trailing cloth at 1× as well as through the scope.
 - Review a turn in motion. The rig switches the head, chest and coat to separate frontal drawings in sequence. The coat and scarf share their silhouettes with picking and shadows. If you edit the wardrobe, rebuild both the texture and the opacity mask using the instructions in [tailor.py](src/rig/source/tailor.py).
 - Anchor props to `rig.hand` and use `rig.wrist` to orient the fingers. Both are local to the rig. Use `rig.sole(i)` for the contact shadow of each shoe. Lifted shoes should cast a weaker contact shadow.
-- Scrub a cut chain from release to impact. The silhouette beneath the crate should sharpen as it drops and the gate light should narrow. Destroy one window and verify that only its patch of light goes dark. On the roof, follow the sun shadow as the searchlight crosses the courier.
+- Scrub a cut chain from release to impact. The silhouette beneath the crate should sharpen as it drops and the gate light should narrow. Destroy one window and verify that only its patch of light goes dark. On the roof, check the moon shadow and the second shadow cast by each searchlight. Pause during a guard reaction and check both poses on resume.
 - Pause midway through a pan and resume. The reticle and the targeted object should remain aligned. A second finger can fire while the camera is catching up.
 
 ## Extend the stage

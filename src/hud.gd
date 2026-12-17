@@ -166,7 +166,8 @@ func reticle() -> void:
 	var at: Vector2 = game.screen(game.aim)
 	var z: float = smoothstep(1.05, 1.58, game.zoom)
 	var blocked: bool = game.sight == "body"
-	var bright: bool = game.sight in ["paper", "lens"]
+	var operator: bool = game.sight == "operator"
+	var bright: bool = operator or game.sight in ["paper", "lens"]
 	var line_color := Color("ff5740") if blocked else GOLD if bright else Color("fff7ce")
 	if blocked and not game.paused:
 		var w := 16. + 5. * z
@@ -178,7 +179,18 @@ func reticle() -> void:
 			var spot: Vector2 = (at + V(0., -99.)).clamp(V(115., 134.), V(1485., 774.))
 			panel(Rect2(spot - V(99, 22), V(198, 44)), 10., Color("210b1ae6"), RED, 1.6)
 			label("HOLD FIRE", spot + V(0, 9), 23, Color("ffb785"), FONT)
-	if bright and not game.paused:
+	if operator and not game.paused:
+		# Open gold corners distinguish the watch from protected figures,
+		# even where the beam is bright enough to wash out the crosshair.
+		for dx in [-1., 1.]:
+			for dy in [-1., 1.]:
+				var corner := at + V(dx, dy) * (19. + 11. * z)
+				var marks := PackedVector2Array(
+					[corner - V(12. * dx, 0.), corner, corner - V(0., 12. * dy)]
+				)
+				draw_polyline(marks, INK, 5., true)
+				draw_polyline(marks, GOLD, 2.5, true)
+	elif bright and not game.paused:
 		for j in 4:
 			draw_arc(at, 26. + z * 12., j * PI * .5 + .32, j * PI * .5 + 1.22, 12, CREAM, 2.2, true)
 	if game.flash_left > 0. and game.last_kind != "air":

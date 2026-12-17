@@ -6,6 +6,7 @@ const Bounce = preload("res://src/lighting/bounce.gdshader")
 const Umbra = preload("res://src/lighting/umbra.gdshader")
 var _crowd
 var _wharf
+var _pier
 var _car
 var _shadow: ShaderMaterial
 var _materials: Array[ShaderMaterial] = []
@@ -22,6 +23,7 @@ var _spill := preload("res://src/lighting/spill.gd").new()
 func setup(crowd, wharf, sedan, rain := false) -> void:
 	_crowd = crowd
 	_wharf = wharf
+	_pier = wharf.get_node_or_null("PierLight")
 	_car = sedan
 	if rain:
 		_wet = preload("res://src/lighting/wet_quay.gd").new()
@@ -97,9 +99,13 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		if pane.visible and not pane.broken:
 			var spot: Vector2 = pane.position + pane.projection + V(-48., 25.)
 			_sources.append(Vector4(spot.x, spot.y - 74., .235, 109.))
+	if _pier:
+		var lit: bool = _pier.visible and not _pier.smashed
+		_car.reflect_lamp(_pier.at, _pier.intensity() if lit else 0.)
 	_beam = _car.headlight_power() if _car.visible else 0.
 	if _beam > 0.:
-		_sources.append(Vector4(_car.position.x + 23., _car.position.y - 56., .78 * _beam, 163.))
+		var lamp: Vector2 = _car.transform * V(23., -56.)
+		_sources.append(Vector4(lamp.x, lamp.y, .78 * _beam, 163. * _car.scale.x))
 	for i in _crowd.actors.size():
 		var actor = _crowd.actors[i]
 		if not actor.visible:
@@ -110,6 +116,7 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		var fill := _materials[i]
 		fill.set_shader_parameter("source", light)
 		fill.set_shader_parameter("stance", actor.position)
+		fill.set_shader_parameter("cabin", 1. - light.w if _crowd.board > 0. else 0.)
 	if _wet:
 		_wet.reflect(clock, gate_power * open)
 	_spill.queue_redraw()
@@ -142,13 +149,14 @@ func _draw() -> void:
 		glow(_crowd.letter, 85., "ff794642", .72)
 	# Reflections on the painted paving travel with the moving sedan.
 	if _car.visible:
-		var tire: Vector2 = _car.position
+		draw_set_transform_matrix(_car.transform)
 		var rear := .11 if _car.disabled else .27
-		glow(tire + V(346., 4.), 95., Color(.97, .12, .07, rear), .24)
-		glow(tire + V(350., 8.), 53., Color(1., .28, .11, rear), .07)
+		glow(V(346., 4.), 95., Color(.97, .12, .07, rear), .24)
+		glow(V(350., 8.), 53., Color(1., .28, .11, rear), .07)
 		if _beam > 0.:
-			glow(tire - V(59., 0.), 165., Color(1., .64, .26, .32 * _beam), .24)
-			glow(tire - V(21., 2.), 112., Color(1., .75, .38, .29 * _beam), .08)
+			glow(V(-59., 0.), 165., Color(1., .64, .26, .32 * _beam), .24)
+			glow(V(-21., -2.), 112., Color(1., .75, .38, .29 * _beam), .08)
+		draw_set_transform(Vector2.ZERO)
 
 
 func _draw_contacts() -> void:

@@ -16,12 +16,21 @@ script = ExtResource("2")
 id = "spotted"
 requires = PackedStringArray("detected")
 title = "Spotted"
-description = "Shoot the bright lens or break a jar to turn the beam."
+description = "Break a jar before the watch pins him down."
+
+[sub_resource type="Resource" id="watch"]
+script = ExtResource("2")
+id = "watch"
+clue = "Each lamp has a guard at the controls."
+requires = PackedStringArray("sheltered", "shot.operator")
+title = "The watch falls"
+description = "The courier reached the arch. The watch paid the price."
+success = true
 
 [sub_resource type="Resource" id="ghost"]
 script = ExtResource("2")
 id = "ghost"
-clue = "Draw the beams away with a little noise."
+clue = "Break a jar to draw the watch away."
 requires = PackedStringArray("sheltered")
 excludes = PackedStringArray("west.out", "east.out")
 title = "Ghost walk"
@@ -31,10 +40,10 @@ success = true
 [sub_resource type="Resource" id="safe"]
 script = ExtResource("2")
 id = "safe"
-clue = "Try the glass or the suspension cables."
+clue = "Break the lenses on the watchtowers."
 requires = PackedStringArray("sheltered")
-title = "Across the rooftops"
-description = "The courier reached the arch unseen."
+title = "Shattered glass"
+description = "You broke the watch’s line of sight. Everyone survived."
 success = true
 
 [sub_resource type="Resource" id="timeout"]
@@ -77,13 +86,13 @@ title = "Watch the beams"
 [resource]
 script = ExtResource("1")
 id = "crossing"
-motif = "sun"
+motif = "watch"
 title = "The Crossing"
 objective = "Protect the courier"
-brief = "Guard his crossing. Break the lights or lure them away."
+brief = "Cover the courier. Kill the guards, break the lights or draw them away."
 stage = ExtResource("3")
 rounds = 3
 recovery = 0.56
 deadline = 15.0
-endings = Array[ExtResource("2")]([SubResource("injured"), SubResource("spotted"), SubResource("ghost"), SubResource("safe"), SubResource("timeout")])
+endings = Array[ExtResource("2")]([SubResource("injured"), SubResource("spotted"), SubResource("watch"), SubResource("ghost"), SubResource("safe"), SubResource("timeout")])
 hints = Array[ExtResource("2")]([SubResource("exposed"), SubResource("run"), SubResource("east"), SubResource("west"), SubResource("distracted")])

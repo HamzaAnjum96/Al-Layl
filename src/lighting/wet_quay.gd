@@ -110,16 +110,16 @@ func _paint() -> void:
 		_wash.fill_shape(jar.contour(), Color("6d2640" if jar.glaze else "0b1542"))
 		_wash.box("eda45e" if jar.glaze else "518db4",-27,-50,54,6)
 		_wash.draw_set_transform(Vector2.ZERO)
-	if _car.visible:
-		var at: Vector2 = _car.position
-		_car.draw_reflection(_wash,Transform2D(Vector2.RIGHT,Vector2(0.,-.55),at))
-		for i in _car.LIGHTS.size():
-			if _car.headlight_lit(i):
-				_streak(at.x+_car.LIGHTS[i].x, at.y+37., 13., Color(1.,.65,.22,.91))
-		_streak(at.x+346.,at.y+32.,10.,Color(1.,.06,.04,.32 if _car.disabled else .86))
 	for actor in _crowd.actors:
 		if actor.visible and is_inf(_crowd.floor_limit(actor)) and _crowd.outdoors(actor) > 0.:
 			_mirror(actor,_wash)
+	if _car.visible:
+		var at: Vector2 = _car.position
+		_car.draw_reflection(_wash,Transform2D(Vector2.RIGHT*_car.scale.x,Vector2(0.,-.55)*_car.scale.y,at))
+		for i in _car.LIGHTS.size():
+			if _car.headlight_lit(i):
+				_streak(at.x+_car.LIGHTS[i].x*_car.scale.x, at.y+37., 13., Color(1.,.65,.22,.91))
+		_streak(at.x+346.*_car.scale.x,at.y+32.,10.,Color(1.,.06,.04,.32 if _car.disabled else .86))
 
 
 func _paint_passing() -> void:

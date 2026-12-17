@@ -12,7 +12,7 @@ signal dropped(at: Vector2)
 @export_range(.1,90.,.05, "or_greater") var deadline := 19.
 ## Position of the near edge of the gatepost, relative to the Gate marker.
 @export var jamb_offset := 118.
-## The door latch is horizontal in the actor's lane.
+## The far door latch in the sedan’s local space.
 @export var door_offset := 165.
 @export_range(0.,300.,1., "or_greater") var spill_radius := 96.
 @export_range(1.,5.,.05, "or_greater") var recovery_time := 2.1
@@ -59,8 +59,7 @@ var _route_wait := 0.
 var _idle_time := 0.
 var _route_age := 0.
 var _car_speed := 0.
-var _car
-var _cab_clip := PackedVector3Array()
+var vehicle
 var _under_arch := false
 var projection: Callable
 
@@ -74,7 +73,7 @@ func _mask(item: CanvasItem) -> void:
 	item.material = mask
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSFORM_CHANGED and (_under_arch or not _cab_clip.is_empty()):
+	if what == NOTIFICATION_TRANSFORM_CHANGED and _under_arch:
 		_project_masks()
 
 func _project_masks() -> void:
@@ -87,10 +86,6 @@ func _project_masks() -> void:
 		if shader.shader == JAMB:
 			shader.set_shader_parameter("view",view)
 		shader.set_shader_parameter("exit_jamb",jamb)
-		shader.set_shader_parameter("in_cab",not _cab_clip.is_empty())
-		if not _cab_clip.is_empty():
-			shader.set_shader_parameter("cab",_cab_clip)
-			shader.set_shader_parameter("glass",smoothstep(.78,.98,board))
 
 func _mask_exit(enabled: bool) -> void:
 	if _under_arch == enabled: return
@@ -99,19 +94,6 @@ func _mask_exit(enabled: bool) -> void:
 
 func _gate_cover() -> void:
 	_mask_exit(_owner.position.x > gate.position.x - 68.)
-
-func _window(edges: PackedVector3Array) -> void:
-	if edges == _cab_clip: return
-	_cab_clip = edges
-	_project_masks()
-
-func _covered(at: Vector2) -> bool:
-	if _under_arch and at.x >= gate.position.x + jamb_offset: return true
-	# Once seated, hits through the closed window belong to the glass.
-	if board >= SEATED: return true
-	for edge in _cab_clip:
-		if edge.x * at.x + edge.y * at.y + edge.z < 0.: return true
-	return false
 
 func outdoors(actor: Node2D) -> float:
 	if actor != _owner: return 1.
@@ -168,7 +150,6 @@ func reset() -> void:
 	interrupted = false
 	visible_letter = true
 	_mask_exit(false)
-	_window(PackedVector3Array())
 	post.scale = Vector2.ONE
 	post.show()
 	_owner = _sender
@@ -295,8 +276,9 @@ func spill(at: Vector2) -> void:
 	if not interrupted: _spill = at
 
 func target(at: Vector2) -> int:
-	if _car and _car.door_hit(_car.transform.affine_inverse()*at): return -1
-	var occluded := _covered(at)
+	# Foreground metal and glass shield every actor, even before boarding.
+	if vehicle and vehicle.visible and vehicle.hit(vehicle.transform.affine_inverse()*at) != "": return -1
+	var occluded := _under_arch and at.x >= gate.position.x + jamb_offset
 	# The loose letter keeps a world-space transform. Its depth is the
 	# carrier's, so a passer-by between us and the seal can stop a shot.
 	var paper: bool = not occluded and visible_letter and post.hit(at)
@@ -318,7 +300,7 @@ func spear_at(at: Vector2) -> bool:
 
 func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 	clock = t
-	_car = car
+	vehicle = car
 	for actor in actors: actor.begin_step(dt,t+_idle_time)
 	# The courier first checks the quay. A warning shot makes them pull
 	# the letter from their sash early. Never conceal it again mid-draw.
@@ -343,7 +325,9 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 				actor.pose("down",minf(1.,_wound_age*2.2))
 				if actor == _owner: _drop(dt)
 			elif actor == _owner:
-				if not escaped: _escape(dt,gate_shut,car)
+				# Keep driving through the result beat so the plume and
+				# long cast shadow sweep clear after the bumper exits.
+				if not escaped or riding: _escape(dt,gate_shut,car)
 			else:
 				actor.flee()
 	_finish_step(dt)
@@ -403,7 +387,7 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 			_car_speed = move_toward(_car_speed,286.,dt*380.)
 			car.position.x -= dt*_car_speed
 			_board_car(car,1.)
-			escaped = car.position.x < $West.position.x-200.
+			escaped = car.rear_edge() < 0.
 			if escaped: _set_phase("escaped")
 			return
 		riding = false
@@ -436,7 +420,7 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 	if _spill_age >= 0. or (not interrupted and _owner.position.distance_squared_to(_spill) < spill_radius*spill_radius):
 		_slip(dt)
 		return
-	var to: Vector2 = car.position+V(door_offset+BESIDE_DOOR,0.) if gate_shut else _beyond_gate()
+	var to: Vector2 = car.transform*V(door_offset+BESIDE_DOOR,0.) if gate_shut else _beyond_gate()
 	if _route_age < _route_wait:
 		_owner.pose("startle",smoothstep(0.,_route_wait,_route_age))
 		_hold()
@@ -459,12 +443,12 @@ func _board_car(car, progress: float) -> void:
 	# The same actor sits down, stays visible through the glass and rides
 	# sideways with the car. The metal covers the pose in both directions.
 	var step_in := smoothstep(.39,SEATED,board)
-	_owner.position.x = car.position.x + door_offset + lerpf(BESIDE_DOOR,11.,step_in)
-	_window(car.cabin_mask(board))
+	var seat := door_offset + lerpf(BESIDE_DOOR,11.,step_in)
+	_owner.position.x = (car.transform*V(seat,0.)).x
 	_owner.pose("board",board,-1)
 	_hold()
 	# Tuck the envelope against the lap as the forearm passes behind
-	# the rising edge of the door. The latch remains a metal target.
+	# the sill. The visible latch remains a metal target.
 	var tuck := smoothstep(.39,.79,board)
 	post.position = _owner.hand_point(lerpf(19.,-8.,tuck))
 	post.rotation = lerpf(post.rotation,-.41,tuck)

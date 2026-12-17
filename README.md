@@ -4,13 +4,13 @@ Three fixed-camera 2D puzzles about a courier, a sealed letter and a city under 
 
 ## Play
 
-Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are seven to discover.
+Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are eight to discover.
 
 | Contract | Objective |
 | --- | --- |
 | The Last Ferry | Prevent the sealed letter from leaving the quay. Everyone must survive. |
 | Blackout | Wait for the buyer to take the letter, then darken both sides of the arch. Keep the letter intact. |
-| The Crossing | Guide the runner across the rooftops. He freezes under a beam. Intervene before the exposure meter fills. |
+| The Crossing | Cover the courier at night. Take out the watchmen, break the searchlights or distract the guards with shattering clay. Keep the courier alive. |
 
 | Control | Touch | Desktop |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ godot --resolution 1600x900 --script tests/screen.gd
 godot --resolution 1600x900 --script tests/planes.gd
 ```
 
-The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and moving car door at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all seven paths through the same UI a player uses.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves all eight paths through the same UI a player uses.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 

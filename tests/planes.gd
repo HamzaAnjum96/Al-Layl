@@ -177,7 +177,7 @@ func record(route: int) -> void:
 		for lens in sheets:
 			await capture(lens, subject, baseline, reference)
 		if route == 2 and column == 2:
-			var wheel: Vector2 = stage.car.position + Vector2(116,-24)
+			var wheel: Vector2 = stage.car.transform * stage.car.AXLES[0]
 			check(stage.shoot(wheel) == "wheel", "Interrupt the departure")
 		column += 1
 	check(column == 4, "Record all four poses of " + TITLES[route])

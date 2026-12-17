@@ -35,7 +35,7 @@ id = "trapped"
 requires = PackedStringArray("car.disabled", "gate.blocked")
 title = "Both exits closed"
 clue = "One exit has wheels. The other has a pulley."
-description = "Stranded at the gate, the carrier dropped the letter."
+description = "The letter never left the quay. Everyone survived."
 success = true
 
 [sub_resource type="Resource" id="escaped"]

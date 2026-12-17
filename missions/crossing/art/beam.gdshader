@@ -7,6 +7,7 @@ uniform vec2 focus;
 uniform float radius;
 uniform float alert;
 uniform float pulse;
+uniform float slump;
 varying vec2 point;
 void vertex() {
 	point = VERTEX;
@@ -32,5 +33,5 @@ void fragment() {
 	vec3 white = mix(vec3(1., 1., .83), vec3(1., .58, .17), alert);
 	vec3 light = mix(straw, white, min(.14 + .36*core + 1.6*direct + .34*(1.-t), 1.));
 	float density = (shaft + direct + haze) * (.77 + .23*pulse);
-	COLOR = vec4(light, min(density,.97));
+	COLOR = vec4(light, min(density,.97)*(1. - slump*smoothstep(.08,1.,t)));
 }

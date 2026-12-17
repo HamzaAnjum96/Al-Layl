@@ -18,6 +18,7 @@ func _ready() -> void:
 	lights.name = "Bounce"
 	add_child(lights)
 	move_child(lights, $Rigging.get_index())
+	crowd.vehicle = car
 	lights.setup(crowd, tackle, car, rain)
 	super()
 	tackle.landed.connect(_landed)

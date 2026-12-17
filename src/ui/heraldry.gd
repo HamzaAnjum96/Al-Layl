@@ -50,14 +50,16 @@ func _emblem(id: String) -> void:
 			p(BRASS, [-17, 29, 0, 42, 17, 29])
 			for x in [-38, 38]:
 				star(CREAM, x, 3, 5)
-		"sun":
-			for i in 16:
-				var v := Vector2.UP.rotated(TAU * i / 16.)
-				draw_line(v * 29., v * (45. if i % 2 == 0 else 37.), BRASS, 3., true)
-			dot("ffa12b", 0, 0, 25)
-			dot(CREAM, 0, -3, 22)
-			p(INK, [-32, 11, -13, 0, -6, 6, 18, -4, 35, 8, 24, 24, 0, 26, -19, 22])
-			star(BRASS, 0, 15, 6)
+		"watch":
+			# A crescent inside the watchful eye, engraved on the night contract.
+			p(BRASS, [-48, 0, -22, -22, 0, -28, 22, -22, 48, 0, 22, 22, 0, 28, -22, 22])
+			p(INK, [-40, 0, -20, -18, 0, -23, 20, -18, 40, 0, 20, 18, 0, 23, -20, 18])
+			l(CREAM, [-44, 0, -21, -20, 0, -25, 21, -20, 44, 0], 3.)
+			dot(CREAM, 0, 0, 18)
+			dot(INK, 6, -5, 15)
+			star(CREAM, 6, -5, 8)
+			for y in [-38., 38.]:
+				star(BRASS, 0, y, 7)
 		"won":
 			star("f5bf64", 0, 0, 46)
 			star("8e4023", 0, 0, 36)
@@ -109,7 +111,7 @@ func tick_mark(at: Vector2, found: bool, size := 1.) -> void:
 func panorama(origin: Vector2, id: String) -> void:
 	var scene: Texture2D = FERRY
 	match id:
-		"sun":
+		"watch":
 			scene = CROSSING
 		"lantern":
 			scene = BLACKOUT

@@ -2,8 +2,8 @@ extends SceneTree
 ## After import, run godot --headless --script tests/check.gd
 const SKY := Vector2(810, 96)
 const CABLE := Vector2(1253, 270)
-const WHEEL := Vector2(402, 663)
-const HOOD := Vector2(373, 613)
+const WHEEL := Vector2(393, 698)
+const HOOD := Vector2(361, 648)
 const CRATE := Vector2(1253, 433)
 const IMPACT := {CABLE: "rope", WHEEL: "wheel", HOOD: "engine"}
 var game
@@ -178,6 +178,9 @@ func test_escape() -> void:
 		game.result == "escaped" and not game.won() and game.stage.crowd.escaped,
 		"An intact car allows escape"
 	)
+	var car = game.stage.car
+	check((car.transform * Vector2(355, -36)).x < 0., "Entire rear bumper leaves the frame")
+	check((car.transform * Vector2(486, 18)).x < 0., "The sedan shadow follows it off screen")
 
 
 # Follow roots in stage space. Turning, sitting, and running move the joints
@@ -224,18 +227,25 @@ func test_exits() -> void:
 	var buyer = crowd.actors[1]
 	var jamb: float = crowd.gate.position.x + crowd.jamb_offset
 	stage.start()
-	# A reversed half-plane can erase the driver in the last frames of
-	# closing the door even when the separate glass hit test still works.
-	var center: Vector2 = car.position + Vector2(169, -103)
-	var window_clear := true
-	for percent in range(51, 101):
-		var frame: PackedVector3Array = car.cabin_mask(percent * .01)
-		if frame.is_empty():
-			window_clear = false
-		for edge in frame:
-			if edge.dot(Vector3(center.x, center.y, 1.)) < 0.:
-				window_clear = false
-	check(window_clear, "The passenger window stays open to view as the door closes")
+	# The near side covers everyone walking behind it, even before
+	# anyone reaches for the far door. The scope and shot must agree.
+	var center: Vector2 = car.transform * Vector2(169, -103)
+	buyer.position.x = center.x
+	check(buyer.hit(center) and buyer.position.y < car.position.y, "Buyer behind parked car")
+	check(stage.sight(center) == "" and stage.shoot(center) == "glass", "Glass shields passer-by")
+	check(crowd.injured < 0 and not car.disabled, "Glass absorbs the shot")
+
+	# With a later alarm, the buyer holds the seal. Check the same door
+	# and window fit the second costume on its own fixed ground line.
+	stage.start()
+	follow_lanes(stage, crowd.actors, 8., 60, "Handoff before boarding")
+	stage.shoot(CABLE)
+	follow_lanes(stage, crowd.actors, 4.7, 60, "Buyer boards through the far door")
+	var passenger: Vector2 = car.transform * Vector2(169, -103)
+	check(
+		crowd.riding and crowd.carrier == "buyer" and buyer.hit(passenger),
+		"The buyer also rides behind the glass"
+	)
 
 	for hz in [30, 60, 120]:
 		stage.start()
@@ -280,16 +290,16 @@ func test_exits() -> void:
 		stage.start()
 		stage.shoot(CABLE)
 		follow_lanes(stage, crowd.actors, 2.26, hz, "Panic and boarding")
-		var local: Vector2 = car._chassis.transform * (car._door.transform * Vector2(178, -55))
-		check(car._door.visible and crowd.board > 0., "Carrier steps into the sedan")
+		var panel: Vector2 = car.transform * Vector2(178, -55)
+		check(car._cab.visible and crowd.board > 0., "Far door lights the cabin")
 		check(
-			crowd.target(car.position + local) == -1 and car.hit(local) == "metal",
-			"Car door shields carrier"
+			crowd.target(panel) == -1 and stage.sight(panel) == "" and stage.shoot(panel) == "metal",
+			"Visible door shields the carrier throughout boarding"
 		)
 		stage.shoot(WHEEL)
 		follow_lanes(stage, crowd.actors, 1., hz, "Step back out")
 		check(
-			not car._door.visible and crowd.board == 0. and not crowd.riding,
+			not car._cab.visible and crowd.board == 0. and not crowd.riding,
 			"Stop engine mid-entry"
 		)
 		check(crowd.post.visible and courier.visible, "Carrier steps back out with letter")
@@ -297,10 +307,10 @@ func test_exits() -> void:
 		stage.start()
 		stage.shoot(CABLE)
 		follow_lanes(stage, crowd.actors, 3., hz, "Drive away")
-		var window: Vector2 = car.position + Vector2(169, -103)
+		var window: Vector2 = car.transform * Vector2(169, -103)
 		check(crowd.riding and courier.visible and courier.hit(window), "Same actor behind glass")
 		check(
-			crowd.target(window) == -1 and car.hit(window - car.position) == "glass",
+			crowd.target(window) == -1 and stage.sight(window) == "" and stage.shoot(window) == "glass",
 			"Window shields the passenger"
 		)
 		var seat: float = courier.position.x - car.position.x
@@ -401,6 +411,8 @@ func test_props() -> void:
 	)
 	shoot(Vector2(916, 315), "fruit")
 	tick(42)
+	var lacquer: ShaderMaterial = game.stage.car._paintwork.material
+	check(lacquer.get_shader_parameter("pier").y > 0., "Pier lantern reflects on sedan")
 	shoot(Vector2(127, 329), "lamp")
 	check(
 		game.stage.tackle.loads[4].smashed and game.stage.tackle.loads[1].smashed,
@@ -410,6 +422,7 @@ func test_props() -> void:
 	var swarm = fireflies.swarms[0]
 	check(not lights.get_node("PierLightPool").visible, "Broken lantern stops lighting the paving")
 	tick(20)
+	check(lacquer.get_shader_parameter("pier").y == 0., "Damaged lantern loses its reflection")
 	check(swarm.displacement(game.stage.clock).length() > 35., "Nearby impact scatters the insects")
 	check(
 		swarm.dark < INF and fireflies.swarms[1].dark == INF,
@@ -424,7 +437,7 @@ func test_props() -> void:
 		fireflies.swarms[0].dark == INF and fireflies.swarms[0].push.is_zero_approx(),
 		"Reset fireflies"
 	)
-	shoot(Vector2(456, 585), "glass")
+	shoot(Vector2(451, 611), "glass")
 	check(not game.stage.car.disabled, "Broken car glass leaves the engine running")
 	tick(42)
 	shoot(Vector2(916, 221), "rope")
@@ -677,23 +690,61 @@ func test_crossing() -> void:
 	tick(290)
 	check(game.result == "safe", "Crossing through broken lights")
 	game.reset()
-	shoot(Vector2(510, 168), "rope")
-	tick(100)
-	shoot(Vector2(1120, 136), "rope")
-	tick(382)
-	check(
-		stage.left.off and stage.right.off and game.result == "safe", "Both suspended lights drop"
-	)
+	for lamp in stage.lamps:
+		check(not lamp.off and not lamp.broken and not lamp.fallen, "Fresh guard and lens")
+		check(stage.sight(lamp.position) == "lens", "Live lens is a distinct target")
+		check(stage.sight(lamp.operator_at) == "operator", "Aiming at a guard is permitted")
+		check(stage.sight(lamp.position-Vector2(0,83)) == "", "No invisible suspension cable")
+	tick(187)
+	var guard: Vector2 = stage.left.operator_at
+	shoot(guard, "operator")
+	check(stage.left.fallen and not stage.left.broken, "The guard can fall with the lens intact")
+	check(not stage.left.locked and not stage.right.off, "Only the first lock releases")
+	tick(62)
+	check(stage.sight(guard) == "" and stage.sight(stage.left.position) == "lens",
+		"An empty post has no hidden body target")
+	check(stage.exposure_fraction() == 0., "An unmanned lamp cannot report the courier")
+	shoot(stage.right.operator_at, "operator")
+	tick(350)
+	check(game.result == "watch" and not stage.right.broken, "Clear both guards")
+	game.reset()
+	var hand: Vector2 = stage.right._guard._hand
+	shoot(stage.right.position, "lamp")
+	check(hand.is_equal_approx(stage.right._guard._hand), "The guard reacts after the impact")
+	tick(48)
+	check(hand.distance_to(stage.right._guard._hand) > 18., "The guard raises an arm to shield his face")
+	check(stage.right.broken and not stage.right.fallen, "The operator survives a broken lens")
+	check(stage.sight(stage.right.operator_at) == "operator", "A startled guard is still present")
+	shoot(stage.left.operator_at, "operator")
+	tick(432)
+	check(game.result == "watch", "A mixed solution records the casualty")
+	game.reset()
+	shoot(stage.left.position + Vector2(-78, 60), "stone")
+	check(not stage.left.off and stage.left._support.marks.size() == 1, "Parapet catches a miss")
+	game.reset()
+	check(stage.left._support.marks.is_empty(), "Restore tower masonry on retry")
+	tick(143)
+	shoot(Vector2(826, 642), "pot")
+	check(stage.right.diverted > 0. and stage.left.diverted == 0., "A jar draws only one guard")
+	tick(190)
+	check(game.result == "spotted", "One noise cannot blind both guards")
+	game.reset()
+	shoot(stage.left.position, "lamp")
+	tick(146)
+	shoot(Vector2(826, 642), "pot")
+	tick(219)
+	check(game.result == "spotted", "A sentry sees the courier in a settled diverted beam")
 	game.reset()
 	tick(155)
 	shoot(Vector2(225, 634), "pot")
+	check(stage.left.diverted > 0. and stage.right.diverted == 0., "Only nearby guards listen")
 	tick(192)
 	shoot(Vector2(826, 642), "pot")
 	tick(204)
 	check(
 		not stage.left.off and not stage.right.off and game.result == "ghost", "Divert both beams"
 	)
-	check(game.solutions.size() == 2, "Discover both rooftop paths")
+	check(game.solutions.size() == 3, "Discover all three rooftop paths")
 	for hz in [30, 60, 120]:
 		stage.start()
 		stage.shoot(stage.left.position)

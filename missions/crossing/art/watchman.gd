@@ -1,0 +1,133 @@
+extends "res://src/batch/plane.gd"
+## Mirrored profile at the outer side of each lamp. The drawing and the
+## shot test use the same joints, even as the guard shields his face.
+const INK := "080b22"
+const COAT := "2e356e"
+const RIM := "ffc276"
+const HIP := Vector2(-86,17)
+var captain := false
+var _pose := Transform2D.IDENTITY
+var _head := Transform2D.IDENTITY
+var _shoulder := Vector2.ZERO
+var _elbow := Vector2.ZERO
+var _hand := Vector2.ZERO
+var _reach := Vector2.ZERO
+var _near_elbow := Vector2.ZERO
+var _grip := Vector2.ZERO
+var _fall := 0.
+var _wind := 0.
+var _dark := 0.
+
+
+func act(time: float, pan: float, alert: float, listen: float, recoil: float, fall: float, shield: float) -> void:
+	_fall = fall
+	_dark = shield
+	_wind = sin(time * 4.1)
+	var brace := recoil * .39
+	var lean := .12 + pan * .10 + alert * .16 + listen * .09 - brace - .18*shield
+	# The pivot stays at the hips. On impact the hands release first,
+	# then the shoulders roll back and settle behind the parapet.
+	var angle := lean - 1.67*smoothstep(.04,.84,fall)
+	var sink := 2.1*alert + .7*sin(time*2.5) + 7.*recoil + 56.*fall*fall
+	_pose = Transform2D(angle,HIP + V(-4.*recoil, sink))
+	_head = _pose * Transform2D(.08+listen*.36+pan*.09-.26*recoil+.4*shield, V(4,-50))
+	_shoulder = _pose * V(-6,-30)
+	_reach = _pose * V(7,-31)
+	var release := smoothstep(0.,.65,fall)
+	_grip = V(-25,4.-pan*7.).lerp(_pose * V(20,-3),maxf(maxf(recoil,release),shield))
+	var handle := V(-34,10.-pan*8.).lerp(_head * V(6,7),shield)
+	_hand = handle.lerp(_head * V(-7,0), maxf(listen,recoil))
+	_hand = _hand.lerp(_pose*V(-21,-3),release)
+	var lifted := maxf(maxf(shield,recoil),listen)
+	_elbow = _shoulder.lerp(_hand,.48)+V((12.*shield-9.*listen)-6.*recoil,15.-4.*alert+8.*lifted)
+	_near_elbow = _reach.lerp(_grip,.48)+V(2.,-5.-alert)
+	queue_redraw()
+
+
+func center() -> Vector2:
+	return _pose * V(0,-19)
+
+
+func _along(point: Vector2, a: Vector2, b: Vector2, width: float) -> bool:
+	return point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,a,b)) <= width*width
+
+
+func hit(at: Vector2) -> bool:
+	if _fall > 0. or at.y >= 39.:
+		return false
+	var head := _head.affine_inverse()*at
+	if (head/V(13.5,16.)).length_squared() < 1.:
+		return true
+	var chest := _pose.affine_inverse()*at
+	if chest.y > -40. and chest.y < 3. and absf(chest.x) < 15. - .12*chest.y:
+		return true
+	return (
+		_along(at, _shoulder, _elbow, 7.) or _along(at, _elbow, _hand, 5.)
+		or _along(at, _reach, _near_elbow, 6.) or _along(at, _near_elbow, _grip, 4.)
+		or _along(at, HIP, V(-100,41), 11.) or _along(at, HIP, V(-76,41), 11.)
+	)
+
+
+func _sleeve(start: Vector2, end: Vector2, width: float, coat: String) -> void:
+	# Overlap the two cuffs at acute elbow angles.
+	var along := (end-start).normalized()
+	start -= along*width*.46
+	end += along*width*.56
+	var n := along.orthogonal()*width
+	fill_shape(PackedVector2Array([start-n,start+n,end+n*.75,end-n*.75]),Color(coat))
+
+
+func _paint_plane() -> void:
+	if _fall >= 1.:
+		return
+	var gold := Color(RIM).lerp(Color("787aaf"), _dark)
+	# Split skirt and the trailing strip of the sash catch the wind.
+	place(V(0,33.*_fall*_fall))
+	p(INK,[-98,10,-74,12,-62,44,-122,45])
+	p("1f265e",[-96,14,-84,14,-101,43,-116,43])
+	place(Vector2.ZERO)
+	_sleeve(_reach, _near_elbow, 6.4, "141936")
+	_sleeve(_near_elbow, _grip, 4., INK)
+	l(gold, [_near_elbow.x,_near_elbow.y-4,_grip.x,_grip.y-3], 1.35)
+	dot(INK,_grip.x,_grip.y,4.)
+	place_matrix(_pose)
+	p(INK,[-7,-49,9,-49,8,-36,-4,-29])
+	p(INK,[-22,-34,-6,-41,12,-39,18,-30,11,-2,-14,6])
+	p("523263" if captain else COAT,[-22,-34,-9,-40,10,-37,16,-31,9,-4,-7,-8])
+	p("301943" if captain else "171b49",[-15,-28,5,-14,10,-3,-13,-4])
+	p("bc7280" if captain else "6874b3",[-21,-34,-7,-41,5,-37,-7,-35,-2,-30])
+	p("242348",[-10,-40,-3,-44,13,-38,16,-27])
+	p("151739",[-7,-35,11,-21,11,-16,-12,-31])
+	p(gold,[9,-36,17,-31,12,-5,12,-27])
+	p("ab263d",[-16,-6,12,-5,13,2,-14,5])
+	p("ff6540",[-14,-6,12,-6,12,-3,-11,-2])
+	p("ffc974",[6,-6,10,-6,11,2,7,2])
+	p("762250" if captain else "a12344",[-12,3,-16,-3,-27,7,-43,6+_wind*4,-33,12+_wind*3,-22,11])
+	p("f58447" if captain else "ee4b39",[-13,-3,-27,7,-44,6+_wind*4,-27,4])
+	if captain:
+		p("eea050",[-13,-35,-7,-31,4,-27,2,-25,-11,-31])
+		star("ffd887",5,-29,4.1)
+	place_matrix(_head)
+	# Solid faceless profile, wrapped ivory cloth and a gold brow.
+	p(INK,[-10,-6,9,-8,10,5,6,13,-4,10,-11,2])
+	p(gold,[9,-6,11,-4,10,5,6,13,8,6])
+	p("c98678",[-14,-6,-11,-13,5,-16,13,-11,12,-4,-10,1])
+	p("fff1d2",[-14,-8,-6,-15,6,-16,14,-10,12,-5,4,-7,-12,-1])
+	p("dfad88",[-11,-12,4,-15,11,-11,0,-13])
+	p("fff6d7",[-15,-5,12,-12,14,-9,-10,0])
+	p("be5943",[-11,-2,13,-9,12,-6,-9,1])
+	p(gold,[7,-7,11,-11,14,-7,11,-3])
+	if captain:
+		p("17112e",[-12,-7,-7,-11,12,-12,14,-9,-11,-3])
+		p(gold,[-12,-5,13,-10,14,-8,-12,-4])
+	p("ffead0",[-11,-3,-19,1,-23,8+_wind*2,-16,3,-9,1])
+	place(Vector2.ZERO)
+	_sleeve(_shoulder, _elbow, 8.1, INK)
+	_sleeve(_shoulder+V(0,-1), _elbow, 6.1, "55315e" if captain else "353f83")
+	dot(INK,_elbow.x,_elbow.y,5.25)
+	_sleeve(_elbow, _hand, 5.1, INK)
+	var cuff := _elbow.lerp(_hand,.69)
+	_sleeve(_elbow, cuff, 5.3, "252a58")
+	_sleeve(cuff, cuff.lerp(_hand,.36), 4.6, "c3704e")
+	l(gold, [cuff.x,cuff.y-4,_hand.x,_hand.y-3], 1.1)
+	dot(INK,_hand.x,_hand.y,4.1)

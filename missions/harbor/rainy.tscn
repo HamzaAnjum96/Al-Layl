@@ -30,7 +30,7 @@ visible = false
 visible = false
 
 [node name="Sedan" parent="Transport" index="0"]
-position = Vector2(323,689)
+position = Vector2(269,725)
 
 [node name="Courier" parent="Company/People" index="10"]
 position = Vector2(573,701)
@@ -39,6 +39,7 @@ position = Vector2(573,701)
 position = Vector2(191,710)
 
 [node name="Rain" parent="." index="11" instance=ExtResource("3")]
+z_index = 3
 
 [editable path="Rigging/Wharf"]
 [editable path="Company/People"]

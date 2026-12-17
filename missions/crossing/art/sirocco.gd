@@ -25,13 +25,13 @@ func _flock() -> void:
 		var scale_factor := .54 + .2 * sin(i * 2.9)
 		var f := i * 3.2
 		var angle := f + clock * .91
-		var x := fposmod(627. + i * 31. + clock * 34., 1940.) - 138.
-		var y := 147. - i * 6.1 + sin(f * 1.12) * 31. + sin(angle) * 8.
+		var x := fposmod(644. + i * 31. + clock * 34., 1940.) - 138.
+		var y := 138. - i * 6.1 + sin(f * 1.12) * 31. + sin(angle) * 8.
 		var at := V(x, y) + V(13. + 23. * sin(f), -64. - 6. * i) * dt * dt
 		draw_set_transform(at, .11 * sin(angle) + .034 - dt * .39, Vector2.ONE * scale_factor)
 		var lift := 4. + 8. * sin(10. * clock + f * 3.1) * smoothstep(-.31, .82, sin(angle * 2.))
 		p(
-			"4c1535",
+			"101640",
 			[
 				-22,
 				-lift,
@@ -60,9 +60,9 @@ func _veils() -> void:
 		var phase := i * 3.8
 		var x := fposmod(phase * 123. - clock * (20. + i), 2500.) - 523.
 		var y := 430. + i * 21. + 4. * cos(phase + .6 * clock)
-		var strength := .39 + .26 * sin(phase + clock)
-		var tint := Color(1., .61, .3, strength)
-		var end := Color(1., .48, .24, 0.)
+		var strength := .19 + .13 * sin(phase + clock)
+		var tint := Color(.51, .62, 1., strength)
+		var end := Color(.41, .52, 1., 0.)
 		g(
 			end,
 			tint,

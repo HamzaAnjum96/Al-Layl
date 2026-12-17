@@ -23,7 +23,7 @@ void fragment() { COLOR.rgb = ink; }"
 [sub_resource type="ShaderMaterial" id="Indigo"]
 shader = SubResource("ShadowInk")
 
-[sub_resource type="ShaderMaterial" id="Sundown"]
+[sub_resource type="ShaderMaterial" id="NightWatch"]
 resource_local_to_scene = true
 shader = ExtResource("7")
 
@@ -81,7 +81,7 @@ station = NodePath("../Arch")
 sprint = 201.0
 
 [node name="Rig" parent="Courier" index="0"]
-material = SubResource("Sundown")
+material = SubResource("NightWatch")
 
 [node name="Effects" type="Node2D" parent="."]
 script = ExtResource("6")

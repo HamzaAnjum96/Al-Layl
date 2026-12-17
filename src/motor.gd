@@ -38,6 +38,7 @@ const HEADLAMP := preload("res://src/vehicle/headlamps.svg")
 
 var disabled := false
 var _clock := 0.
+var _load := 0.
 var _spin := 0.
 var _last_speed := 0.
 var _lean := 0.
@@ -46,7 +47,6 @@ var _flatten := Vector2.ZERO
 var _flat := [false, false]
 var _out := [false, false]
 var _punctures := PackedVector2Array()
-var _door_marks := PackedVector2Array()
 var _shattered := [Vector2.INF, Vector2.INF, Vector2.INF]
 var _burning := false
 var _ignition_time := 0.
@@ -55,11 +55,7 @@ var _vent := Vector2.ZERO
 var _chassis := Node2D.new()
 var _damage := Node2D.new()
 var _exhaust := Node2D.new()
-var _door := Node2D.new()
 var _cab := Node2D.new()
-const PANEL := [130,-83,199,-85,199,-26,151,-23,144,-53]
-const SASH := [127,-80,152,-121,199,-121,199,-82]
-const HINGE := Vector2(139.,-79.)
 var _paintwork: Sprite2D
 var _taillight: Sprite2D
 var _axles: Array[Node2D] = []
@@ -86,12 +82,10 @@ func _init() -> void:
 	_add_part(self, _chassis, "Suspension")
 	_paintwork = _sprite(_chassis, "Body", BODY, Vector2(178.5,-69), Vector2(365,130))
 	_paintwork.modulate = paint
+	_paintwork.material = ShaderMaterial.new()
+	_paintwork.material.shader = preload("res://src/vehicle/lacquer.gdshader")
 	_add_part(_chassis, _cab, "Interior")
 	_cab.draw.connect(_paint_cab)
-	_add_part(_chassis, _door, "Door")
-	# Letter and actor pass behind the near side of the open door.
-	_door.z_index = 3
-	_door.draw.connect(_paint_door)
 	_add_part(_chassis, _damage, "Damage")
 	_damage.draw.connect(_paint_damage)
 	for i in 2:
@@ -139,8 +133,6 @@ func reset() -> void:
 	_chassis.transform = Transform2D.IDENTITY
 	_out.fill(false)
 	_punctures.clear()
-	_door_marks.clear()
-	_door.queue_redraw()
 	_shattered.fill(Vector2.INF)
 	_clock = 0.
 	_spin = 0.
@@ -150,72 +142,31 @@ func reset() -> void:
 	_exhaust.queue_redraw()
 	_suspension(0.,0.)
 
+## The far door is hidden behind the cabin. Only its courtesy light
+## shows through the glass. The visible door, sill and handle stay shut.
 func board(progress: float) -> void:
-	var swing := smoothstep(.4,.635,progress)*(1.-smoothstep(.776,.985,progress))
-	if _door.visible != (swing > .001) and not _door_marks.is_empty():
-		_damage.queue_redraw()
-	_door.visible = swing > .001
-	_cab.visible = _door.visible
-	if _door.visible:
-		# A projected hinge in the plane of the body. The handle comes
-		# towards the viewer while the front of the door stays pinned.
-		var angle := 1.03*swing
-		var axis := Vector2(cos(angle)-.13*sin(angle),.39*sin(angle))
-		_door.transform = Transform2D(axis,Vector2.DOWN,HINGE-axis*HINGE.x-Vector2.DOWN*HINGE.y)
-
-## Six inward-facing half planes bound the roof, raked windscreen, sill
-## and door jambs. Both drawing and picking use the same moving aperture,
-## including suspension roll and the reverse motion after a tyre hit.
-func cabin_mask(progress: float) -> PackedVector3Array:
-	if progress <= .5: return PackedVector3Array()
-	var tuck := smoothstep(.5,.77,progress)
-	var close := smoothstep(.775,.985,progress)
-	var sill := lerpf(-25.,-83.,close)
-	var edge := PackedVector2Array([
-		Vector2(133,-85), Vector2(153,-118), Vector2(194,-118),
-		Vector2(196,sill), Vector2(145,sill), Vector2(133,minf(-75.,sill))
-	])
-	var wide := PackedVector2Array([
-		Vector2(-60,-124), Vector2(0,-235), Vector2(383,-235),
-		Vector2(383,64), Vector2(12,64), Vector2(-60,5)
-	])
-	var pose := transform * _chassis.transform
-	for i in edge.size():
-		edge[i] = pose * wide[i].lerp(edge[i],tuck)
-	var planes := PackedVector3Array()
-	for i in edge.size():
-		var a := edge[i-1]
-		var normal := (a-edge[i]).orthogonal().normalized()
-		planes.append(Vector3(normal.x,normal.y,-normal.dot(a)))
-	return planes
-
-func door_hit(local: Vector2) -> bool:
-	if not _door.visible: return false
-	var point := _door.transform.affine_inverse()*(_chassis.transform.affine_inverse()*local)
-	return (Geometry2D.is_point_in_polygon(point,_points(PANEL)) or
-		(Geometry2D.is_point_in_polygon(point,_points(SASH)) and _pane(point) != 1))
+	# The suspension takes the weight as the carrier sits.
+	_load = smoothstep(.46,.83,progress)
+	var light := smoothstep(.21,.48,progress)*(1.-smoothstep(.79,1.,progress))
+	_cab.visible = light > .001
+	_cab.modulate.a = light
 
 func _paint_cab() -> void:
-	_cab.draw_colored_polygon(_points(PANEL),Color("080921"))
-	_cab.draw_colored_polygon(_points(PANES[1]),Color("100f2c"))
-	_cab.draw_colored_polygon(_points([188,-96,197,-97,196,-48,164,-46,165,-57,182,-61]),Color("333052"))
-	_cab.draw_line(Vector2(164,-57),Vector2(182,-61),Color("ac6266"),1.5,true)
-	_cab.draw_line(Vector2(153,-25),Vector2(197,-27),Color("ffc879"),2.,true)
-	_cab.draw_texture_rect(_halo,Rect2(136,-51,80,44),false,Color("fa7f365a"))
+	_cab.draw_colored_polygon(_points(PANES[1]),Color("ff9a361c"))
+	_cab.draw_colored_polygon(_points(PANES[2]),Color("fb743511"))
+	_cab.draw_colored_polygon(_points([152,-116,194,-117,194,-115,158,-113]),Color("ffd48d"))
+	_cab.draw_line(Vector2(166,-117),Vector2(180,-117),Color("fff9ca"),2.,true)
+	_cab.draw_texture_rect(_halo,Rect2(140,-132,72,46),false,Color("ffab4855"))
+	_cab.draw_line(Vector2(146,-82),Vector2(194,-84),Color("ffe698"),1.25,true)
 
-func _paint_door() -> void:
-	_door.draw_colored_polygon(_points(PANEL),Color("11112d")*paint)
-	_door.draw_colored_polygon(_points([131,-82,199,-85,199,-66,142,-62]),Color("383668")*paint)
-	_door.draw_colored_polygon(_points([137,-71,198,-80,198,-72,144,-68]),Color("5f5484")*paint)
-	_door.draw_line(Vector2(152,-25),Vector2(198,-28),Color("ef925d"),2.4,true)
-	_door.draw_line(Vector2(130,-82),Vector2(198,-84),Color("ffda98"),2.5,true)
-	_door.draw_line(Vector2(177,-69),Vector2(191,-70),Color("ffdd95"),3.,true)
-	_door.draw_line(Vector2(177,-67),Vector2(191,-68),Color("18122f"),1.6,true)
-	var trim := _points([129,-82,152,-119,197,-119,198,-26])
-	_door.draw_polyline(trim,Color("0e0b28"),6.,true)
-	_door.draw_polyline(trim,Color("bc7581"),2.,true)
-	_door.draw_line(trim[0],trim[1],Color("ffe899"),3.6,true)
-	_scars(_door,_door_marks)
+func reflect_lamp(at: Vector2, intensity: float) -> void:
+	var local := (transform * _chassis.transform).affine_inverse() * at
+	var factor := smoothstep(100.,300.,-local.y)
+	_paintwork.material.set_shader_parameter("pier",Vector2(local.x + 174.,intensity*factor))
+
+## Rear limit of the body artwork, including the bumper's paint margin.
+func rear_edge() -> float:
+	return (transform * _chassis.transform * Vector2(361.,-35.)).x
 
 func headlight_power() -> float:
 	return .5 * (float(_lamps[0].visible) + float(_lamps[1].visible))
@@ -246,7 +197,7 @@ func _set_lights() -> void:
 func update_scene(time: float, speed: float) -> void:
 	var dt := maxf(0.,time-_clock)
 	_clock = time
-	_spin = fposmod(_spin+speed*dt/24.,TAU)
+	_spin = fposmod(_spin+speed*dt/(24.*scale.x),TAU)
 	_plume_speed = lerpf(_plume_speed,absf(speed),1.-exp(-dt*5.8))
 	_lean += clampf(speed-_last_speed,-300.,300.)*.000066
 	_last_speed = speed
@@ -272,7 +223,7 @@ func _suspension(dt: float, speed: float) -> void:
 		_spokes[i].rotation = _spin
 	var road := clampf(absf(speed)/214.,0.,1.)
 	var lift := road*(sin(_clock*16.)*.54 + sin(_clock*10.)*.93)
-	lift += _wobble*sin(_clock*24.)
+	lift += _wobble*sin(_clock*24.) + 1.5*_load
 	if engine_running and not disabled:
 		lift += .16*sin(_clock*12.)
 	var angle := atan2(_flatten.y-_flatten.x,166.) - _lean
@@ -294,7 +245,9 @@ static func _pane(p: Vector2) -> int:
 	return -1
 
 func hit(p: Vector2) -> String:
-	if door_hit(p): return "metal"
+	# This also runs under the reticle. Reject distant probes before
+	# constructing the individual panel contours.
+	if p.x < -8. or p.x > 367. or p.y < -146. or p.y > 4.: return ""
 	var local := _chassis.transform.affine_inverse()*p
 	var i := _nearest(p,AXLES)
 	var tyre := (p - Vector2(AXLES[i]) - Vector2.DOWN*_flatten[i])/Vector2(25.,26.-_flatten[i])
@@ -325,13 +278,7 @@ func damage(p: Vector2, part: String) -> void:
 			var i := _pane(q)
 			if i>=0: _shattered[i] = q
 		"metal":
-			# Store dents in the panel's own space so they follow its hinge.
-			var door_local := _door.transform.affine_inverse()*q if _door.visible else q
-			if door_hit(p) or (not _door.visible and Geometry2D.is_point_in_polygon(q,_points(PANEL))):
-				_door_marks.append(door_local)
-				_door.queue_redraw()
-			else:
-				_punctures.append(q)
+			_punctures.append(q)
 		_: return
 	_wobble = 2.4 if disabled else .87
 	_damage.queue_redraw()
@@ -373,7 +320,6 @@ func _paint_damage() -> void:
 			_damage.draw_line(point.lerp(b,.2),point.lerp(b,.44),Color("9091be"),.6,true)
 		_damage.draw_circle(point,3.4,Color("0d0b28"),true,-1.,true)
 	_scars(_damage,_punctures)
-	if not _door.visible: _scars(_damage,_door_marks)
 
 func _scars(panel: Node2D, marks: PackedVector2Array) -> void:
 	for p in marks:

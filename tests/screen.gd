@@ -94,15 +94,18 @@ func frame_pixels() -> PackedByteArray:
 	return root.get_texture().get_image().get_data()
 
 
-# Make sure the live rig survives clipping in the rendered window. The
-# window can still pass the glass hit test even when its occupant vanishes.
+# Hide only the live rig. A real passenger must change the pixels in the
+# glass while the visible side of the door remains opaque throughout.
 func check_passenger() -> void:
 	var actor = game.stage.crowd.actors[0]
 	var car = game.stage.car
 	var lit := root.get_texture().get_image()
 	var ratio: Vector2 = Vector2(lit.get_size()) / game.SIZE
-	var top_left: Vector2 = game.screen(car.position + Vector2(155, -113)) * ratio
+	var view: Transform2D = car.transform * car._chassis.transform
+	var top_left: Vector2 = game.screen(view * Vector2(155, -113)) * ratio
+	var sill: Vector2 = game.screen(view * Vector2(153, -77)) * ratio
 	var pane := Rect2i(Vector2i(top_left), Vector2i(Vector2(32, 25) * ratio))
+	var panel := Rect2i(Vector2i(sill), Vector2i(Vector2(90, 42) * ratio))
 	actor.rig.hide()
 	await RenderingServer.frame_post_draw
 	var empty := root.get_texture().get_image()
@@ -110,7 +113,11 @@ func check_passenger() -> void:
 	await RenderingServer.frame_post_draw
 	var restored := root.get_texture().get_image()
 	var driver := lit.get_region(pane).get_data()
-	check(driver != empty.get_region(pane).get_data(), "The seated actor is visible through glass")
+	check(driver != empty.get_region(pane).get_data(), "The carrier is visible through glass")
+	check(
+		lit.get_region(panel).get_data() == empty.get_region(panel).get_data(),
+		"The near door covers the carrier"
+	)
 	check(driver == restored.get_region(pane).get_data(), "Window mask is stable at rest")
 
 
@@ -264,7 +271,7 @@ func main() -> void:
 	tick(18)
 	check(not game.paused and not game.muted, "Resume with sound")
 	await snap("flight")
-	shoot(Vector2(402, 663))
+	shoot(game.stage.car.transform * game.stage.car.AXLES[0])
 	tick(92)
 	check(game.result == "trapped", "Two-shot win")
 	await snap("stopped")
@@ -290,10 +297,11 @@ func main() -> void:
 	tap(ui.RESUME.get_center())
 	shoot(cable)
 	tick(132)
-	check(game.stage.car._door.visible and game.stage.crowd.board > 0., "Door swings open")
+	check(game.stage.car._cab.visible and game.stage.crowd.board > 0., "Far door opens")
 	await snap("boarding")
+	await check_passenger()
 	tick(51)
-	check(not game.stage.car._door.visible and game.stage.crowd.riding, "Seated in moving sedan")
+	check(not game.stage.car._cab.visible and game.stage.crowd.riding, "Seated in moving sedan")
 	await snap("departed")
 	await check_passenger()
 	tick(259)
@@ -402,7 +410,7 @@ func main() -> void:
 	tap(ui.RESUME.get_center())
 	check(game.readying and game.contract.id == "crossing", "Advance to the rooftops")
 	tick(40)
-	await snap("sunset")
+	await snap("nightwatch")
 	tap(ui.RESUME.get_center())
 	tick(86)
 	await snap("crossing")
@@ -431,6 +439,30 @@ func main() -> void:
 	tick(200)
 	check(game.result == "ghost", "Intact lamps alternate ending")
 	await snap("ghost")
+	tap(ui.AGAIN.get_center())
+	tick(62)
+	var watch = game.stage
+	tap(game.screen(watch.left.operator_at))
+	tap(ui.SCOPE)
+	tap(ui.SCOPE)
+	tick(32)
+	check(game.sight == "operator" and game.power == 4, "Identify the left guard through the scope")
+	await snap("watchman")
+	tap(ui.FIRE)
+	tick(18)
+	check(watch.left.fallen and not watch.left.broken, "Hit the operator separately at 4×")
+	var falling: PackedByteArray = await frame_pixels()
+	tap(ui.PAUSE)
+	tick(90)
+	tap(ui.PAUSE)
+	check(await frame_pixels() == falling, "Guard and lamp motion freeze together")
+	tap(ui.SCOPE)
+	tick(53)
+	await snap("unmanned")
+	shoot(watch.right.operator_at)
+	tick(424)
+	check(game.result == "watch" and game.solutions.size() == 3, "The third rooftop seal")
+	await snap("watch")
 	tap(ui.RESUME.get_center())
 	check(game.ledger_open, "Last mission offers the contracts book")
 	tick(30)

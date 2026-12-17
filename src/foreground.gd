@@ -17,7 +17,7 @@ const CROWN := Vector2(65,101)
 const TIP := Vector2(413,-1)
 const INK := "090a20"
 const BLACK := "060619"
-enum {MOON, RAIN, SUN}
+enum {MOON, RAIN, ROOFS}
 var _sky := MOON
 var _trunk: Cutout
 var _high: Cutout
@@ -72,7 +72,7 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	var scene := get_parent()
 	var light := MOON
 	if scene and "contract" in scene and scene.contract:
-		light = SUN if scene.contract.motif == "sun" else (RAIN if scene.stage.rain else MOON)
+		light = ROOFS if scene.contract.motif == "watch" else (RAIN if scene.stage.rain else MOON)
 	if light != _sky:
 		_sky = light
 		for piece in get_children():
@@ -108,8 +108,8 @@ func _pose_palm() -> void:
 	_low.rotation = .074 + .049*gust + .021*sin(_clock*1.76)
 
 func _draw_trunk(a: Cutout) -> void:
-	var side := "29112c" if _sky == SUN else "101336"
-	var rim := "9e3c3f" if _sky == SUN else "464064"
+	var side := "17163d" if _sky == ROOFS else "101336"
+	var rim := "5b61a3" if _sky == ROOFS else "464064"
 	a.p(INK,[-80,720,-52,355,-14,220,51,86,96,101,70,158,67,172,55,185,40,236,40,262,
 		31,297,18,374,12,450,2,538,-5,643,-25,724])
 	a.p(side,[-25,373,-8,246,41,135,81,101,26,245,-2,335])
@@ -125,8 +125,8 @@ func _draw_trunk(a: Cutout) -> void:
 		23,175,23,156,-13,203,1,153,-30,160,31,118,-27,121,-6,114,-60,109,29,96])
 
 func _draw_high(a: Cutout) -> void:
-	var edge := "40142a" if _sky == SUN else "161841"
-	var rim := ["464377","3e5d76","832438"][_sky] as String
+	var edge := "20204f" if _sky == ROOFS else "161841"
+	var rim := ["464377","3e5d76","5862a1"][_sky] as String
 	a.p(INK,[-8,5,17,-28,78,-87,185,-119,134,-95,226,-115,308,-111,
 		221,-101,247,-96,152,-77,183,-76,115,-54,125,-56,33,-5])
 	a.p(INK,[-3,-5,35,-29,76,-46,50,-28,123,-58,185,-65,158,-55,211,-60,266,-43,
@@ -143,8 +143,8 @@ func _draw_high(a: Cutout) -> void:
 	a.p(rim,[262,36,281,56,294,76,280,59])
 
 func _draw_middle(a: Cutout) -> void:
-	var tone := "31102b" if _sky == SUN else "181a43"
-	var rim := "762039" if _sky == SUN else "31335a"
+	var tone := "1c204a" if _sky == ROOFS else "181a43"
+	var rim := "373972" if _sky == ROOFS else "31335a"
 	a.p(INK,[1,-4,53,9,115,26,98,16,140,29,174,47,166,37,211,66,246,106,
 		210,81,225,95,178,67,194,88,151,61,167,80,119,51,136,65,84,34,94,44,
 		55,23,61,32,17,14,-1,20])
@@ -152,8 +152,8 @@ func _draw_middle(a: Cutout) -> void:
 	a.p(rim,[169,42,201,61,216,74,197,60])
 
 func _draw_low(a: Cutout) -> void:
-	var tone := "32102b" if _sky == SUN else "14173e"
-	var rim := "853338" if _sky == SUN else "34335a"
+	var tone := "161a44" if _sky == ROOFS else "14173e"
+	var rim := "414583" if _sky == ROOFS else "34335a"
 	a.p(INK,[-4,-2,29,8,48,22,35,12,72,34,108,64,99,52,137,85,163,136,145,115,
 		158,148,137,127,112,94,119,118,98,95,87,77,99,109,65,71,68,91,42,48,
 		43,63,18,32,15,51,-5,19])
@@ -161,7 +161,7 @@ func _draw_low(a: Cutout) -> void:
 	a.p(rim,[128,110,139,126,155,145,143,129])
 	a.p(INK,[-4,2,21,25,40,62,35,54,45,87,40,79,38,113,31,83,24,95,20,71,8,85,7,54,-2,67,-9,35,-15,47,-12,14])
 	a.p(tone,[3,22,24,51,34,83,22,61])
-	if _sky != SUN:
+	if _sky != ROOFS:
 		# The harbor lamp just grazes the downward-facing tips.
 		a.p("67405c",[23,91,21,76,25,85])
 		a.p("835063",[31,84,38,113,39,104])
@@ -190,9 +190,9 @@ func _pose_rifle() -> void:
 	_glint.modulate.a = .73+.14*sin(_clock*.97) + .12*_aim.x
 
 func _draw_barrel(a: Cutout) -> void:
-	var metal := ["605f94","396073","733648"][_sky] as String
-	var rim := ["a28dc0","7bb8ad","ff995d"][_sky] as String
-	var wood := "471832" if _sky == SUN else "311b41"
+	var metal := ["605f94","396073","515b9f"][_sky] as String
+	var rim := ["a28dc0","7bb8ad","a7b6f1"][_sky] as String
+	var wood := "34254e" if _sky == ROOFS else "311b41"
 	# Blued metal with two clean, uninterrupted bands of reflected skyline.
 	a.p(BLACK,[177,-12,396,-9,396,9,178,12])
 	a.p("161831",[181,-11,395,-9,384,-4,187,-3])
@@ -227,9 +227,9 @@ func _draw_barrel(a: Cutout) -> void:
 		a.oval("18132f",x+3,-36,1,1)
 
 func _draw_optic(a: Cutout) -> void:
-	var steel := ["292d56","193450","391835"][_sky] as String
-	var edge := ["646895","487588","8a3840"][_sky] as String
-	var rim := ["9b95c4","99dcd3","ffb36b"][_sky] as String
+	var steel := ["292d56","193450","252852"][_sky] as String
+	var edge := ["646895","487588","5f6cb1"][_sky] as String
+	var rim := ["9b95c4","99dcd3","95b1f2"][_sky] as String
 	# The objective narrows into a shallow conical shoulder.
 	a.p(BLACK,[0,-16,147,-15,180,-24,208,-24,208,25,181,25,148,16,0,17])
 	a.oval(BLACK,208,0,11,24)
@@ -274,7 +274,7 @@ func _draw_optic(a: Cutout) -> void:
 	a.oval(steel,-30,0,21,29)
 	a.oval("0b0d27",-31,1,19,26)
 	# The horizon repeats in the dark glass, with one amber slit below it.
-	var glass := ["334373","1e5b69","9a3c42"][_sky] as String
+	var glass := ["334373","1e5b69","455596"][_sky] as String
 	a.g("11132d",glass,[-49,-6,-46,-14,-41,-20,-35,-24,-29,-25,-23,-23,-18,-19,-14,-14,
 		-12,-5,-13,2,-24,5,-45,11,-49,8])
 	a.p(INK,[-49,6,-39,5,-39,0,-34,-1,-34,-9,-32,-13,-30,-10,-30,2,-26,2,
@@ -285,7 +285,7 @@ func _draw_optic(a: Cutout) -> void:
 	a.p(rim,[-53,-11,-48,-22,-43,-28,-49,-18])
 
 func _draw_glint(a: Cutout) -> void:
-	var accent := "ffc077" if _sky == SUN else "9ae7d7"
+	var accent := "b1d8ff" if _sky == ROOFS else "9ae7d7"
 	a.p(accent,[-46,-5,-42,-14,-34,-20,-29,-20,-40,-11])
 	a.p(accent,[-39,-10,-32,-15,-34,-12])
 	a.oval("fff9d8",-40,-14,1.9,1.9)

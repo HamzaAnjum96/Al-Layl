@@ -1,12 +1,13 @@
 @tool
 extends Node2D
-## A painted sunset built from cached drawing layers. Only airborne
+## A painted city at night built from cached drawing layers. Only airborne
 ## silhouettes and wind streaks rebuild their geometry during play.
 const Plate = preload("res://missions/crossing/art/citadel.gd")
 const Dust = preload("res://missions/crossing/art/sirocco.gd")
-const Sunset = preload("res://missions/crossing/art/sun.gdshader")
+const Night = preload("res://missions/crossing/art/moon.gdshader")
 const Paper = preload("res://src/paper.gdshader")
-var _sun: Node2D
+var _sky: Node2D
+var _stars: Plate
 var _ridges: Plate
 var _horizon: Plate
 var _wind: Dust
@@ -18,7 +19,8 @@ var _clock := 0.
 
 
 func _ready() -> void:
-	_sun = _sheet(Sunset)
+	_sky = _sheet(Night)
+	_stars = _plate(Plate.STARS)
 	_ridges = _plate(Plate.RIDGES)
 	_wind = _air(Dust.BIRDS)
 	_horizon = _plate(Plate.SKYLINE)
@@ -74,7 +76,8 @@ func on_report(at: Vector2, _kind: String) -> void:
 
 func render_world(clock: float, drift: Vector2) -> void:
 	_clock = clock
-	_sun.position = drift * Vector2(33., 16.)
+	_sky.position = drift * Vector2(33., 16.)
+	_stars.position = _sky.position
 	_ridges.position = drift * Vector2(26., 11.) + Vector2(13. * sin(clock * .07), 0.)
 	_horizon.position = drift * Vector2(22., 8.)
 	_district.position = drift * Vector2(16., 6.)

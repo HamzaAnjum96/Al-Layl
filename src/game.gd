@@ -8,6 +8,7 @@ const MID = Vector2(800, 450)
 const SIZE = MID * 2.
 const RESULTS_AT := 1.12
 const MATERIALS := {
+	"operator": "body",
 	"wheel": "metal",
 	"engine": "metal",
 	"boat": "wood",
@@ -17,6 +18,7 @@ const MATERIALS := {
 	"lamp": "glass"
 }
 const FEEDBACK := {
+	"operator": "Guard down",
 	"rope": "Line cut",
 	"wheel": "Tire hit",
 	"engine": "Engine stalled",
@@ -180,7 +182,7 @@ func reset(briefing := false) -> void:
 	controls.clear()
 	sound.reset()
 	sound.set_rain(stage.rain)
-	sound.set_rooftop(contract.motif == "sun")
+	sound.set_rooftop(contract.motif == "watch")
 	stage.start()
 	_process(0.)
 

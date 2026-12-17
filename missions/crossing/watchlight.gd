@@ -1,65 +1,68 @@
 extends "res://src/ink.gd"
-## Local origin is the brass hinge. The footprint at street level determines
-## both the cone and the detection test. A broken jar distracts the operator.
+## The emitter and operator are separate targets on the same distant roof.
+## The beam is the projection of their aim onto the courier's walkway.
 @export_range(-1, 1, 2) var side := -1
 @export var phase := 0.
 @export var deck := 681.
 @export_range(0., 5., .05) var diversion_time := 3.8
-const POST := 148.
 const BEAM_RADIUS := 119.
+const HEARING := 391.
+const REACTION := .42
 const Beam = preload("res://missions/crossing/art/beam.gdshader")
 const Reflect = preload("res://missions/crossing/art/reflect.gdshader")
-const Gantry = preload("res://missions/crossing/gantry.gd")
+const Tower = preload("res://missions/crossing/art/watchtower.gd")
 const Ink = preload("res://src/ink.gd")
 const Instrument = preload("res://missions/crossing/art/instrument.gd")
+const Watchman = preload("res://missions/crossing/art/watchman.gd")
 
-var off := false
+var broken := false
+var fallen := false
+var off: bool:
+	get: return broken or fallen
+var operator_at: Vector2:
+	get: return position + _guard.position + _guard.center() * _guard.scale
 var locked := false
 var diverted := 0.
 var aim := 0.
 var _focus := 0.
 var _time := 0.
-var _spin := 0.
-var _cut := -1.
-var _fallen := false
-var _shell := Vector2.ZERO
 var _alert := 0.
-var _support := Gantry.new()
+var _listen := 0.
+var _fall := 0.
+var _recoil := 0.
+var _support := Tower.new()
+var _guard := Watchman.new()
 var _shaft := Ink.new()
 var _cone := Ink.new()
-var _links := Instrument.new()
 var _housing := Instrument.new()
 
 
 func _ready() -> void:
-	_support.deck = deck - position.y
-	_support.side = side
 	_shaft.material = ShaderMaterial.new()
 	_shaft.material.shader = Beam
 	_shaft.draw.connect(_air)
-	_support.material = ShaderMaterial.new()
-	_support.material.shader = Reflect
-	_support.material.set_shader_parameter("cedar", true)
 	_cone.draw.connect(_beam)
-	_links.chain = true
-	_links.position = V(0, _chain_top())
-	for piece in [_shaft, _cone, _support, _links, _housing]:
+	_guard.scale.x = -side
+	_guard.captain = side > 0
+	_support.scale.x = -side
+	_housing.scale = Vector2.ONE * .55
+	for piece in [_guard, _support, _shaft, _cone, _housing]:
 		piece.show_behind_parent = true
 		add_child(piece)
 
 
 func begin_round() -> void:
-	off = false
+	broken = false
+	fallen = false
 	locked = false
 	diverted = 0.
 	_focus = 0.
 	_time = 0.
 	aim = _scan(0.)
-	_spin = 0.
-	_cut = -1.
-	_shell = Vector2.ZERO
 	_alert = 0.
-	_fallen = false
+	_listen = 0.
+	_fall = 0.
+	_recoil = 0.
 	_support.marks.clear()
 	_support.queue_redraw()
 	_refresh_art()
@@ -77,7 +80,7 @@ func idle(t: float) -> void:
 
 func distract(point: Vector2) -> void:
 	var dx := point.x - position.x
-	if off or absf(dx) > 391.:
+	if off or absf(dx) > HEARING:
 		return
 	diverted = diversion_time
 	_focus = dx
@@ -94,94 +97,84 @@ func reach(at: Vector2) -> float:
 
 
 func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
+	if fallen and _fall == 1. and broken:
+		return
 	_time = t
-	if off and (_cut < 0. or (_fallen and t - _cut > 3.)):
-		return
-	_refresh_art()
-	if off:
-		if _cut >= 0. and not _fallen:
-			var age := t - _cut
-			_shell = V(-side * 58. * age, 689. * age * age)
-			_spin = -side * 5.3 * age
-			if _shell.y >= deck - position.y - 36.:
-				_shell.y = deck - position.y - 36.
-				_fallen = true
-				get_parent().impact.emit(position + _shell, "lamp")
-		return
-	diverted = maxf(0., diverted - dt)
-	# A caught runner freezes. The operator then keeps the light on him
-	# until another event breaks the lock, even if the runner crouches.
-	if diverted <= 0. and not locked and reach(subject) > .5:
-		locked = true
-		get_parent().cue.emit("detected", subject)
-	# The briefing can last any length. Ease into the same opening sweep
-	# before the courier starts moving, independent of the briefing clock.
-	var target := _scan(get_parent().clock)
-	if diverted > 0.:
-		target = _focus
-	elif locked:
-		target = (subject.x - position.x) * (deck - position.y) / maxf(1., subject.y - position.y)
-	aim = move_toward(aim, target, dt * (1330. if diverted > 0. else 454.))
+	_recoil = move_toward(_recoil, 0., dt*1.25)
+	if fallen:
+		_fall = minf(1., _fall+dt*1.58)
+		# Released from the hands, the yoke pitches down onto its stop.
+		aim = move_toward(aim, 0., 780.*dt)
+	if not off:
+		diverted = maxf(0., diverted - dt)
+		# The operator looks away while turning. Once settled, even
+		# a diverted beam can catch the runner walking into its pool.
+		var watching := diverted <= maxf(0.,diversion_time-REACTION)
+		if watching and not locked and reach(subject) > .5:
+			diverted = 0.
+			locked = true
+			get_parent().cue.emit("detected", subject)
+		# The briefing can last any length. Ease into the same opening
+		# sweep before the courier starts moving.
+		var target := _scan(get_parent().clock)
+		if diverted > 0.:
+			target = _focus + 12.*sin(4.2*diverted)
+		elif locked:
+			target = (subject.x - position.x) * (deck - position.y) / maxf(1., subject.y - position.y)
+		aim = move_toward(aim, target, dt * (1330. if diverted > 0. else 454.))
+	_listen = move_toward(_listen, 1. if diverted > maxf(0.,diversion_time-REACTION) else 0., dt * 5.)
 	_alert = move_toward(_alert, .41 + .59 * detected if locked else 0., dt * 3.7)
+	_refresh_art()
 
 
-func _chain_top() -> float:
-	return -128.
+func inspect(point: Vector2) -> String:
+	if not broken and point.length_squared() <= 25.*25.:
+		return "lens"
+	if point.length_squared() > 30.*30. and not fallen and _guard.hit(point*_guard.scale):
+		return "operator"
+	return ""
 
 
 func resolve_shot(point: Vector2) -> String:
-	var v := point - _shell
-	var s := V(point.x * side, point.y)
-	if not off and v.length() < 36.:
-		get_parent().cue.emit("blackout", position)
-		off = true
+	var target := inspect(point)
+	if not target.is_empty():
 		locked = false
+		diverted = 0.
+		_alert = 0.
+		if target == "operator":
+			fallen = true
+			_refresh_art()
+			return target
+		get_parent().cue.emit("blackout", position)
+		broken = true
+		_recoil = 1.
 		_refresh_art()
 		return "lamp"
-	if _cut < 0. and absf(point.x) < 12. and point.y > _chain_top() and point.y < -34.:
-		_cut = _time
-		if not off:
-			get_parent().cue.emit("blackout", position)
-		off = true
-		locked = false
-		_refresh_art()
-		return "rope"
-	if v.length() < 50.:
+	var local := point * _support.scale
+	if point.length() < 30. or Rect2(-14,21,28,18).has_point(point):
+		_recoil = .86
 		return "metal"
-	if (
-		Rect2(-24, -157, POST + 56., 30.).has_point(s)
-		or Rect2(120, deck - position.y - 56., 56., 56.).has_point(s)
-		or Rect2(POST - 15., -179., 31., deck - position.y + 179.).has_point(s)
-		or (
-			Geometry2D.get_closest_point_to_segment(s, V(40, -130), V(POST - 11, -21)).distance_to(
-				s
-			)
-			< 10.
-		)
-	):
-		_support.marks.append(point)
+	if _support.stone(local):
+		_recoil = .86
+		_support.marks.append(local)
 		_support.queue_redraw()
-		_refresh_art()
-		return "wood"
+		return "stone"
 	return ""
 
 
 func _refresh_art() -> void:
-	# The post occludes the shaft. Only the lit edge of the cedar
-	# changes as the cone moves over it.
-	_links.broken = _cut >= 0.
-	_housing.broken = off
+	_housing.broken = broken
+	var tilt := -atan2(aim, deck - position.y)
+	_housing.rotation = tilt*.58
+	_housing.scale = V(.55*cos(tilt*.69),.55-.08*_fall)
+	var recoil := smoothstep(.45,.88,_recoil) * (1.-smoothstep(.88,1.,_recoil))
+	# The guard raises a hand to the broken glass as the initial
+	# recoil subsides. Do not skip ahead to the final pose on impact.
+	var shield := 1.-smoothstep(.63,.99,_recoil) if broken else 0.
+	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,shield)
 	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()
-
-
-func _chain() -> void:
-	var sway := 0.
-	if _links.broken:
-		var age := maxf(0., _time - _cut)
-		sway = sin(age * 9.) * exp(-age * 2.) * .92 * side
-	_links.rotation = sway
 
 
 func _pulse() -> float:
@@ -207,28 +200,22 @@ func illuminate(surface: CanvasItem, origin: Vector2, axis: float) -> void:
 
 
 func _air() -> void:
-	illuminate(_support, Vector2.ZERO, side)
-	if off:
+	if broken:
 		return
-	var length := deck - position.y
+	var slump := smoothstep(.03,.6,_fall)
+	var length := lerpf(deck - position.y, 139., slump)
+	var base := lerpf(BEAM_RADIUS, 48., slump)
 	var shaft: ShaderMaterial = _shaft.material
 	shaft.set_shader_parameter("focus", V(aim, length))
-	shaft.set_shader_parameter("radius", BEAM_RADIUS)
+	shaft.set_shader_parameter("radius", base)
 	shaft.set_shader_parameter("alert", _alert)
 	shaft.set_shader_parameter("pulse", _pulse())
-	var width := BEAM_RADIUS * 1.28
+	shaft.set_shader_parameter("slump", slump)
+	var width := base * 1.28
 	_shaft.p(Color.WHITE, [-24., 0., 24., 0., aim + width, length, aim - width, length])
 
 
 func _beam() -> void:
-	if _cut >= 0.:
-		var contact := smoothstep(0., 1., _shell.y / (deck - position.y - 36.))
-		_cone.glow(
-			V(_shell.x, deck - position.y),
-			91. - 27. * contact,
-			Color(.12, .043, .14, .68 * contact),
-			.25
-		)
 	if off:
 		return
 	var length := deck - position.y
@@ -299,18 +286,20 @@ func _beam() -> void:
 			)
 
 
-func _lamp() -> void:
-	var tilt := -atan2(aim, deck - position.y)
-	_housing.position = _shell
-	_housing.rotation = tilt * .42 + _spin
-	if off:
+func _draw() -> void:
+	# The control lever and lamp sit above the cone in paint order.
+	draw_set_transform(Vector2.ZERO,0.,V(-side,1.))
+	var lever := -34.
+	var grip := 10.+side*aim/245.*8.
+	l("111229",[-22,5,lever,grip],5.)
+	l("b68260",[-22,4,lever,grip-2],1.)
+	draw_set_transform(Vector2.ZERO, _housing.rotation, _housing.scale)
+	if broken:
 		return
-	# Stacked Fresnel steps concentrate the highlight as the beam swings.
-	draw_set_transform(_shell, _housing.rotation)
 	var amber := Color("ffab22").lerp(Color("ff2111"), _alert)
 	var glow_ring := Color("fff593").lerp(Color("ff8232"), _alert)
-	var pupil := V(aim * .028, 7.)
-	glow(Vector2.ZERO, 161., Color(amber, .46))
+	var pupil := V(aim * .039, 7.+_fall*4.)
+	glow(Vector2.ZERO, 190., Color(amber, .56))
 	dot(amber, 0., 0., 31.)
 	dot(glow_ring, 0., 0., 27.)
 	dot(amber, 0., .86, 25.4)
@@ -324,8 +313,3 @@ func _lamp() -> void:
 	glow(pupil, 65., "fffccb81")
 	glow(pupil, 137., "fff8a366", .085)
 	draw_set_transform(Vector2.ZERO)
-
-
-func _draw() -> void:
-	_chain()
-	_lamp()

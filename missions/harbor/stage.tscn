@@ -54,25 +54,30 @@ script = ExtResource("6")
 [node name="Wharf" parent="Rigging" instance=ExtResource("7")]
 lit_archway = NodePath("../../Quay")
 
-[node name="Transport" type="Node2D" parent="."]
-script = ExtResource("8")
-
-[node name="Sedan" parent="Transport" instance=ExtResource("9")]
-position = Vector2(286, 687)
-
 [node name="Company" type="Node2D" parent="."]
 script = ExtResource("10")
 
 [node name="People" parent="Company" instance=ExtResource("11")]
 
+[node name="Transport" type="Node2D" parent="."]
+z_index = 3
+script = ExtResource("8")
+
+[node name="Sedan" parent="Transport" instance=ExtResource("9")]
+position = Vector2(264, 725)
+scale = Vector2(1.11, 1.11)
+
 [node name="Effects" type="Node2D" parent="."]
+z_index = 3
 script = ExtResource("12")
 
 [node name="Fireflies" parent="." instance=ExtResource("13")]
+z_index = 3
 wharf = NodePath("../Rigging/Wharf")
 banks = PackedVector2Array(350, 569, 747, 548)
 
 [node name="Vellum" type="Polygon2D" parent="."]
+z_index = 3
 material = SubResource("Vellum")
 polygon = PackedVector2Array(-64, -64, 1664, -64, 1664, 964, -64, 964)
 
