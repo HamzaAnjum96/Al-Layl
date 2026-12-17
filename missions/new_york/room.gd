@@ -66,10 +66,26 @@ func furnish(address: int, style: String, who: String) -> void:
 	# The shared clipping shader follows both sloping sills. Godot's
 	# Control scissor is aligned to the viewport and would cut off corners.
 	_mask.shader = Mask
-	if style.is_empty():
-		level = .06 if n in [1, 4, 9, 11, 17] else .85
-	elif style == "bird" and n != 8:
-		level = .56
+	# Stage illumination by address rather than guest identity. A change of
+	# tenant never reveals the target by switching a window on.
+	if style != "suite":
+		match n:
+			1, 11:
+				level = .035  # Fully drawn, only moonlight on the velvet.
+			8:
+				level = .045  # The bird room only has a night light.
+			17:
+				level = .46  # A strip of tungsten at the centre seam.
+			2, 20:
+				level = .84  # The windows fitted with Venetian blinds.
+			18:
+				level = .075
+			4:
+				level = .73
+			5:
+				level = .74
+			12:
+				level = .54
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	interior.configure(n, style)
 	add_child(interior)
@@ -89,10 +105,22 @@ func furnish(address: int, style: String, who: String) -> void:
 	glass.material = _mask
 	add_child(glass)
 	glass.index = n
+	glass.illuminance = level
 	glass.high_blinds = style == "suite"
 	_shift = fposmod(n * 7.789, 21.)
+	match n:
+		3:
+			_shift = .92
+		9:
+			_shift = 1.1
+		12:
+			_shift = 15.7
+		13:
+			_shift = 3.7
+		16:
+			_shift = 4.3
 	_dark_at = 31. + fposmod(n * 16.31, 46.) if style == "" else SHUT
-	vacant = n in [1, 9, 11, 17] and style.is_empty()
+	vacant = n in [1, 2, 8, 11, 17, 20]
 	guest.visible = not vacant
 
 
@@ -204,6 +232,21 @@ func _tenant(t: float) -> void:
 	guest.show()
 	var x := 54. + 7. * sin(_set_id * 4.2)
 	var side := 1. if _set_id % 2 == 0 else -1.
+	var seated := _set_id in [9, 16] and role == "guest"
+	# Choreograph stations along the same floor. Profiles working at desks
+	# and by chairs leave the centre free so we can see their hands.
+	if role == "guest":
+		match _set_id:
+			0:
+				x = 63.
+			3:
+				x = 43.
+				side = 1.
+			13:
+				x = 66.
+			9, 16:
+				x = 49. if _set_id == 9 else 53.
+				side = 1.
 	var action := "idle"
 	var phase := 0.
 	if mark:
@@ -228,6 +271,18 @@ func _tenant(t: float) -> void:
 		x = lerpf(ENTRY if side > 0 else EXIT, x, a)
 		x = lerpf(x, EXIT if side > 0 else ENTRY, b)
 		action = "walk"
+	elif seated:
+		action = "sit"
+		phase = smoothstep(3., 4.24, cycle) * (1. - smoothstep(14.83, 16., cycle))
+	elif _set_id == 3 and role == "guest":
+		action = "reach"
+		phase = smoothstep(3., 4.9, cycle) * (1. - smoothstep(10., 11., cycle))
+	elif _set_id == 0 and cycle < 13.:
+		action = "phone"
+		phase = (cycle - 3.) / 10.
+	elif _set_id == 13:
+		# The reader glances over the top of his newspaper.
+		action = "idle"
 	elif _set_id % 3 == 1 and cycle < 9.:
 		action = "phone"
 		phase = (cycle - 3.) / 6.
@@ -293,13 +348,14 @@ func present(
 		glass.flame = flame
 	interior.present(t, mains, not broken, flash, sweep, _flare, level)
 	drape.present(t, self, flash, sweep)
-	glass.paint_window(open, lit, sweep, flash, _flare, _now - _bell)
+	glass.paint_window(open, lit, sweep, flash, _flare, _now - _bell, _now)
 
 
 func is_visible_at(actor: Node2D, point: Vector2) -> bool:
 	return (
 		actor.visible
 		and Rect2(Vector2.ZERO, SIZE).has_point(point)
+		and not drape.covers(point)
 		and actor.hit(actor.transform.affine_inverse() * point)
 	)
 
@@ -312,6 +368,8 @@ func strike(point: Vector2) -> String:
 	elif is_visible_at(guest, point):
 		_dead = guest
 		kind = "decoy" if role in ["guard", "target"] else "body"
+	elif glass.cut_cord(point, _now):
+		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
 	elif not broken and point.distance_to(interior.fixture) < 11.:

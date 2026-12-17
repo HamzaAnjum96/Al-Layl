@@ -8,6 +8,7 @@ const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const CUES := {
+	"puncture": preload("res://audio/puncture.ogg"),
 	"rail": preload("res://audio/rail.ogg"),
 	"ring": preload("res://audio/ring.ogg"),
 	"match": preload("res://audio/match.ogg"),
@@ -50,6 +51,7 @@ const FIXED_PITCH := [
 	"win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring"
 ]
 const LEVELS := {
+	"puncture": 2.,
 	"rail": 2.,
 	"ring": 1.,
 	"match": 3.,

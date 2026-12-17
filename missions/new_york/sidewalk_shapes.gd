@@ -29,6 +29,7 @@ const SLATE := "526496"
 var person: int
 var vertices: Array[PackedVector2Array] = []
 var tint := PackedColorArray()
+var edges := PackedVector2Array()
 var index := PackedInt32Array()
 var polygons: Array[Array] = []
 var _slot: int
@@ -80,11 +81,15 @@ func _init(who: int) -> void:
 
 func _p(hue: String, points: Array, low: String = "") -> void:
 	var poly := PackedVector2Array()
+	var left := INF
+	var right := -INF
 	var top := INF
 	var bottom := -INF
 	for i in range(0, points.size(), 2):
 		var pt := Vector2(points[i], points[i + 1])
 		poly.append(pt)
+		left = minf(left, pt.x)
+		right = maxf(right, pt.x)
 		top = minf(top, pt.y)
 		bottom = maxf(bottom, pt.y)
 	var local := Geometry2D.triangulate_polygon(poly)
@@ -94,7 +99,10 @@ func _p(hue: String, points: Array, low: String = "") -> void:
 	var first := Color(hue)
 	var last := first if low.is_empty() else Color(low)
 	for pt in poly:
-		tint.append(first.lerp(last, (pt.y - top) / maxf(.01, bottom - top)))
+		var height := (pt.y - top) / maxf(.01, bottom - top)
+		var side := 2. * (pt.x - left) / maxf(.01, right - left) - 1.
+		edges.append(Vector2(side, height))
+		tint.append(first.lerp(last, height))
 	vertices[_slot].append_array(poly)
 	polygons[_slot].append(poly)
 	_total += poly.size()

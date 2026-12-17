@@ -3,6 +3,8 @@ render_mode unshaded;
 
 // All surfaces meet at the same pitched curb. Slabs catch broad, still
 // pools of light. Only standing water on the asphalt breaks the image.
+uniform float clock;
+uniform vec3 impact = vec3(0.,0.,-2.);
 uniform float lobby;
 uniform float hotel;
 uniform float lightning;
@@ -73,14 +75,19 @@ void fragment(){
 		float shadow=strip(gate+48.,9.+t*9.)+strip(gate-31.,5.+t*4.);
 		light+=lobby*pool(gate,0.,78.+t*42.)*(.47-.38*shadow);
 		light*=1.-.69*(strip(x+55.*t-767.,26.+t*8.)+strip(x-49.*t-1072.,22.+t*7.));
-		light*=1.13-.46*t;
+		light*=1.26-.32*t;
+		// Bounces from the curb give wet seams an occasional thin glint.
+		float rain = mottling(vec2(x*.05, y*.91 + .21*sin(clock*2.+x*.07)));
+		float glimmer = smoothstep(.56,.79,rain);
+		light += (lamp(x,80.)+.55*lobby*pool(gate,0.,142.)) * (.26+glimmer*.4);
 		vec3 stone=mix(vec3(.108,.115,.238),vec3(.172,.222,.397),west);
 		stone+=tile*vec3(.062,.052,.07);
 		stone*=.92+.14*rough+.086*texture_scale;
 		col=stone*(1.-.53*min(1.,light))+amber(max(0.,light)*(.84+rough*.17));
 		col+=vec3(.115,.187,.29)*(.54+tile*.46)*smoothstep(.62,.92,rough);
 		col*=.46+.54*smoothstep(.1,6.,along);
-		col*=1.-line*.55;
+		col+=vec3(.13,.23,.59)*glimmer*(.27+.43*west);
+		col*=1.-line*.51;
 		col+=glint*(.43+.33*tile)*mix(vec3(.086,.102,.19),vec3(.45,.35,.19),min(light,1.));
 		col*=1.-.46*strip(y-778.,.93);
 		col+=vec3(.091,.093,.14)*strip(y-779.4,.65);
@@ -93,47 +100,81 @@ void fragment(){
 		float tile=hash(vec2(floor(unit),1.));
 		float warmth=.37*windows(x,51.)+.9*lamp(x,52.)+lobby*pool(x,970.,175.);
 		col=mix(vec3(.104,.107,.204),vec3(.41,.216,.188),clamp(warmth,.0,1.));
-		col*=.48+.5*tile+.31*rough;
-		col*=1.-.60*smoothstep(3.,10.,h);
+		col*=.58+.5*tile+.31*rough;
+		col += vec3(.48,.225,.078)*warmth*(.47+.2*texture_scale);
+		col*=1.-.72*smoothstep(3.,10.,h);
 		col+=strip(h-1.,1.8)*mix(vec3(.21,.24,.395),vec3(.77,.47,.21),min(1.,warmth))*(.86+.18*rough);
 		col*=1.-.73*strip(joint,1.29);
 		col*=1.-.44*strip(h-3.2,.79);
 	}else{
-		float depth=clamp((y-792.)/108.,0.,1.);
-		float stain=mottling(p*vec2(.009,.052));
-		float broken=mottling(p*vec2(.047,.47));
-		float film=.59*stain+.30*rough+.11*broken;
-		float wet=smoothstep(.43,.515,film);
-		float rim=strip(film-.486,.03);
-		// The two tyre paths carry less water than the gutter. Asphalt
-		// aggregate is fixed in place while rain catches isolated edges.
-		float tracks=strip(y-820.+.003*x,10.)+.72*strip(y-874.+.003*x,12.);
-		float grainlight=clamp(.52+.35*grain+.18*texture_scale,0.,1.);
-		float thin=mottling(p*vec2(.083,1.19));
-		float sheen=wet*(1.-.46*tracks);
-		float spread=(broken-.5)*(6.+depth*14.)+(rough-.5)*10.+(thin-.5)*3.;
-		float u=x+spread+depth*(x-950.)*.044;
-		float shine=smoothstep(.43,.93,.72*broken+.28*thin);
-		float horizon=strip(y-799.,6.);
-		float sky=pool(u,240.,349.)*.46+pool(u,1500.,296.)*.31;
-		col=mix(vec3(.055,.064,.157), vec3(.113,.149,.30),stain);
-		col*=.83+.16*rough+.16*grainlight-.19*tracks;
-		col+=vec3(.064,.10,.22)*(sky+.24)*(.84+sheen);
-		col=mix(col,col*.36+vec3(.016,.019,.060),sheen*.74);
-		float cold=pool(u,107.,28.)+.53*pool(u,449.,16.)+pool(u,1494.,21.);
-		col+=vec3(.11,.24,.53)*(cold+sky*.41)*(.13+sheen*.52+shine*.25);
-		// Long reflected shapes follow their sources. Leave dark gaps
-		// between the brass uprights of the hotel and the entrance glow.
-		float light=.79*lamp(u,59.+depth*19.)+.47*windows(u,41.);
-		float bars=pool(u,908.,12.)+.62*pool(u,945.,9.)+pool(u,984.,13.)+.72*pool(u,1032.,8.);
-		float gate=lobby*(pool(u,967.,192.)*.38+pool(u,967.,89.)*.51+bars*.81);
-		float hot=1.22*lamp(u,12.+depth*3.)+.43*windows(u,14.);
-		float energy=(light+gate)*(.37+.74*sheen+.20*shine)+hot*(.10+.28*shine+.98*sheen);
-		energy*=1.18-.43*depth;
-		col+=amber(energy)*(.72+.27*grainlight);
-		col+=vec3(.090,.126,.205)*rim*(.28+.37*shine);
-		col+=mix(vec3(.046,.09,.20),vec3(.38,.17,.066),min(gate+light,1.))*horizon*(.18+wet*.57);
-		col*=.41+.59*smoothstep(792.,798.,y);
+		// Broken mirror under the curb. The pools and wheel tracks stay
+		// put while capillary waves displace the reflected architecture.
+		float d = clamp((y - 792.) / 108., 0., 1.);
+		float track = strip(y-820.+.003*x,7.)+.65*strip(y-874.+.003*x,9.);
+		float stain = mottling(vec2(x*.013,y*.057));
+		float ripple = mottling(vec2(x*.053, y*.53 + .13*sin(clock*2.1 + x*.11)));
+		float flake = mottling(vec2(x*.088, y*1.42 + ripple*.63));
+		float pool_mask = .58*stain + .27*rough + .15*ripple - .075*track;
+		float wet = smoothstep(.37, .475, pool_mask);
+		float rim = strip(pool_mask-.445, .024);
+		float gutter = 1. - smoothstep(2.,13.,y-792.);
+		float sheen = max(wet, gutter*.81);
+
+		// A miss can still break up a lamp reflection. Expand a wake in
+		// the plane of the road and let the rain reclaim it.
+		float age = clock-impact.z;
+		float wake = 0.;
+		if (age >= 0. && age < .86) {
+			float dist = length((p-impact.xy)*vec2(1.,4.4));
+			float phase = dist - 64.*(1.-exp(-age*1.72));
+			wake = (strip(phase,4.7)-.68*strip(phase+6.,4.3)) * (1.-smoothstep(.09,.85,age));
+		}
+		float wave = ripple*.76 + flake*.24 + .25*wake;
+		float chip = smoothstep(.59,.77,wave);
+		float scatter = (wave-.5)*(26.+d*32.) + (flake-.5)*9. + (rough-.5)*10.;
+		float u = x + scatter - .026*d*(x-964.);
+		float sky = .94*pool(u,220.,399.) + .45*pool(u,1490.,316.);
+		float lines = strip(y-798.5,1.3)*.8 + strip(y-812.+.0035*x,1.7)*.28
+			+ strip(y-861.+.007*x,1.6)*.26;
+		vec3 horizon = vec3(.17,.31,.73)*(.4+.83*sky);
+		col = mix(vec3(.091,.076,.192),vec3(.022,.031,.121),.27+.72*sheen);
+		col *= .83 + .42*rough + .27*texture_scale - .24*track;
+		col += horizon * (.19*sky + sheen*(.062+.13*wave+chip*.24) + .11*rim);
+		col += horizon * lines * (.39+.74*wave);
+		float cold = pool(u,119.,12.) + pool(u,196.,24.) + pool(u,435.,26.)
+			+ .64*pool(u,671.,11.) + .53*pool(u,1270.,19.) + pool(u,1464.,24.);
+		col += vec3(.19,.38,.92)*cold*(.12+sheen*(wave+chip)*.46);
+
+		// The bright brass glazing and the mullions in the revolving door
+		// each have a core, softened shoulders, then an orange penumbra.
+		float door = pool(u,903.,16.) + .64*pool(u,938.,13.) + pool(u,973.,18.)
+			+ .85*pool(u,1033.,9.) + .46*pool(u,1006.,6.);
+		float brass = pool(u,909.,5.) + pool(u,979.,7.) + pool(u,1034.,4.);
+		float direct = lamp(u,24.+d*11.) + .51*windows(u,17.) + .7*lobby*door;
+		float glow = lamp(u,69.+d*26.) + .37*windows(u,46.) + .57*lobby*pool(u,964.,155.);
+		float spec = lamp(u,10.) + .43*windows(u,7.) + .68*lobby*brass;
+		float cast = (1.05-.36*d) * (.84+.29*pool(x,960.,264.));
+		float cloud = (.18+.14*wave+.15*sheen)*glow;
+		// Interleaved trails of water catch a horizontal glimmer at
+		// grazing angles. Let a few narrow still patches mirror the sky.
+		float trough = mottling(vec2(x*.015, y*.362 + rough*.21));
+		float facet = smoothstep(.49,.57,trough);
+		float edge = strip(trough-.564,.061);
+		col += horizon * (.46+.34*wave) * facet * (.08+.26*sheen);
+		col += horizon * (.11+.53*sheen) * edge;
+		float flare = (direct+spec*.74) * (.20 + sheen*(.61+wave*.66));
+		float glitter = chip*(.29*glow+direct*.75) + lines*(glow*.36+.2*direct);
+		float energy = cast*(cloud+flare + glitter + .15*glow*rim);
+		energy *= (.69+.26*wave + .2*rough + .14*texture_scale) * (1.-.54*facet);
+		energy += (.37*edge+.13*rim)*(glow+.32*direct);
+		energy += (.05+.55*chip)*lines*glow;
+		vec3 amber_pool = vec3(1.,.385,.125)*min(1.,energy)
+			+ vec3(.18,.46,.17)*max(0.,energy-.55)
+			+ vec3(0.,.05,.52)*max(0.,energy-1.32);
+		col = col*(1.-min(1.,energy)*.67) + amber_pool;
+		col += vec3(.095,.092,.235)*rim*(.15+.48*chip);
+		col *= .42+.58*smoothstep(792.,796.,y);
+		col += mix(vec3(.36,.57,.98),vec3(1.,.76,.44),min(1.,glow)) * max(0.,wake)*.57;
 	}
 	col+=vec3(.20,.31,.65)*lightning*(.28+.24*rough);
 	col+=(grain*.037+texture_scale*.034)*vec3(.84,.87,1.);

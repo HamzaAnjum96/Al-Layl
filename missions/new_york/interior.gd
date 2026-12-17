@@ -4,28 +4,28 @@ extends "res://src/batch/plane.gd"
 const LIGHT = preload("res://missions/new_york/interior.gdshader")
 # Tungsten, candle and occasional reflected blue from the street sign.
 const COLORS := [
-	"e58632",
+	"ff952e",
 	"f6af4a",
-	"f58227",
-	"faab55",
-	"539cca",
-	"eb783d",
+	"588af5",
+	"ffb044",
+	"627fcf",
+	"ff9a38",
 	"8ba7db",
 	"ffae41",
 	"f18a32",
 	"ff9f38",
-	"d87033",
+	"324579",
 	"ea9840",
 	"f39a3b",
-	"d5774c",
-	"64a7ce",
+	"ffa344",
+	"4d79c5",
 	"eea544",
-	"f47931",
-	"689fbf",
-	"508692",
-	"ec9b43",
-	"fb8434",
-	"7aa4d2",
+	"ff9440",
+	"f37535",
+	"405189",
+	"385c97",
+	"89b6f8",
+	"ff9532",
 	"eba459",
 	"dc823e"
 ]
@@ -85,8 +85,6 @@ var _elapsed := 0.
 
 
 static func light_color(index: int, motif: String) -> Color:
-	if motif == "suite":
-		return Color("ffa432")
 	if motif == "bird" and index == SUITE:
 		return Color("558fa2")
 	return Color(COLORS[posmod(index, COLORS.size())])
@@ -102,6 +100,7 @@ func configure(index: int, motif: String) -> void:
 	_halo = spill.lerp(BONE, .58)
 	_panel = INK.lerp(spill, .11)
 	_light.shader = LIGHT
+	_light.set_shader_parameter("tungsten", spill)
 	material = _light
 	reset()
 
@@ -155,8 +154,10 @@ func _choose_fixture() -> void:
 		TV, RADIO:
 			_lamp(SCREEN, 87, 56)
 			poster = V(19, 21)
-		PALMS, FERNS:
+		PALMS:
 			_lamp(ORB, 88, 27)
+		FERNS:
+			_lamp(SHADE, 84, 44)
 		EASEL, GUITAR:
 			if _set == EASEL:
 				_lamp(SHADE, 88, 39)
@@ -721,14 +722,14 @@ func _bird() -> void:
 	# A lit opening with brass bars and a small, dark singing bird.
 	var x := PLACE.x
 	var y := PLACE.y
-	box(INK, x - .8, 0, 1.6, 16.)
-	box(KEY, x - .55, 8, .39, 7)
-	dot(INK, x, y - 16, 2.7)
-	dot(KEY, x, y - 16, 1.45)
-	dot(INK, x, y - 16, .88)
-	glow(PLACE, 22., Color(BONE, .86), 1.18)
-	place(PLACE)
-	g("f99b29b0", "fff3ada5", [-12, 12, -12, -5, -9, -11, 0, -15, 9, -11, 12, -5, 12, 12])
+	box(INK, x - .8, 0, 1.6, 18.)
+	box(KEY, x - .55, 8, .39, 9)
+	dot(INK, x, y - 14, 2.2)
+	dot(KEY, x, y - 14, 1.21)
+	dot(INK, x, y - 14, .81)
+	glow(PLACE, 18., Color(BONE, .51), 1.18)
+	place(PLACE, .0, V(.86, .86))
+	g("f99b2979", "fff3ad74", [-12, 12, -12, -5, -9, -11, 0, -15, 9, -11, 12, -5, 12, 12])
 	for w in [12., 6.6]:
 		var rail := [-w, 12, -w, -5, -w * .68, -11, 0, -15, w * .68, -11, w, -5, w, 12]
 		l(INK, rail, 1.86 if w > 10. else .82)
@@ -764,7 +765,7 @@ func _fall() -> void:
 	var t := 1. if _damage_time < 0. else clampf((_elapsed - _damage_time) * 1.25, 0., 1.)
 	l(INK, [91, 0, 91 + 1.2 * sin(t * 20.), 13], 1.)
 	var body := V(91 - 15 * t, 32 + 44 * minf(1., t * t * 9.))
-	place(body, t * 1.7)
+	place(body, t * 1.7, V(.86, .86))
 	l(INK, [-12, 11, -12, -5, -6, -12, 0, -14, 6, -12, 12, -5, 12, 11], 1.6)
 	for x in [-6, 0, 6]:
 		l(INK, [x, -10, x, 12], .9)
@@ -793,6 +794,9 @@ func _green_desk() -> void:
 		FAN:
 			_fan(89)
 			_books(69, 83, 4)
+		TYPE:
+			_armchair(73.)
+			_books(29, 78, 3)
 		_:
 			_desk(70, 76, 38)
 			_typewriter(90, 76)
@@ -816,6 +820,10 @@ func _aviary() -> void:
 			_piano()
 			_bottles(78, 72)
 			_desk(71, 72, 37)
+		RADIO:
+			_desk(52, 79, 56)
+			_palm(76, 70, 1.08)
+			_books(19, 82, 4)
 		_:
 			_sewing_machine()
 			_desk(70, 77, 38)
@@ -916,11 +924,11 @@ func _set_dressing() -> void:
 			else:
 				_fan(15)
 		PALMS, FERNS:
-			_palm(13, 71, 1.)
 			if _set == FERNS:
-				_palm(87, 80, .58)
-				_palm(103, 79, .69)
+				_desk(72, 81, 34)
+				_armchair(44.)
 			else:
+				_palm(13, 71, 1.)
 				_sofa()
 		EASEL:
 			l(INK, [2, 82, 18, 7, 37, 85], 2.5)
@@ -955,6 +963,7 @@ func _set_dressing() -> void:
 			_bottles(4, 75)
 		LIBRARY:
 			_shelves()
+			_armchair(47.)
 			_books(3, 80, 3)
 		FAN:
 			_fan(17)
@@ -1013,6 +1022,19 @@ func _books(x: float, y: float, count: int) -> void:
 		box(_panel if i % 2 else INK, b, h, w, 3.5)
 		box(spill if i % 2 else _shade, b + 1.4, h + .7, w - 1.4, 1.5)
 		box(_halo, b, h, w, .46)
+
+
+func _armchair(x: float) -> void:
+	# Swept mahogany and dark silk, visible when the guest gets up.
+	place(V(x, 88.))
+	p(INK, [-12, 1, -25, -32, -19, -34, -9, -31, 7, -6, 18, -6, 21, 1])
+	p(KEY, [-24, -32, -19, -34, -9, -31, -18, -32])
+	g("762436", "250f29", [-22, -31, -15, -32, -10, -29, -1, -5, -9, -5])
+	l("a34535", [-21, -29, -13, -8, -10, -7], .76)
+	p(INK, [-12, -3, -17, -11, -13, -14, -7, -15, 13, -12, 17, -9, 15, -6, -6, -7, -5, 0])
+	g("7d3143", "2b162c", [-15, -12, -8, -14, 14, -11, 16, -9, 7, -9, -11, -10])
+	l(KEY, [-15, -12, -9, -14, 11, -12], .53)
+	place(Vector2.ZERO)
 
 
 func _shelves() -> void:

@@ -159,9 +159,25 @@ def breaker():
     add(x,.187,ring(1118,.168,96,.158),.37)
     save('breaker',echo(x,.37,1.19),-10.2,-24.6)
 
+def puncture():
+    # Short delayed pop under the report, a jet of air, then the axle settling.
+    x=blank(1.43)
+    add(x,.079,ring(202,.062,64,.033),.93)
+    add(x,.082,hiss(410,2400,.03),.38)
+    t=clock(1.16)
+    pressure=shape(t,1.15,.039,.45)*exp(-t*2.15)
+    flutter=1.+.18*sin(TAU*(27.*t-10.*t*t))+.07*noise(t,4,16)
+    air=.49*noise(t,2890,8080)*exp(-t*1.7)+.38*noise(t,1120,3740)
+    add(x,.093,pressure*flutter*air,.76)
+    add(x,.407,ring(92,.094,65),.33)
+    add(x,.412,hiss(138,540,.046),.14)
+    save('puncture',echo(x,.18,.64),-7.8,-22.6)
+
+
 if __name__=='__main__':
     city()
     train()
     phone()
     match()
     breaker()
+    puncture()

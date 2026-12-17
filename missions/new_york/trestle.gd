@@ -146,7 +146,25 @@ func _draw() -> void:
 			draw_arc(c, 4., .3, 1.24, 8, Color("eda344"), .9, true)
 	var brightness := .97 + .03 * sin(_time * 13.)
 	if lit:
-		glow(pos, 187., Color(1., .32, .06, .36 * brightness))
+		glow(pos, 239., Color(1., .31, .085, .34 * brightness))
+		glow(pos + V(1., 57.), 116., Color(1., .39, .16, .145 * brightness), 2.27)
+		# The shade cuts two feathers of light into the rain below it.
+		for d in [-1., 1.]:
+			var ray := pos + V(d * 63. - 23., 252.)
+			g(
+				Color(1., .59, .24, .078 * brightness),
+				Color(1., .36, .21, .0),
+				[
+					pos.x - 11,
+					pos.y + 12,
+					pos.x + 12,
+					pos.y + 13,
+					ray.x + 39,
+					ray.y,
+					ray.x - 37,
+					ray.y
+				]
+			)
 		glow(pos, 106., Color(1., .45, .07, .73 * brightness))
 		glow(pos, 63., Color(1., .62, .16, .87 * brightness))
 	draw_set_transform(pos, _sway + 1.61 * maxf(_fall, 0.))

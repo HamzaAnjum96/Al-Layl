@@ -9,56 +9,57 @@ const BLOCKS := [
 	[
 		[-15, 514, 48, 128, 9, 16, 0],
 		[31, 494, 26, 148, 5, 12, 1],
-		[55, 468, 32, 174, 10, 14, 1],
-		[87, 508, 27, 134, 9, 10, 2],
-		[114, 502, 41, 140, 10, 15, 2],
-		[155, 485, 31, 157, 8, 11, 0],
-		[186, 516, 47, 126, 10, 16, 1],
-		[233, 500, 30, 142, 7, 12, 0],
-		[263, 494, 31, 148, 10, 12, 1],
-		[294, 452, 19, 190, 9, 13, 0],
-		[313, 492, 38, 150, 10, 17, 2],
-		[351, 526, 25, 116, 9, 13, 2],
+		[55, 495, 32, 147, 10, 14, 1],
+		[87, 520, 27, 122, 9, 10, 2],
+		[114, 505, 41, 137, 10, 15, 2],
+		[155, 486, 29, 156, 8, 11, 0],
+		[186, 515, 47, 127, 10, 16, 1],
+		[235, 497, 27, 145, 7, 12, 0],
+		[263, 504, 31, 138, 10, 12, 1],
+		[282, 470, 23, 172, 9, 13, 0],
+		[317, 505, 34, 137, 10, 17, 2],
+		[351, 516, 25, 126, 9, 13, 2],
 		[376, 506, 35, 136, 11, 11, 0],
-		[411, 480, 35, 162, 8, 12, 1],
-		[446, 473, 22, 169, 9, 16, 2],
+		[411, 497, 35, 145, 8, 12, 1],
+		[446, 488, 22, 154, 9, 16, 2],
 		[468, 497, 39, 145, 9, 15, 0],
 		[507, 475, 47, 167, 11, 14, 1],
 	],
 	[
 		[7, 519, 54, 127, 10, 13, 2],
-		[74, 488, 36, 158, 10, 11, 1],
-		[356, 469, 50, 177, 10, 27, 2],
-		[158, 515, 37, 131, 12, 8, 0],
-		[202, 534, 51, 112, 12, 10, 1],
-		[284, 501, 45, 145, 14, 14, 1],
+		[94, 485, 33, 161, 10, 11, 1],
+		[361, 470, 40, 177, 10, 27, 2],
+		[155, 565, 42, 81, 12, 8, 0],
+		[196, 529, 54, 117, 12, 10, 1],
+		[286, 519, 44, 127, 14, 14, 1],
 		[459, 507, 60, 139, 17, 9, 0],
-		[427, 485, 35, 161, 10, 25, 3],
+		[425, 501, 39, 145, 10, 25, 3],
 		[496, 484, 34, 162, 12, 10, 1],
 	],
 	[
 		[-7, 548, 72, 100, 13, 9, 1],
-		[114, 521, 52, 127, 12, 12, 2],
-		[225, 572, 38, 76, 9, 10, 0],
-		[310, 520, 45, 128, 11, 14, 1],
-		[389, 522, 48, 126, 13, 12, 2],
+		[80, 552, 53, 96, 12, 12, 2],
+		[242, 552, 41, 96, 9, 10, 0],
+		[328, 555, 48, 93, 11, 14, 1],
+		[399, 573, 49, 75, 13, 12, 2],
 		[467, 558, 43, 90, 13, 11, 1],
 		[504, 503, 62, 145, 16, 10, 2],
 	],
 	[
 		[10, 567, 77, 81, 10, 9, 2],
 		[95, 586, 84, 62, 10, 8, 0],
-		[218, 596, 68, 52, 9, 8, 1],
-		[303, 574, 62, 74, 9, 8, 0],
-		[386, 588, 66, 60, 11, 9, 1],
+		[183, 584, 80, 64, 9, 8, 1],
+		[286, 582, 61, 66, 9, 8, 0],
+		[390, 604, 63, 44, 11, 9, 1],
 		[450, 599, 63, 49, 11, 8, 0],
 	],
 ]
-const COLORS := [Color("5964b2"), Color("353f88"), Color("222d70"), Color("151e56")]
-const TRAVEL := [Vector2(7, 1.5), Vector2(6, 1.5), Vector2(5, 1), Vector2(4, 1)]
+const COLORS := [Color("5668b9"), Color("243877"), Color("202959"), Color("0e1e4a")]
+const TRAVEL := [Vector2(9, 1.8), Vector2(7, 1.5), Vector2(5, 1), Vector2(4, 1)]
 var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
+var _chimneys: Array[Painter] = []
 var _clouds: Node2D
 var _storm: Node2D
 var _water: Node2D
@@ -79,9 +80,22 @@ func _ready() -> void:
 		var details = _make_art(i)
 		details.blocks = BLOCKS[i]
 		_roofs.append(details)
+		# Inherit the chimney's layer for occlusion and parallax.
+		for stack in Painter.STACKS[i]:
+			if stack.w > 0.:
+				_steam(i, Vector2(stack.x, stack.y - stack.z), stack.w)
 	_water = _make_art(Painter.WATER)
 	_bridge = _make_art(Painter.BRIDGE)
 	present(0., Vector2.ZERO, 0.)
+
+
+func _steam(depth: int, at: Vector2, size: float) -> void:
+	var puff := Painter.new()
+	puff.kind = Painter.VAPOUR
+	puff.position = at
+	puff.scale = Vector2.ONE * size
+	_roofs[depth].add_child(puff)
+	_chimneys.append(puff)
 
 
 func _make_art(layer: int) -> Painter:
@@ -135,6 +149,8 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_water.position = _bridge.position
 	_water.material.set_shader_parameter("clock", t)
 	_water.material.set_shader_parameter("flash", flash)
+	for puff in _chimneys:
+		puff.material.set_shader_parameter("wind", t + puff.position.x * .69)
 	for depth in _plates.size():
 		var layer := _plates[depth]
 		layer.position = drift * TRAVEL[depth]
@@ -187,7 +203,7 @@ func switch_off(at: Vector2) -> bool:
 			radius_sq = d
 			closest = index
 	if closest >= 0:
-		if _bridge.dark.has(closest):
+		if _bridge.dark.has(closest) or _bridge.screened(closest):
 			return false
 		_bridge.dark.append(closest)
 		_bridge.queue_redraw()

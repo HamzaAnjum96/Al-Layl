@@ -77,6 +77,16 @@ func run() -> void:
 			probe(street, "Transformer %d at 1×" % i, hotel.service.box_at(i), 3, 40)
 		probe(street, "Switchboard", hotel.service.BELL, 5, 35)
 		probe(street, "Taxi roof sign", Vector2(286, 726), 4, 40)
+		# At this scale the whitewall is six pixels from the axle. Compare
+		# it to the dark outer tyre on each side, away from the wing above.
+		var taxi = hotel.street.get_node("Taxi")
+		for i in taxi.WHEELS.size():
+			var wheel: Vector2 = taxi.transform * Vector2(taxi.WHEELS[i], taxi.AXLE)
+			probe(street, "Taxi wheel %d" % i, wheel, 6, 35, false, 11)
+		# Compare the porter's silhouette with the backlight inside his own window.
+		var porter = hotel.rooms[4].guest
+		var shoulder: Vector2 = hotel.room_point(4, porter.transform * Vector2(0, -62))
+		probe(street, "Guest silhouette", shoulder, 3, 45, true, 10)
 		probe(street, "Taxi headlight", Vector2(408, 769), 4, 52)
 		probe(street, "Hanging lamp", hotel.bridge.lamp_at(), 6, 45)
 	game.power = 4

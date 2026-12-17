@@ -1,5 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform bool stack=false;
+uniform float wind=0.;
 varying vec2 xy;
 
 void vertex(){
@@ -20,21 +22,60 @@ float value_noise(vec2 q) {
 		mix(random_cell(g+vec2(0.,1.)),random_cell(g+1.),v.x),v.y);
 }
 
+vec4 sky(){
+	// Dark cobalt at the zenith, cornflower above the roofs. The glow
+	// rises from the streets behind the skyline and fades into the cloud.
+	float h=xy.y;
+	vec3 air=mix(vec3(.031,.043,.203),vec3(.081,.165,.485),smoothstep(80.,298.,h));
+	air=mix(air,vec3(.224,.377,.807),smoothstep(294.,493.,h));
+	air=mix(air,vec3(.738,.567,.79),smoothstep(426.,608.,h));
+	float bloom=length((xy-vec2(377.,474.))*vec2(.7,1.));
+	air+=vec3(.19,.048,.029)*(1.-smoothstep(3.,175.,bloom));
+	air+=vec3(.123,.047,.031)*(1.-smoothstep(0.,58.,bloom));
+
+	// Wind-stretched cloud planes. Each ragged edge has a brighter
+	// lower lip, fine fibres and a long, soft wake toward the bridge.
+	float slope=xy.y+xy.x*.286;
+	vec2 brush=vec2(xy.x*.013,slope*.051);
+	float roll=value_noise(brush*.27);
+	float curl=value_noise(brush + roll*.65);
+	float tuft=value_noise(brush*2.36);
+	float fibre=value_noise(brush*vec2(2.3,6.1));
+	float noise=.59*roll+.26*curl+.1*tuft+.05*fibre;
+	float sdf=slope+noise*58.+tuft*3.;
+	float moon=1.-smoothstep(10.,200.,distance(xy,vec2(305.,311.)));
+	float sheet=min(abs(sdf-365.),abs(sdf-521.));
+	float w=4.+15.*curl+8.*tuft;
+	float cloud=(1.-smoothstep(w*.21,w+.4,sheet))*(.44+.48*roll+.18*fibre);
+	float silver=(1.-smoothstep(.0,.32,abs(sheet/w-.42)))*smoothstep(.31,.75,curl);
+	float plume=smoothstep(.36,.79,noise)*smoothstep(176.,374.,h);
+	air+=(noise-.58)*vec3(.064,.112,.23);
+	air+=vec3(.139,.186,.34)*(.53*cloud+.26*silver+.3*plume)*(.65+.55*moon);
+	air+=vec3(.032,.06,.17)*moon;
+	air+=(random_cell(floor(xy*1.4))-.5)*.017;
+	return vec4(air,1.);
+}
+
+// The plume rises almost vertically, then the breeze takes it towards
+// the river. Two noise scales roll at different rates around that path.
+vec4 steam(){
+	float h=-xy.y/54.;
+	float trail=34.*h*h+3.*h;
+	float axis=xy.x+trail;
+	vec2 flow=vec2(axis*.137,-h*7.2+wind*1.12);
+	float shape=value_noise(flow*.49);
+	float curl=value_noise(flow*1.17+shape*2.31-wind*.22);
+	float soot=value_noise(flow*2.3+curl);
+	float w=1.52+h*(8.+17.*shape);
+	float offset=(shape-.5)*h*14.+(curl-.5)*5.*h;
+	float density=1.-smoothstep(.0,1.,abs((axis+offset)/w));
+	density*=.18+.56*curl+.26*soot;
+	density*=1.-smoothstep(.23,1.,h);
+	density*=1.-smoothstep(8.,16.,xy.x);
+	vec3 tint=mix(vec3(.68,.736,.962),vec3(.86,.812,.95),shape);
+	return vec4(tint,density*.66);
+}
+
 void fragment(){
-	vec2 uv=xy*vec2(1./530.,1./645.);
-	vec3 sky=mix(vec3(.016,.025,.125),vec3(.065,.132,.46),smoothstep(.08,.63,uv.y));
-	sky=mix(sky,vec3(.22,.365,.821),smoothstep(.42,.81,uv.y));
-	sky=mix(sky,vec3(.747,.545,.847),smoothstep(.715,.93,uv.y));
-	float slope=xy.y+.295*xy.x;
-	vec2 brush=vec2(xy.x*.012,slope*.044);
-	float mass=value_noise(brush*.32)+.32*value_noise(brush*.91)+.12*value_noise(brush*2.9);
-	sky+=vec3(.069,.112,.25)*(mass-.57)*smoothstep(.13,.55,uv.y);
-	float linear=value_noise(vec2(xy.x*.012,slope*.174));
-	sky+=vec3(.076,.068,.225)*smoothstep(.84,1.23,mass)*linear;
-	float tint=1.-smoothstep(63.,211.,length((xy-vec2(355.,525.))*vec2(.63,1.)));
-	sky+=vec3(.106,.025,.067)*tint;
-	sky+=vec3(.215,.121,.148)*(1.-smoothstep(5.,127.,length(xy-vec2(378.,509.))));
-	sky+=vec3(.073,.09,.21)*smoothstep(.3,.82,uv.y)*(1.-smoothstep(.06,.58,uv.x));
-	sky+=(random_cell(floor(xy*1.4))-.5)*.014;
-	COLOR=vec4(sky,1.);
+	COLOR=stack ? steam() : sky();
 }

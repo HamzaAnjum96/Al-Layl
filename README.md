@@ -69,11 +69,13 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. Each window is set back behind a stone lintel. The back wall moves slightly behind the desk when you pan. The side wall is solid brownstone from pavement to roof. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. Each window is set back behind a stone lintel. The back wall moves slightly behind the desk when you pan. Every side window stays closed behind blinds or curtains. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 
 The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
+
+The Marlowe uses a [night lens](missions/new_york/night.gdshader) that scatters light from the current frame. Four layers of towers recede into mist. [Lamp glow](missions/new_york/lamplight.gd) falls behind pedestrians and the train. The [cab paint](missions/new_york/taxi_coach.gdshader) reflects light from the canopy, the hanging river lamp, each headlight and the storm. Puncture either tyre to hear the air escape and watch the suspension drop. Each tyre holds its own damage until retry.
 
 The brass ring beside the objective counts down the quiet approach. The trigger ring shows when the next shot is ready. A red cross warns when a protected person blocks your shot.
 

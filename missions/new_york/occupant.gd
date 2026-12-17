@@ -37,7 +37,6 @@ enum {
 const DARK := Color("08081a")
 const PALE := Color("ffebba")
 const BRASS := Color("e8a258")
-const PAPER := Color("dcb38c")
 const CUTS := [0.94, 0.99, 0.96, 1., 0.93, 1., 0.98, 0.99, 1., .94, .97, .95, 1., 1.]
 const DYES := [
 	Color("972244"),
@@ -57,6 +56,7 @@ const DYES := [
 ]
 
 var _look := SMOKER
+var _study := false
 var _dress := false
 var _offset := 0.
 var _group := 0
@@ -93,6 +93,11 @@ var _last_right := Vector2.ZERO
 
 func configure(index: int, role: String) -> void:
 	_look = SMOKER if role == "smoker" else GUARD if role == "guard" else posmod(index, 12)
+	_study = role == "guest" and index == 0
+	if _study:
+		_look = CLERK
+	if index == 16 and role == "guest":
+		_look = EDITOR
 	_dress = _look in [BELLE, STARLET, DIVA, DANCER, TROUPE]
 	_offset = fposmod(index * 4.819, 13.741)
 	_count = 0
@@ -445,6 +450,7 @@ func _jacket() -> void:
 			],
 			true
 		)
+		_cut(RIM, [-width, -21, -3, -23, -3.6, -22.45, -width + .5, -20.8])
 		_cut(FAR, [-7, -18, -1, -6, -4, 1, -5, sweep - 2, -13, sweep + 2, -7, -.4, -narrow, -6])
 		_cut(SILK, [narrow, -5.2, 7, .5, 6, sweep, 2.1, 2.5])
 		_cut(JEWEL, [-5, -6, 5, -5.5, 5.3, -3.5, -6, -4])
@@ -483,6 +489,7 @@ func _jacket() -> void:
 		],
 		true
 	)
+	_cut(RIM, [width, -20, 2.8, -23.46, 3.6, -22.7, width - .64, -19.7])
 	_cut(FAR, [-width, -21, -3, -14, -2, flap - 1, -v - 3, flap + 1, -narrow, -5])
 	_cut(SILK, [width, -20, narrow, -4, v, flap, 4, flap - 1, 3, -5])
 	_cut(LIGHT, [width, -20, narrow, -5, narrow - .5, -9])
@@ -699,7 +706,7 @@ func _profile() -> void:
 				[-7.59, -11.9, -2.4, -11.41, 1, -13.78, 5.4, -12.08, 6.1, -9.82, 1, -11, -4, -8.5]
 			)
 			_cut(LIGHT, [-5, -10.8, .86, -13.8, 5.4, -12.08, 1, -12.81])
-		GUARD, HORN:
+		GUARD, HORN, READER:
 			_cut(
 				INK,
 				[
@@ -908,30 +915,36 @@ func _shade_wardrobe(light: Color) -> void:
 	if key_bin == _paint:
 		return
 	_paint = key_bin
-	var fabric: Color = DYES[_look]
-	var life := clampf(value, 0., 1.)
-	var slate := Color("090819")
-	var midnight := Color("020414")
-	var lightened := slate.lerp(fabric, .2 + .19 * life)
-	var glint := Color("4b4083").lerp(key, .68)
+	# A backlit figure reads first as one dark cutout. Let light skim
+	# a shoulder, hat brim or collar, never the front of a face.
+	var midnight := Color("06051a")
+	var slate := Color("100d27")
+	var fabric := slate.lerp(DYES[_look], .065)
+	var glaze := smoothstep(.32, .95, value)
+	var rim := Color("7392ce").lerp(key, .78 * glaze)
 	var palette: Array[Color] = [
 		midnight,
-		lightened.lerp(key, .045 + .08 * _match),
-		slate,
-		lightened.lerp(key, .114 + .15 * life),
-		glint * .87,
-		key.lerp(Color("fff5d7"), .175),
-		(Color("ca1935") if _look == SMOKER else fabric).lerp(slate, .41 * (1. - life)),
-		BRASS.lerp(slate, .7 * (1. - life)),
-		Color("f6f8fc").lerp(Color("8d95b9"), .88 * (1. - life))
+		fabric,
+		Color("0c0a20"),
+		fabric.lerp(rim, .061),
+		slate.lerp(rim, .15),
+		slate.lerp(rim, .28),
+		fabric.lerp(DYES[_look], .17),
+		slate.lerp(rim, .25),
+		slate.lerp(rim, .33),
+		slate.lerp(rim, .18),
+		midnight.lerp(rim, .11),
+		rim,
 	]
-	# The breaker takes away direct amber. Blue street spill still catches
-	# the white collar and outlines both dark silhouettes.
-	var fill := smoothstep(.26, .98, key.r)
-	palette.append(Color("6c79ac").lerp(Color("f2dbbc"), fill))
-	palette.append(Color("41416f").lerp(Color("a2756d"), fill))
-	palette.append(Color("889dd3").lerp(Color("fff0ac"), fill))
-	palette[WHITE] = Color("9faee0").lerp(Color("fff6dd"), fill)
+	# The pale rolled shirt is a clue on the dossier. Keep a little
+	# reflected colour even when the rest of his wardrobe falls to ink.
+	if _look == SMOKER:
+		var fill := smoothstep(.26, .98, key.r)
+		palette[LINEN] = Color("4e5788").lerp(Color("957976"), fill).lerp(Color("ffc777"), _match)
+		palette[FOLD] = Color("242655").lerp(Color("543744"), fill).lerp(Color("b35032"), _match)
+		palette[RIM] = Color("889dd3").lerp(Color("ffdd95"), fill)
+		palette[WHITE] = Color("94a7df").lerp(Color("ffdca7"), fill)
+		palette[JEWEL] = Color("952438")
 	for i in palette.size():
 		palette[i].a = 1.
 	for i in _palette.size():
@@ -962,7 +975,7 @@ func _arm(start: int, root: Vector2, wrist: Vector2) -> void:
 	var up := 1. - smoothstep(-1., 12., d.y)
 	var out := smoothstep(2., 8., d.x)
 	if start == R_SLEEVE:
-		var posed := _action in ["smoke", "match", "open", "phone"] or _switch
+		var posed := _action in ["smoke", "match", "open", "phone", "sit"] or _switch
 		if _action == "idle" and _look not in [GUARD, SMOKER, USHER]:
 			posed = true
 		reach = reach.lerp(V(.43, .91), 1. if posed else up * out)
@@ -1029,7 +1042,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	# durations differ, so neighbouring residents never perform in unison.
 	var phase := t + _offset
 	_activity = smoothstep(-.14, .87, sin(phase * (.67 + _look * .023)))
-	_switch = action == "idle" and _look in [CLERK, STARLET]
+	_switch = action == "idle" and not _study and _look in [CLERK, STARLET]
 	var walk := action == "walk"
 	var duck := action == "duck"
 	var down := action == "die"
@@ -1088,6 +1101,17 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		nod += .16 * tense
 	var sink := fall + crouch
 	var sway := .68 if _look in [SMOKER, GUARD] else 1.21
+	# Transfer weight to the chair in a small forward arc. The cutout
+	# remains at a fixed scale in the window, including during a startle.
+	var seat := u if action == "sit" else .0
+	if action == "sit":
+		var fold := sin(seat * PI)
+		lean += .43 * fold - .072 * seat
+		nod += (.09 + .11 * _activity) * seat
+		rise += 6.2 * seat
+	if action == "reach":
+		lean += .09 * u
+		nod -= (.23 + .09 * _activity) * u
 	var pelvis := V(
 		sway * sin(phase * .72) - 4. * sink,
 		-34.35 + 54. * fall + 64. * crouch + tense * 6. + rise * .25
@@ -1118,6 +1142,18 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		if duck:
 			wrist_l = elbow_l.lerp(neck + V(-8., -3.), smoothstep(0., .25, u))
 			wrist_r = elbow_r.lerp(neck + V(8., -3.), smoothstep(0., .33, u))
+	elif action == "sit":
+		if _look == DANCER:
+			wrist_r = body * V(15., -10.)
+			wrist_r = wrist_r.lerp(mouth + V(5.6, 7.8), .71 + .29 * beat)
+			wrist_l = body * V(6., -9.)
+		else:
+			wrist_r = body * V(19., -16. - 3. * beat)
+			wrist_l = body * V(4., -13. - 3. * beat)
+	elif action == "reach":
+		wrist_r = body * V(16., -10.)
+		wrist_r = wrist_r.lerp(body * V(22., -30. - 3. * beat), u)
+		wrist_l = body * V(-2., -7.)
 	elif action == "open":
 		var push := smoothstep(.01, .72, u)
 		var release := smoothstep(.72, 1., u)
@@ -1130,6 +1166,8 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		var cradle := (
 			transform.affine_inverse() * V(76., 58.) if _look == SMOKER else body * V(-9.1, -.83)
 		)
+		if _study:
+			cradle = transform.affine_inverse() * V(37., 61.)
 		wrist_l = cradle.lerp(head * V(-4., -2.), _pickup)
 		wrist_r = body * V(13. + 5. * beat, -8. - _pickup * (3. + 10. * beat))
 	elif action == "match":
@@ -1156,8 +1194,9 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 			BELLE, DANCER:
 				wrist_r = (body * V(16., -11.)).lerp(mouth + V(5., 8.), beat)
 			READER, EDITOR, TROUPE:
-				wrist_r = body * V(15., -11. - 3. * beat)
-				wrist_l = body * V(1., -10. - 3. * beat)
+				# The lower corner and spine track the reader's hands.
+				wrist_r = body * V(19., -12. - 3. * beat)
+				wrist_l = body * V(4., -10. - 3. * beat)
 			USHER:
 				wrist_r = body * V(1., -13. - 3. * beat)
 				wrist_l = body * V(5., -13. - 3. * beat)
@@ -1227,7 +1266,7 @@ func _draw() -> void:
 		_cigarette()
 	elif _switch or _action == "phone":
 		_telephone()
-	elif _action == "idle":
+	elif _action in ["idle", "sit"]:
 		_prop()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -1365,10 +1404,10 @@ func _telephone() -> void:
 	l("756179", [-7, -6.6, -6, -2.8, -3.5, 1], .74)
 	draw_set_transform_matrix(_reflect)
 	hand = receiver * V(-5., -1.)
-	if _look == SMOKER:
+	if _look == SMOKER or _study:
 		# The plug stays on the desk when the receiver is lifted. Wrap
 		# the coil around its tangent so each turn reads at 12×.
-		var plug := transform.affine_inverse() * V(85., 66.)
+		var plug := transform.affine_inverse() * (V(28., 69.) if _study else V(85., 66.))
 		var a := hand + V(-4., 11. + 23. * _pickup)
 		var b := plug + V(-8., 11.)
 		var coil := PackedVector2Array()
@@ -1400,7 +1439,8 @@ func _prop() -> void:
 		READER, EDITOR, TROUPE:
 			draw_set_transform_matrix(_reflect * Transform2D(-.046 + now * .13, hand))
 			p(DARK, [-16, -10, -8, -8, 1.7, -12, .91, .62, -7, 4.7, -15.7, 2.33])
-			p(PAPER, [-15, -9, -8, -7, -7.3, 3.84, -14.8, 1.8])
+			p(Color("926e60"), [-15, -9, -8, -7, -7.3, 3.84, -14.8, 1.8])
+			p(Color("e8b569"), [-15.5, -10., -8., -8., 1.7, -12., -7.97, -7.09])
 			p(Color("ac826b"), [-7.32, -7, .9, -10, -.12, -.1, -7, 3.3])
 			l("564055", [-14, -7, -9, -5.9], 1.3)
 			for i in 3:

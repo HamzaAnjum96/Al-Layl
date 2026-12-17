@@ -1,5 +1,5 @@
 extends "res://src/runtime/stage.gd"
-## Only the street elevation has playable rooms. The return is solid masonry.
+## All playable rooms face the street. Side sashes have closed drapes or blinds.
 const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
@@ -9,6 +9,7 @@ const COLUMNS := P.COLUMNS
 const CABIN := Rect2(Vector2.ZERO, Room.SIZE)
 var skyline = preload("res://missions/new_york/skyline.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
+var lamplight = preload("res://missions/new_york/lamplight.gd").new()
 var service = preload("res://missions/new_york/service.gd").new()
 var street = preload("res://missions/new_york/street.gd").new()
 var sidewalk = preload("res://missions/new_york/sidewalk.gd").new()
@@ -38,7 +39,7 @@ func _ready() -> void:
 	shower.mist_centers = PackedVector2Array(
 		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(1222, 758)]
 	)
-	for layer in [skyline, hotel, suites, service, street, bridge, shower, gutters, fx]:
+	for layer in [skyline, hotel, suites, lamplight, service, street, bridge, shower, gutters, fx]:
 		add_child(layer)
 	street.place_walkers(sidewalk)
 	shower.bank.material.set_shader_parameter("avenue", true)
@@ -119,9 +120,7 @@ func focus_label(at: Vector2) -> String:
 		return "Room %d0%d" % [4 - r.index / COLUMNS, 1 + r.index % COLUMNS]
 	if bridge.lamp_at().distance_to(at) < 39.:
 		return "River lamp"
-	if at.x < 520. and at.y < 648.:
-		return "East River"
-	return "The Marlowe"
+	return "East River" if at.x < 520. and at.y < 648. else "The Marlowe"
 
 
 func _trigger(at: Vector2) -> String:
@@ -149,7 +148,11 @@ func _trigger(at: Vector2) -> String:
 		if material == "mark":
 			publish("route." + target.route)
 		return material
-	material = hotel.strike(at)
+	return _background_hit(at)
+
+
+func _background_hit(at: Vector2) -> String:
+	var material: String = hotel.strike(at)
 	if material != "":
 		return material
 	if hotel.contains(at):
@@ -217,7 +220,9 @@ func present(drift: Vector2) -> void:
 			r.interior.spill * r.level if r.lit else Color(1., .35, .08) * r._flare * .64
 		)
 	hotel.present(t, flash, sweep, service.powered)
+	lamplight.illuminate(t, hotel, flash)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
+	street.river_lamp = bridge.lit
 	street.present(t, drift, flash)
 	sidewalk.present(t, service.powered, flash)
 	bridge.present(t, drift)

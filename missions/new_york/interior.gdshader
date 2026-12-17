@@ -5,6 +5,7 @@ render_mode unshaded;
 // One material over the cached paint. Guests and glass are independent.
 uniform vec4 state = vec4(1., 0., 0., 0.); // mains, lightning, sweep, match
 uniform vec2 bulb;
+uniform vec4 tungsten : source_color;
 uniform vec2 flame;
 uniform vec2 phase; // local flicker, picture roll
 uniform vec4 view; // lens drift (xy), guest head in aperture space (zw)
@@ -30,9 +31,35 @@ void fragment() {
 		vec2 a = xy-cast;
 		float head = 1.-smoothstep(.58,1.44,length(a/vec2(11.,13.)));
 		float shoulder=1.-smoothstep(.56,1.46,length(vec2(a.x,max(21.-a.y,0.))/vec2(22.,13.)));
-		float density=max(head,shoulder)*.39*state.x;
-		density *= 1.-smoothstep(85.,96.,view.w);
-		COLOR=vec4(.035,.013,.064,density);
+		// The cast layer doubles as a single light pass over the paint.
+		// Leave the ceiling dark. The back wall takes an uninterrupted pool
+		// behind the head and sleeves. A second, low bounce picks out the desk.
+		vec2 d = (xy-vec2(54.,49.)) * vec2(.015,.019);
+		float wrap = 1. - smoothstep(.08,1.42,dot(d,d));
+		vec2 lamp = (xy-bulb)*vec2(.026,.019);
+		float key = 1. - smoothstep(.04,1.04,dot(lamp,lamp));
+		float core = clamp(.25+.64*wrap+.27*key,0.,1.);
+		float occlusion = max(head,shoulder)*(1.-smoothstep(85.,96.,view.w));
+		float ceiling = smoothstep(2.,26.,xy.y);
+		float trim = smoothstep(.0,18.,min(xy.x,108.-xy.x));
+		float cool = step(tungsten.r,tungsten.b);
+		vec3 hot = mix(vec3(1.,.693,.30),vec3(.62,.81,1.),cool);
+		vec3 ember = mix(vec3(.77,.108,.041),vec3(.055,.09,.29),cool);
+		vec3 pool = mix(ember,tungsten.rgb,wrap);
+		pool = mix(pool, hot, clamp(.49*key+.66*wrap*wrap,0.,1.));
+		float side = step(54.,bulb.x);
+		float diagonal = mix(xy.x,108.-xy.x,side)+xy.y*.48;
+		float shaft = smoothstep(59.,62.,diagonal)*(1.-smoothstep(84.,89.,diagonal));
+		pool += shaft*vec3(.06,.069,.041);
+		// Top-floor rooms catch the periwinkle sky. In the low-lit offices
+		// only a small pool of direct light spills past the green lamp.
+		float evening = cool*(1.-smoothstep(.245,.37,tungsten.r));
+		float skim = smoothstep(8.,60.,xy.y);
+		pool *= 1.-.28*occlusion;
+		pool *= mix(vec3(1.,.65,.53), vec3(1.,1.,1.), max(skim,cool));
+		pool *= mix(1.,.45+.35*skim,evening);
+		float alpha = (.44+core*.23)*mix(.29,1.,ceiling)*mix(.48,1.,trim);
+		COLOR=vec4(pool*(1.+phase.x*key),alpha*state.x);
 	} else {
 	vec3 lit = COLOR.rgb;
 	float value = dot(lit, vec3(.32,.53,.15));
@@ -50,7 +77,7 @@ void fragment() {
 	float shade = bank * (1. - smoothstep(.22,1.23,dot(shadow,shadow)));
 	lit *= 1. - shade * (1. - enamel) * .43 * (1. - step(.91,value));
 
-	vec3 dark = vec3(.013,.019,.058) + vec3(.12,.161,.30)*value;
+	vec3 dark = vec3(.027,.035,.098) + vec3(.059,.073,.14)*value;
 	vec3 sheen = mix(vec3(.38,.55,.82), vec3(.10,.18,.28), state.x);
 	vec3 paint = mix(dark,lit,state.x) + gleam * bounce * sheen * (1.-enamel);
 	paint += enamel * vec3(.0,.75,.36) * gleam * (1.-state.x) * value;

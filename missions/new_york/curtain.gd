@@ -17,11 +17,13 @@ func configure(index: int, tint: Color) -> void:
 	_sheet.polygon = PackedVector2Array(
 		[Vector2.ZERO, Vector2(EXTENT.x, 0), EXTENT, Vector2(0, EXTENT.y)]
 	)
-	_width = [13., 23., 6., 10., 12., 16., 32., 14.][index % 8]
-	if index in [1, 9, 11, 17]:
+	_width = [15., 27., 6., 14., 24., 15., 22., 14.][index % 8]
+	if index in [1, 11, 17]:
 		_width = 54.
-	if index in [19, 10, 3, 16]:
+	elif index in [19, 10, 3, 16]:
 		_width = 10.
+	elif index in [13, 8, 21, 20, 5]:
+		_width = 11.
 	_cloth.shader = VELVET
 	_cloth.set_shader_parameter("seed", float(index))
 	_cloth.set_shader_parameter("light", tint)
@@ -40,12 +42,26 @@ func present(t: float, room: Control, flash: float, sweep: float) -> void:
 	_cloth.set_shader_parameter("motion", Vector2(_wind, _time - _when if torn else -1.))
 
 
-func strike(point: Vector2, now: float) -> bool:
+func covers(point: Vector2) -> bool:
 	var y := point.y / 88.
 	var u := y - .62
 	var gather := .69 + .94 * u * u if _width < 40. else 1.
 	var edge := maxf(6., gather * _width + _wind * y * y * 3.)
 	if minf(point.x, EXTENT.x - point.x) > edge:
+		return false
+	if torn:
+		var d: Vector2 = (point - _damage.back()) / EXTENT
+		var age := _time - _when
+		var flap := sin(age * 19.) * (1. - smoothstep(.0, 1.56, age))
+		var cut := absf(d.x + .031 * d.y + sin(d.y * 37.) * .008 + flap * .009)
+		var hole := (1. - smoothstep(.0, .24, absf(d.y))) * (.014 + .041 * smoothstep(.0, .35, age))
+		if cut < hole:
+			return false
+	return true
+
+
+func strike(point: Vector2, now: float) -> bool:
+	if not covers(point):
 		return false
 	_damage.append(point)
 	torn = true

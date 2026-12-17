@@ -6,6 +6,7 @@ const Taxi := preload("res://missions/new_york/street_taxi.gd")
 const Local := preload("res://missions/new_york/street_train.gd")
 const Ink := preload("res://src/ink.gd")
 const STEAM := Avenue.STEAM
+const PLUME := preload("res://missions/new_york/street_steam.gdshader")
 const LAMPS := Avenue.LAMPS
 const START := 14.
 const INTERVAL := 26.
@@ -16,11 +17,13 @@ const LENGTH := CARS * CAR
 const TOP := 375.
 const HIGH := 118.
 const COACH_SCALE := Vector2(CAR / 456., HIGH / 107.)
+var river_lamp := true
 var _street := Avenue.new()
 var _cab := Taxi.new()
 var _train: Array[Local] = []
 var _walkers: Node2D
-var _puffs: Array[Node2D] = []
+var _plume := Polygon2D.new()
+var _vapor := ShaderMaterial.new()
 var _mist := Ink.new()
 var _rail := Ink.new()
 var _clock := 0.
@@ -46,11 +49,11 @@ func _ready() -> void:
 	add_child(_rail)
 	_cab.name = "Taxi"
 	add_child(_cab)
-	for i in 12:
-		var wisp := Ink.new()
-		wisp.draw.connect(_paint_wisp.bind(wisp, i))
-		add_child(wisp)
-		_puffs.append(wisp)
+	_plume.polygon = pts([-111, -287, 83, -287, 83, -60, 38, 4, -38, 4, -111, -155])
+	_plume.position = STEAM
+	_vapor.shader = PLUME
+	_plume.material = _vapor
+	add_child(_plume)
 	_mist.draw.connect(_paint_water)
 	add_child(_mist)
 	_ready_to_draw = true
@@ -139,22 +142,12 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		if car.visible:
 			car.position = V(x, TOP)
 	_street.present(t, flash)
-	_cab.tick(t, drift, flash)
-	# Adjacent puffs have unlike silhouettes, slow eddies and offsets.
-	# Only their transforms and opacity change, even under the long lens.
-	var burst := _burst()
-	for i in _puffs.size():
-		var puff := _puffs[i]
-		var h := fposmod(t * .31 + i * .618034, 1.)
-		var gust := sin(t * 1.25 + i * .147 - h * 5.) * h
-		var wind := h * h * (22. + 18. * sin(t * .73 - h * 3.))
-		var spread := .10 + .52 * h + .26 * burst
-		puff.position = STEAM + V(-wind + gust * 16. + drift.x * 4., -h * (121. + 165. * burst))
-		puff.scale = V(spread * (1. + .26 * sin(i * 14.)), spread * (1. + .6 * burst))
-		puff.rotation = .22 * sin(h * 9. + i * 17.)
-		puff.modulate.a = (
-			(.29 + burst * .5) * smoothstep(.0, .18, h) * (1. - smoothstep(.53, 1., h))
-		)
+	_cab.tick(t, drift, flash, _street.marquee, river_lamp)
+	_vapor.set_shader_parameter("clock", t)
+	_vapor.set_shader_parameter("steam", _burst())
+	_vapor.set_shader_parameter("lamp", _street.marquee)
+	_vapor.set_shader_parameter("drift", drift.x * 5.)
+	_vapor.set_shader_parameter("flash", flash)
 	_mist.queue_redraw()
 
 
@@ -164,74 +157,29 @@ func _burst() -> float:
 	return smoothstep(0., .3, _clock - _vent) * (1. - smoothstep(1.3, 3.3, _clock - _vent))
 
 
-func _paint_wisp(w: Node2D, i: int) -> void:
-	var q := -1. if i % 2 else 1.
-	w.draw_set_transform(Vector2.ZERO, 0., V(q, 1.))
-	w.glow(Vector2.ZERO, 93., "9abbd7ab", .69)
-	w.g(
-		"dce7f9cc",
-		"9fadc225",
-		[
-			-14,
-			48,
-			-8,
-			32,
-			-13,
-			8,
-			-36,
-			-8,
-			-39,
-			-27,
-			-25,
-			-46,
-			-3,
-			-44,
-			-14,
-			-36,
-			9,
-			-43,
-			34,
-			-31,
-			41,
-			-8,
-			32,
-			2,
-			5,
-			-5,
-			22,
-			12,
-			9,
-			31
-		]
-	)
-	w.p("cdedfa85", [-28, -9, -36, -27, -19, -38, 1, -26, -17, -30, -21, -21])
-	w.p("dcf3ff70", [11, -42, 35, -22, 25, -24, 30, -13, 15, -27, -1, -31])
-
-
 func _paint_water() -> void:
-	# Steam always starts in the grate. A punctured valve produces a
-	# brighter jet there, then returns to its usual slow convection.
 	var k := _burst()
-	# Small, short-lived rings make the long pools of light flutter.
-	for i in 18:
-		var u := fposmod(_clock * 1.9 + i * .618, 1.)
-		var x := fposmod(i * 1479.38, 1590.) + 5.
-		var y := 802. + fposmod(i * 541.81, 92.)
-		var radius := 1. + u * 13.
-		var color := Color(Color("9cb5db").lerp(Color("f9db97"), _street.spill(x)), .3 * (1. - u))
-		_mist.l(color, [x - radius, y, x, y - 2. * u], .85)
-		_mist.l(color, [x, y + 2. * u, x + radius, y], .85)
-	_mist.draw_set_transform(STEAM)
-	_mist.glow(Vector2.ZERO, 65., "b6cef480", .21)
-	for i in 3:
-		var x: float = (i - 1) * 11.
-		var w := 5. + 3. * k
-		var y: float = -24. - k * 66. - i * 8.
-		var dx := 9. * sin(_clock * 1.8 + i * .95)
-		_mist.g(
-			"caecff00", "d5fafa85", [x - w, 0, x - w + dx - 7., y, x + w + dx + 5., y, x + w, 0]
+	# A glint at the crown, then two arcs that flatten and fade.
+	for i in 34:
+		var elapsed := _clock * 1.96 + i * .618
+		var u := fposmod(elapsed, 1.)
+		var x := fposmod(i * 1479.38 + floorf(elapsed) * 291.56, 1590.) + 5.
+		var y := 802. + fposmod(i * 541.81 - floorf(elapsed) * 23.44, 92.)
+		var radius := 1. + u * (10. + 4. * sin(i * 7.))
+		var drop := (1. - u) * (.68 + .12 * sin(i * 1.7))
+		var height := radius * .195
+		var color := Color(Color("9cb5db").lerp(Color("fff7ac"), _street.spill(x)), drop)
+		if u < .19:
+			var lift := 1. + sin(u * 16.) * 3.
+			_mist.l(color, [x - 2., y - lift, x, y], .84)
+			_mist.l(color, [x + 3.4, y - lift * .64, x + 1., y], .72)
+		_mist.l(color, [x - radius, y, x - radius * .65, y - height * .77, x + .3, y - height], .77)
+		_mist.l(
+			color,
+			[x + radius, y, x + radius * .73, y + height * .82, x - radius * .33, y + height],
+			.78
 		)
-	_mist.draw_set_transform(Vector2.ZERO)
+	_mist.glow(STEAM, 62., Color("9fb6f4", .09 + .32 * k), .21)
 
 
 func strike(at: Vector2) -> String:

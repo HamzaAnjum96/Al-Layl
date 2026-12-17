@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2144" height="704" viewBox="-10 -87 268 88">
+  <!-- The wheel openings are cut into the skirts. Sign, lamps, tyre pressure
+       and glints are separate so the player can change them independently. -->
+  <defs>
+    <linearGradient id="gold" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#ffdf87"/>
+      <stop offset=".065" stop-color="#ec9e3a"/>
+      <stop offset=".16" stop-color="#9f4b23"/>
+      <stop offset=".41" stop-color="#d98222"/>
+      <stop offset=".46" stop-color="#e79940"/>
+      <stop offset=".54" stop-color="#d38130"/>
+      <stop offset=".82" stop-color="#b9581c"/>
+      <stop offset=".95" stop-color="#723432"/>
+      <stop offset="1" stop-color="#43213a"/>
+    </linearGradient>
+    <linearGradient id="paint" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#c5732e"/>
+      <stop offset=".28" stop-color="#e29935"/>
+      <stop offset=".45" stop-color="#bd651c"/>
+      <stop offset=".88" stop-color="#89412a"/>
+      <stop offset="1" stop-color="#3f1931"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff7dc"/>
+      <stop offset=".21" stop-color="#abbce9"/>
+      <stop offset=".4" stop-color="#6c6b9d"/>
+      <stop offset=".51" stop-color="#25203b"/>
+      <stop offset=".61" stop-color="#372842"/>
+      <stop offset=".87" stop-color="#e5a268"/>
+      <stop offset="1" stop-color="#884838"/>
+    </linearGradient>
+    <linearGradient id="lum">
+      <stop stop-color="#454167"/>
+      <stop offset=".16" stop-color="#a599ae"/>
+      <stop offset=".23" stop-color="#ffeed9"/>
+      <stop offset=".29" stop-color="#8e7380"/>
+      <stop offset=".41" stop-color="#b67547"/>
+      <stop offset=".7" stop-color="#f3b16b"/>
+      <stop offset=".81" stop-color="#fff6ce"/>
+      <stop offset=".86" stop-color="#fff9ef"/>
+      <stop offset="1" stop-color="#f29751"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#171431"/>
+      <stop offset=".28" stop-color="#161a3c"/>
+      <stop offset=".79" stop-color="#304175"/>
+      <stop offset="1" stop-color="#555284"/>
+    </linearGradient>
+    <linearGradient id="windscreen" x1="0" y1=".68" x2="1" y2=".3">
+      <stop stop-color="#131635"/>
+      <stop offset=".56" stop-color="#1a2248"/>
+      <stop offset=".7" stop-color="#786884"/>
+      <stop offset=".76" stop-color="#514c70"/>
+      <stop offset="1" stop-color="#1c1c35"/>
+    </linearGradient>
+    <linearGradient id="lacquer" x1=".46" x2=".5" y1="0" y2="1">
+      <stop stop-color="#1f3469"/>
+      <stop offset=".11" stop-color="#1b2759"/>
+      <stop offset=".42" stop-color="#141839"/>
+      <stop offset=".71" stop-color="#111434"/>
+      <stop offset="1" stop-color="#08091c"/>
+    </linearGradient>
+    <linearGradient id="crown" x1="0" x2="1" y1=".8" y2=".27">
+      <stop stop-color="#131c3d"/>
+      <stop offset=".19" stop-color="#263669"/>
+      <stop offset=".31" stop-color="#405fa1"/>
+      <stop offset=".49" stop-color="#344882"/>
+      <stop offset=".87" stop-color="#21173b"/>
+      <stop offset="1" stop-color="#a45646"/>
+    </linearGradient>
+    <linearGradient id="grille">
+      <stop stop-color="#ffb762"/>
+      <stop offset=".21" stop-color="#796580"/>
+      <stop offset=".44" stop-color="#4d3f61"/>
+      <stop offset=".68" stop-color="#92828d"/>
+      <stop offset=".81" stop-color="#fee6bf"/>
+      <stop offset="1" stop-color="#a06352"/>
+    </linearGradient>
+    <radialGradient id="wet">
+      <stop stop-color="#fff6c2" stop-opacity=".8"/>
+      <stop offset=".48" stop-color="#ffc277" stop-opacity=".43"/>
+      <stop offset="1" stop-color="#cb6317" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- A cool roof and a foreshortened bonnet. -->
+    <path d="M-3 -18Q1 -39 25 -49L42 -69C54 -83 69 -82 93 -83Q142 -85 152 -80Q159 -78 177 -59Q222 -60 229 -52L242 -27L237 -16L207 -14Q202 -49 179 -44Q161 -45 158 -12L71 -10Q69 -44 42 -41Q22 -38 23 -13Z" fill="url(#gold)" stroke="#3a1c33" stroke-width="1"/>
+    <path d="M20 -45Q26 -51 41 -69C55 -84 71 -83 95 -83Q146 -85 155 -78Q167 -70 177 -58Q156 -75 147 -75L87 -77Q52 -77 40 -62Z" fill="url(#silver)"/>
+    <path d="M18 -43L43 -70Q52 -81 79 -81Q137 -83 149 -78Q161 -74 174 -57L144 -53L27 -46Z" fill="url(#paint)"/>
+    <path d="M16 -41C39 -53 39 -81 73 -82Q146 -86 155 -78Q161 -75 177 -59" stroke="url(#lum)" stroke-width="1.5" fill="none"/>
+    <path d="M111 -82.4C139 -83.4 155 -83 164 -70C151 -81 139 -80 111 -82.4M39 -63Q51 -83 79 -81Q55 -78 39 -63" fill="#ffefc3"/>
+    <!-- Recessed side glass, empty leather seats and skyline streaks. -->
+    <g fill="url(#glass)" stroke="#613329" stroke-width="1.25">
+      <path d="M34 -51Q46 -70 58 -73Q55 -71 51 -54Q51 -52 47 -52Z"/>
+      <path d="M55 -54Q58 -73 65 -75Q70 -77 83 -77Q85 -77 84 -73L82 -54Q82 -53 79 -53L58 -52Q55 -52 55 -54Z"/>
+      <path d="M86 -55L88 -74Q88 -77 91 -77H104Q107 -77 107 -74L106 -55Q106 -53 103 -53H88Q86 -53 86 -55Z"/>
+      <path d="M111 -56L111 -75Q111 -77 114 -77L128 -76Q134 -75 137 -70L143 -57Q144 -54 141 -54L114 -54Q111 -54 111 -56Z"/>
+      <path fill="url(#windscreen)" d="M141 -75Q147 -75 153 -72Q160 -67 169 -57L150 -56Z"/>
+    </g>
+    <g fill="#0c1030">
+      <path d="M58 -53L60 -62Q67 -66 69 -61L71 -54ZM87 -54L89 -62Q95 -66 96 -61L101 -54ZM112 -55V-62Q118 -67 120 -61L124 -55ZM127 -55L140 -59L141 -55Z"/>
+      <path d="M40 -55L50 -56L53 -64ZM154 -57L155 -62L164 -58Z"/>
+    </g>
+    <path fill="#6986d0" opacity=".42" d="M58 -55L69 -76L76 -76L63 -54ZM68 -54L79 -76L81 -76L70 -54ZM92 -54L102 -76H105L95 -54ZM113 -56L122 -76L128 -75L116 -56ZM120 -57L131 -74L133 -73L122 -57ZM154 -60L149 -73L153 -71L159 -60Z"/>
+    <path fill="#ffb166" opacity=".44" d="M133 -57L138 -65L140 -61L137 -56ZM144 -74L147 -73L155 -58L152 -57ZM101 -63L103 -67L103 -60L101 -57Z"/>
+    <path d="M34 -51L50 -52M55 -53L82 -54M87 -54H105M112 -55H142M150 -56L171 -57M84 -76L82 -54M111 -75V-56" stroke="#353151" stroke-width="1"/>
+    <path d="M34 -50L50 -51M56 -51L81 -52M86 -52H105M111 -53L143 -53M150 -55L171 -56M85 -77L83 -53M109 -77V-52M140 -75L149 -55" stroke="#f8af5b" stroke-width=".95"/>
+    <path d="M35 -55C48 -74 53 -77 72 -78M88 -78L105 -78M112 -78C136 -79 139 -75 146 -57M151 -75Q160 -71 174 -57" fill="none" stroke="#ffeaad" stroke-width=".65"/>
+    <path d="M148 -57L164 -61M158 -57L150 -57" stroke="#120d25" stroke-width="1.1"/>
+    <!-- The opposite bank flickers in the dark glass. -->
+    <g fill="#db945d" opacity=".78">
+      <path d="M74 -58h1.2v.7h-1.2ZM77 -58h1.1v.7H77ZM91 -62h1v.8h-1ZM100 -59h1.1v.7H100ZM121 -60h.7v.9h-.7ZM128 -61h1.2v1H128ZM132 -61h.8v1H132Z"/>
+      <path d="M97 -67h1.5v2H97ZM129 -65h.85v1H129ZM136 -63h1v.8H136Z"/>
+    </g>
+    <g fill="#b5deff" opacity=".54">
+      <path d="M48 -56h1v.9H48ZM66 -66h1v.8H66ZM73 -67h1.2v1H73ZM91 -58h1.2v1H91ZM126 -63h1.3v.7H126ZM130 -61h1v1H130Z"/>
+      <path d="M99 -61h1.5v.7H99ZM123 -58h1v.8H123ZM135 -61h1v1H135Z"/>
+    </g>
+    <!-- Rounded door panels catch yellow sodium light and cold wet reflections. -->
+    <path d="M20 -46Q51 -50 113 -51Q179 -54 209 -52L164 -46L148 -17Q105 -9 67 -15Q56 -35 20 -46" fill="url(#paint)"/>
+    <path d="M22 -45Q76 -53 175 -53Q177 -50 145 -49L50 -46Z" fill="#ffc75f"/>
+    <path d="M57 -37Q80 -46 116 -41Q143 -40 171 -45L150 -33Q127 -36 103 -32Q88 -31 65 -34Z" fill="#e69942" opacity=".6"/>
+    <path d="M52 -42L67 -38L87 -15L75 -17ZM123 -44L130 -43L117 -14L108 -14ZM127 -15L146 -44L150 -42L141 -17Z" fill="#ffd88e" opacity=".18"/>
+    <path d="M74 -32Q106 -28 146 -32L146 -18Q110 -13 76 -18Z" fill="#ce6829" opacity=".34"/>
+    <ellipse fill="url(#wet)" cx="108" cy="-34" rx="37" ry="13" opacity=".35"/>
+    <path fill="#8c422b" opacity=".65" d="M71 -20Q97 -17 143 -21L138 -15L82 -14Z"/>
+    <path d="M14 -39Q32 -48 67 -48.5L147 -50.7L153 -44.6L60 -42.6L24 -40Z" fill="#39203b"/>
+    <path d="M22 -43L53 -46.6L68 -43.8L48 -43Z" fill="#ffe5a1"/>
+    <g transform="matrix(1 -.025 0 1 35 -47)">
+      <path fill="#100f29" d="M0 0H119.25V5.3H0Z"/>
+      <path fill="#ffd499" d="M0.00 0.00h2.65v2.65h-2.65ZM2.65 2.65h2.65v2.65h-2.65ZM5.30 0.00h2.65v2.65h-2.65ZM7.95 2.65h2.65v2.65h-2.65ZM10.60 0.00h2.65v2.65h-2.65ZM13.25 2.65h2.65v2.65h-2.65ZM15.90 0.00h2.65v2.65h-2.65ZM18.55 2.65h2.65v2.65h-2.65ZM21.20 0.00h2.65v2.65h-2.65ZM23.85 2.65h2.65v2.65h-2.65ZM26.50 0.00h2.65v2.65h-2.65ZM29.15 2.65h2.65v2.65h-2.65ZM31.80 0.00h2.65v2.65h-2.65ZM34.45 2.65h2.65v2.65h-2.65ZM37.10 0.00h2.65v2.65h-2.65ZM39.75 2.65h2.65v2.65h-2.65ZM42.40 0.00h2.65v2.65h-2.65ZM45.05 2.65h2.65v2.65h-2.65ZM47.70 0.00h2.65v2.65h-2.65ZM50.35 2.65h2.65v2.65h-2.65ZM53.00 0.00h2.65v2.65h-2.65ZM55.65 2.65h2.65v2.65h-2.65ZM58.30 0.00h2.65v2.65h-2.65ZM60.95 2.65h2.65v2.65h-2.65ZM63.60 0.00h2.65v2.65h-2.65ZM66.25 2.65h2.65v2.65h-2.65ZM68.90 0.00h2.65v2.65h-2.65ZM71.55 2.65h2.65v2.65h-2.65ZM74.20 0.00h2.65v2.65h-2.65ZM76.85 2.65h2.65v2.65h-2.65ZM79.50 0.00h2.65v2.65h-2.65ZM82.15 2.65h2.65v2.65h-2.65ZM84.80 0.00h2.65v2.65h-2.65ZM87.45 2.65h2.65v2.65h-2.65ZM90.10 0.00h2.65v2.65h-2.65ZM92.75 2.65h2.65v2.65h-2.65ZM95.40 0.00h2.65v2.65h-2.65ZM98.05 2.65h2.65v2.65h-2.65ZM100.70 0.00h2.65v2.65h-2.65ZM103.35 2.65h2.65v2.65h-2.65ZM106.00 0.00h2.65v2.65h-2.65ZM108.65 2.65h2.65v2.65h-2.65ZM111.30 0.00h2.65v2.65h-2.65ZM113.95 2.65h2.65v2.65h-2.65ZM116.60 0.00h2.65v2.65h-2.65Z"/>
+    </g>
+    <path d="M14 -39Q25 -46 47 -48L161 -51" stroke="#ffdd9a" stroke-width=".93" fill="none"/>
+    <path d="M57 -42L153 -44.6" stroke="#844122" stroke-width=".58"/>
+    <path d="M57 -41.4L153 -44" stroke="#dfc793" stroke-width=".56"/>
+    <path d="M76 -28L76 -38L78 -34L78 -28ZM99 -15L102 -26L100 -31L97 -17ZM131 -19L137 -40L140 -40L133 -22Z" fill="#863723" opacity=".23"/>
+    <path d="M76 -31L109 -32M110 -32L147 -34" stroke="#b15526" stroke-width=".47" opacity=".3"/>
+    <path d="M81 -20Q101 -19 107 -20M111 -20Q127 -20 142 -22" stroke="#eea052" stroke-width=".55" fill="none" opacity=".42"/>
+    <!-- Door shut lines and handles. -->
+    <g fill="none">
+      <path d="M54 -54Q55 -51 59 -50Q78 -39 80 -15M108 -79Q109 -60 108 -52Q111 -22 109 -14M145 -55Q154 -40 144 -16" stroke="#78382c" stroke-width=".91"/>
+      <path d="M55 -54Q56 -51 60 -50Q79 -39 81 -15M109 -79Q110 -61 109 -52Q112 -22 110 -14M146 -55Q155 -40 145 -16" stroke="#fdb357" stroke-width=".49"/>
+      <path d="M74 -15L150 -16" stroke="#efa361" stroke-width=".84"/>
+      <path d="M74 -13.8L149 -14.9" stroke="#392238" stroke-width="1.15"/>
+    </g>
+    <path d="M76 -38Q85 -41 88 -39L87 -37L77 -36ZM114 -39L125 -40L124 -38L115 -37Z" fill="#8a3827"/>
+    <path d="M76 -39L87 -39.6L86 -38.5L78 -38ZM114 -40L125 -40.6L124 -39.5L116 -39Z" fill="#ffe2ab"/>
+    <circle cx="115" cy="-36.3" r=".7" fill="#3c1b34"/>
+    <path d="M63 -12L163 -14L167 -10L67 -8Z" fill="#101328"/>
+    <path d="M65 -13L164 -14L164 -11L69 -9Z" fill="url(#silver)"/>
+    <path d="M70 -11L144 -13" stroke="url(#lum)" stroke-width=".85"/>
+    <!-- Long split hood and bullet mirror. -->
+    <path d="M148 -54Q160 -60 196 -59Q224 -59 229 -54L231 -47L217 -37Q179 -37 149 -42Z" fill="url(#gold)"/>
+    <path d="M150 -54Q181 -61 220 -57L229 -54Q180 -55 150 -54" fill="#ffdb75"/>
+    <path d="M151 -53Q187 -56 218 -53L225 -51L217 -45Q173 -50 151 -48Z" fill="#e89738"/>
+    <path d="M148 -51Q205 -55 219 -50" fill="none" stroke="#74302b" stroke-width="1"/>
+    <path d="M148 -52Q205 -56 219 -51M163 -58Q216 -61 226 -55" fill="none" stroke="#ffd789" stroke-width=".92"/>
+    <path d="M158 -48L156 -41M162 -48L160 -42M166 -48L164 -42M170 -48L168 -42M174 -48L172 -42M178 -48L176 -42M182 -48L180 -42" stroke="#944227" stroke-width="1.65"/>
+    <path d="M159 -48L157 -41M163 -48L161 -42M167 -48L165 -42M171 -48L169 -42M175 -48L173 -42M179 -48L177 -42M183 -48L181 -42" stroke="#ffda80" stroke-width=".82"/>
+    <path d="M146 -52L151 -62L153 -61L151 -53" fill="#793924"/>
+    <ellipse cx="151" cy="-62" rx="3.5" ry="2.35" fill="url(#silver)" stroke="#13132c" stroke-width=".65"/>
+    <path d="M150 -53L152 -60" stroke="#ffe4b4" stroke-width=".7"/>
+    <path d="M213 -59L220 -58L224 -61L222 -57L223 -55L218 -55Z" fill="url(#lum)"/>
+    <!-- Radiator and far wing, seen at a shallow angle. -->
+    <path d="M225 -47Q231 -53 241 -44Q248 -37 249 -19L229 -18Z" fill="url(#lacquer)" stroke="#695177" stroke-width="1"/>
+    <path d="M217 -51Q221 -56 229 -52Q238 -38 239 -21L219 -17Z" fill="#151329" stroke="url(#lum)" stroke-width="1.25"/>
+    <path fill="none" stroke="url(#grille)" stroke-width="1.32" d="M219 -49L221 -20M221 -51L224 -20M223 -52L227 -21M225 -52L230 -21M227 -51L233 -22M229 -48L236 -22"/>
+    <path d="M220 -33L236 -36M219 -39L233 -42" fill="none" stroke="#452f44" stroke-width=".82"/>
+    <path d="M219 -49L219 -20L239 -23" fill="none" stroke="#b58267" stroke-width="1.4"/>
+    <!-- The rear wing wraps over the top of the wheel, echoing the roof. -->
+    <path d="M-2 -16C1 -41 30 -46 46 -45C73 -45 75 -23 89 -12L67 -10Q67 -20 63 -26C57 -35 30 -35 27 -19L25 -12Z" fill="url(#lacquer)" stroke="#080a1f" stroke-width="1.4"/>
+    <path d="M0 -18Q2 -42 38 -45Q72 -48 79 -20C53 -52 22 -37 0 -18Z" fill="url(#crown)"/>
+    <path d="M1 -20Q8 -41 40 -42Q62 -43 74 -24Q53 -40 37 -37Q16 -34 1 -20Z" fill="#1f254a"/>
+    <path d="M1 -20Q16 -46 53 -41C46 -39 44 -37 34 -35Q18 -32 1 -20" fill="url(#crown)"/>
+    <path d="M14 -33Q23 -44 47 -42C28 -41 37 -36 14 -33Z" fill="#94b6fa" opacity=".67"/>
+    <path d="M-1 -18Q2 -43 39 -45Q65 -48 75 -28Q80 -19 89 -13" fill="none" stroke="url(#lum)" stroke-width="1.25"/>
+    <path d="M2 -27Q9 -40 32 -44M58 -42Q69 -38 77 -24" fill="none" stroke="#f4e2d5" stroke-width=".81"/>
+    <path d="M3 -18Q19 -36 45 -35C74 -35 68 -17 84 -13Q73 -14 69 -21Q62 -35 43 -34Q20 -33 3 -18" fill="#393e68"/>
+    <path d="M5 -19Q16 -33 42 -34Q21 -32 5 -19Z" fill="#909bd6"/>
+    <path d="M24 -13Q26 -33 45 -32Q64 -32 66 -14L67 -10L64 -11Q62 -29 46 -29Q30 -29 27 -12Z" fill="#080816"/>
+    <path d="M25 -15Q27 -32 45 -32Q64 -32 67 -14" fill="none" stroke="#2c3160" stroke-width="1.3"/>
+    <path d="M-3 -14L26 -13L25 -11L1 -11Z" fill="#241a34"/>
+    <path d="M4 -16L24 -15" stroke="#cd6735" stroke-width=".8"/>
+    <path d="M2 -19Q13 -37 45 -39Q30 -36 25 -30Q9 -24 2 -19" fill="#182557" opacity=".35"/>
+    <path d="M13 -34L15 -34M7 -25L9 -27M16 -27L20 -28M59 -39L61 -38M34 -42L36 -42M69 -28L70 -27" stroke="#ffefc8" stroke-width=".48"/>
+    <!-- The forward wing pulls down into the running board. -->
+    <path d="M128 -13C149 -17 145 -50 187 -50Q216 -51 220 -27L227 -18L204 -15C200 -50 161 -44 163 -11L128 -10Z" fill="url(#lacquer)" stroke="#100f28" stroke-width="1.5"/>
+    <path d="M129 -13C151 -18 145 -51 190 -50Q214 -50 219 -32C204 -46 177 -45 163 -34C154 -26 154 -15 129 -13Z" fill="url(#crown)"/>
+    <path d="M141 -16C157 -30 159 -45 186 -46C170 -43 166 -38 159 -28Q154 -19 141 -16" fill="#5a76b9"/>
+    <path d="M172 -46Q190 -53 204 -45Q195 -47 184 -46Z" fill="#8ab8ff"/>
+    <path d="M142 -18Q150 -23 153 -33C167 -54 209 -57 218 -33" fill="none" stroke="url(#lum)" stroke-width="1.35"/>
+    <path d="M156 -36Q169 -51 189 -50M201 -48L205 -47" fill="none" stroke="#fff9dd" stroke-width="1"/>
+    <path d="M133 -12Q152 -12 161 -32Q173 -47 192 -41C170 -41 169 -31 156 -18Q145 -11 133 -12" fill="#394376"/>
+    <path d="M133 -12C161 -15 157 -34 175 -40C156 -29 163 -13 133 -12" fill="#798fcf"/>
+    <path d="M143 -14Q153 -15 161 -27" stroke="#f1b26b" stroke-width=".89" fill="none"/>
+    <path d="M158 -12Q165 -37 181 -40C201 -44 205 -27 207 -15L203 -14Q201 -37 184 -37Q168 -37 164 -11Z" fill="#08091b"/>
+    <path d="M160 -13C168 -50 204 -49 205 -16" stroke="#383765" stroke-width=".89" fill="none"/>
+    <path d="M194 -41Q208 -38 212 -21L207 -20Q205 -37 194 -41" fill="#8b4341" opacity=".73"/>
+    <path d="M148 -21L150 -23M163 -41L165 -42M170 -44L174 -45M182 -48L185 -48M195 -48L197 -47" stroke="#f9dbb1" stroke-width=".62"/>
+    <path d="M152 -26Q159 -37 165 -41M178 -47L181 -47" fill="none" stroke="#b4d7ed" stroke-width=".5"/>
+    <!-- Double blade bumpers, brackets and number plate. -->
+    <path d="M-6 -21L20 -18L24 -13H-3Z" fill="#121631" stroke="#242444" stroke-width="1"/>
+    <path d="M-5 -20L21 -17L21 -14L-4 -15Z" fill="url(#silver)"/>
+    <path d="M-5 -20L20 -17" stroke="#f3af63" stroke-width=".94"/>
+    <path d="M0 -22L2 -21L1 -12L-1 -12Z" fill="url(#lum)"/>
+    <path d="M209 -23L226 -21L251 -26L254 -19L229 -12L201 -13Z" fill="#0f1027"/>
+    <path d="M203 -22L226 -21L252 -26L253 -22L228 -16L204 -17Z" fill="url(#silver)" stroke="#302940" stroke-width=".6"/>
+    <path d="M204 -21L226 -20L251 -25" stroke="#fff5c9" stroke-width=".96" fill="none"/>
+    <path d="M203 -17L227 -16L251 -22" stroke="#ffb16d" stroke-width=".8" fill="none"/>
+    <path d="M201 -15L226 -14L249 -19" stroke="#837399" stroke-width=".86" fill="none"/>
+    <path d="M208 -26Q210 -29 213 -26L215 -12L210 -12ZM239 -29Q241 -32 243 -29L245 -16L242 -16Z" fill="url(#grille)" stroke="#25203a" stroke-width=".72"/>
+    <path d="M211 -25L213 -14M240 -29L242 -17" stroke="#ffedb9" stroke-width="1.15"/>
+    <path d="M222 -23L236 -25L237 -19L222 -17Z" fill="#261e40" stroke="#dfab7b" stroke-width=".9"/>
+    <path d="M224 -22V-19M226 -22.5L227 -19.5M230 -22.7L230 -20M232 -23L233 -20.5M234 -23L235 -20.5" stroke="#ffd697" stroke-width=".78"/>
+    <!-- Tail and lamp buckets. -->
+    <path d="M0 -30L5 -36L8 -35L5 -28L2 -27Z" fill="url(#silver)"/>
+    <path d="M195 -42Q198 -51 212 -51L218 -41L212 -34Q200 -34 195 -42Z" fill="url(#grille)" stroke="#302341" stroke-width=".8"/>
+    <path d="M196 -40Q202 -40 206 -41L207 -36Z" fill="#4d2c3e"/>
+    <path d="M197 -46Q203 -50 209 -49" fill="none" stroke="#fff0b6" stroke-width=".83"/>
+  </g>
+</svg>

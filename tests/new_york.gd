@@ -154,13 +154,12 @@ func winner(id: String) -> void:
 	run_for(1.65)
 
 
-func street_view(at: Vector2, id: String) -> void:
+func inspect_at(at: Vector2) -> void:
 	tap(at)
 	for i in 2:
 		tap(game.hud.SCOPE)
 	run_for(.85)
-	check(game.zoom == 4. and game.aim.distance_to(at) < .01, "4× street inspection " + id)
-	await snap(id)
+	check(game.zoom == 4. and game.aim.distance_to(at) < .01, "4× inspection at %s" % at)
 
 
 func check_cab_cover(s) -> void:
@@ -185,6 +184,64 @@ func check_cab_cover(s) -> void:
 				"The exposed part of the same pedestrian can still be hit"
 			)
 	game.reset()
+
+
+func _check_taxi_tyres(s, taxi, focus: Vector2) -> void:
+	# Aim through the scope at the hubs as they move with the suspension.
+	inspect_at(focus)
+	var rear := Vector2(taxi.WHEELS[0], taxi.AXLE)
+	var front := Vector2(taxi.WHEELS[1], taxi.AXLE)
+	var height: float = taxi.position.y
+	var foot: Vector2 = s.sidewalk.people[0].anchor
+	tap(game.screen(taxi.transform * rear))
+	tap(game.hud.FIRE)
+	check(
+		game.last_kind == "wheel" and game.message_time > 0. and game.message != "",
+		"A scoped tyre hit gives feedback"
+	)
+	var hiss: AudioStream = game.sound.CUES["puncture"]
+	check(
+		game.sound._effects.any(func(voice): return voice.stream == hiss),
+		"Play the escaping air sound"
+	)
+	check(taxi.is_flat(0) and not taxi.is_flat(1), "A rear puncture leaves the front inflated")
+	run_for(.4)
+	tap(game.hud.PAUSE)
+	var settling: Transform2D = taxi.transform
+	run_for(.75)
+	check(game.paused and taxi.transform == settling, "Pause freezes the suspension")
+	tap(game.hud.CONTINUE.get_center())
+	run_for(1.9)
+	check(taxi.rotation < -.01, "The rear drops towards the road")
+	check(s.sidewalk.people[0].anchor.x > foot.x + 50., "The puncture scares a nearby pedestrian")
+	tap(game.screen(taxi.transform * rear))
+	tap(game.hud.FIRE)
+	check(game.last_kind == "metal", "A flat tyre cannot pop twice")
+	run_for(1.4)
+	tap(game.screen(taxi.transform * front))
+	tap(game.hud.FIRE)
+	check(game.last_kind == "wheel" and taxi.is_flat(0) and taxi.is_flat(1), "Both tyres can pop")
+	run_for(2.)
+	check(
+		absf(taxi.rotation) < .005 and taxi.position.y > height + 2.,
+		"The cab sits lower and level on two flats"
+	)
+	check(game.rounds == 2 and game.result == "", "Cab damage costs ammunition only")
+	tap(game.screen(focus))
+	run_for(.45)
+	await snap("nyc-flats")
+	tap(game.screen(taxi.transform * taxi.REAR_LAMP))
+	tap(game.hud.FIRE)
+	check(
+		game.last_kind == "glass" and not taxi._tail and taxi.lamp,
+		"The rear lamp moves with the chassis and breaks independently"
+	)
+	game.reset()
+	check(taxi._tail, "Replay restores the rear lamp")
+	check(
+		not taxi.is_flat(0) and not taxi.is_flat(1) and absf(taxi.position.y - height) < 1.,
+		"Replay reinflates both tyres and restores the body height"
+	)
 
 
 func check_street(s) -> void:
@@ -222,7 +279,9 @@ func check_street(s) -> void:
 	for x in taxi.WHEELS:
 		var tire: Vector2 = taxi.transform * Vector2(x, 0)
 		check(tire.y > 792. + .004 * tire.x, "Taxi tires rest on the road")
-	await street_view(Vector2(307, 766), "nyc-cab")
+	var focus := Vector2(307, 766)
+	inspect_at(focus)
+	await snap("nyc-cab")
 	tap(game.screen(Vector2(286, 726)))
 	tap(game.hud.FIRE)
 	check(game.last_kind == "glass" and not taxi.topper, "Hit the taxi roof sign at 4×")
@@ -233,12 +292,19 @@ func check_street(s) -> void:
 	run_for(1.3)
 	check(game.fire(Vector2(357, 793)) == "wheel", "Puncture the front tyre")
 	run_for(1.6)
-	check(absf(taxi.rotation) > .01, "The cab settles onto the flat tyre")
-	check(s.street.strike(Vector2(357, 833)) == "stone", "A reflected tyre is not a target")
+	check(taxi.rotation > .01 and taxi.is_flat(1), "The cab settles onto the flat front tyre")
+	var reflection := Vector2(357, 833)
+	check(
+		s.street.strike(reflection) == "stone" and reflection in paving._chips,
+		"A shot at a reflected tyre chips the road"
+	)
 	check(s.street.strike(Vector2(962, 791)) == "stone", "The curb face stops a shot")
 	game.reset()
 	check(taxi.lamp and taxi.topper and is_zero_approx(taxi.rotation), "Taxi restored on replay")
-	await street_view(Vector2(929, 770), "nyc-street")
+	check(paving._chips.is_empty(), "Replay clears chips on the road")
+	await _check_taxi_tyres(s, taxi, focus)
+	inspect_at(Vector2(929, 770))
+	await snap("nyc-street")
 	tap(game.screen(Vector2(1000, 844)))
 	tap(game.hud.FIRE)
 	check(game.last_kind == "steam", "Touch the steam grate through the scope")
@@ -286,23 +352,86 @@ func check_pedestrians(s) -> void:
 		game.reset()
 
 
+func _check_lobby(s) -> void:
+	inspect_at(P.p(450, 558))
+	await snap("nyc-lobby")
+	tap(game.screen(P.p(450, 575)))
+	tap(game.hud.FIRE)
+	check(game.last_kind == "metal" and s.hotel._dead == 0, "Brass shields the revolving door")
+	for x in [470, 430]:
+		run_for(1.25)
+		var before: int = s.hotel._dead
+		tap(game.screen(P.p(x, 585)))
+		tap(game.hud.FIRE)
+		check(
+			game.last_kind == "glass" and s.hotel._dead != before and s.hotel.marquee_power == 1.,
+			"Each door panel cracks independently"
+		)
+	run_for(1.25)
+	check(
+		game.fire(P.p(450, 467)) == "neon" and s.hotel.marquee_power == 0.,
+		"The projecting canopy can be shot separately"
+	)
+	game.reset()
+	check(s.hotel._dead == 0 and s.hotel.marquee_power == 1., "Replay repairs the entrance")
+
+
+func _check_blinds(s) -> void:
+	inspect_at(s.center(2))
+	for i in [2, 16]:
+		if i != 2:
+			select_room(i)
+			run_for(.55)
+		var room = s.rooms[i]
+		var cord := room_point(room, Vector2(91, 42))
+		tap(game.screen(cord))
+		tap(game.hud.FIRE)
+		check(
+			game.last_kind == "rope" and room.glass.cord_cut and room.glass.marks.is_empty(),
+			"Sever the blind cord in room %d without breaking glass" % i
+		)
+		run_for(.7)
+		check(
+			room.glass.blind_lift > 0. and room.glass.blind_lift < 1., "The blind rises over time"
+		)
+		run_for(1.25)
+		check(is_equal_approx(room.glass.blind_lift, 1.), "The slats clear the opening")
+		tap(game.screen(cord))
+		tap(game.hud.FIRE)
+		check(
+			game.last_kind == "glass" and room.glass.marks.size() == 1,
+			"A follow-up shot reaches the uncovered glass"
+		)
+		run_for(1.25)
+	game.reset()
+	for i in [2, 16]:
+		var pane = s.rooms[i].glass
+		check(not pane.cord_cut and is_zero_approx(pane.blind_lift), "Replay restrings the blind")
+
+
 func check_corner(s) -> void:
-	# Fire into both bays of the solid return wall on every floor.
-	# No hidden opening or fixture should intercept a shot here.
-	for x in [970, 1110]:
-		for y in [86, 228, 370, 560]:
-			var point := P.p(x, y)
+	# The closed side glazing follows the receding wall, including the lobby.
+	# Even the sliver at the right edge belongs to a pane, never to a guest.
+	for col in 3:
+		var cracked := 0
+		for row in 4:
+			var pane := row * 3 + col
+			var point := P.point(s.hotel.side_glass(pane).get_center())
 			check(
 				s.room_at(point) == null and s.suite_at(point) == null,
-				"Side wall at %s has no suite" % point
+				"Closed pane at %s has no suite" % point
 			)
 			check(not s.focus_label(point).begins_with("Room "), "No address at %s" % point)
+			var hit: String = game.fire(point)
+			cracked |= 1 << (s.hotel.FIRST_SIDE + pane)
 			check(
-				game.fire(point) == "stone" and game.result == "",
-				"Brownstone at %s takes the impact" % point
+				hit == "glass" and game.result == "" and s.hotel._dead == cracked,
+				"Only the struck side glass cracks at %s" % point
 			)
 			run_for(.85)
+		check(s.hotel.dark_lamps() == 0 and s.service.powered, "Side glazing leaves lights alone")
 		game.reset()
+		check(s.hotel._dead == 0, "Replay repairs side glass")
 	# Check actual impacts immediately outside the four inner edges.
 	# Even at the shallowest part, masonry must protect the glass.
 	var slot = s.rooms[11]
@@ -314,7 +443,7 @@ func check_corner(s) -> void:
 		)
 		run_for(.85)
 	game.reset()
-	# Show a lit opening and the solid return wall together, then inspect the room
+	# Show a lit opening and the closed side panes together, then inspect the room
 	# through the long lens. Hit the guest in their actual pose.
 	run_for(10.3)
 	var corner = s.rooms[11]
@@ -356,7 +485,7 @@ func main() -> void:
 		P.COLUMNS == 6 and P.FLOORS == 3 and P.COUNT == 18,
 		"Only the front elevation contains rooms"
 	)
-	check(s.suites.get_child_count() == P.COUNT, "No actors behind the return wall")
+	check(s.suites.get_child_count() == P.COUNT, "No actors behind the closed side windows")
 	var t = s.target
 	var cues: Array[String] = []
 	s.cue.connect(func(id, _at): cues.append(id))
@@ -378,6 +507,15 @@ func main() -> void:
 	run_for(5.)
 	await snap("nyc-wide")
 	var lit := root.get_texture().get_image()
+	# Compare the centres of nearby openings, keeping the stone surrounds
+	# and brass edge lights out of the samples.
+	for pair in [Vector2i(4, 1), Vector2i(11, 9)]:
+		var extent := Vector2i(48, 64)
+		var bright := Rect2i(Vector2i(s.center(pair.x)) - extent / 2, extent)
+		var dim := Rect2i(Vector2i(s.center(pair.y)) - extent / 2, extent)
+		var difference := mean_luma(lit, bright) - mean_luma(lit, dim)
+		print("Open and drawn curtains Δ", roundi(difference * 255.))
+		check(difference > .1, "Lit windows stand apart from closed curtains")
 	check(
 		s.service.LINE == 2 and s.service.lookup(s.service.BELL) == s.service.LINE,
 		"The switchboard is separate from the pair of transformers"
@@ -420,7 +558,9 @@ func main() -> void:
 	await snap("nyc-dark")
 	var dark := root.get_texture().get_image()
 	# Read broad patches of the sign, doorway and their broken reflections.
+	var side := Vector2i(P.point(s.hotel.side_glass(6).get_center()))
 	var samples := {
+		"Side window": Rect2i(side - Vector2i(8, 20), Vector2i(16, 40)),
 		"Marquee": Rect2i(851, 515, 221, 40),
 		"Lobby": Rect2i(910, 629, 113, 93),
 		"Reflection": Rect2i(895, 785, 120, 43)
@@ -537,6 +677,8 @@ func main() -> void:
 	game.reset()
 	await check_street(s)
 	check_pedestrians(s)
+	await _check_lobby(s)
+	_check_blinds(s)
 	await check_corner(s)
 	game.reset()
 	t = s.target
@@ -552,6 +694,15 @@ func main() -> void:
 	)
 	game.reset()
 	# The cloth has its own response inside the projected opening.
+	for i in [1, 9, 13]:
+		var drawn = s.rooms[i]
+		var cloth := room_point(drawn, Vector2(42., 44.))
+		check(
+			game.fire(cloth) == "curtain" and drawn.drape.torn and drawn._dead == null,
+			"Room %d has cloth across the opening" % i
+		)
+		run_for(.85)
+	game.reset()
 	var annex: Vector2 = s.annex_at(s.target.index)
 	check(
 		(

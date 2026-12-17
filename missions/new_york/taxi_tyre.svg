@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="352" viewBox="-22 -22 48 44">
+  <defs>
+    <linearGradient id="rubber" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#040516"/>
+      <stop offset=".48" stop-color="#12162e"/>
+      <stop offset=".78" stop-color="#191938"/>
+      <stop offset="1" stop-color="#050618"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="0" x2=".25" y1="0" y2="1">
+      <stop stop-color="#151832"/>
+      <stop offset=".29" stop-color="#242244"/>
+      <stop offset=".61" stop-color="#b6939e"/>
+      <stop offset=".89" stop-color="#f3ba90"/>
+      <stop offset="1" stop-color="#c08a73"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".38" y1="0" x2=".48" y2="1">
+      <stop stop-color="#070824"/>
+      <stop offset=".61" stop-color="#1a1842"/>
+      <stop offset=".87" stop-color="#303867"/>
+      <stop offset="1" stop-color="#080c25"/>
+    </linearGradient>
+    <linearGradient id="cap" x1=".38" y1="0" x2=".48" y2="1">
+      <stop stop-color="#352949"/>
+      <stop offset=".26" stop-color="#1b1838"/>
+      <stop offset=".49" stop-color="#111331"/>
+      <stop offset=".53" stop-color="#5d3f4a"/>
+      <stop offset=".65" stop-color="#211831"/>
+      <stop offset=".91" stop-color="#0a0a25"/>
+      <stop offset="1" stop-color="#5a4d7d"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="3" rx="20.7" ry="20.4" fill="#070819"/>
+  <g transform="scale(.93 1)">
+    <circle r="20.5" fill="url(#rubber)"/>
+    <circle r="18.91" stroke="#282746" stroke-width=".47" fill="none"/>
+    <circle r="17.8" stroke="#0b0e22" stroke-width=".77" fill="none"/>
+    <circle r="16.35" fill="url(#ivory)" stroke="#493e61" stroke-width=".69"/>
+    <circle r="15.4" stroke="#f6ba9b" stroke-width=".5" fill="none" opacity=".23"/>
+    <circle r="12.19" fill="#110f33" stroke="#59415a" stroke-width=".89"/>
+    <circle r="11.36" fill="url(#rim)" stroke="#090823" stroke-width=".74"/>
+    <path fill="none" stroke="#575b88" stroke-width=".66" d="M-11 2Q-7 16 6 9M-9 -8Q-3 -13 5 -11"/>
+    <circle r="9.5" fill="none" stroke="#090a1d" stroke-width="1.8" stroke-dasharray="2.48 2.48"/>
+    <circle r="8.65" fill="#131127"/>
+    <circle r="7.75" fill="url(#cap)" stroke="#302e52" stroke-width=".72"/>
+    <path d="M-6 -3Q-2 -8 4 -5L5 -4Q0 -5 -6 -3" fill="#505889"/>
+    <path d="M-5 2Q-1 6 6 3Q3 8 -5 2" fill="#a16448"/>
+    <path d="M-5 -1L5 -.5L1 .1L-2 -.5Z" fill="#d99560"/>
+    <path d="M3 -5L5 -3.6L4 -2.8L2 -4Z" fill="#c3a69f"/>
+    <!-- Small reflected bars of tungsten across the wet lower rim. -->
+    <path d="M-14 2A14.15 14.15 0 0 0 12.9 5.8" stroke="#ffdcaf" stroke-width=".74" opacity=".64" fill="none"/>
+    <path d="M-12 5.7A13.4 13.4 0 0 0 -7.2 11.2M7.9 10.8A13.4 13.4 0 0 0 12.6 4.5" stroke="#ffecd5" stroke-width=".82" opacity=".77" fill="none"/>
+  </g>
+</svg>

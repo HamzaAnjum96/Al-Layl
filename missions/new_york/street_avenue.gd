@@ -14,10 +14,14 @@ var _wet := ShaderMaterial.new()
 var _pavement := Polygon2D.new()
 
 var _scuffs := PackedVector2Array()
+var _chips := PackedVector2Array()
+var _time := 0.
 
 
 func reset() -> void:
 	_scuffs.clear()
+	_chips.clear()
+	_wet.set_shader_parameter("impact", Vector3(0., 0., -2.))
 	queue_redraw()
 
 
@@ -43,7 +47,9 @@ func light(b: float, m: float, mask: int) -> void:
 	queue_redraw()
 
 
-func present(_t: float, flash: float) -> void:
+func present(t: float, flash: float) -> void:
+	_time = t
+	_wet.set_shader_parameter("clock", t)
 	_wet.set_shader_parameter("lightning", flash)
 
 
@@ -57,6 +63,10 @@ func spill(x: float) -> float:
 
 func strike(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, _pavement.polygon):
+		_chips.append(at)
+		if at.y > 792. + .004 * at.x:
+			_wet.set_shader_parameter("impact", Vector3(at.x, at.y, _time))
+		queue_redraw()
 		return "stone"
 	if at.x >= 0. and at.x < BANK_END:
 		var y := at.y - at.x * .004
@@ -115,29 +125,59 @@ func _paint_plane() -> void:
 	_embankment()
 	# A small number of low-contrast edge marks, concentrated in the
 	# gutter. The light pools in the shader carry most of the reflection.
-	for i in 62:
+	for i in 97:
 		var x := fposmod(i * 1301.293 + sin(i * 3.2) * 37., 1600.)
 		var y := (
 			798.
 			+ x * .004
 			+ fposmod(i * 325.4 + cos(i * 3.7) * 77., 93.) * (.14 if i % 3 == 0 else 1.)
 		)
-		var w := 2. + 16. * absf(sin(i * 54.21))
+		var w := 2. + 21. * absf(sin(i * 54.21))
 		var warmth := spill(x)
 		var tint := Color("6b85cc").lerp(Color("ffc878"), warmth)
-		tint.a = .12 + .17 * absf(sin(i * 2.312)) + .16 * warmth
+		tint.a = .22 + .24 * absf(sin(i * 2.312)) + .16 * warmth
 		p(tint, [x - w, y, x - w * .15, y - .57, x + w, y + .13, x + .14 * w, y + .41])
-	# A narrow steam grate, tilted with the street, in a rain-cut iron rim.
+	_paint_grate()
+	for at in _chips:
+		# Rain puddles settle back over the hit, but the stone stays chipped.
+		place(at)
+		p("060719", [-5, 0, -1, -2, 3, -1, 5, .5, 1, 1.4, -4, 1.])
+		var gleam := Color("8892be").lerp(Color("ffb469"), spill(at.x))
+		l(gleam, [-5, .2, -1, 1.6, 2., 1.37], .73)
+		p("08081d", [0, -.8, 8., -2.6, 4.4, -.7])
+		l("373040", [-4, .3, -8, .6, -10., 1.3], .68)
+		place(Vector2.ZERO)
+
+
+func _paint_grate() -> void:
+	# A flush casting. Tiny edges of worn metal catch the marquee.
 	place(STEAM)
-	p("080818", IRON)
-	l("332334", [-36, 6, -28, -7, 36, -6, 29, 8, -36, 7], 2.)
-	var copper := Color("797bb1").lerp(Color("f78e45"), marquee)
-	l(copper, [-36, 6, -28, -6, 34, -6], 1.6)
+	var copper := Color("818ac5").lerp(Color("ff9750"), marquee)
+	var rim := Color("bfd8ff").lerp(Color("fff4ae"), marquee)
+	var steel := Color("323663").lerp(Color("904653"), marquee)
+	var rust := Color("455078").lerp(Color("d65d3b"), marquee)
+	glow(V(-1, 5), 60., Color("05041bdb"), .24)
+	p("100f28", [-38, 7, -29, -8, 38, -8, 30, 8])
+	p("030416", IRON)
+	l(steel, [-37, 6, -28, -7, 36, -7, 29, 7], 2.)
+	l(copper, [-36, 6, -28, -6, 15, -6], 1.16)
+	l(rim, [-35, 3, -29, -6, -14, -6], .62)
+	l(rust, [17, -6, 35, -6, 29, 6], 1.5)
+	g("16132d", "06081a", [-34, 5, -27, -5, 33, -5, 28, 5])
 	for j in 9:
 		var x := -23. + j * 6.
-		p("403345", [x - 6, 5, x, -5, x + 3, -5, x - 3, 5])
-		l(copper, [x - 6, 4, x, -5], .72)
-	l("140f23", [-35., 6., 30., 6.], 2.)
-	l("4f517e", [-34., 8., 29., 8.], .92)
-	l("d3804984", [-25., 7., 21., 7.], .64)
+		p("151123", [x - 6, 5, x, -5, x + 3, -5, x - 2, 5])
+		g(steel, "281b31", [x - 6, 5, x, -5, x + 2, -5, x - 4, 5])
+		l(rust, [x - 6, 4, x, -5], .94)
+		l(copper, [x - 3., .1, x, -5], .53)
+		if j % 3 == 1:
+			l(rim, [x - 1, -3.4, x, -5], .44)
+	l("100c2a", [-35., 6., 30., 6.], 2.3)
+	l(steel, [-35., 5., 28., 5.], .86)
+	l(rust, [-29., 5., 6., 5.], .73)
+	l("555085", [-36., 8., 26., 8.], .83)
+	l(copper, [-11., 8., -1., 8.], .78)
+	for at in [V(-27., -6.), V(34., -6.), V(-34., 5.), V(28., 5.)]:
+		box("070719", at.x - .81, at.y - .48, 1.62, .96)
+		box(rim, at.x - .61, at.y - .46, .71, .32)
 	place(Vector2.ZERO)

@@ -4,6 +4,8 @@ extends Node2D
 const Contract = preload("res://src/runtime/contract.gd")
 const RoundSession = preload("res://src/runtime/round.gd")
 const Controls = preload("res://src/runtime/controls.gd")
+const GLASS = preload("res://src/film.gdshader")
+const NIGHT_GLASS = preload("res://missions/new_york/night.gdshader")
 const MID = Vector2(800, 450)
 const SIZE = MID * 2.
 const RESULTS_AT := 1.12
@@ -157,6 +159,7 @@ func load_contract(definition: Contract, briefing := true) -> void:
 		$World.remove_child(stage)
 		stage.queue_free()
 	contract = definition
+	film.shader = NIGHT_GLASS if contract.motif == "city" else GLASS
 	stage = contract.stage.instantiate()
 	$World.add_child(stage)
 	_can_inspect = stage.has_method("sight")
@@ -310,7 +313,10 @@ func fire(at: Vector2) -> String:
 	last_kind = kind
 	session.register(at, kind)
 	var surface: String = MATERIALS.get(kind, kind)
-	_cue("wood" if surface == "fruit" else surface, at)
+	if kind == "wheel" and contract.motif == "city":
+		_cue("puncture", at)
+	else:
+		_cue("wood" if surface == "fruit" else surface, at)
 	stage.burst(at, "lamp" if kind == "lamp" else surface)
 	sound.chase(true)
 	message = FEEDBACK.get(kind, "")

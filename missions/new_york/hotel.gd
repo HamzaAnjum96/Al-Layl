@@ -1,455 +1,17 @@
-extends "res://src/batch/plane.gd"
-## Corner of the Marlowe, drawn on an unfolded stone facade. The same
-## projection places the room sills, the carved trim and the shot shapes.
-const P = preload("res://missions/new_york/projection.gd")
+extends "res://missions/new_york/brownstone.gd"
+## The Marlowe's fixtures and street entrance. Project the glass and brass
+## contact areas along with the shapes that define them.
 const Stone = preload("res://missions/new_york/hotel.gdshader")
-const INK := "0a0922"
-const BRASS := "e8af60"
-const IVORY := "fff4cb"
-const DIRS := [-1., 1.]
 const LAMPS := [28., 294., 606., 859.]
 const SIGN := [205, 452, 257, 435, 594, 435, 687, 453, 687, 481, 598, 501, 296, 501, 205, 480]
+# Lay out the four pieces of the revolving door on the same plane as
+# their hit polygons. Both the canopy and drum project from the masonry.
+const DRUM := Transform2D(Vector2(.777, 0.), Vector2(0., .887), Vector2(100.35, 74.46))
+const HOOD := Transform2D(Vector2(1.015, 0.), Vector2(0., .965), Vector2(-4., 33.7))
 const SALONS := [102., 688., 795.]
 const FIRST_SHADE := 20
 const FIRST_PANE := FIRST_SHADE + 1
-var _steel := PackedVector2Array()
-var _steel_colors := PackedColorArray()
-var _steel_triangles := PackedInt32Array()
-var _steel_uv := PackedVector2Array()
-var spills := PackedColorArray()
-var blade_power := 1.
-var marquee_power := 1.
-var _mains := true
-var _dead := 0
-var _fixtures: Array[PackedVector2Array] = []
-var _scars := PackedVector2Array()
-var _footprint := PackedVector2Array()
-var _stone := ShaderMaterial.new()
-
-
-func _project(a: Array) -> PackedVector2Array:
-	var corners := pts(a)
-	for j in corners.size():
-		corners[j] = P.point(corners[j])
-	return corners
-
-
-func _init() -> void:
-	_stone.shader = Stone
-	material = _stone
-	spills.resize(P.COUNT)
-	spills.fill(Color.BLACK)
-	_footprint = _project([0, -21, 900, -21, 1200, -21, 1200, 670, 900, 670, 0, 670])
-	for x in LAMPS:
-		_fixtures.append(_project([x - 12, 519, x + 12, 519, x + 12, 573, x - 12, 573]))
-	_fixtures.append(_project(SIGN))
-	for row in 3:
-		for col in 5:
-			var x := 170. + col * 140.
-			var y := row * 142. + 115.
-			_fixtures.append(
-				_project([x - 10, y - 10, x + 10, y - 10, x + 10, y + 10, x - 10, y + 10])
-			)
-	# A visible brass lamp is always a separate shot from the glass behind it.
-	for i in range(2, SALONS.size()):
-		var x: float = SALONS[i]
-		_fixtures.append(_project([x - 16, 539, x + 16, 539, x + 16, 563, x - 16, 563]))
-	for x in SALONS:
-		_fixtures.append(_project([x - 39, 497, x + 39, 497, x + 39, 601, x - 39, 601]))
-	_scars.resize(_fixtures.size())
-	# Carry the actual ironwork into picking, including sky through the rails.
-	_escape()
-	_steel_uv = _project_batch()
-	_steel = _xy
-	_steel_colors = _tints
-	_steel_triangles = _tri
-	_clear_batch()
-	present(0., 0., -400., true)
-
-
-func contains(at: Vector2) -> bool:
-	return Geometry2D.is_point_in_polygon(at, _footprint)
-
-
-func reset() -> void:
-	if _dead or not _mains:
-		_mains = true
-		_dead = 0
-		blade_power = 1.
-		marquee_power = 1.
-		queue_redraw()
-
-
-func cut_power() -> void:
-	if _mains:
-		_mains = false
-		blade_power = 0.
-		marquee_power = 0.
-		spills.fill(Color.BLACK)
-		queue_redraw()
-
-
-func dark_lamps() -> int:
-	return _dead & 15 if _mains else 15
-
-
-func present(t: float, flash: float, sweep: float, powered: bool) -> void:
-	if not powered:
-		cut_power()
-	_stone.set_shader_parameter("mains", float(_mains))
-	_stone.set_shader_parameter("lamps", spills)
-	_stone.set_shader_parameter("clock", t)
-	_stone.set_shader_parameter("hand", sweep)
-	_stone.set_shader_parameter("lightning", flash)
-
-
-func strike(at: Vector2) -> String:
-	if at.x > 441. and at.x < 590. and at.y < 675.:
-		for j in range(0, _steel_triangles.size(), 3):
-			var a := _steel[_steel_triangles[j]]
-			var b := _steel[_steel_triangles[j + 1]]
-			var c := _steel[_steel_triangles[j + 2]]
-			if Geometry2D.point_is_inside_triangle(at, a, b, c):
-				return "metal"
-	for i in _fixtures.size():
-		if not Geometry2D.is_point_in_polygon(at, _fixtures[i]):
-			continue
-		if _dead & (1 << i):
-			return "glass" if i >= FIRST_PANE else "metal"
-		_dead |= 1 << i
-		_scars[i] = at
-		if i == 4:
-			marquee_power = 0.
-		elif i < 4 and _mains:
-			blade_power -= .25
-		queue_redraw()
-		if i >= FIRST_PANE:
-			return "glass"
-		return "lamp" if i >= FIRST_SHADE else "neon"
-	return ""
-
-
-func _active(i: int) -> bool:
-	return _mains and not (_dead & (1 << i))
-
-
-# Keep the original positions in UV so stone grain and rain light stay
-# attached to the surface as the view passes the corner.
-func _project_batch() -> PackedVector2Array:
-	var uv := PackedVector2Array()
-	uv.resize(_xy.size())
-	for i in _xy.size():
-		uv[i] = _xy[i] + Vector2(160., 0.)
-		_xy[i] = P.point(_xy[i])
-	return uv
-
-
-func _flush() -> void:
-	if _tri.is_empty():
-		return
-	var uv := _project_batch()
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri, _xy, _tints, uv)
-	_clear_batch()
-
-
-func _clear_batch() -> void:
-	_xy = PackedVector2Array()
-	_tints = PackedColorArray()
-	_tri = PackedInt32Array()
-
-
-func glow(v: Vector2, r: float, c: Variant, ratio := 1.) -> void:
-	super(P.point(v), r, c, ratio)
-
-
-func l(c: Variant, a: Array, w := 1.5) -> void:
-	for i in range(0, a.size() - 2, 2):
-		var start := V(a[i], a[i + 1])
-		var end := V(a[i + 2], a[i + 3])
-		var d := (end - start).orthogonal().normalized() * w * .5
-		_add_indices(PackedInt32Array([0, 1, 2, 2, 1, 3]))
-		_xy.append_array(PackedVector2Array([start - d, start + d, end - d, end + d]))
-		for j in 4:
-			_tints.append(paint(c))
-
-
-func _paint_plane() -> void:
-	_wall()
-	_lobby()
-	_return_wall()
-	_flush()
-	RenderingServer.canvas_item_add_triangle_array(
-		get_canvas_item(), _steel_triangles, _steel, _steel_colors, _steel_uv
-	)
-	for i in _scars.size():
-		if _dead & (1 << i):
-			var pos := _scars[i]
-			if i >= FIRST_SHADE:
-				for k in 9:
-					var v := Vector2.from_angle(k * .69 + i) * (.89 + .24 * sin(k * 8.))
-					var elbow := pos + v * 8.
-					draw_line(pos, elbow, Color("b1e2ffcf"), .57, true)
-					draw_line(
-						elbow,
-						elbow + v.rotated(.55 * sin(2.6 * k)) * 7.,
-						Color("d3e9ffd6"),
-						.48,
-						true
-					)
-			for k in 6:
-				var v := Vector2.from_angle(k * 1.047 + i) * (.82 + .26 * sin(k))
-				draw_line(pos, pos + v * 6., Color("130f1f"), 1.3, true)
-				draw_line(pos + v * 4., pos + v * 7., Color("ffcc9a77"), .58, true)
-			draw_circle(pos, 2.85, Color("090919"), true, -1, true)
-
-
-func _wall() -> void:
-	for end in [0., 900.]:
-		var w := 900. if end == 0 else 300.
-		g("221633", "4b293f", [end, -21, end + w, -21, end + w, 670, end, 670])
-		# Uneven flush courses of sandstone. Shadow running beneath
-		# each floor ties all openings into a single facing.
-		for i in range(-1, 44):
-			var h := i * 10.
-			var x: float = end
-			var k := i
-			while x < end + w:
-				var width := minf(end + w - x, 20. + posmod(k * 7 + 11 * i, 18))
-				var tone := Color("311b35").lerp(Color("693444"), .4 + .26 * sin(k * 17. + i * 3.))
-				box(tone, x, h, maxf(.01, width - .74), 9.38)
-				if width > 4. and posmod(i + k, 5) == 0:
-					box("ec988818", x + 1, h + .2, width - 3, .68)
-				x += width
-				k += 1
-		for i in 4:
-			var b := 142. * i
-			box("281930", end, b - 3, w, 11.)
-			g("110d28a9", "110e2600", [end, b + 6, end + w, b + 6, end + w, b + 38, end, b + 38])
-			box("694655", end, b, w, 5.)
-			box("c58b81", end, b, w, 1.)
-			box("473548", end, b + 4., w, 1.)
-			box("b38679", end, b + 5., w, .78)
-		box("130e22", end, -19, w, 20.)
-		box("685770", end, -13, w, 3.)
-		box("95829c", end, -13, w, 1.)
-		box("4e3f61", end, -5, w, 2.)
-	for i in 3:
-		var b := 142. * i
-		for col in P.COLUMNS:
-			var pane := P.opening(i * P.COLUMNS + col)
-			_opening(pane.x + P.APERTURE.x * .5, pane.y)
-		for j in 5:
-			_pier(170. + j * 140., b, 5 + i * 5 + j)
-		for x in [21., 877.]:
-			_quoin(x, b)
-	# Rim and relief at the corner nearest the camera.
-	box("b2837887", 897, -12, 3, 439)
-	box("160e26", 900, -12, 7, 436)
-
-
-func _return_wall() -> void:
-	# A continuous blind return. The stone courses wrap the corner and
-	# disappear in the alley, without a second set of openings or rooms.
-	g("1a133961", "080922ce", [901, -12, 1200, -12, 1200, 668, 901, 668], 0)
-	g("100a2600", "10112cba", [900, 471, 1200, 471, 1200, 670, 900, 670])
-	# Runoff from the coping darkens the joints near the corner.
-	for i in 15:
-		var a := 920. + fposmod(i * 129.43, 260.)
-		var h := 98. + 295. * fposmod(i * .439, 1.)
-		g("110e272d", "14112800", [a, 6, a + 7, 6, a + 4, h, a + 1, h])
-	for i in 32:
-		var y := 6. + 20. * i
-		var w := 21. if i % 2 == 0 else 11.
-		box("533550", 901., y, w, 18.7)
-		box("95617b", 901., y, w, .86)
-		box("21152f", 901., y + 17., w, 1.75)
-	l("c9988b77", [900, 6, 900, 659], 1.2)
-	# Cast-iron rainwater pipe. A thin cool line catches the bridge light.
-	g("0a0a20dd", "0a0a2000", [938, 4, 965, 4, 965, 666, 938, 666], 0)
-	g("273050", "07091f", [934, 0, 948, 0, 948, 658, 934, 658], 0)
-	box("655876", 935, 0, 1.62, 651)
-	box("36446b", 938, 0, 1.33, 651)
-	for y in [11, 151, 291, 431, 563, 644]:
-		box("090a1e", 931, y, 20, 6)
-		box("624465", 931, y, 19, 1.25)
-		box("8d6f84", 934, y, 2.4, 4.)
-		box("1e1b37", 940, y, 6, 4.)
-	box("11132d", 932, 650, 19, 13)
-	box("684568", 932, 651, 19, 1.3)
-
-
-func _quoin(x: float, b: float) -> void:
-	for j in 7:
-		var y := b + j * 20. + 6.
-		g("463149", "382138", [x - 19, y, x + 20, y, x + 20, y + 19, x - 19, y + 19], 0)
-		box("815262", x - 19, y, 39, 1.)
-		box("755264", x - 18, y + 2, 1.2, 15.)
-		box("291432", x + 17, y, 3, 19.)
-		box("150c21", x - 18, y + 18, 38, 1.)
-
-
-func _opening(x: float, y: float) -> void:
-	# The window sits roughly a foot behind the brick. Looking up from the
-	# street, we see the left return and the underside of the lintel. Use
-	# the same receding direction as the side elevation at this height.
-	var lip := x - 53.
-	var back := x - 41.
-	var right := x + 44.
-	var bottom := y + 92.
-	var rise := clampf((P.p(919., y) - P.p(900., y)).y * .84, 3., 13.)
-	var top := y - rise
-	# Contact of projecting units with the face of the building.
-	p(
-		"110920a0",
-		[
-			lip - 2,
-			top - 6,
-			right + 3,
-			top - 9,
-			right + 10,
-			top - 2,
-			right + 10,
-			bottom,
-			lip + 3,
-			bottom
-		]
-	)
-	box("0b091b", lip - 1., top - 1., right - lip + 3., bottom - top + 2.)
-	g("634154", "311b38", [lip - 2., top, lip + 1., top, lip + 1., bottom, lip - 2., bottom])
-	# Broad angled masonry. Mortar joints run into the opening and become
-	# less steep near the street. The room's light tints its inner edge.
-	g("814e55", "2a162a", [lip, top, back, y, back, bottom, lip, bottom - 1.], 0)
-	g("171024e6", "17092200", [lip, top, back, y, back, y + 31, lip, y + 14])
-	for i in range(1, 5):
-		var z: float = y - 1. + (bottom - y) * .2 * i
-		var dy := rise * (670. - z) / (670. - y)
-		l("28152d", [lip, z - dy, back, z], 1.27)
-		l("c4857257", [lip, z - dy + 1., back, z + 1.], .65)
-	g("aa7160", "ed926e", [lip, top + 8, lip + 1.14, top + 9, lip + 1.14, bottom, lip, bottom])
-	l("f8d2bb84", [lip, top + 17, lip, bottom - 23], .55)
-	# Overhead stone, iron retaining strip and the lacquered inner stop.
-	g("0c081c", "381b32", [lip, top, right, top, right, y, back, y])
-	l("ce83664e", [lip + .7, top + 1., back, y + .9], .82)
-	p("130a22", [back - 2.5, y - 3., right, y - 3., right, bottom, back - 2.5, bottom])
-	l("584056", [back - 2.5, bottom, back - 2.5, y - 3., right, y - 3.], 1.05)
-	box("31203a", back - 1.67, y - 1.5, 1.78, bottom - y + 1.5)
-	box("ae6557", back - .75, y - .5, .75, bottom - y + .5)
-	box("795164", x + 41.75, y - 2., 1.28, bottom - y + 2.)
-	box("201027", x + 43., top, 2.6, bottom - top)
-	box("ae6a5d", x + 45.6, top, 1., bottom - top)
-	box("0d081d", back + .3, y - .86, 82., 1.13)
-	# The eye sees the end of each projecting stone. The lintel above an
-	# upstairs room shows more of its underside than the one over the lobby.
-	_lintel(x - 4., top - 2., rise)
-	_sill(x, bottom, rise)
-
-
-func _lintel(x: float, y: float, rise: float) -> void:
-	var d := rise * .36
-	p("130b22", [x - 52, y, x + 47, y, x + 53, y + d, x - 46, y + d])
-	p("4c2743", [x + 47, y - 11, x + 53, y - 11 + d, x + 53, y + d, x + 47, y])
-	l("aa6873", [x + 47, y - 11, x + 53, y - 11 + d], .8)
-	l("624159", [x - 52, y, x + 47, y], 1.)
-	for side in DIRS:
-		var a: float = x + 49. * side
-		g("a16a72", "603949", [a, y, x + 5 * side, y, x + 13 * side, y - 11, x + 52 * side, y - 11])
-		p("c886875a", [a, y - 4, x + 9 * side, y - 3, x + 13 * side, y - 10, x + 51 * side, y - 10])
-		l("e3a6a1", [x + 12 * side, y - 11, x + 52 * side, y - 11], .94)
-		p(
-			"2c172f",
-			[x + 7 * side, y + 1, x + 14 * side, y, x + 28 * side, y - 14, x + 16 * side, y - 12]
-		)
-		p(
-			"945b69",
-			[x + 7 * side, y, x + 14 * side, y - 1, x + 23 * side, y - 13, x + 14 * side, y - 13]
-		)
-		l("d99a91", [x + 8 * side, y, x + 22 * side, y - 13], .9)
-	p("371832", [x - 8, y + 1, x + 8, y + 1, x + 11, y + d + 1, x - 4, y + d + 1])
-	g("b98385", "6b384b", [x - 11, y - 17, x + 11, y - 17, x + 7, y + 1, x - 7, y + 1])
-	p("e0a296", [x - 11, y - 17, x - 8, y - 15, x - 6, y, x - 7, y + 1])
-	p("2d173181", [x + 8, y - 15, x + 11, y - 17, x + 7, y + 1, x + 5, y])
-	box("ffb899", x - 11, y - 17, 22, .97)
-
-
-func _sill(x: float, b: float, rise: float) -> void:
-	var lft := x - 55.
-	var rgt := x + 45.
-	var drop := rise * .36
-	# Black underside, copper drip channel, then the wet face and one
-	# broken reflection. A cast shadow attaches the slab to the facade.
-	p("0c081fbc", [lft + 2, b + 2, rgt + 4, b + 1, rgt + 11, b + 10, lft + 12, b + 10])
-	p("180e27", [lft, b + 5, rgt, b + 5, rgt + 6, b + 5 + drop, lft + 6, b + 5 + drop])
-	p("533046", [rgt, b, rgt + 6, b + drop, rgt + 6, b + 5 + drop, rgt, b + 5])
-	l("c9877b", [rgt, b, rgt + 6, b + drop], 1.)
-	g("9a5c5e", "49233f", [lft, b, rgt, b, rgt, b + 5, lft, b + 5])
-	box("271734", lft, b + 4., 100, .91)
-	box("dd8e80", lft, b, 100, 1.21)
-	p("edc1ae", [x - 38, b, x + 21, b, x + 25, b + .71, x - 8, b + 1.17, x - 31, b + .81])
-	box("fff0c8", x - 28, b + .18, 17, .59)
-	l("433249", [lft, b + 5., lft + 6, b + 5. + drop], .94)
-
-
-func _pier(x: float, b: float, index: int) -> void:
-	p("170e24af", [x - 18, b + 6, x + 18, b + 6, x + 18, b + 141, x - 26, b + 141])
-	g("583049", "815266", [x - 13, b + 6, x + 12, b + 6, x + 12, b + 139, x - 13, b + 139], 0)
-	box("46263c", x + 10, b + 7, 4, 130)
-	box("af7880", x - 13, b + 8, 1., 131)
-	box("915e70", x + 7, b + 7, 1., 132)
-	box("3e2541", x - 5, b + 11, 10, 125)
-	var y := b + 7.
-	p(
-		"0c0e29",
-		[
-			x - 14,
-			y,
-			x + 13,
-			y,
-			x + 8,
-			y + 34,
-			x + 2,
-			y + 37,
-			x + 1,
-			y + 82,
-			x - 4,
-			y + 81,
-			x - 7,
-			y + 33,
-			x - 12,
-			y + 31
-		]
-	)
-	g("416379", "0c1c36", [x - 10, y, x + 11, y, x + 7, y + 31, x - 8, y + 31])
-	box("70818a", x - 9, y + 5, 1., 23)
-	box("4f7b93", x - 2, y + 6, 1.7, 23)
-	box("111a36", x + 5, y + 6, 1., 20)
-	g("314565", "1d253c", [x - 3, y + 30, x + 2, y + 30, x + 2, y + 93, x - 3, y + 93], 0)
-	box("726454", x - 6, y + 30, 12, 3.)
-	box("e4a965", x - 5, y + 30, 9., 1.)
-	box("182039", x - 14, b + 2, 28, 10)
-	box("627c8a", x - 14, b + 3, 28, 2)
-	box("b6a394", x - 15, b + 2, 29, 1)
-	for d in DIRS:
-		box("52869a", x + d * 7, b + 6, 1.25, 10.)
-	var on := _active(index)
-	if on:
-		g("ff6c1400", "ff913c8e", [x - 16, b + 48, x + 16, b + 48, x + 9, b + 116, x - 10, b + 116])
-		g("ffae2200", "fff3c8", [x - 2, b + 64, x + 2, b + 64, x + 5, b + 116, x - 4, b + 116])
-		glow(V(x, b + 114), 31., "ff6731b1", 1.46)
-		glow(V(x, b + 113), 13., "ffce7ccb")
-	for j in 3:
-		var w := 10. + j * 4.
-		y = b + 115. + j * 9.
-		box("2a1733", x - w, y, 2. * w, 10)
-		g("784254", "553348", [x - w + 1, y, x + w - 3, y, x + w - 3, y + 7, x - w + 1, y + 7])
-		box("bf7a69", x - w, y, w * 2., 1.)
-		if on:
-			box("ffd589", x - w + 1, y, w * 2. - 3., .9)
-			box("ff8c57", x - w + 1, y, 1., 8.)
-			p("ffdb8973", [x - 6, y, x + 3, y, x - 1, y + 3, x - 9, y + 5])
-	if on:
-		box("fff4bd", x - 6, b + 114, 12, 1.75)
-
-
+const FIRST_SIDE := FIRST_PANE + 3  # Ground floor salon windows
 const LETTERS := {
 	"M":
 	[[-9, 9, -9, -9, -6, -9, 0, 3, 6, -9, 9, -9, 9, 9, 6, 9, 6, -5, 0, 8, -1, 8, -7, -5, -7, 9]],
@@ -571,6 +133,167 @@ const LETTERS := {
 const FEET := {"M": [-8, 7], "A": [-8, 7], "R": [-6, 7], "L": [-6], "W": [], "O": [], "E": [-6]}
 const HEADS := {"M": [-8, 7], "A": [], "R": [-6], "L": [-6], "W": [-9, -1, 10], "O": [], "E": [-6]}
 
+var spills := PackedColorArray()
+var blade_power := 1.
+var marquee_power := 1.
+var _steel := PackedVector2Array()
+var _steel_colors := PackedColorArray()
+var _steel_triangles := PackedInt32Array()
+var _steel_uv := PackedVector2Array()
+var _fixtures: Array[PackedVector2Array] = []
+var _scars := PackedVector2Array()
+var _brass := PackedVector2Array()
+var _footprint := PackedVector2Array()
+var _stone := ShaderMaterial.new()
+
+
+func _init() -> void:
+	_stone.shader = Stone
+	material = _stone
+	spills.resize(P.COUNT)
+	spills.fill(Color.BLACK)
+	_brass = _project([333, 514, 450, 499, 566, 514, 566, 658, 333, 658], DRUM)
+	_footprint = _project([0, -21, 900, -21, 1222, -21, 1222, 670, 900, 670, 0, 670])
+	for x in LAMPS:
+		_fixtures.append(_project([x - 12, 519, x + 12, 519, x + 12, 573, x - 12, 573]))
+	_fixtures.append(_project(SIGN, HOOD))
+	for row in 3:
+		for col in 5:
+			var x := 170. + col * 140.
+			var y := row * 142. + 115.
+			_fixtures.append(
+				_project([x - 10, y - 10, x + 10, y - 10, x + 10, y + 10, x - 10, y + 10])
+			)
+	# A visible brass lamp is always a separate shot from the glass behind it.
+	for i in range(2, SALONS.size()):
+		var x: float = SALONS[i]
+		_fixtures.append(_project([x - 16, 539, x + 16, 539, x + 16, 563, x - 16, 563]))
+	for x in SALONS:
+		_fixtures.append(_project([x - 39, 497, x + 39, 497, x + 39, 601, x - 39, 601]))
+	for i in 12:
+		var glass := side_glass(i)
+		var a := glass.position
+		var b := glass.end
+		_fixtures.append(_project([a.x, a.y, b.x, a.y, b.x, b.y, a.x, b.y]))
+	# Cracks accumulate on separate panels. Mullions leave a metal impact
+	# and shield the glass. Include the pressure plates on both side lights.
+	for pair in [
+		[341, 355],
+		[361, 378],
+		[383, 399],
+		[405, 444],
+		[456, 494],
+		[501, 516],
+		[522, 539],
+		[545, 558]
+	]:
+		var x: int = pair[0]
+		var y: int = pair[1]
+		_fixtures.append(_project([x, 529, y, 529, y, 650, x, 650], DRUM))
+	_scars.resize(_fixtures.size())
+	# Carry the actual ironwork into picking, including sky through the rails.
+	_escape()
+	_steel_uv = _project_batch()
+	_steel = _xy
+	_steel_colors = _tints
+	_steel_triangles = _tri
+	_clear_batch()
+	present(0., 0., -400., true)
+
+
+func contains(at: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(at, _footprint)
+
+
+func reset() -> void:
+	if _dead or not _mains:
+		_mains = true
+		_dead = 0
+		blade_power = 1.
+		marquee_power = 1.
+		queue_redraw()
+
+
+func cut_power() -> void:
+	if _mains:
+		_mains = false
+		blade_power = 0.
+		marquee_power = 0.
+		spills.fill(Color.BLACK)
+		queue_redraw()
+
+
+func dark_lamps() -> int:
+	return _dead & 15 if _mains else 15
+
+
+func present(t: float, flash: float, sweep: float, powered: bool) -> void:
+	if not powered:
+		cut_power()
+	_stone.set_shader_parameter("mains", float(_mains))
+	_stone.set_shader_parameter("damage", _dead & 0xfffff)
+	_stone.set_shader_parameter("canopy", marquee_power)
+	_stone.set_shader_parameter("lamps", spills)
+	_stone.set_shader_parameter("clock", t)
+	_stone.set_shader_parameter("hand", sweep)
+	_stone.set_shader_parameter("lightning", flash)
+
+
+func strike(at: Vector2) -> String:
+	if at.x > 441. and at.x < 590. and at.y < 675.:
+		for j in range(0, _steel_triangles.size(), 3):
+			var a := _steel[_steel_triangles[j]]
+			var b := _steel[_steel_triangles[j + 1]]
+			var c := _steel[_steel_triangles[j + 2]]
+			if Geometry2D.point_is_inside_triangle(at, a, b, c):
+				return "metal"
+	for i in _fixtures.size():
+		if not Geometry2D.is_point_in_polygon(at, _fixtures[i]):
+			continue
+		if _dead & (1 << i):
+			return "glass" if i >= FIRST_PANE else "metal"
+		_dead |= 1 << i
+		_scars[i] = at
+		if i == 4:
+			marquee_power = 0.
+		elif i < 4 and _mains:
+			blade_power -= .25
+		queue_redraw()
+		if i >= FIRST_PANE:
+			return "glass"
+		return "lamp" if i >= FIRST_SHADE else "neon"
+	return "metal" if Geometry2D.is_point_in_polygon(at, _brass) else ""
+
+
+func _paint_plane() -> void:
+	_wall()
+	_lobby()
+	_return_wall()
+	_flush()
+	RenderingServer.canvas_item_add_triangle_array(
+		get_canvas_item(), _steel_triangles, _steel, _steel_colors, _steel_uv
+	)
+	for i in _scars.size():
+		if _dead & (1 << i):
+			var pos := _scars[i]
+			if i >= FIRST_SHADE:
+				for k in 9:
+					var v := Vector2.from_angle(k * .69 + i) * (.89 + .24 * sin(k * 8.))
+					var elbow := pos + v * 8.
+					draw_line(pos, elbow, Color("b1e2ffcf"), .57, true)
+					draw_line(
+						elbow,
+						elbow + v.rotated(.55 * sin(2.6 * k)) * 7.,
+						Color("d3e9ffd6"),
+						.48,
+						true
+					)
+			for k in 6:
+				var v := Vector2.from_angle(k * 1.047 + i) * (.82 + .26 * sin(k))
+				draw_line(pos, pos + v * 6., Color("130f1f"), 1.3, true)
+				draw_line(pos + v * 4., pos + v * 7., Color("ffcc9a77"), .58, true)
+			draw_circle(pos, 2.85, Color("090919"), true, -1, true)
+
 
 func _letter(ch: String, x: float, y: float, on: bool) -> void:
 	var hi := "fff3bc" if on else "98704e"
@@ -590,7 +313,7 @@ func _letter(ch: String, x: float, y: float, on: bool) -> void:
 func _lobby() -> void:
 	for c in 2:
 		var x := 900. * c
-		var w := 900. if c == 0 else 300.
+		var w := 900. if c == 0 else 322.
 		g("291730", "72404e", [x, 434, x + w, 434, x + w, 670, x, 670])
 		g("060825c4", "07091c02", [x, 434, x + w, 434, x + w, 491, x, 491])
 		for j in 11:
@@ -642,20 +365,41 @@ func _lobby() -> void:
 	for i in 4:
 		box("ffd58d35", 252. + i * 2.2, 500., 1., 110.)
 		box("ffab5c33", 623. + i * 2.2, 495., .75, 72.)
+	# Enamel columns, dark reveal and the pool along the brass threshold.
+	g("190f27", "723647", [337, 508, 565, 508, 565, 658, 337, 658])
+	g("451932", "ff9d48", [345, 512, 552, 512, 566, 658, 333, 658])
+	for side in DIRS:
+		var a: float = 450. + side * 101.
+		g("693039", "2f1529", [a - 9, 506, a + 9, 506, a + 10, 660, a - 10, 660], 0)
+		box("bb6140", a - 7, 508, 2., 147.)
+		box("ec9455", a + 7, 536, 1., 121.)
+		box("321326", a - 13, 644, 26., 18.)
+		box("fba351", a - 13, 644, 26., 1.7)
+		box("311629", a - 12, 504, 24., 22.)
+		box("db7b36", a - 11, 524, 22., 2.2)
+	g("1d0e1ed8", "48162200", [328, 501, 573, 501, 568, 556, 332, 556])
+	_flush()
+	_layout = DRUM
 	_foyer()
+	_flush()
+	_layout = Transform2D.IDENTITY
 	for d in DIRS:
 		var x: float = 450. + d * 156
 		_lantern(x, 1 if d < 0 else 2)
-		_palm(450. + d * 176., 665.)
+		_palm(450. + d * 174., 666.)
+	_flush()
+	_layout = HOOD
 	_marquee()
+	_flush()
+	_layout = Transform2D.IDENTITY
 
 
 func _salon(x: float) -> void:
 	_opening(x, 495.)
 	box("140c21", x - 41, 495, 83, 112)
-	g("8b3d2e", "e17d42", [x - 39, 497, x + 39, 497, x + 39, 605, x - 39, 605])
-	g("fb9c44", "ffd588", [x - 26, 512, x + 23, 508, x + 24, 599, x - 23, 599])
-	p("ffca65", [x - 37, 501, x - 9, 507, x - 30, 552, x - 38, 588])
+	g("481a24", "bd5a26", [x - 39, 497, x + 39, 497, x + 39, 605, x - 39, 605])
+	g("eb6e25", "ffc059", [x - 26, 512, x + 23, 508, x + 24, 599, x - 23, 599])
+	p("ff9f54", [x - 37, 501, x - 9, 507, x - 30, 552, x - 38, 588])
 	for d in DIRS:
 		p(
 			"873628",
@@ -750,12 +494,12 @@ func _salon(x: float) -> void:
 func _lantern(x: float, i: int) -> void:
 	var on := _active(i)
 	var y := 547.
-	var k := 1. if i in [1, 2] else .68
+	var k := 1.22 if i in [1, 2] else .74
 	if on:
 		g("ff8d338a", "ffc46500", [x - 6, 548, x + 6, 548, x + 27, 654, x - 25, 654])
 		g("ffc36702", "ff8b5498", [x - 15, 474, x + 16, 474, x + 6, 547, x - 6, 547])
-		glow(V(x, y), 77. * k, "ff773b78", 1.4)
-		glow(V(x - 4, y - 3), 56. * k, "ff9e2863", 1.4)
+		glow(V(x, y), 87. * k, "ff702356", 1.4)
+		glow(V(x - 4, y - 3), 56. * k, "ff9e283c", 1.4)
 	g("120c21", "452333", [x - 6, 523, x + 7, 523, x + 5, 568, x - 6, 568])
 	p(
 		INK,
@@ -818,6 +562,35 @@ func _lantern(x: float, i: int) -> void:
 		box("c47743", x - span * k, y + yy * k, 2 * span * k, .9)
 	box("25102a", x - 1.6, y - 29. * k, 3.2, 10 * k)
 	box("d38c47", x - 1., y - 29 * k, 1., 5.)
+	# Socket, brass finials and a narrow bracket, lit from the inside.
+	p(
+		"221124",
+		[x - 6 * k, y + 15 * k, x + 6 * k, y + 15 * k, x + 3 * k, y + 21 * k, x - 3 * k, y + 21 * k]
+	)
+	for d in DIRS:
+		l(
+			"211127",
+			[
+				x + 11 * d * k,
+				y + 20 * k,
+				x + 13 * d * k,
+				y + 24 * k,
+				x + 9 * d * k,
+				y + 27 * k,
+				x,
+				y + 26 * k
+			],
+			2.1 * k
+		)
+		l("ce703d", [x + 10 * d * k, y + 26 * k, x + 3 * d * k, y + 25 * k], .84 * k)
+		l("261029", [x + d * 8 * k, y - 20 * k, x + d * 2 * k, y - 14 * k], 1.5 * k)
+	p("ef8e39", [x - 4 * k, y + 16 * k, x - .4 * k, y + 16 * k, x - 1 * k, y + 24 * k])
+	l("ffc05a", [x - 12 * k, y - 14 * k, x, y - 15 * k, x + 11 * k, y - 14 * k], 1.1 * k)
+	box("1e1028", x - 4 * k, y - 27 * k, 8 * k, 3 * k)
+	box("be7543", x - 4 * k, y - 27 * k, 7 * k, .83 * k)
+	p("1e1027", [x - 3 * k, y - 28 * k, x, y - 34 * k, x + 3 * k, y - 28 * k])
+	if on:
+		l("fff9b2", [x - 9 * k, y - 11 * k, x - 6 * k, y - 11 * k], 1.48 * k)
 
 
 func _foyer() -> void:
@@ -872,9 +645,16 @@ func _foyer() -> void:
 		var curve_b := 1. - pow((x + 14.25 - 450.) / 114., 2.)
 		var a := 514. - curve * 13.
 		var b := 514. - curve_b * 13.
-		var c: Color = Color("54283a").lerp(Color("ffb058"), .84 * pow(sin(i * 1.3), 4.))
+		var c: Color = Color("180e22").lerp(Color("e99032"), .77 * pow(sin(i * .78 + .53), 8.))
 		p(c, [x, a, x + 14.3, b, x + 14.3, b + 15, x, a + 15])
+		l("6a2d21", [x, a - 2.6, x + 14.3, b - 2.6], 6.)
+		l("ffc55d", [x, a - 4.1, x + 14.3, b - 4.1], 1.6)
 		l("ef9960", [x, a, x + 14.3, b], 1.45)
+		l("8b5432", [x, a + 11, x + 14.3, b + 11], 1.2)
+		l("ffcb74", [x, a + 13, x + 14.3, b + 13], 1.25)
+		if i in [1, 5, 10, 13]:
+			box("ffb83a", x + 1, a + 2., 2.6, 8.)
+			box("f9edac", x + 3, a + 4., 1.1, 5.)
 		l("2b1a2e", [x, a + 15, x + 14.3, b + 15], 3.7)
 	for d in DIRS:
 		for i in 4:
@@ -882,7 +662,7 @@ func _foyer() -> void:
 			var x: float = 450. + dx
 			var h := 517. + .0009 * dx * dx
 			var bottom := 661. - absf(dx) * .06
-			box("251122", x - 3, h, 6, bottom - h)
+			box("100b1e", x - 4, h, 8, bottom - h)
 			box("a35133", x - 1., h, 1.8, bottom - h)
 			box("ffbc6c", x - 2.5, h + 5, 1., bottom - h - 8)
 			if i < 3:
@@ -894,7 +674,7 @@ func _foyer() -> void:
 		var foot := 640. if d < 0. else 660.
 		p("8e393c70" if d < 0. else "f6893636", [450, 516, leaf, h, leaf, foot, 450, 650])
 		p("ffdc7353", [450, 533, leaf, h + 33, leaf, h + 58, 450, 548])
-		l("281223", [450, 515, leaf, h, leaf, foot, 450, 650], 4.5)
+		l("1f0d1c", [450, 515, leaf, h, leaf, foot, 450, 650], 5.4)
 		l("ffc168", [450, 517, leaf - d * 2, h + 2, leaf - d * 2, foot], 1.2)
 		p(
 			"fff7d430",
@@ -912,7 +692,7 @@ func _foyer() -> void:
 				[mullion, 579, mullion + 16 * d, 548, mullion + 16 * d, 555, mullion, 593]
 			)
 			box("ffe48f", mullion - 1.5, 586. + 14 * sin(i), 1, 8.)
-	box("34172a", 446, 515, 8, 138)
+	box("11081b", 445, 515, 10, 138)
 	box("dd863f", 447, 516, 2, 137)
 	box("ffc36f", 451, 515, 1.3, 136)
 	for i in 3:
@@ -921,7 +701,7 @@ func _foyer() -> void:
 		box("ffb760", 333 - j, 658 + i * 4, 234 + 2 * j, 1.8)
 		box("ffe8af", 413 - j, 658 + i * 4, 72 + 2 * j, .9)
 	if _mains:
-		glow(V(466, 638), 112., "ffad2b75", .81)
+		glow(V(466, 638), 86., "ffb22b45", .81)
 		glow(V(476, 655), 111., "ffee8257", .26)
 
 
@@ -980,21 +760,60 @@ func _palm(x: float, b: float) -> void:
 	box("ac663c", x - 22, b - 51, 44, 2)
 	box("f1ae6d", x - 23, b - 52, 46, 1.)
 	box("914734", x - 14, b - 8, 28, 1.6)
+	g("091126", "2d2948", [x - 14, b - 8, x + 14, b - 8, x + 19, b, x - 19, b], 0)
+	for j in 5:
+		var k := -15. + j * 6.8
+		l("dc845a73", [x + k, b - 41, x + k * .62, b - 10], .87)
+	p("e985484a", [x + 8, b - 43, x + 14, b - 43, x + 9, b - 9, x + 6, b - 9])
+	l("a75c3d", [x - 16, b - 4, x + 15, b - 4], 1.2)
+	l("fab664", [x + 6, b - 6, x + 12, b - 6], 1.)
+	l("432330", [x - 23, b - 47, x, b - 46, x + 24, b - 47], 2.6)
+	l("ec8d43", [x - 23, b - 47, x, b - 46, x + 24, b - 47], .75)
+	# Arching fronds are formed from individual curved, tapered blades.
+	for i in 9:
+		var d := -1. if i % 2 else 1.
+		var root := V(x, b - 49.)
+		var spread := d * (34. - i * 3.3)
+		var crown := root + V(spread * .53, -21. - i * 3.45)
+		var tip := root + V(spread, -6. - i * 4.6)
+		var spine := root
+		for j in range(1, 8):
+			var f := j / 7.
+			var pos := root.lerp(crown, f).lerp(crown.lerp(tip, f), f)
+			var bend := (pos - spine).orthogonal().normalized()
+			var edge := bend * (1.1 + 2.2 * sin(PI * f))
+			var sheen := "815337" if i % 3 == 0 else "343247"
+			fill_shape(PackedVector2Array([spine, pos + edge, pos - edge]), Color("0e1125"))
+			fill_shape(PackedVector2Array([spine, pos + edge, pos]), Color(sheen))
+			l("222035", [spine.x, spine.y, pos.x, pos.y], 1.94)
+			if j == 4 or j == 5:
+				l("f9b25a", [spine.x, spine.y - 1.1, pos.x, pos.y - 1.1], .76)
+			spine = pos
 
 
 func _marquee() -> void:
 	var on := _active(4)
 	p("070922", SIGN)
 	p("15182d", [205, 452, 257, 435, 257, 469, 205, 480])
-	g("14263c", "0e1028", [257, 435, 594, 435, 594, 469, 257, 469])
+	g("15374a", "060a1e", [257, 435, 594, 435, 594, 469, 257, 469])
 	p("0e1025", [594, 435, 687, 453, 687, 481, 594, 469])
 	for i in 7:
 		var x := 604. + 11 * i
 		l("1a2341", [x, 438. + 2 * i, x, 467. + 1.65 * i], 2.2)
 	for a in [[205, 452, 257, 435, 594, 435, 687, 453], [205, 480, 257, 469, 594, 469, 687, 481]]:
-		l("425369", a, 5.)
-		l("c28a59", a, 1.33)
+		l("254558", a, 7.)
+		l("cca45a", a, 1.4)
 	l("ffe899", [243, 439, 265, 435, 350, 435], 1.)
+	for k in 5:
+		var x := 273. + k * 77.
+		box("131930", x, 437, 2.6, 28.)
+		box("174458", x + 1, 437, 1.16, 27.)
+	for y in [438., 465.]:
+		box("19293d", 257., y, 338., 2.)
+		box("85633e", 258., y + 1., 335., .89)
+	l("5e999c", [208, 458, 256, 441, 278, 441], 1.5)
+	l("ffe28c", [209, 455, 252, 441, 266, 440], 1.)
+	l("f68245", [254, 471, 587, 471, 680, 482], .93)
 	for i in 7:
 		_letter("MARLOWE"[i], 425. + (i - 3) * 32., 452., on)
 	for x in [289., 563.]:
@@ -1016,7 +835,7 @@ func _marquee() -> void:
 		box("92694c", x - 9, 464, 18, 1.)
 	if on:
 		glow(V(431, 453), 185., "ff972426", .22)
-		glow(V(450, 512), 256., "ff86396a", .45)
+		glow(V(450, 512), 256., "ff742453", .45)
 	p("402033", [210, 480, 257, 469, 594, 469, 682, 481, 595, 501, 294, 501])
 	for i in 12:
 		var a := i / 12.
@@ -1029,8 +848,10 @@ func _marquee() -> void:
 		var c1 := Color("bf5422").lerp(Color("ffbe51"), light) if on else Color("32283b")
 		var c2 := Color("ff8123").lerp(Color("fff9b3"), light) if on else Color("393249")
 		g(c1, c2, [x + 2, y, e - 2, t, 295. + 296. * z - 2, 498, 295. + 296. * a + 2, 498])
+	l("57232b", [243, 486, 648, 486], 2.)
+	l("ffcc76" if on else "68465d", [246, 487, 644, 487], 1.)
 	if on:
-		glow(V(445, 497), 199., "ffb53f80", .33)
+		glow(V(445, 497), 199., "ff96245d", .33)
 		glow(V(444, 501), 134., "ffde7481", .087)
 		for j in 12:
 			var x := 321. + j * 22.
