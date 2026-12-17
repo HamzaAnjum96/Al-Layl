@@ -144,6 +144,8 @@ func main() -> void:
 	tick(26)
 	await snap("briefing")
 	check(game.readying and game.session.elapsed == 0., "Briefing holds the clock")
+	for font in [game.hud.HEAD, game.hud.FONT]:
+		check(font.get_supported_chars().contains("×"), "Zoom glyph in the bundled typeface")
 	tap(game.hud.RESUME.get_center())
 	tick(354)
 	await snap("quay")
