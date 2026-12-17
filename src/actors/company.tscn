@@ -1,0 +1,119 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/crowd.gd" id="1"]
+[ext_resource type="PackedScene" path="res://src/actors/person.tscn" id="2"]
+[ext_resource type="Script" path="res://src/actors/letter.gd" id="3"]
+[ext_resource type="Script" path="res://src/actors/spear.gd" id="4"]
+
+[sub_resource type="Shader" id="ShadowInk"]
+code = "shader_type canvas_item;
+varying vec3 ink;
+void vertex() { ink = COLOR.rgb; }
+void fragment() { COLOR.rgb = ink; }"
+
+[sub_resource type="ShaderMaterial" id="Indigo"]
+shader = SubResource("ShadowInk")
+
+[node name="Company" type="Node2D"]
+y_sort_enabled = true
+script = ExtResource("1")
+
+[node name="Shadows" type="CanvasGroup" parent="."]
+self_modulate = Color(1, 1, 1, 0.42)
+
+[node name="Cast" type="Node2D" parent="Shadows"]
+texture_filter = 6
+material = SubResource("Indigo")
+
+[node name="CourierMark" type="Marker2D" parent="."]
+position = Vector2(734, 701)
+
+[node name="BuyerMark" type="Marker2D" parent="."]
+position = Vector2(962, 701)
+
+[node name="GuardMark" type="Marker2D" parent="."]
+position = Vector2(1093, 656)
+
+[node name="PorterMark" type="Marker2D" parent="."]
+position = Vector2(1304, 694)
+
+[node name="SailorMark" type="Marker2D" parent="."]
+position = Vector2(264, 703)
+
+[node name="Gate" type="Marker2D" parent="."]
+position = Vector2(1266, 652)
+
+[node name="Cover" type="Marker2D" parent="."]
+position = Vector2(1019, 652)
+
+[node name="West" type="Marker2D" parent="."]
+position = Vector2(-156, 741)
+
+[node name="East" type="Marker2D" parent="."]
+position = Vector2(1760, 690)
+
+[node name="Courier" parent="." instance=ExtResource("2")]
+position = Vector2(643, 708)
+scale = Vector2(1.03, 1.03)
+role = "courier"
+job = "deliver"
+station = NodePath("../CourierMark")
+sprint = 207.0
+reflex = 0.08
+
+[node name="Buyer" parent="." instance=ExtResource("2")]
+position = Vector2(989, 715)
+scale = Vector2(1.03, 1.03)
+role = "buyer"
+job = "receive"
+station = NodePath("../BuyerMark")
+facing = -1
+sprint = 191.0
+reflex = 0.11
+gait_offset = 0.38
+
+[node name="Guard" parent="." instance=ExtResource("2")]
+position = Vector2(1119, 634)
+scale = Vector2(0.885, 0.885)
+role = "guard"
+job = "watch"
+station = NodePath("../GuardMark")
+fallback = NodePath("../Cover")
+facing = -1
+pace = 19.0
+sprint = 180.0
+reflex = 0.06
+dwell = 7.7
+
+[node name="Porter" parent="." instance=ExtResource("2")]
+position = Vector2(1362, 695)
+scale = Vector2(0.987, 0.987)
+role = "porter"
+station = NodePath("../PorterMark")
+fallback = NodePath("../East")
+facing = -1
+pace = 35.0
+sprint = 261.0
+gait_offset = 0.76
+dwell = 2.1
+
+[node name="Sailor" parent="." instance=ExtResource("2")]
+position = Vector2(219, 706)
+scale = Vector2(0.95, 0.95)
+station = NodePath("../SailorMark")
+fallback = NodePath("../West")
+pace = 24.0
+sprint = 288.0
+gait_offset = 0.57
+dwell = 2.8
+reflex = 0.28
+
+[node name="Spear" type="Node2D" parent="."]
+position = Vector2(1084, 635)
+rotation = -0.065
+script = ExtResource("4")
+
+[node name="Letter" type="Node2D" parent="."]
+position = Vector2(710, 587)
+z_index = 1
+script = ExtResource("3")

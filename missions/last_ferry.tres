@@ -1,0 +1,105 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
+[ext_resource type="PackedScene" path="res://missions/harbor/stage.tscn" id="3"]
+
+[sub_resource type="Resource" id="innocent"]
+script = ExtResource("2")
+id = "innocent"
+requires = PackedStringArray("shot.body")
+title = "Civilian hit"
+description = "Everyone on the quay must survive."
+
+[sub_resource type="Resource" id="paper"]
+script = ExtResource("2")
+id = "paper"
+requires = PackedStringArray("shot.paper")
+title = "Letter destroyed"
+description = "The red seal is gone. No one was hurt."
+success = true
+
+[sub_resource type="Resource" id="trapped"]
+script = ExtResource("2")
+id = "trapped"
+requires = PackedStringArray("car.disabled", "gate.blocked")
+title = "Both exits closed"
+description = "Stranded at the gate, the carrier dropped the letter."
+success = true
+
+[sub_resource type="Resource" id="escaped"]
+script = ExtResource("2")
+id = "escaped"
+requires = PackedStringArray("escaped")
+title = "The letter got away"
+description = "Watch where the carrier runs after the first shot."
+
+[sub_resource type="Resource" id="empty"]
+script = ExtResource("2")
+id = "empty"
+requires = PackedStringArray("spent")
+title = "Out of rounds"
+description = "The last shot gave them time to get away."
+
+[sub_resource type="Resource" id="timeout"]
+script = ExtResource("2")
+id = "timeout"
+requires = PackedStringArray("timeout")
+title = "Too late"
+description = "Your window closed at the gate."
+
+[sub_resource type="Resource" id="car"]
+script = ExtResource("2")
+id = "car"
+requires = PackedStringArray("cargo.released")
+excludes = PackedStringArray("car.disabled")
+title = "Stop the car"
+description = ""
+
+[sub_resource type="Resource" id="arch"]
+script = ExtResource("2")
+id = "arch"
+requires = PackedStringArray("car.disabled")
+excludes = PackedStringArray("cargo.released")
+title = "Block the arch"
+description = ""
+
+[sub_resource type="Resource" id="loose"]
+script = ExtResource("2")
+id = "loose"
+requires = PackedStringArray("dropped")
+title = "Destroy the letter"
+description = ""
+
+[sub_resource type="Resource" id="race"]
+script = ExtResource("2")
+id = "race"
+requires = PackedStringArray("alarm")
+title = "Stop the carrier"
+description = ""
+
+[sub_resource type="Resource" id="escape"]
+script = ExtResource("2")
+id = "escape"
+requires = PackedStringArray("passed")
+title = "Intercept the buyer"
+description = ""
+
+[sub_resource type="Resource" id="seal"]
+script = ExtResource("2")
+id = "seal"
+requires = PackedStringArray("phase.exchange")
+title = "Break the seal"
+description = ""
+
+[resource]
+script = ExtResource("1")
+id = "last_ferry"
+title = "The Last Ferry"
+objective = "Stop the handoff"
+brief = "Keep the sealed letter on the quay. Spare everyone."
+stage = ExtResource("3")
+rounds = 3
+deadline = 23.0
+endings = Array[ExtResource("2")]([SubResource("innocent"), SubResource("paper"), SubResource("trapped"), SubResource("escaped"), SubResource("empty"), SubResource("timeout")])
+hints = Array[ExtResource("2")]([SubResource("car"), SubResource("arch"), SubResource("loose"), SubResource("race"), SubResource("escape"), SubResource("seal")])

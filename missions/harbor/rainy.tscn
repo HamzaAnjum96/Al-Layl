@@ -1,0 +1,44 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://missions/harbor/stage.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://src/props/festoon.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://src/sky/rain.tscn" id="3"]
+
+[node name="RainQuay" instance=ExtResource("1")]
+rain = true
+
+[node name="Harbor" parent="Waterfront" index="0"]
+moon = Vector2(527,80)
+radius = 32.0
+zenith = Color(0.026,0.052,0.136,1)
+lapis = Color(0.063,0.346,0.48,1)
+haze = Color(0.38,0.73,0.72,1)
+berth = Vector2(88,5)
+
+[node name="Quay" parent="." index="4"]
+limestone = Color(0.255,0.458,0.63,1)
+shadow = Color(0.045,0.095,0.254,1)
+gate_light = Color(1,0.609,0.26,1)
+
+[node name="Pennants" parent="." index="5" instance=ExtResource("2")]
+position = Vector2(39,220)
+
+[node name="GateHoist" parent="Rigging/Wharf" index="0"]
+visible = false
+
+[node name="Oranges" parent="Rigging/Wharf" index="4"]
+visible = false
+
+[node name="Sedan" parent="Transport" index="0"]
+position = Vector2(323,689)
+
+[node name="Courier" parent="Company/People" index="10"]
+position = Vector2(573,719)
+
+[node name="Sailor" parent="Company/People" index="14"]
+position = Vector2(191,710)
+
+[node name="Rain" parent="." index="10" instance=ExtResource("3")]
+
+[editable path="Rigging/Wharf"]
+[editable path="Company/People"]

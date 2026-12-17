@@ -1,0 +1,53 @@
+# Author a contract
+
+A contract is a Godot resource in `missions/`. It points to one stage scene. The stage contains the world and publishes facts. The contract specifies which facts change the objective, win or lose. Launching a contract gives it a fresh rules session.
+
+## Try a new objective
+
+1. Open the **Missions** dock at the left of the Godot editor. If hidden, enable **Al Layl · Mission Workshop** under Project Settings → Plugins.
+2. Select **The Last Ferry** and choose **Duplicate mission**. Enter `dry_dock`. The dock saves `missions/dry_dock.tres` and `missions/dry_dock/stage.tscn`. The copy owns its rules and stage layout. Actor and prop templates stay linked.
+3. Choose **Rules**. In the Inspector set the title to *Dry Dock*, the objective to *Lower the sail*, and the brief to *Cut the dhow's rigging. Spare the crew.* Set Rounds to 2.
+4. Expand **Endings**. Keep the civilian failure first. Change the success rule named `paper` to ID `lowered`, Requires containing only `sail.down`, Success on, title *Sail lowered*, description *The dhow stays in port.* Remove the `trapped` rule. Keep the escape, spent and time failures. Clear **Hints** so the old instructions cannot interrupt the new objective.
+5. Choose **Stage**. Change `Waterfront/Harbor → Berth` slightly to move the ship. Its sail, stays, deck lamp and hit regions travel with it. Save the scene and resource.
+6. Choose **Playtest**. A hull shot makes a hole. A shot on a diagonal stay lowers the sail and completes the contract. Return to the original mission to check that it still requires the letter or both routes. Editor previews never overwrite saved play progress.
+7. To ship the draft, add its resource to **Catalog** on the root of `main.tscn`. Run F5 to test the briefing and campaign navigation. Keep IDs stable once shipped.
+
+## Layout and timing
+
+- In the **2D** view, expand `Company/People`. Drag a person to change their spawn. The Station and Fallback properties point to markers. Move the markers to change the route. Set Exchange Time, Departure Time and Deadline on People in increasing order. Its deadline controls when the buyer reaches the gate undisturbed. The contract deadline is the absolute limit, including a chase.
+- Place instances of `src/actors/person.tscn` under People. Select the wardrobe with Role and the behavior with Job. A port exchange needs one deliverer and one receiver. Add patrols with independent speeds, dwell times and reaction delays.
+- Expand `Rigging/Wharf` to move or duplicate a load, pot or pane. A hanging load's origin is the payload. Drop Length locates its anchor, Tether sets the other end of the line and Floor Y sets the impact height. Keep MarketLight and GateLight for the two architectural light sources.
+- Move `Transport/Sedan` to change both the parked and boarding positions. Adjust the surface polygons for water, wood and masonry when changing the set. Those polygons are hidden during play.
+- The rain scene inherits `missions/harbor/stage.tscn`. It overrides the sky, berth, actor and vehicle positions, hides the cargo and basket, and adds a severable string of flags and rain. Put contract-specific changes in the derived scene. Editing a shared scene changes all its instances.
+
+## Rules
+
+The first matching ending is final. Order safety failures before wins, then exhaustion and escape. Hints are checked separately. A rule matches when every required fact is true and every excluded fact is absent or false. Use two success rules for two different solutions. Name each rule once per contract.
+
+| Fact | Becomes true when |
+| --- | --- |
+| `phase.approach`, `phase.exchange`, `phase.departure`, `phase.chase` | The indicated phase is active. These facts change as people move. |
+| `passed`, `alarm`, `escaped` | The receiver takes the document, the first shot sounds, or the carrier escapes. |
+| `shot.body`, `shot.paper`, `shot.glass`, `shot.rope` | A shot hit the specified material or target. Other hit names follow the same pattern. |
+| `cargo.released`, `gate.blocked` | The hoist breaks, then the crate lands in the arch. |
+| `car.disabled`, `riding` | The engine or a wheel fails, or the carrier is aboard. |
+| `out.market_light`, `out.gate_light` | A lamp breaks directly or after its line is cut. Other lamp names turn into snake case. |
+| `spilled`, `dropped` | Fruit reaches the ground, or the carrier drops the envelope. |
+| `sail.down`, `bunting.cut` | The sail support breaks, or the string of flags is cut. |
+| `spent`, `timeout` | The last shot and pending cargo have resolved, or the contract clock runs out. |
+
+## Extend the stage
+
+A new location can extend `src/runtime/stage.gd`. Direct children opt into the following methods. For a compound object, the parent can delegate to whichever children it owns.
+
+| Method | Responsibility |
+| --- | --- |
+| `begin_round()` | Restore starting state on initial play and replay. |
+| `resolve_shot(local_point)` | Return an empty string for a miss. On a hit, mutate the target once and return a material name. The stage checks children in reverse tree order. |
+| `on_report(point, kind)` | Respond to any shot, even a miss, in stage coordinates. |
+| `simulate(dt, clock)` | Advance behavior and physics using the supplied simulation step. |
+| `render_world(clock, drift)` | Update time-based visual motion and depth. This can run multiple times per simulation step. |
+
+Use `get_parent().publish("switch.open")` from a direct component to add a condition. See [the pennants](src/props/festoon.gd) for a self-contained example using the same links for drawing, picking and falling. Actors and props remain independent of the UI.
+
+For regression tests, instantiate the main scene, set `persistent = false`, add it to the tree, disable automatic processing and call `_process(1.0 / 60.0)` for each simulated frame. Check both intended and unintended shots. Use [the touch harness](tests/screen.gd) for magnification, simultaneous input and replay.

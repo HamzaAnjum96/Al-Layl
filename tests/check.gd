@@ -1,27 +1,32 @@
 extends SceneTree
 ## After import, run godot --headless --script tests/check.gd
-const SKY := Vector2(810,96)
-const CABLE := Vector2(1253,270)
-const WHEEL := Vector2(402,663)
-const HOOD := Vector2(373,613)
-const CRATE := Vector2(1253,433)
-const IMPACT := {CABLE:"rope", WHEEL:"wheel", HOOD:"engine"}
+const SKY := Vector2(810, 96)
+const CABLE := Vector2(1253, 270)
+const WHEEL := Vector2(402, 663)
+const HOOD := Vector2(373, 613)
+const CRATE := Vector2(1253, 433)
+const IMPACT := {CABLE: "rope", WHEEL: "wheel", HOOD: "engine"}
 var game
 var parked: Vector2
 var checks := 0
 var failures := 0
 
+
 func _initialize() -> void:
 	run.call_deferred()
 
+
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
+	game.persistent = false
 	root.add_child(game)
 	if not game.has_method("fire"):
 		quit(1)
 		return
 	game.set_process(false)
-	parked = game.car.position
+	check(game.readying, "Opening briefing")
+	game.start()
+	parked = game.stage.car.position
 	test_letter()
 	test_innocents()
 	test_escape()
@@ -29,155 +34,378 @@ func run() -> void:
 	test_trap()
 	test_props()
 	test_boat()
-	print("Simulation checks: %d passed, %d failed" % [checks-failures,failures])
-	quit(int(failures>0))
+	test_missions()
+	test_workshop()
+	game.sound.mute(true)
+	game.queue_free()
+	for frame in 6:
+		await process_frame
+	await create_timer(.38).timeout
+	print("Simulation checks: %d passed, %d failed" % [checks - failures, failures])
+	quit(int(failures > 0))
 
-func check(ok:bool, label:String) -> void:
+
+func check(ok: bool, label: String) -> void:
 	checks += 1
 	if not ok:
 		failures += 1
 		push_error(label)
 
-func tick(frames:int) -> void:
-	for i in frames:
-		game._process(1./60.)
 
-func shoot(point:Vector2, kind:String) -> void:
-	var rounds:int = game.rounds
-	var hit:String = game.fire(point)
-	check(hit==kind, "Expected %s at %s, got '%s'" % [kind,point,hit])
-	check(game.rounds==rounds-1, "Spend one round at %s" % point)
+func tick(frames: int) -> void:
+	for i in frames:
+		game._process(1. / 60.)
+
+
+func shoot(point: Vector2, kind: String) -> void:
+	var rounds: int = game.rounds
+	var hit: String = game.fire(point)
+	check(hit == kind, "Expected %s at %s, got '%s'" % [kind, point, hit])
+	check(game.rounds == rounds - 1, "Spend one round at %s" % point)
+
 
 func restart() -> void:
 	game.reset()
-	check(game.result=="" and game.rounds==3 and game.cooldown==0. and game.time==0., "Reload all rounds and clear the result")
-	check(game.crowd.panic<0. and game.crowd.injured==-1 and game.crowd.visible_letter, "Restore the exchange")
-	check(not game.crowd.escaped and not game.crowd.riding and game.crowd.actors[1].visible, "Buyer returns")
-	check(not game.car.disabled and game.car.position==parked, "Restore parked car")
-	check(not game.tackle.gate_blocked and not game.tackle.falling, "Raise the cargo and clear the exit")
+	check(
+		game.result == "" and game.rounds == 3 and game.cooldown == 0. and game.time == 0.,
+		"Reload all rounds and clear the result"
+	)
+	check(
+		(
+			game.stage.crowd.panic < 0.
+			and game.stage.crowd.injured == -1
+			and game.stage.crowd.visible_letter
+		),
+		"Restore the exchange"
+	)
+	check(
+		(
+			not game.stage.crowd.escaped
+			and not game.stage.crowd.riding
+			and game.stage.crowd.actors[1].visible
+		),
+		"Buyer returns"
+	)
+	check(not game.stage.car.disabled and game.stage.car.position == parked, "Restore parked car")
+	check(
+		not game.stage.tackle.gate_blocked and not game.stage.tackle.falling,
+		"Raise the cargo and clear the exit"
+	)
+
 
 func test_letter() -> void:
-	var first:Vector2 = game.crowd.letter
+	var first: Vector2 = game.stage.crowd.letter
 	tick(159)
-	check(game.result=="" and game.rounds==3 and game.crowd.panic<0., "Watching does not alert anyone")
-	check(first.distance_to(game.crowd.letter)>35., "The courier draws the letter back")
-	shoot(game.crowd.letter,"paper")
-	check(game.result=="paper" and game.won() and not game.crowd.visible_letter, "Destroy the letter before the handoff")
+	check(
+		game.result == "" and game.rounds == 3 and game.stage.crowd.panic < 0.,
+		"Watching does not alert anyone"
+	)
+	check(first.distance_to(game.stage.crowd.letter) > 35., "The courier approaches the buyer")
+	shoot(game.stage.crowd.letter, "paper")
+	check(
+		game.result == "paper" and game.won() and not game.stage.crowd.visible_letter,
+		"Destroy the letter before the handoff"
+	)
 	tick(60)
 	game.fire(WHEEL)
-	check(game.result=="paper" and game.rounds==2 and not game.car.disabled, "Victory blocks further shots")
+	check(
+		game.result == "paper" and game.rounds == 2 and not game.stage.car.disabled,
+		"Victory blocks further shots"
+	)
 	restart()
-	shoot(SKY,"air")
+	shoot(SKY, "air")
 	tick(112)
-	check(game.crowd.letter.x>first.x+100., "The buyer takes the letter and runs")
-	shoot(game.crowd.letter,"paper")
-	check(game.result=="paper" and game.crowd.injured==-1, "The moving letter is still a safe target")
+	check(game.stage.crowd.letter.distance_to(first) > 100., "The carrier runs with the letter")
+	shoot(game.stage.crowd.letter, "paper")
+	check(
+		game.result == "paper" and game.stage.crowd.injured == -1,
+		"The moving letter is still a safe target"
+	)
+
 
 func test_innocents() -> void:
 	for i in 5:
 		restart()
-		var actor:Node2D = game.crowd.actors[i]
-		shoot(actor.position-Vector2(0,116)*actor.scale,"body")
-		check(game.result=="innocent" and not game.won() and game.crowd.injured==i, "Protect person %d" % i)
+		var actor: Node2D = game.stage.crowd.actors[i]
+		shoot(actor.position - Vector2(0, 116) * actor.scale, "body")
+		check(
+			game.result == "innocent" and not game.won() and game.stage.crowd.injured == i,
+			"Protect person %d" % i
+		)
+
 
 func test_escape() -> void:
 	restart()
-	shoot(SKY,"air")
-	check(game.crowd.panic>=0. and game.rounds==2 and game.result=="", "One miss starts a chase")
-	tick(125)
-	check(game.crowd.exit=="gate" and game.crowd.actors[1].position.x>1000., "Buyer runs towards the gate")
+	shoot(SKY, "air")
+	check(
+		game.stage.crowd.panic >= 0. and game.rounds == 2 and game.result == "",
+		"One miss starts a chase"
+	)
+	tick(130)
+	check(
+		game.stage.crowd.exit == "gate" and game.stage.crowd.actors[1].position.x > 1000.,
+		"Buyer runs towards the gate"
+	)
 	tick(180)
-	check(game.result=="escaped" and not game.won() and game.crowd.escaped, "Open gate allows escape")
+	check(
+		game.result == "escaped" and not game.won() and game.stage.crowd.escaped,
+		"Open gate allows escape"
+	)
 	restart()
-	shoot(CABLE,"rope")
-	check(game.tackle.falling and not game.tackle.gate_blocked, "The crate starts above the gate")
+	shoot(CABLE, "rope")
+	check(
+		game.stage.tackle.falling and not game.stage.tackle.gate_blocked,
+		"The crate starts above the gate"
+	)
 	tick(45)
-	check(game.tackle.gate_blocked and not game.tackle.falling, "The crate lands")
-	check(game.crowd.exit=="car" and game.result=="", "Blocked gate diverts the buyer to the car")
-	tick(300)
-	check(game.crowd.riding and game.car.position.x<parked.x, "Buyer drives away")
+	check(game.stage.tackle.gate_blocked and not game.stage.tackle.falling, "The crate lands")
+	check(
+		game.stage.crowd.exit == "car" and game.result == "",
+		"Blocked gate diverts the buyer to the car"
+	)
+	tick(150)
+	check(game.stage.crowd.riding and game.stage.car.position.x < parked.x, "Buyer drives away")
 	tick(180)
-	check(game.result=="escaped" and not game.won() and game.crowd.escaped, "An intact car allows escape")
+	check(
+		game.result == "escaped" and not game.won() and game.stage.crowd.escaped,
+		"An intact car allows escape"
+	)
+
 
 func test_ammo() -> void:
 	restart()
-	shoot(SKY,"air")
+	shoot(SKY, "air")
 	game.pause(true)
 	tick(60)
-	check(game.time==0. and game.crowd.panic==0., "Pausing freezes the chase")
+	check(game.time == 0. and game.stage.crowd.panic == 0., "Pausing freezes the chase")
 	game.pause(false)
 	tick(36)
 	game.fire(CABLE)
-	check(game.rounds==2 and not game.tackle.falling, "Cooldown rejects an early shot")
+	check(game.rounds == 2 and not game.stage.tackle.falling, "Cooldown rejects an early shot")
 	tick(2)
-	shoot(CRATE,"wood")
+	shoot(CRATE, "wood")
 	tick(39)
-	check(game.result=="" and not game.tackle.gate_blocked, "Piercing wood leaves the cable intact")
-	shoot(SKY,"air")
+	check(
+		game.result == "" and not game.stage.tackle.gate_blocked,
+		"Piercing wood leaves the cable intact"
+	)
+	shoot(SKY, "air")
 	tick(90)
-	check(game.rounds==0 and game.result=="empty" and not game.won(), "Three wasted shots end the mission")
-	game.fire(game.crowd.letter)
-	check(game.result=="empty" and game.crowd.visible_letter, "No fourth shot")
+	check(
+		game.rounds == 0 and game.result == "empty" and not game.won(),
+		"Three wasted shots end the mission"
+	)
+	game.fire(game.stage.crowd.letter)
+	check(game.result == "empty" and game.stage.crowd.visible_letter, "No fourth shot")
+
 
 func test_trap() -> void:
-	for pair in [[CABLE,WHEEL],[WHEEL,CABLE],[CABLE,HOOD],[HOOD,CABLE]]:
+	for pair in [[CABLE, WHEEL], [WHEEL, CABLE], [CABLE, HOOD], [HOOD, CABLE]]:
 		restart()
-		shoot(pair[0],IMPACT[pair[0]])
+		shoot(pair[0], IMPACT[pair[0]])
 		tick(42)
-		check(game.result=="", "One blocked route is insufficient")
-		shoot(pair[1],IMPACT[pair[1]])
+		check(game.result == "", "One blocked route is insufficient")
+		shoot(pair[1], IMPACT[pair[1]])
 		tick(42)
-		check(game.car.disabled and game.tackle.gate_blocked, "Both escape routes blocked")
-		check(game.result=="trapped" and game.won() and game.crowd.injured==-1, "Trap buyer via %s then %s" % pair)
+		check(
+			game.stage.car.disabled and game.stage.tackle.gate_blocked, "Both escape routes blocked"
+		)
+		check(
+			game.result == "trapped" and game.won() and game.stage.crowd.injured == -1,
+			"Trap buyer via %s then %s" % pair
+		)
 	# A falling crate needs time to land even if the last round cut the cable.
 	restart()
-	shoot(SKY,"air")
+	shoot(SKY, "air")
 	tick(42)
-	shoot(WHEEL,"wheel")
+	shoot(WHEEL, "wheel")
 	tick(42)
-	shoot(CABLE,"rope")
+	shoot(CABLE, "rope")
 	tick(80)
-	check(game.rounds==0 and game.result=="trapped", "Last-round trap wins before ammo loss")
+	check(game.rounds == 0 and game.result == "trapped", "Last-round trap wins before ammo loss")
 	restart()
-	shoot(CABLE,"rope")
-	tick(315)
-	check(game.crowd.riding and game.car.position.x<parked.x, "Car is moving")
-	shoot(game.car.position+WHEEL-parked,"wheel")
+	shoot(CABLE, "rope")
+	tick(180)
+	check(game.stage.crowd.riding and game.stage.car.position.x < parked.x, "Car is moving")
+	shoot(game.stage.car.position + WHEEL - parked, "wheel")
 	tick(42)
-	check(game.result=="trapped" and not game.crowd.riding, "Stop the car during the escape")
+	check(
+		game.result == "trapped" and not game.stage.crowd.riding, "Stop the car during the escape"
+	)
+
 
 func test_props() -> void:
 	restart()
-	shoot(Vector2(1520,354),"glass")
-	check(game.tackle.broken_windows.has(0), "Window breaks")
+	shoot(Vector2(1520, 354), "glass")
+	check(game.stage.tackle.broken_windows.has(0), "Window breaks")
 	tick(42)
-	shoot(Vector2(87,631),"pot")
-	check(game.tackle.jars[0].broken, "Jar shatters")
+	shoot(Vector2(87, 631), "pot")
+	check(game.stage.tackle.jars[0].broken, "Jar shatters")
 	restart()
-	check(game.tackle.broken_windows.is_empty() and not game.tackle.jars[0].broken, "Repair the waterfront")
-	shoot(Vector2(916,315),"fruit")
+	check(
+		game.stage.tackle.broken_windows.is_empty() and not game.stage.tackle.jars[0].broken,
+		"Repair the waterfront"
+	)
+	shoot(Vector2(916, 315), "fruit")
 	tick(42)
-	shoot(Vector2(127,329),"lamp")
-	check(game.tackle.loads[4].smashed and game.tackle.loads[1].smashed, "Basket and lantern break independently")
+	shoot(Vector2(127, 329), "lamp")
+	check(
+		game.stage.tackle.loads[4].smashed and game.stage.tackle.loads[1].smashed,
+		"Basket and lantern break independently"
+	)
 	restart()
-	shoot(Vector2(456,585),"glass")
-	check(not game.car.disabled, "Broken car glass leaves the engine running")
+	shoot(Vector2(456, 585), "glass")
+	check(not game.stage.car.disabled, "Broken car glass leaves the engine running")
 	tick(42)
-	shoot(Vector2(916,221),"rope")
+	shoot(Vector2(916, 221), "rope")
 	tick(50)
-	check(game.tackle.loads[4].rest and game.tackle.loads[4].smashed and not game.tackle.gate_blocked, "Basket falls clear of the gate")
+	check(
+		(
+			game.stage.tackle.loads[4].rest
+			and game.stage.tackle.loads[4].smashed
+			and not game.stage.tackle.gate_blocked
+		),
+		"Basket falls clear of the gate"
+	)
+
 
 func test_boat() -> void:
 	restart()
-	var boat = game.harbor
-	shoot(boat.dhow.position+Vector2(300,412),"boat")
-	check(boat.sail_holes.size()==1 and boat.holes.is_empty(), "Hit the cloth")
+	var boat = game.stage.harbor
+	shoot(boat.dhow.position + Vector2(300, 412), "boat")
+	check(boat.sail_holes.size() == 1 and boat.holes.is_empty(), "Hit the cloth")
 	tick(42)
-	shoot(boat.dhow.position+Vector2(343,505),"boat")
-	check(boat.holes.size()==1 and boat.cuts.is_empty(), "Hit the hull")
+	shoot(boat.dhow.position + Vector2(343, 505), "boat")
+	check(boat.holes.size() == 1 and boat.cuts.is_empty(), "Hit the hull")
 	restart()
-	shoot(boat.dhow.position+Vector2(422,382.5),"sail")
+	shoot(boat.dhow.position + Vector2(422, 382.5), "sail")
 	tick(60)
-	check(boat.cuts.size()==1 and boat.slump>.99, "Cut the stay and lower the sail")
+	check(boat.cuts.size() == 1 and boat.slump > .99, "Cut the stay and lower the sail")
 	restart()
-	check(boat.cuts.is_empty() and boat.holes.is_empty() and boat.sail_holes.is_empty() and boat.slump==0., "Repair the boat")
+	check(
+		(
+			boat.cuts.is_empty()
+			and boat.holes.is_empty()
+			and boat.sail_holes.is_empty()
+			and boat.slump == 0.
+		),
+		"Repair the boat"
+	)
+
+
+func test_missions() -> void:
+	restart()
+	tick(260)
+	check(
+		game.stage.crowd.phase == "exchange" and game.stage.crowd.carrier == "courier",
+		"Approach and offer"
+	)
+	tick(203)
+	check(
+		game.stage.crowd.carrier == "buyer" and game.session.facts.passed,
+		"Pass the packet before any shot"
+	)
+	tick(710)
+	check(game.result == "escaped" and game.rounds == 3, "Uninterrupted exchange has consequences")
+	restart()
+	shoot(Vector2(916, 221), "rope")
+	tick(155)
+	check(game.stage.crowd.interrupted, "Carrier slips and drops evidence")
+	check(game.session.facts.get("dropped", false), "Floor pickup signals a real drop")
+	shoot(game.stage.crowd.letter, "paper")
+	check(game.won(), "Shoot the spilled letter")
+	for mission in game.catalog:
+		check(mission.validate().is_empty(), mission.title + " authoring validation")
+	var custom = game.contract.duplicate(true)
+	custom.rounds = 1
+	custom.deadline = .5
+	custom.id = "rehearsal"
+	game.load_contract(custom, false)
+	tick(35)
+	check(game.rounds == 1 and game.result == "timeout", "Designer can change the clock")
+	check(game.catalog[0].rounds == 3 and game.catalog[0].deadline > 10, "Template untouched")
+	game.command("next")
+	check(game.contract.id == "blackout" and game.readying, "A second ruleset with the same stage")
+	parked = game.stage.car.position
+	tick(144)
+	check(
+		game.stage.crowd.clock == 0. and game.session.elapsed == 0., "Ambient clock is independent"
+	)
+	game.start()
+	shoot(Vector2(1019, 433), "lamp")
+	check(game.result == "alarm", "Premature shot fails stakeout")
+	restart()
+	tick(459)
+	shoot(game.stage.crowd.letter, "paper")
+	check(game.result == "lost", "Same impact has a different outcome")
+	for order in [[2, 3], [3, 2]]:
+		restart()
+		tick(460)
+		for i in order:
+			shoot(game.stage.tackle.loads[i].at, "lamp")
+			tick(85)
+		check(game.result == "dark" and game.won(), "Extinguish gate lanterns in either order")
+		check(game.stage.tackle.power == Vector2.ZERO, "Both pools of light are gone")
+		check(
+			game.stage.crowd.visible_letter and game.stage.crowd.injured == -1,
+			"Protect the exchange"
+		)
+	restart()
+	tick(460)
+	shoot(Vector2(1019, 380), "rope")
+	tick(65)
+	shoot(Vector2(1457, 515), "rope")
+	tick(75)
+	check(game.result == "dark", "Suspensions also count")
+
+
+func test_workshop() -> void:
+	var source = game.catalog[0]
+	var second = game.catalog[1]
+	var copy = source.duplicate(true)
+	copy.endings[0].id = ""
+	check(
+		not copy.validate().is_empty() and source.endings[0].id == "innocent",
+		"Copies have independent rules"
+	)
+	copy.stage = load("res://src/props/festoon.tscn")
+	copy.endings[0].id = "innocent"
+	check(not copy.validate().is_empty(), "Reject an individual prop as a level")
+	copy.stage = source.stage
+	copy.endings[0].excludes = copy.endings[0].requires
+	check(not copy.validate().is_empty(), "Reject contradictory outcomes")
+	game.load_contract(second, false)
+	var line = game.stage.get_node("Pennants")
+	var mid: Vector2 = line.position + line.vertices[10]
+	var cable: Vector2 = line.vertices[10]
+	check(not game.stage.tackle.loads[0].visible, "Blackout has a different prop layout")
+	shoot(mid, "rope")
+	check(line.gaps.has(9) or line.gaps.has(10), "Visible segment takes the shot")
+	check(game.session.facts.get("bunting.cut", false), "A new prop publishes its own signal")
+	tick(56)
+	check(line.vertices[10].distance_to(cable) > 44., "Cut end falls")
+	restart()
+	check(line.gaps.is_empty() and line.vertices[10].is_equal_approx(cable), "Fresh line on replay")
+	shoot(CABLE, "stone")
+	check(not game.stage.tackle.falling, "Hidden winch is not targetable")
+	restart()
+	tick(463)
+	shoot(game.stage.tackle.loads[2].at, "lamp")
+	tick(50)
+	check(
+		game.stage.crowd.target(game.stage.tackle.loads[3].at) >= 0, "Running porter obstructs shot"
+	)
+	shoot(game.stage.tackle.loads[3].at, "body")
+	check(
+		game.result == "innocent" and not game.stage.tackle.loads[3].smashed,
+		"Foreground takes precedence"
+	)
+	restart()
+	tick(467)
+	shoot(game.stage.tackle.loads[2].at, "lamp")
+	tick(94)
+	shoot(game.stage.tackle.loads[3].at, "lamp")
+	check(game.result == "dark" and game.session.shots.size() == 2, "Waiting allows a safe shot")
+	var rule = game.session.outcome
+	tick(220)
+	check(game.session.outcome == rule, "Aftermath cannot overwrite a terminal result")

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="284" height="122" viewBox="-283 -21 284 122">
+<defs>
+  <linearGradient id="ray" x1="1" y1="0" x2=".15" y2=".62">
+    <stop stop-color="#ffe593" stop-opacity=".77"/>
+    <stop stop-color="#ffab5e" offset=".45" stop-opacity=".21"/>
+    <stop stop-color="#fb7f5b" offset="1" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="light" x1=".85" y1=".45" x2=".2" y2=".65">
+    <stop stop-color="#fff093" stop-opacity=".62"/>
+    <stop stop-color="#ff995a" offset="1" stop-opacity="0"/>
+  </linearGradient>
+  <radialGradient id="floor">
+    <stop stop-color="#ffbe60" stop-opacity=".54"/>
+    <stop stop-color="#ff674b" offset="1" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<ellipse cx="-149" cy="66" rx="124" ry="32" fill="url(#floor)"/>
+<path fill="url(#ray)" d="M0-6L0 5L-117 79L-278 59Z"/>
+<path fill="url(#light)" d="M-78 59L-103 72L-156 80L-273 63L-177 56Z"/>
+<path fill="url(#ray)" d="M-122 75L-202 77L-173 70L-82 65Z"/>
+<path fill="url(#ray)" d="M-8-4L-169 58L-32 0Z"/>
+</svg>

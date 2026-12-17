@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="365" height="130" viewBox="-4 -134 365 130">
+  <defs>
+    <linearGradient id="paint" x1=".47" x2=".5" y1="0" y2="1">
+      <stop stop-color="#464a86"/><stop offset=".07" stop-color="#242852"/>
+      <stop offset=".33" stop-color="#101332"/><stop offset="1" stop-color="#08091e"/>
+    </linearGradient>
+    <linearGradient id="bonnet" x1="0" x2="1" y1=".4" y2=".6">
+      <stop stop-color="#ffcb8b"/><stop offset=".39" stop-color="#b0798d"/>
+      <stop offset="1" stop-color="#454578"/>
+    </linearGradient>
+    <linearGradient id="trim">
+      <stop stop-color="#ffbc69"/><stop offset=".17" stop-color="#fff5c9"/>
+      <stop offset=".4" stop-color="#fca673"/><stop offset=".63" stop-color="#7f7fae"/>
+      <stop offset=".85" stop-color="#6e75ae"/><stop offset="1" stop-color="#dadcfe"/>
+    </linearGradient>
+    <linearGradient id="chrome">
+      <stop stop-color="#59435d"/><stop offset=".18" stop-color="#eb9c74"/>
+      <stop offset=".23" stop-color="#ffe69b"/><stop offset=".41" stop-color="#bd6f64"/>
+      <stop offset=".78" stop-color="#6b4a70"/><stop offset="1" stop-color="#ca8473"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".55" y2="1">
+      <stop stop-color="#161433"/><stop offset=".4" stop-color="#2c2541"/>
+      <stop offset=".74" stop-color="#ad6055"/><stop offset="1" stop-color="#ffad64"/>
+    </linearGradient>
+    <linearGradient id="windshield" x2=".5" y2="1">
+      <stop stop-color="#242250"/><stop offset=".55" stop-color="#684065"/>
+      <stop offset="1" stop-color="#f9945e"/>
+    </linearGradient>
+    <linearGradient id="tail" x2=".3" y2="1">
+      <stop stop-color="#ffdfae"/><stop offset=".25" stop-color="#ff5c40"/><stop offset=".72" stop-color="#bd183f"/><stop offset="1" stop-color="#640e35"/>
+    </linearGradient>
+  </defs>
+  <!-- Undercarriage, far-side tires and wheel wells. -->
+  <g fill="#07091d">
+    <path d="M8-54L343-53V-29L317-19L74-14L9-28Z"/>
+    <path d="M30-42L81-41Q78-10 55-10Q31-9 30-42M211-38H254Q251-13 234-13Q212-13 211-38Z"/>
+    <path d="M90-18A27 27 0 1 1 142-18ZM256-18A27 27 0 1 1 308-18Z"/>
+  </g>
+  <!-- Roof, swept pillars, cabin and reflected sky. -->
+  <path fill="#28284a" d="M67-80L99-117Q104-125 118-126Q165-130 223-126Q234-126 243-117L286-79Z"/>
+  <path fill="url(#trim)" d="M63-79L99-119Q105-126 119-127Q175-131 225-127Q235-126 243-117L276-85L237-116Q230-122 221-122Q150-125 111-120L74-80Z"/>
+  <path fill="#ffeab3" d="M68-84L99-119Q104-125 116-126L178-129L113-123Q106-122 101-116L77-85Z"/>
+  <path fill="#090b24" d="M74-81L105-117Q108-120 118-120L223-120Q229-120 234-113L266-83Z"/>
+  <path fill="url(#windshield)" d="M78-84L106-117L143-118L118-82Z"/>
+  <path fill="#16142f" d="M80-85L104-89L115-90L119-87L122-86L117-81L79-81ZM101-109L108-118L142-118L136-112L129-114L129-109L118-108L119-114L108-114Z"/>
+  <path fill="#fff1d8" opacity=".23" d="M81-85L109-117L119-117L94-84ZM102-84L128-117H131L106-84Z"/>
+  <path fill="url(#glass)" d="M131-82L153-116Q155-118 165-118L194-118L196-83Z"/>
+  <path fill="url(#glass)" d="M203-118H221Q227-118 232-113L256-86L205-84Z"/>
+  <g fill="#10112c">
+    <path d="M177-80L178-94L184-97L185-100H182L182-104L191-105L193-101L187-100V-97L191-96L193-81Z"/>
+    <path d="M230-82L234-97L241-96L257-85Z"/>
+    <path d="M129-79L136-89L155-89L152-81Z"/>
+    <path d="M141-83L145-95L146-97L150-97L157-91L154-90L148-95L146-95L144-86L149-80Z"/>
+  </g>
+  <path fill="#8980b5" opacity=".29" d="M137-83L162-118H176L153-82ZM158-82L182-118H186L163-82ZM207-86L226-116L234-109L219-86Z"/>
+  <path fill="url(#trim)" d="M119-81L144-119H152L129-81ZM193-119H197L199-83H195ZM228-120L237-116L273-84L262-84Z"/>
+  <path fill="#ffdfa6" d="M119-81L144-119H147L122-81ZM193-119H194L196-84H195Z"/>
+  <path fill="#edf4ff" d="M188-128L221-127Q233-127 239-121L258-102L234-121Q227-126 188-128Z"/>
+  <!-- Coachwork. -->
+  <path fill="url(#paint)" d="M5-71Q6-76 13-77L78-85L112-83L273-87L347-89L351-39L325-25L309-24C306-65 254-62 254-22L144-18C140-65 87-62 88-16L71-17L8-31Z"/>
+  <path fill="url(#bonnet)" d="M6-74Q8-77 14-78L76-86L129-82L73-72L8-73Z"/>
+  <path fill="#ffdf93" d="M6-74Q8-77 14-78L76-86L103-84L77-84L17-76ZM26-75L91-83L94-83L43-75Z"/>
+  <path fill="#472949" d="M14-75L80-83L14-73ZM37-74L101-82L41-73Z"/>
+  <path fill="url(#trim)" d="M5-74L70-74L124-83L270-87L347-90L347-87L128-81L71-72L6-71Z"/>
+  <path fill="#fff6c8" d="M65-73L127-83L233-86L128-82L73-72L70-70Z"/>
+  <path fill="#55538b" d="M84-72L132-80L289-85L249-81L148-77L72-67Z"/>
+  <path fill="#303364" d="M73-65L160-74L170-73L228-76L349-83L349-81Z"/>
+  <path fill="#706Ca0" d="M71-68L130-74L346-84L231-77L143-73Z"/>
+  <path fill="#06091c" d="M148-32L252-41L250-28L147-24ZM78-38L89-42L84-28L72-25ZM309-42L347-47L343-30L314-31Z"/>
+  <path fill="#222042" d="M144-33L250-40L253-38L146-26ZM312-45L344-48L343-44L315-38Z"/>
+  <path fill="#131532" d="M182-33L246-37L249-34L233-33L226-34L204-32L201-31L151-28Z"/>
+  <path fill="none" stroke="#040720" stroke-width="1.6" d="M147-77L149-42L154-27L251-31L257-54L262-59L265-82M197-79L199-28"/>
+  <path fill="none" stroke="#434274" stroke-width=".6" d="M149-71L151-42L154-32M199-70L201-43"/>
+  <path fill="url(#trim)" d="M72-28L84-29L84-26L73-24ZM147-24L251-29L250-26L146-21ZM310-32L343-35L340-31L312-29Z"/>
+  <path fill="#424373" d="M85-25Q84-56 114-56Q143-56 146-23Q139-53 114-53Q91-53 85-25ZM253-29Q256-58 283-57Q309-57 311-29Q307-54 282-54Q262-54 253-29Z"/>
+  <path fill="url(#trim)" d="M86-35Q91-55 113-56L119-56Q96-53 86-35ZM254-36Q260-57 283-57L290-56Q265-56 254-36Z"/>
+  <path fill="#080921" d="M177-64V-69L192-70V-65ZM242-67V-72L258-73V-68Z"/>
+  <path fill="url(#trim)" d="M177-67V-70L191-71V-68ZM242-70V-73L257-74V-71Z"/>
+  <!-- Mirror. -->
+  <path fill="#141732" d="M128-78L135-85V-90L149-91L153-88L152-83L142-82L140-84L134-78Z"/>
+  <path fill="url(#trim)" d="M134-86L135-90L149-91L153-88L140-88Z"/>
+  <!-- Tail and exhaust. -->
+  <path fill="#171531" d="M288-83L347-89L350-41L342-41L332-72Z"/>
+  <path fill="#b6c4ff" d="M289-84L347-90L348-86L332-85Z"/>
+  <path fill="url(#tail)" d="M335-79L348-83L350-58L342-57Z"/>
+  <path fill="#ffe18e" d="M336-77L347-80L347-77L337-74Z"/>
+  <path fill="#494374" d="M320-27L347-30L351-26L347-23L323-20Z"/>
+  <path fill="#090b21" d="M341-25Q343-30 349-28L352-26L348-23H342Z"/>
+  <path fill="#696592" d="M316-44L354-46L355-35L311-31Z"/>
+  <path fill="url(#trim)" d="M316-44L354-46L354-42L314-39Z"/>
+  <path fill="#1c1f46" d="M318-39L355-42L355-39L319-35Z"/>
+  <!-- Grille, headlamp recesses, bumper and hood ornament. -->
+  <path fill="#110d24" d="M5-72L71-72L71-34L1-41Z"/>
+  <path fill="#a3625f" d="M3-50L68-47L70-44L3-48Z"/>
+  <path fill="#ffc073" d="M5-73L71-73L73-49L69-49L67-69L5-71Z"/>
+  <path fill="#ffbf7a" d="M71-61L83-62L82-58L72-57Z"/>
+  <path fill="#9f6065" d="M24-71H42L41-47L23-48Z"/>
+  <path fill="#151326" d="M26-69H40L39-47L25-48Z"/>
+  <path fill="none" stroke="#b97564" stroke-width="1" d="M28-68L27-49M31-68L30-49M34-68L33-49M37-68L36-49"/>
+  <path fill="#ffe894" d="M24-71H42V-69L25-70L23-50ZM29-75H36L32-72Z"/>
+  <path fill="url(#chrome)" d="M-1-47L69-43L86-44L84-32L68-30L-2-37Z"/>
+  <path fill="#ffe498" d="M-1-47L69-43L86-44L85-41L69-40L-2-44Z"/>
+  <path fill="#472845" d="M-2-43L68-40L83-40L82-35L68-33L-2-39Z"/>
+  <path fill="#070a22" d="M22-42L41-41V-32L22-34Z"/>
+  <path fill="#c68a73" d="M25-39L29-39V-36L25-37ZM31-39L38-38V-35L31-36Z"/>
+</svg>

@@ -1,22 +1,32 @@
-# Al Layl · The Last Ferry
+# Al Layl
 
-An envelope changes hands on the quay. Keep it from leaving the harbor with three shots and everyone alive.
+A fixed-camera 2D puzzle game set on a moonlit quay. Watch the carrier, the people crossing your sightline and the escape routes. The first shot alerts the crowd. How they react depends on where they are and what is still standing.
 
-The round opens on a fixed view. Watch as long as you like before the first shot. The buyer will look for a way out once the crowd scatters. Lanterns, rigging, pottery, glass, the boat and the car all react to hits. Replay to find both endings.
+## Play
 
-## Controls
+Open `project.godot` in Godot 4.6.1 and press F5. Use the arrows in the upper right to switch contracts, then **Begin**. The briefing holds the mission clock. After launch, the exchange runs on its own.
 
-| Action | Touch | Desktop |
+| Contract | Objective |
+| --- | --- |
+| The Last Ferry | Prevent the sealed letter from leaving the quay. Everyone must survive. |
+| Blackout | Wait for the buyer to take the letter, then darken both sides of the arch. Keep the letter intact. |
+
+| Control | Touch | Desktop |
 | --- | --- | --- |
-| Aim | Tap the scene or drag | Click, drag or use the arrow keys |
-| Cycle 1×, 2× and 4× | Magnifying glass | Z or right click |
-| Fire | Large crosshair, including with a second finger | Space or Enter |
-| Brief and pause | Objective, pause button or Android Back | P or Escape |
-| Restart or mute | Pause menu | R or M |
+| Aim | Tap the scene or drag | Click, drag or use arrow keys |
+| Zoom | Tap the dial to cycle 1×, 2× and 4× | Z, right click or wheel |
+| Shoot | Large crosshair, also usable with a second finger | Space or Enter |
+| Pause | Objective, pause icon or Android Back | P or Escape |
+| Replay or mute | Pause menu | R or M |
+| Change mission | Missions, then side arrows | Left and right arrows during briefing |
 
-## Run the game
+Zoom slows the action for precision. Pause freezes the clock, actors, weather and sound. Completed solutions and the mute setting persist locally. No account or network connection is needed.
 
-Open `project.godot` in Godot 4.6.1 and press F5. The landscape canvas is 1600 × 900. The Compatibility renderer uses OpenGL ES 3.0 on Android. The game runs offline.
+## Make a mission
+
+Use the **Missions** dock in Godot to duplicate a contract and its stage, edit a condition or marker, and playtest it independently. [The authoring guide](MISSIONS.md) walks through a new playable rule, object placement, testing and adding a draft to the campaign.
+
+## Test
 
 ```sh
 mkdir -p build
@@ -25,11 +35,11 @@ godot --headless --script tests/check.gd
 godot --resolution 1600x900 --script tests/screen.gd
 ```
 
-The first suite checks the round, actor reactions, hit detection and reset behavior. The second requires a display, sends touch events through the viewport and saves frames in `build/`. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command.
+The simulation suite covers rules, targeting, reset, occlusion, props and actor routes. The second suite sends touch events to the viewport and writes frames into `build/`. On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before the last command. Both suites disable writes to player progress.
 
-## Build for Android
+## Android
 
-Install the matching Android export templates, JDK 17, Android SDK platform 35 and build tools 35.0.1. Configure the SDK, JDK and a debug keystore in Godot's Android export settings. Keep signing keys outside the repository.
+Install Godot 4.6.1 Android templates, JDK 17, SDK platform 35 and build tools 35.0.1. Set the SDK, JDK and a debug keystore in Godot's Android export settings. Keep signing keys outside the repository.
 
 ```sh
 mkdir -p build
@@ -37,10 +47,12 @@ godot --headless --import
 godot --headless --export-debug Android build/Al-Layl.apk
 ```
 
-The preset targets ARM64. The repository build keeps the existing Android application ID and signing identity. A separate preview uses its own package ID and key.
+The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub build uses the existing application ID and signing identity. Al Layl Preview uses a separate package and signing key. The editor plugin and tests stay outside the APK.
 
-## Art and sound
+## Artwork and audio
 
-The harbor, characters, lighting and props are drawn in Godot with layered geometry and shaders. The score and effects are synthesized from notes and seeded noise. The Ogg files are included. Run `python3 tools/score.py` with NumPy, SciPy and FFmpeg to regenerate them.
+The skyline, weather, props and lighting are layered Godot scenes. The five performers share an articulated rig. Their wardrobe atlas and picking mask can be regenerated from [the source drawings](src/rig/source/tailor.py) using Python and Inkscape.
 
-The Noto fonts are covered by [the SIL Open Font License](art/OFL.txt). See [Godot's license](art/GODOT-LICENSE.txt) and [third-party notices](art/GODOT-COPYRIGHT.txt). All three notices are bundled in the APK.
+The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py` and `python3 tools/foley.py` with NumPy, SciPy and FFmpeg to regenerate them.
+
+The Noto fonts use the [SIL Open Font License](art/OFL.txt). See [Godot's license](art/GODOT-LICENSE.txt) and [third-party notices](art/GODOT-COPYRIGHT.txt). The APK includes these notices.

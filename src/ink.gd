@@ -1,3 +1,4 @@
+@tool
 extends Node2D
 ## Illustration coordinates are in points on the 1600 by 900 shooting plate.
 func V(x:float,y:float) -> Vector2:return Vector2(x,y)

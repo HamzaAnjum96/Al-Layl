@@ -5,35 +5,49 @@ uniform vec2 centre;
 uniform float scope;
 uniform float flash;
 
-float grain(vec2 p) {
-	vec3 v = fract(p.xyx*vec3(.1031,.11369,.13787));
-	v += dot(v,v.yzx+19.19);
-	return fract((v.x+v.y)*v.z)-.5;
+vec3 read_scene(vec2 p) {
+	return textureLod(scene, p, 0.0).rgb;
 }
 
-void fragment(){
-	vec2 screen=SCREEN_UV;
-	vec2 point=UV*vec2(1600.,900.);
-	vec3 col=textureLod(scene,screen,0.).rgb;
-	// Antialias hard boundaries while keeping our flat fields of colour intact.
-	vec2 one=SCREEN_PIXEL_SIZE*.41;
-	vec3 x=textureLod(scene,screen+one,0.).rgb+textureLod(scene,screen-one,0.).rgb;
-	vec3 y=textureLod(scene,screen+vec2(-one.x,one.y),0.).rgb+textureLod(scene,screen+vec2(one.x,-one.y),0.).rgb;
-	col=mix(col,(x+y)*.25,.36);
-	float margin=smoothstep(.26,.72,length((UV-.5)*vec2(1.,.94)));
-	vec3 cold=vec3(.043,.043,.168);
-	float warm=smoothstep(.23,.73,col.r-col.b*.33);
-	col += vec3(.0,.004,.059)*(1.-warm);
-	col *= vec3(1.035,1.,1.01)-vec3(.145,.173,.029)*margin;
-	col = mix(cold,col,smoothstep(.0,.19,length(col))*.16+.84);
-	float radius = length(point-centre);
-	float field=1.-smoothstep(541.,544.,radius);
-	float edge = smoothstep(421.,543.,radius);
-	vec3 lens = mix(vec3(.026,.024,.094)+col*vec3(.193,.186,.303),col*(1.-.136*edge),field);
-	lens=mix(lens,vec3(.031,.013,.059),1.-smoothstep(4.,5.7,abs(radius-543.)));
-	col=mix(col,lens,scope);
-	float fibre = grain(floor(point*.76))*.032 + grain(floor(point*1.42))*.044;
-	col+=fibre*(.52+.48*smoothstep(.05,.41,col.r));
-	col+=vec3(.4,.233,.083)*flash*(.7+margin);
-	COLOR=vec4(col,1.);
+float luminance(vec3 rgb) {
+	return dot(rgb, vec3(0.28, 0.58, 0.14));
+}
+
+// Only resample contrast boundaries. Preserve faces of flat painted shapes
+// and high-frequency line art, even at the highest magnification.
+vec3 smooth_edge(vec2 uv, vec2 dx) {
+	vec3 center = read_scene(uv);
+	float nw = luminance(read_scene(uv - dx));
+	float ne = luminance(read_scene(uv + vec2(dx.x,-dx.y)));
+	float sw = luminance(read_scene(uv + vec2(-dx.x,dx.y)));
+	float se = luminance(read_scene(uv + dx));
+	float low = min(min(nw,ne),min(sw,se));
+	float high = max(max(nw,ne),max(sw,se));
+	float difference = high-low;
+	if (difference < 0.054) {return center;}
+	vec2 edge = vec2((sw+se)-(nw+ne), (nw+sw)-(ne+se));
+	edge /= min(abs(edge.x),abs(edge.y)) + 0.09;
+	vec2 sample_at = clamp(edge,vec2(-3.7),vec2(3.7)) * dx * 0.23;
+	vec3 near = (read_scene(uv+sample_at) + read_scene(uv-sample_at))*0.5;
+	float coverage = smoothstep(.054,.20,difference);
+	return mix(center, near, coverage*.64);
+}
+
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	vec2 point = UV * vec2(1600.,900.);
+	vec3 col = smooth_edge(uv,SCREEN_PIXEL_SIZE*.89);
+	float margin = smoothstep(.27,.69,length((UV-.5)*vec2(.98,1.08)));
+	col *= 1.0 - margin * vec3(.16,.15,.096);
+	// Close the iris off-axis as well. The rim and the cross stay concentric.
+	float r = length(point-centre);
+	float field = 1.-smoothstep(538.,542.,r);
+	float edge = smoothstep(411.,542.,r);
+	vec3 outer = vec3(.013,.016,.055) + col*vec3(.18,.192,.281);
+	vec3 lens = mix(outer,col*(1.-.22*edge),field);
+	lens = mix(lens,vec3(.014,.011,.039),1.-smoothstep(4.,6.,abs(r-541.)));
+	lens += vec3(.19,.18,.123)*(1.-smoothstep(.22,1.4,abs(r-532.)));
+	col = mix(col,lens,scope);
+	col += vec3(.38,.19,.064)*flash*(.7+margin);
+	COLOR = vec4(col, 1.);
 }

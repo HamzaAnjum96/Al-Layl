@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="54" height="50" viewBox="-27 -25 54 50">
+  <defs>
+    <linearGradient id="rubber" x1=".3" x2=".7" y1="0" y2=".9">
+      <stop stop-color="#29284a"/><stop offset=".5" stop-color="#121432"/><stop offset="1" stop-color="#080a20"/>
+    </linearGradient>
+  </defs>
+  <path fill="#06091a" d="M-5-24H1Q23-25 23 0Q23 24 1 24H-5Q-25 24-25 0Q-25-24-5-24Z"/>
+  <ellipse fill="url(#rubber)" cx="2" rx="21" ry="24"/>
+  <path fill="#7c4c63" d="M-19 0C-19-12-10-24 2-24C-9-22-17-14-19 0Z"/>
+  <path fill="#39385e" d="M4-24C15-23 23-12 23 0C20-12 15-21 4-24Z"/>
+  <ellipse fill="#070a1f" cx="2" rx="15" ry="17"/>
+  <path fill="#505078" d="M17-2C17 10 11 17 0 17C9 19 19 10 17-2Z"/>
+</svg>

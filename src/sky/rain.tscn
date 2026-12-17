@@ -1,0 +1,57 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/sky/rain.gd" id="1"]
+
+[sub_resource type="Shader" id="Drops"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform vec2 extent = vec2(1600.,900.);
+uniform vec4 ink : source_color = vec4(.65,.83,1.,1.);
+uniform float clock = 0.;
+uniform vec2 parallax;
+uniform float breeze;
+uniform float strength;
+uniform float speed;
+
+void vertex() {
+	// All four corners of a drop carry its fixed origin. Rotation, velocity
+	// and wind shear vary as a continuous function of the shared stage clock.
+	float id = VERTEX.x + VERTEX.y * 3.41;
+	float phase = fract(id * .56213);
+	float depth = fract(id * .02579);
+	float rate = speed * mix(.59,1.33,depth) * (.8+.35*phase);
+	float fall = VERTEX.y/extent.y + clock*rate;
+	float height = fract(fall);
+	float flight = height * (extent.y+144.) - 72.;
+	float gust = breeze + .032*sin(clock*1.12) + .021*(phase-.5);
+	float span = mix(15.,51.,depth*depth)*(.87+.39*phase);
+	float width = mix(1.7,3.75,depth*depth);
+	float last = (1.-UV.y)*span;
+	float spread = extent.x+174.;
+	float x = mod(VERTEX.x + floor(fall) * (267.+143.*phase) + flight*gust,spread)-87.;
+	// Wrap whole drops at the margins, never the two ends separately.
+	VERTEX = vec2(x-last*gust+(UV.x-.5)*width,flight-last);
+	VERTEX += parallax*(1.-depth*1.7);
+	float flare = pow(.5+.5*sin(clock*2.21+phase*37.+height*7.1),6.);
+	float opacity = mix(.23,.41,depth) * (.55+.49*phase+.63*flare);
+	COLOR = vec4(ink.rgb,ink.a*opacity*strength);
+}
+
+void fragment() {
+	float tail = smoothstep(.03,.79,UV.y) * (1.-smoothstep(.83,1.,UV.y));
+	float edge = abs(UV.x-.5)*2.;
+	float line = 1.-smoothstep(.04, .57+.43*UV.y, edge);
+	COLOR.a *= line*tail;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Rainfall"]
+resource_local_to_scene = true
+shader = SubResource("Drops")
+
+[node name="Rain" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Streaks" type="MeshInstance2D" parent="."]
+material = SubResource("Rainfall")

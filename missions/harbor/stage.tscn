@@ -1,0 +1,64 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://missions/harbor/port.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/surface.gd" id="2"]
+[ext_resource type="Script" path="res://missions/harbor/ship.gd" id="3"]
+[ext_resource type="PackedScene" path="res://src/sky/harbor.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://src/props/quay.tscn" id="5"]
+[ext_resource type="Script" path="res://missions/harbor/rigging.gd" id="6"]
+[ext_resource type="PackedScene" path="res://src/props/wharf.tscn" id="7"]
+[ext_resource type="Script" path="res://missions/harbor/vehicle.gd" id="8"]
+[ext_resource type="PackedScene" path="res://src/vehicle/saloon.tscn" id="9"]
+[ext_resource type="Script" path="res://missions/harbor/people.gd" id="10"]
+[ext_resource type="PackedScene" path="res://src/actors/company.tscn" id="11"]
+[ext_resource type="Script" path="res://src/fx.gd" id="12"]
+
+[node name="MoonQuay" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Water" type="Polygon2D" parent="."]
+visible = false
+polygon = PackedVector2Array(0, 502, 834, 502, 834, 640, 0, 656)
+script = ExtResource("2")
+material_name = "water"
+
+[node name="Masonry" type="Polygon2D" parent="."]
+visible = false
+polygon = PackedVector2Array(0, 635, 806, 615, 809, 429, 1034, 328, 1052, 163, 1600, 130, 1600, 900, 0, 900)
+script = ExtResource("2")
+
+[node name="Beam" type="Polygon2D" parent="."]
+visible = false
+polygon = PackedVector2Array(876, 145, 1515, 145, 1515, 202, 1468, 202, 1468, 660, 1410, 660, 1410, 205, 876, 205)
+script = ExtResource("2")
+material_name = "wood"
+
+[node name="Waterfront" type="Node2D" parent="."]
+script = ExtResource("3")
+
+[node name="Harbor" parent="Waterfront" instance=ExtResource("4")]
+
+[node name="Quay" parent="." instance=ExtResource("5")]
+
+[node name="Rigging" type="Node2D" parent="."]
+script = ExtResource("6")
+
+[node name="Wharf" parent="Rigging" instance=ExtResource("7")]
+lit_archway = NodePath("../../Quay")
+
+[node name="Transport" type="Node2D" parent="."]
+script = ExtResource("8")
+
+[node name="Sedan" parent="Transport" instance=ExtResource("9")]
+position = Vector2(286, 687)
+
+[node name="Company" type="Node2D" parent="."]
+script = ExtResource("10")
+
+[node name="People" parent="Company" instance=ExtResource("11")]
+
+[node name="Effects" type="Node2D" parent="."]
+script = ExtResource("12")
+
+[editable path="Rigging/Wharf"]
+[editable path="Company/People"]

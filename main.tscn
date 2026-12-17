@@ -1,6 +1,35 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/game.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="2"]
+[ext_resource type="Resource" path="res://missions/last_ferry.tres" id="3"]
+[ext_resource type="Resource" path="res://missions/blackout.tres" id="4"]
+[ext_resource type="Script" path="res://src/foreground.gd" id="5"]
+[ext_resource type="Script" path="res://src/sound.gd" id="6"]
+[ext_resource type="Script" path="res://src/hud.gd" id="7"]
+[ext_resource type="Shader" path="res://src/film.gdshader" id="8"]
+
+[sub_resource type="ShaderMaterial" id="Grade"]
+shader = ExtResource("8")
+resource_local_to_scene = true
 
 [node name="AlLayl" type="Node2D"]
 script = ExtResource("1")
+catalog = Array[ExtResource("2")]([ExtResource("3"), ExtResource("4")])
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Foreground" type="Node2D" parent="."]
+script = ExtResource("5")
+
+[node name="Optics" type="ColorRect" parent="."]
+material = SubResource("Grade")
+offset_right = 1600.0
+offset_bottom = 900.0
+mouse_filter = 2
+
+[node name="Sound" type="Node" parent="."]
+script = ExtResource("6")
+
+[node name="HUD" type="Node2D" parent="."]
+script = ExtResource("7")

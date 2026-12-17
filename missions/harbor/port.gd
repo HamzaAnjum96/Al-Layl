@@ -1,0 +1,118 @@
+extends "res://src/runtime/stage.gd"
+## Wiring for the port set. The same location supports different contracts.
+var _alarm := false
+var _steps := {}
+var _last_step := -1.
+var _engine := false
+
+@onready var harbor = $Waterfront/Harbor
+@onready var car = $Transport/Sedan
+@onready var crowd = $Company/People
+@onready var tackle = $Rigging/Wharf
+@onready var fx = $Effects
+
+
+func _ready() -> void:
+	super()
+	tackle.landed.connect(_landed)
+	tackle.spilled.connect(_spill)
+	crowd.passed.connect(_transfer)
+	crowd.dropped.connect(_dropped)
+	crowd.changed.connect(_phase)
+
+
+func start() -> void:
+	_steps.clear()
+	_last_step = -1.
+	_engine = false
+	_alarm = false
+	super()
+	fx.reset()
+	publish("phase.approach")
+
+
+func _spill(at: Vector2) -> void:
+	publish("spilled")
+	crowd.spill(at)
+	cue.emit("spill", at)
+
+
+func _dropped(_at: Vector2) -> void:
+	publish("dropped")
+
+
+func _transfer(_from: String, _to: String) -> void:
+	publish("passed")
+	cue.emit("cloth", crowd.letter)
+
+
+func _phase(phase: String) -> void:
+	for step in ["approach", "exchange", "departure", "chase"]:
+		publish("phase." + step, step == phase)
+
+
+func _landed(at: Vector2, kind: String) -> void:
+	impact.emit(at, kind)
+
+
+func _observe() -> void:
+	pending = tackle.falling
+	publish("cargo.released", tackle.falling or tackle.gate_blocked)
+	publish("gate.blocked", tackle.gate_blocked)
+	publish("car.disabled", car.disabled)
+	publish("escaped", crowd.escaped)
+	publish("riding", crowd.riding)
+	publish("sail.down", not harbor.cuts.is_empty())
+	for fixture in tackle.loads:
+		if fixture.kind == "lamp":
+			publish("out." + String(fixture.name).to_snake_case(), fixture.smashed)
+
+
+func shoot(at: Vector2) -> String:
+	var kind := super(at)
+	if not _alarm:
+		_alarm = true
+		cue.emit("alert", Vector2(1050., 590.))
+	if kind in ["stone", "wood"] and at.y > 620.:
+		tackle.scar(at, kind)
+	_observe()
+	return kind
+
+
+func advance(dt: float) -> void:
+	super(dt)
+	_foley()
+	fx.update_scene(dt, clock + offset)
+	_observe()
+
+
+func burst(at: Vector2, kind: String) -> void:
+	fx.burst(at, kind)
+
+
+func idle(dt: float, at: float) -> void:
+	tackle.update_scene(dt, at)
+	car.update_scene(at, 0.)
+	fx.update_scene(dt, at)
+	if crowd.has_method("standby"):
+		crowd.standby(dt, at)
+
+
+func _foley() -> void:
+	if crowd.riding and not _engine:
+		_engine = true
+		cue.emit("engine", car.position)
+	for actor in crowd.actors:
+		if not actor.visible or actor.action not in ["walk", "carry", "sprint", "run"]:
+			continue
+		var stance: int = floori(actor.stride * 2.)
+		if _steps.get(actor, stance) != stance and clock - _last_step > .19:
+			cue.emit("step", actor.position)
+			_last_step = clock
+		_steps[actor] = stance
+
+
+func aftermath(dt: float, at: float) -> void:
+	tackle.update_scene(dt, at)
+	car.update_scene(at, 0.)
+	fx.update_scene(dt, at)

@@ -1,0 +1,76 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/tackle.gd" id="1"]
+[ext_resource type="PackedScene" path="res://src/props/load.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://src/props/pot.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://src/props/pane.tscn" id="4"]
+
+[node name="Wharf" type="Node2D"]
+script = ExtResource("1")
+
+[node name="GateHoist" parent="." instance=ExtResource("2")]
+position = Vector2(1253,433)
+kind = "cargo"
+drop_length = 211.0
+floor_y = 596.0
+tether = Vector2(184,-4)
+
+[node name="PierLight" parent="." instance=ExtResource("2")]
+position = Vector2(127,329)
+kind = "lamp"
+scale = Vector2(1.13,1.13)
+drop_length = 109.0
+floor_y = 651.0
+
+[node name="MarketLight" parent="." instance=ExtResource("2")]
+position = Vector2(1019,433)
+kind = "lamp"
+scale = Vector2(0.79,0.79)
+drop_length = 79.0
+floor_y = 635.0
+
+[node name="GateLight" parent="." instance=ExtResource("2")]
+position = Vector2(1457,575)
+kind = "lamp"
+scale = Vector2(0.69,0.69)
+drop_length = 67.0
+floor_y = 659.0
+
+[node name="Oranges" parent="." instance=ExtResource("2")]
+position = Vector2(916,315)
+kind = "basket"
+scale = Vector2(0.92,0.92)
+drop_length = 116.0
+floor_y = 655.0
+
+[node name="PierAmphora" parent="." instance=ExtResource("3")]
+position = Vector2(87,681)
+scale = Vector2(1.12,1.12)
+
+[node name="PierJar" parent="." instance=ExtResource("3")]
+position = Vector2(143,694)
+scale = Vector2(0.73,0.73)
+glaze = 1
+
+[node name="GateJar" parent="." instance=ExtResource("3")]
+position = Vector2(1501,687)
+scale = Vector2(1.25,1.25)
+glaze = 1
+
+[node name="GateAmphora" parent="." instance=ExtResource("3")]
+position = Vector2(1556,698)
+scale = Vector2(0.87,0.87)
+
+[node name="HarborJar" parent="." instance=ExtResource("3")]
+position = Vector2(815,675)
+scale = Vector2(0.48,0.48)
+glaze = 1
+
+[node name="LeftPane" parent="." instance=ExtResource("4")]
+position = Vector2(1521,311)
+
+[node name="MiddlePane" parent="." instance=ExtResource("4")]
+position = Vector2(1549,308)
+
+[node name="RightPane" parent="." instance=ExtResource("4")]
+position = Vector2(1577,305)

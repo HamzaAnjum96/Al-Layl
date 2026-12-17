@@ -10,6 +10,7 @@ const EDGE := Color("343055")
 const COPPER := Color("cc6a51")
 const CROWN := Vector2(69, 102)
 const TIP := Vector2(413, -1)
+var raise := 0.
 var _clock := 0.
 var _aim := Vector2.ZERO
 var _kick := 0.
@@ -102,7 +103,7 @@ func _palm() -> void:
 		136,89,88,54,105,73,61,39,74,54])
 
 func _stock() -> Vector2:
-	return Vector2(286.+_aim.x*20.-_kick*29.,892.+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus)
+	return Vector2(286.+_aim.x*20.-_kick*29.,892.+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus+207.*(1.-raise))
 
 func _pitch() -> float:
 	return -.137 + _aim.y*.045 - _kick*.109 + .003*sin(_clock*1.97) + _focus*.149
@@ -181,5 +182,6 @@ func _blast() -> void:
 
 func _draw() -> void:
 	_palm()
-	_rifle()
-	_blast()
+	if raise > 0.:
+		_rifle()
+		_blast()
