@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 235" width="896" height="470">
+  <defs>
+    <linearGradient id="sky" x2=".12" y2="1">
+      <stop stop-color="#100d33"/><stop offset=".48" stop-color="#304da2"/><stop offset="1" stop-color="#bc7e9c"/>
+    </linearGradient>
+    <radialGradient id="haze">
+      <stop stop-color="#fff7bc" stop-opacity=".74"/><stop offset=".45" stop-color="#7ca5f9" stop-opacity=".4"/><stop offset="1" stop-color="#2c2d8c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cloth" x2=".65" y2="1">
+      <stop stop-color="#989ce2"/><stop offset=".66" stop-color="#fffbdf"/><stop offset="1" stop-color="#ee8046"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#524795"/><stop offset="1" stop-color="#0c0e34"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H448V235H0Z"/>
+  <circle cx="100" cy="76" r="125" fill="url(#haze)"/>
+  <path fill="#bfdcff" opacity=".35" d="M0 102L220 49L147 70ZM101 94L308 42L235 65ZM211 44L357 8L292 30Z"/>
+  <path fill="#fff0be" d="M106 25A49 49 0 1 0 153 91A44 44 0 1 1 106 25Z"/>
+  <path fill="#fff3cb" d="M59 22l1.5 5L65 28l-5 1.5L59 35l-1-5L53 28l5-1ZM208 73l2 4 4 1-4 1-2 5-1-5-5-1 5-1ZM338 42l1 3 4 1-4 1-1 3-1-3-4-1 4-1Z"/>
+  <path fill="#485295" d="M0 126H42V112H55V147H90V137H118V144H174V101H184V144H270V124H310V114H338V132H406V114H448V183H0Z"/>
+  <path fill="#252452" d="M0 106H21V86H16V78H21V73H27V78H34V73H40V78H47V73H53V85H49L54 141H68V157H79Q82 139 102 131V120L105 131Q128 141 128 157H148V148H189V178H0ZM318 152H345V127Q349 111 366 106L368 96L371 106Q389 114 390 130V142H401L404 74H400V67L413 53L426 67V74H421L424 122H448V189H318Z"/>
+  <path fill="#ffc973" d="M27 115V92L31 89V115ZM38 115V92L42 89V115ZM410 104V81L414 78V104ZM352 143V132Q357 125 358 132V143ZM92 161V154L95 151L98 154V161Z"/>
+  <path fill="url(#water)" d="M0 171H448V235H0Z"/>
+  <path fill="#f4d2ac" d="M0 172H156L91 176H0ZM52 181L139 179L99 183ZM78 188H152L101 190ZM13 197L140 193L72 198ZM70 205L127 201L110 206ZM330 185H445L372 187Z"/>
+  <path fill="#9b9ddd" d="M0 191L102 188L57 192ZM96 216L190 209L133 216ZM318 196H441L402 199ZM264 210L374 205L351 209Z"/>
+  <!-- Lateen sail and the red swallowtail at the masthead. -->
+  <path stroke="#181437" stroke-width="2.7" fill="none" d="M196 181L213 79L317 169M208 180L213 79L132 175"/>
+  <path fill="#1c1634" d="M209 82L216 76L210 186H202ZM139 168L323 24L328 27L143 172Z"/>
+  <path fill="url(#cloth)" d="M145 167L320 32Q268 104 285 162Q217 143 145 167Z"/>
+  <path fill="#8674a9" d="M145 167L311 42L250 97L264 92L210 138L272 118L238 139L281 152Q222 138 145 167Z"/>
+  <path fill="#ffdc9f" d="M155 161L320 32L266 79Z"/>
+  <path fill="#fffdf3" d="M181 152L303 56Q271 88 252 104L264 91Z"/>
+  <path fill="#a32b48" d="M321 28Q288 41 267 25L233 29L256 17L245 12L296 17Z"/>
+  <path fill="#ff512c" d="M322 29L284 22L236 25L275 11Z"/>
+  <path fill="#26142e" d="M274 164L289 146L303 154V170L315 172V178L219 185L222 168Z"/>
+  <path fill="#ff9939" d="M231 174L241 173V180H231ZM248 172L257 171V177L248 179ZM265 170L275 169V176L265 177Z"/>
+  <path fill="#0a0c29" d="M111 166Q263 208 375 122L345 173L327 193Q242 212 159 194Z"/>
+  <path fill="#bf5634" d="M114 165Q260 201 372 122L365 134Q241 207 128 173Z"/>
+  <path fill="#ffca5c" d="M114 165Q260 201 373 122Q264 206 114 165ZM288 185L348 156L340 169Z"/>
+  <path fill="#2b3266" d="M144 181L226 195L309 182L273 196L163 192Z"/>
+  <path fill="#0b0b26" d="M0 210L74 212L117 229L367 217L380 187H401V196L448 176V235H0ZM424 0L407 18L389 48L375 36L356 42L388 45L378 59L408 46L402 59L432 25L448 43V0Z"/>
+  <path fill="#0b0b26" d="M4 0Q46 2 72 47L48 32L50 43L34 26L22 19L26 31L0 17V0ZM0 22L26 34L43 63L19 44L20 56L0 35Z"/>
+</svg>

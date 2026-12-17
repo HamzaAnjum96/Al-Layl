@@ -5,6 +5,17 @@ const CREAM := Color("fff0bd")
 const INK := Color("080a26")
 
 
+# Paint the contract plates once at import. Reopening the book only draws
+# one texture per card, without booting three more stage simulations.
+const FERRY := preload("res://src/ui/plates/ferry.svg")
+const BLACKOUT := preload("res://src/ui/plates/blackout.svg")
+const CROSSING := preload("res://src/ui/plates/crossing.svg")
+
+
+func _init() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
 func _ring(r: float, tint: Color, w := 1.6) -> void:
 	draw_arc(Vector2.ZERO, r, 0., TAU, 72, tint, w, true)
 
@@ -95,95 +106,11 @@ func tick_mark(at: Vector2, found: bool, size := 1.) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _tower(x: float, y: float, w: float, base: float, c: Color) -> void:
-	p(c, [x - w, base, x - w * .69, y, x + w * .69, y, x + w, base])
-	box(c, x - w, y - 3, w * 2., 8)
-	for j in [-1, 0, 1]:
-		var a: float = x + j * w * .78
-		box(c, a - w * .2, y - 10, w * .4, 8)
-	for j in [-1, 1]:
-		var a: float = x + j * w * .3
-		p("ffd47e", [a - 2, y + 43, a - 2, y + 14, a, y + 9, a + 2, y + 14, a + 2, y + 43])
-
-
-func _palm(x: float, y: float, s: float) -> void:
-	p(
-		INK,
-		[
-			x,
-			y,
-			x - 9 * s,
-			y + 31 * s,
-			x - 14 * s,
-			y + 108 * s,
-			x - 25 * s,
-			y + 108 * s,
-			x - 14 * s,
-			y + 32 * s
-		]
-	)
-	for i in 8:
-		var v := Vector2.RIGHT.rotated(-.3 + sin(float(i) * 2.43) * .95)
-		v.x *= (1. if i % 2 else -1.)
-		var a := V(x, y)
-		var tip := a + v * s * (48. + 24. * cos(float(i) * 7.1))
-		var mid := a.lerp(tip, .54) + V(0, -19) * s
-		draw_colored_polygon(PackedVector2Array([a, mid, tip, mid + V(0, 10 * s)]), INK)
-
-
-## These miniature ink landscapes are separate drawings; opening the book
-## never loads additional missions or advances their simulations.
 func panorama(origin: Vector2, id: String) -> void:
-	draw_set_transform(origin)
-	var rain := id == "lantern"
-	var hot := id == "sun"
-	var upper := Color("8b1225") if hot else Color("10374a") if rain else Color("201843")
-	var lower := Color("ff8935") if hot else Color("48b6aa") if rain else Color("7187e6")
-	g(upper, lower, [0, 0, 448, 0, 448, 235, 0, 235])
-	var sun := V(135, 114) if hot else V(304, 83) if rain else V(124, 87)
-	glow(sun, 138., "ff97135e" if hot else "ffecd73e")
-	dot("ffcf52" if hot else "ffebbd", sun.x, sun.y, 76 if hot else 40)
-	if not hot:
-		dot(upper.lerp(lower, .25), sun.x + 13, sun.y - 14, 38)
-	for i in 5:
-		var x := 34. + fmod(i * 155., 270.)
-		var y := 49. + fmod(i * 43., 110.)
-		p("fff4da2b", [x - 10, y, x + 80, y - 15, x + 105, y - 17, x + 150, y - 23, x + 40, y - 5])
-	var haze := upper.lerp(lower, .34)
-	for i in 12:
-		var y := 161. + 20. * sin(i * 2.2)
-		box(haze, i * 37., y, 41, 225 - y)
-	for x in [89, 278, 365]:
-		_tower(x, 95. + 38. * sin(x), 15., 211., haze)
-	dot(haze, 215, 181, 49)
-	box(haze, 166, 180, 98, 35)
-	if hot:
-		p("73162a", [0, 151, 67, 174, 179, 202, 317, 140, 448, 122, 448, 231, 0, 231])
-		_tower(330, 49, 23, 224, Color("4e1224"))
-		p("4e1224", [0, 201, 270, 185, 280, 152, 385, 132, 392, 111, 448, 100, 448, 229, 0, 229])
-		_palm(67, 112, 1.23)
-	elif rain:
-		_tower(129, 54, 26, 222, INK)
-		_tower(202, 98, 21, 222, INK)
-		p(INK, [0, 111, 75, 134, 230, 169, 325, 151, 448, 115, 448, 235, 0, 235])
-		for i in 7:
-			var x := 29. + 64. * i
-			arch("ff832e", x, 173 + 14 * sin(.02 * x), 33, 39, "ffe46b")
-			glow(V(x, 212), 37., "ff801c99")
-		for i in 39:
-			var x := 18 + fmod(171.37 * i, 418.)
-			var y := 1 + fmod(73.37 * i, 191.)
-			draw_line(V(x, y), V(x - 9, y + 24), Color("cef5ff65"), 1.25, true)
-	else:
-		g("283679", INK, [0, 185, 448, 185, 448, 235, 0, 235])
-		for i in 12:
-			var x := 104. + 22. * sin(i * 4.31)
-			box("ffcea870", x, 187 + i * 3, 40 + 26 * cos(float(i)), 1.4)
-		l(INK, [251, 199, 253, 70], 5.)
-		g("fff2c6", "c67e57", [172, 161, 249, 76, 238, 171])
-		p("f8dab5", [259, 95, 307, 162, 260, 173])
-		p(INK, [148, 181, 211, 194, 287, 190, 337, 165, 302, 210, 199, 216])
-		p("eb3421", [254, 70, 213, 60, 203, 67, 224, 65, 217, 71])
-		_palm(390, 115, 1.03)
-	p(INK, [0, 196, 46, 205, 98, 219, 221, 227, 322, 209, 448, 190, 448, 235, 0, 235])
-	draw_set_transform(Vector2.ZERO)
+	var scene: Texture2D = FERRY
+	match id:
+		"sun":
+			scene = CROSSING
+		"lantern":
+			scene = BLACKOUT
+	draw_texture_rect(scene, Rect2(origin, Vector2(448, 235)), false)

@@ -10,9 +10,13 @@ extends Node2D
 # 48-unit cells with an inset keep adjacent art separate through mip reduction.
 const FRAGMENTS = preload("res://src/vehicle/fragments.svg")
 const CELLS := {
-	"sheet":0, "scrap":2, "seal":3, "glass":4, "clay":5, "slice":6,
-	"leaf":7, "cloth":8, "sliver":9, "chip":10, "steel":10, "fiber":11
+	"sheet":0, "scrap":2, "seal":3, "slice":6,
+	"leaf":7, "cloth":8, "sliver":9, "chip":10, "steel":10
 }
+const Vessel = preload("res://src/props/pot.gd")
+const GLASS_CUTS := [4, 13, 14]
+const AMBER_CUTS := [5, 15, 16]
+const COBALT_CUTS := [17, 18, 19]
 const MAX_HITS := 8
 const IVORY := Color("fff6c9")
 const SUN := Color("ffd571")
@@ -24,11 +28,11 @@ const SPRAY := {
 	"wood": [["sliver",8,264,10],["chip",4,179,5]],
 	"crate": [["sliver",8,266,9],["chip",9,212,5]],
 	"stone": [["chip",7,256,7],["spark",5,273,4]],
-	"rope": [["fiber",8,204,14],["sliver",3,212,3]],
+	"rope": [["fiber",8,274,17],["fiber",3,316,8]],
 	"metal": [["spark",16,408,6],["steel",5,219,5]],
-	"pot": [["clay",10,222,18],["clay",7,265,8]],
+	"pot": [["clay",10,243,17],["clay",7,265,8]],
 	"paper": [["sheet",6,259,19],["scrap",7,315,8],["seal",1,95,9]],
-	"glass": [["glass",9,210,14],["glass",8,271,5]],
+	"glass": [["glass",9,246,17],["glass",8,315,8]],
 	"water": [["drop",14,264,6],["drop",10,357,3]],
 	"body": [["cloth",10,168,9],["chip",3,106,3]],
 	"lamp": [["glass",9,233,11],["spark",12,304,5]],
@@ -43,6 +47,7 @@ const PALETTES := {
 
 class Fragment:
 	var style: String
+	var cell: int
 	var tint: Color
 	var velocity: Vector2
 	var size: float
@@ -76,6 +81,24 @@ var _rng := RandomNumberGenerator.new()
 var _clock := 0.
 var _halo := GradientTexture2D.new()
 var _fog := GradientTexture2D.new()
+
+# Remember the local prop instances once. A broken jar keeps its original
+# profile, so even an overlapping pair can supply the correct glaze.
+var _vessels: Array[Vessel] = []
+
+func _ready() -> void:
+	if get_parent() is Node2D:
+		for child in get_parent().find_children("*", "Node2D"):
+			if child is Vessel: _vessels.append(child)
+
+func _broken_vessel(at: Vector2) -> Vessel:
+	var world := to_global(at)
+	for jar in _vessels:
+		if not is_instance_valid(jar) or not jar.broken: continue
+		var local := jar.to_local(world)
+		if Rect2(-35.,-100.,70.,102.).has_point(local):
+			return jar
+	return null
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -118,6 +141,14 @@ func update_scene(dt:float, t:float) -> void:
 func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 	var deck := ground_y if floor_y==INF else floor_y
 	deck = maxf(deck, at.y)
+	var clay := AMBER_CUTS
+	var scale_factor := 1.
+	if kind == "pot":
+		var jar := _broken_vessel(at)
+		if jar:
+			if not jar.glaze: clay = COBALT_CUTS
+			scale_factor = clampf(jar.scale.x,.61,1.18)
+			if floor_y == INF: deck = to_local(jar.global_position).y
 	var hit := Hit.new()
 	hit.point = at
 	hit.kind = kind if SPRAY.has(kind) else "stone"
@@ -130,9 +161,16 @@ func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 		for i in layer[1]:
 			var f := Fragment.new()
 			f.style = layer[0]
+			# Assign one drawing per fragment for its whole flight and rebound.
+			match f.style:
+				"clay": f.cell = clay[i % clay.size()]
+				"glass": f.cell = GLASS_CUTS[i % GLASS_CUTS.size()]
+				"fiber": f.cell = 11 + i % 2
+				_: f.cell = CELLS.get(f.style,0)
 			f.phase = _rng.randf()*TAU
 			f.spin = _rng.randf_range(5.,14.)*(-1. if i%2 else 1.)
 			f.size = layer[3]*_rng.randf_range(.54,1.36)
+			if f.style == "clay": f.size *= scale_factor
 			var speed: float = layer[2]*_rng.randf_range(.56,1.24)
 			var angle: float = ((i+_rng.randf())/layer[1]-.5)*4.05
 			f.velocity = Vector2.UP.rotated(angle)*speed
@@ -150,7 +188,13 @@ func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 					if f.velocity.y>0.: f.velocity.y *= .32
 					f.land_on(deck-at.y,.42)
 					f.life = minf(spark_life,f.contact+.13)
-				"sheet", "scrap", "leaf", "fiber":
+				"fiber":
+					# Paired whips of thread spring sideways as tension releases.
+					f.velocity.x = (1. if i%2 else -1.)*speed*(.75+.35*sin(f.phase))
+					f.velocity.y = speed*(.16-.85*cos(angle))
+					f.gravity = 375.
+					f.life = .58+.10*sin(f.phase)
+				"sheet", "scrap", "leaf":
 					f.life = _rng.randf_range(1.32,2.19) if hit.kind=="paper" else .99
 					f.gravity = 515. if hit.kind=="paper" else 234.
 					f.velocity.y = -absf(f.velocity.y)*.83
@@ -256,6 +300,8 @@ func _piece(origin:Vector2, age:float, f:Fragment) -> void:
 	if flutter:
 		p += Vector2(wind*42.*elapsed+14.*(sin(roll*.61)-sin(f.phase*.61)),6.*(cos(roll)-cos(f.phase)))
 		roll = f.phase+.94*sin(roll*.57)
+	if f.style=="fiber":
+		roll = lerp_angle(f.velocity.angle(),roll,smoothstep(.04,.88,u))
 	if f.contact<INF or f.style=="drop":
 		p.y = origin.y+touch*(f.velocity.y+.5*f.gravity*touch)
 		p.y -= .5*f.gravity*bounce*(f.rebound-bounce)
@@ -285,20 +331,27 @@ func _piece(origin:Vector2, age:float, f:Fragment) -> void:
 			var spray := white if f.style=="drop" else Color(EMBER,fade)
 			_blade(-direction*size,direction*size*.45,size*.31,spray)
 		return
-	# A short glint as an edge passes through the moonlight.
-	if f.style=="glass":
-		var flash := smoothstep(.948,1.,sin(roll))*fade
+	# A glint follows a rolling bevel. Shards stop catching light as they land.
+	var tilt := sin(f.phase+elapsed*f.spin)
+	if f.style=="glass" and size>9.:
+		var flash := smoothstep(.922,1.,absf(tilt))*fade*(1.-landed)
 		if flash>.02:
 			draw_set_transform(p,.27)
-			var d := Vector2.RIGHT*size*.76
+			var d := Vector2.RIGHT*size*.94
 			_blade(-d,d,size*.079,Color(IVORY,flash))
 			_blade(-d.orthogonal(),d.orthogonal(),size*.095,Color(IVORY,flash))
 			_glow(Vector2.ZERO,size*1.14,flash*.7)
-	var width := .28+.72*absf(sin(f.phase+elapsed*f.spin))
-	draw_set_transform(p,roll,Vector2(lerpf(width,.87,landed),1.-.61*landed)*size)
-	var index: int = CELLS[f.style]
-	if f.style=="sheet" and sin(f.phase+elapsed*f.spin)<0.: index = 1
-	if f.style=="fiber" and sin(f.phase+age*f.spin)<0.: index = 12
+	var width := .28+.72*absf(tilt)
+	var stretch := Vector2(lerpf(width,.87,landed),1.-.61*landed)
+	if f.style == "fiber":
+		stretch = Vector2(1.48-.64*u,.55+.22*tilt)
+	elif f.style == "glass":
+		stretch.x = lerpf(.55+.45*absf(tilt),.96,landed)
+	elif f.style == "clay":
+		stretch.x = maxf(.64,stretch.x)
+	draw_set_transform(p,roll,stretch*size)
+	var index := f.cell
+	if f.style=="sheet" and tilt<0.: index = 1
 	var cell := FRAGMENTS.get_width()*.2
 	var rect := Rect2((index%5)*cell,floorf(index/5.)*cell,cell,cell)
 	var color := tint if f.style in ["steel","chip","cloth"] else Color(Color.WHITE,fade)
