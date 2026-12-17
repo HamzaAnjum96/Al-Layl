@@ -3,6 +3,9 @@ extends "res://src/ink.gd"
 ## front of the tenant. Cracks stay attached to the sash when it moves.
 const LIFT := 72.
 var index := 0
+var high_blinds := false
+var flame := Vector2.ZERO
+var _origin := Vector2.ZERO
 var _rise := 0.
 var _lit := false
 var _glint := 0.
@@ -22,12 +25,14 @@ func paint_window(
 		or lit != _lit
 		or sh != _glint
 		or value != _flare
+		or (value > 0. and _origin.distance_squared_to(flame) > .09)
 		or (minf(bell, _ring) < 2.12 and _ring != bell)
 	):
 		_rise = rise
 		_lit = lit
 		_glint = sh
 		_flare = value
+		_origin = flame
 		queue_redraw()
 	_ring = bell
 
@@ -58,12 +63,14 @@ func _draw() -> void:
 		g("ff974514", "ff802400", [0, 4, 6, 4, 6, cut, 0, cut], 0)
 		l("ffc07867", [2., 3, 2, cut], .9)
 	if _flare > .0:
-		glow(V(67, 39), 53., Color(1., .41, .075, .29 * _flare))
+		glow(_origin, 53., Color(1., .41, .075, .29 * _flare))
 	if _glint > 0.:
 		p(Color(.67, .82, 1., _glint * .21), [0, 0, 108, 0, 108, 56, 0, 82])
 		glass_glint(V(87, 11), 32., Color(.67, .84, 1., _glint * .4))
 	var slats := 2 + posmod(index * 7, 4)
-	if index in [6, 11, 18, 22]:
+	if high_blinds:
+		slats = 3
+	elif index in [6, 11, 18, 22]:
 		slats = 10
 	for i in slats:
 		var y := 2. + i * 4.4 - _rise * .68

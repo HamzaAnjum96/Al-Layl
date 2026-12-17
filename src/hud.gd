@@ -805,7 +805,7 @@ func _dossier() -> void:
 	_fitted("Wait for smoke. The man in the hat is a guest.", 614, 350, 29, PALE, FONT, 700.)
 	l("805d46", [614, 379, 1306, 379], 1.4)
 	_fitted(
-		"Shoot a gold breaker to cut power on that floor.",
+		"Two transformers left of the lobby feed the hotel.",
 		614,
 		427,
 		27,
@@ -813,5 +813,5 @@ func _dossier() -> void:
 		FONT,
 		701.
 	)
-	_fitted("The blue switchboard below rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
+	_fitted("The blue switchboard on the right rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
 	_fitted("Zoom in. Tap a pair of windows to center the scope.", 614, 514, 27, SKY, FONT, 701.)

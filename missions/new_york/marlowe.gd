@@ -111,12 +111,15 @@ func focus_label(at: Vector2) -> String:
 	if key == service.LINE:
 		return "Switchboard" if service.connected else "Line cut"
 	if key >= 0:
-		return "Floor %d  ·  %s" % [7 - key, "Power" if service.mask & (1 << key) else "Off"]
+		return "Transformer" if service.powered else "Power out"
 	var r = suite_at(at)
 	if r:
 		return "Room %d0%d" % [7 - r.index / COLUMNS, 1 + r.index % COLUMNS]
 	var addr: Vector3i = skyline.address(at)
-	if addr.x and (at.x < 556. or at.x > 1105.) and at.y < 535.:
+	if (
+		addr.x and at.y < 535. and not FACADE.has_point(at)
+		and not hotel.roof_at(at) and not service.STAIR.has_point(at)
+	):
 		return "Midtown"
 	return "The Marlowe"
 
@@ -128,9 +131,9 @@ func _trigger(at: Vector2) -> String:
 		return material
 	material = service.strike(at)
 	if material == "fuse":
-		var row: int = service.lookup(at)
-		for i in range(row * COLUMNS, (row + 1) * COLUMNS):
-			rooms[i].blackout(clock)
+		hotel.cut_power()
+		for r in rooms:
+			r.blackout(clock)
 		cue.emit("breaker", at)
 	elif material == "phone":
 		target.draw_out(clock, "phone" if target.lit else "match")
@@ -151,7 +154,7 @@ func _trigger(at: Vector2) -> String:
 		return material
 	if FACADE.has_point(at):
 		return "stone"
-	if at.x >= 556. and at.x <= 1044. and at.y < 138.:
+	if at.y < 138. and hotel.roof_at(at):
 		return "metal"
 	if skyline.switch_off(at):
 		return "window"
@@ -187,6 +190,7 @@ func advance(dt: float) -> void:
 
 func idle(dt: float, at: float) -> void:
 	fx.update_scene(dt, at)
+	service.reduced = reduced
 	service.present(at, dt)
 
 
@@ -204,10 +208,10 @@ func present(drift: Vector2) -> void:
 	skyline.present(t, drift, flash)
 	for r in rooms:
 		var beam := 1. - smoothstep(0., 128., absf(center(r.index).x - sweep))
-		r.present(clock, t, (service.mask & (1 << (r.index / COLUMNS))) != 0, flash, beam)
+		r.present(clock, t, service.powered, flash, beam)
 		shades[r.index].present(t, r, flash, beam)
 		hotel.spills[r.index] = r.interior.spill if r.lit else Color.BLACK
-	hotel.present(t, flash, sweep, service.mask)
+	hotel.present(t, flash, sweep, service.powered)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.present(t, drift, flash)
 	shower.bank.material.set_shader_parameter(
@@ -215,7 +219,7 @@ func present(drift: Vector2) -> void:
 		PackedVector4Array(
 			[
 				Vector4(800, 705, 1. / 165., hotel.marquee_power),
-				Vector4(800, 74, 1. / 97., .58),
+				Vector4(800, 130, 1. / 185., .09 + .14 * flash),
 				Vector4(294, 677, 1. / 114., .42),
 				Vector4(1284, 678, 1. / 114., .42)
 			]

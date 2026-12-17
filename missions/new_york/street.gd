@@ -110,7 +110,9 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		if car.visible:
 			car.position = V(x, TOP)
 	for cab in _cars:
-		cab.tick(t, drift, 813. if cab.left else 855.)
+		cab.tick(t, drift, 817. if cab.left else 855.)
+		var pane := cab.position.x + cab.scale.x * 136.
+		cab.reflect(_street.spill(pane))
 	if flash != _flash:
 		_flash = flash
 		_street.modulate = Color.WHITE + Color(.31, .46, .59, 0.) * _flash
@@ -155,7 +157,7 @@ func _paint_water() -> void:
 		var x := fposmod(i * 1479.38, 1590.) + 5.
 		var y := 789. + fposmod(i * 541.81, 103.)
 		var radius := 1. + u * 13.
-		var color := Color("f9db97" if absf(x - 800.) < 112. else "b0bfe0", .3 * (1. - u))
+		var color := Color(Color("9cb5db").lerp(Color("f9db97"), _street.spill(x)), .3 * (1. - u))
 		_mist.l(color, [x - radius, y, x, y - 2. * u], .85)
 		_mist.l(color, [x, y + 2. * u, x + radius, y], .85)
 	_mist.draw_set_transform(STEAM)

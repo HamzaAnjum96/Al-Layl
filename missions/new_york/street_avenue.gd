@@ -11,11 +11,13 @@ const FRONTS := [
 	Rect2(-20, 581, 230, 180),
 	Rect2(218, 595, 120, 166),
 	Rect2(338, 579, 110, 182),
-	Rect2(448, 605, 88, 156),
+	Rect2(448, 605, 88, 72),
 	Rect2(1117, 594, 128, 167),
 	Rect2(1245, 577, 137, 184),
 	Rect2(1382, 591, 232, 170)
 ]
+const BAY_WALL := Rect2(448., 677., 31., 83.)
+const SCONCES := [573., 661., 939., 1027.]
 var panes: Array[Rect2] = []
 const GLOBES := [Vector2(54, 715), Vector2(186, 715)]
 const STEAM := Vector2(1191, 822)
@@ -25,6 +27,24 @@ var broken: Dictionary = {}
 var blade := 1.
 var marquee := 1.
 var dark_lamps := -1
+
+
+func _sconce(i: int) -> float:
+	if blade <= 0. or (dark_lamps >= 0 and dark_lamps & (1 << i)):
+		return 0.
+	return 1. if dark_lamps >= 0 else blade
+
+
+func spill(x: float) -> float:
+	# Only local light can catch a taxi's passing windows. A dead lamp
+	# removes its own glint, even while the shop next door remains lit.
+	var power := marquee * (1. - smoothstep(35., 156., absf(x - 800.)))
+	for i in SCONCES.size():
+		power = maxf(power, _sconce(i) * .69 * (1. - smoothstep(0., 55., absf(x - SCONCES[i]))))
+	for i in LAMPS.size():
+		if not broken.has(i):
+			power = maxf(power, .77 * (1. - smoothstep(0., 98., absf(x - LAMPS[i].x))))
+	return power
 
 
 func _label(text: String, at: Vector2, size: float, color: String) -> void:
@@ -53,13 +73,39 @@ func _ripple(x: float, y: float, width: float, c: Color, length := 110.) -> void
 			box(Color(c, c.a * .45), a - .55 * r, b + 2.1, r * .65, 1.)
 
 
+func _cold_pools() -> void:
+	# Cold skylight grazes oily standing water between the two trolley
+	# grooves. Layer the actual warm sources over it, in the same space.
+	g("141f359a", "18294643", [484, 788, 1098, 788, 1163, 896, 408, 896])
+	for x in [549., 682., 861., 1055.]:
+		_ripple(x, 790., 28., Color("728caa42"), 112.)
+	for x in [740., 929.]:
+		_ripple(x, 793., 53., Color("4866914c"), 138.)
+		_ripple(x + 17., 790., 16., Color("88b6e460"), 77.)
+	for x in [626., 782., 980.]:
+		p("05091873", [x - 13, 790, x + 12, 790, x + 42, 890, x - 38, 890])
+	for i in 28:
+		var x := 502. + fposmod(683.78 * i, 587.)
+		var y := 790. + fposmod(i * 357.29, 100.)
+		var w := 8. + 20. * absf(sin(i * 46.9))
+		var color := "a3c7f156" if i % 4 == 1 else "6f93bb5d"
+		p(color, [x - w, y, x + 5, y - 1.6, x + w * .84, y + .15, x, y + .6])
+	for y in [829., 859.]:
+		l("050917c8", [0, y, 1600, y - 3], 2.)
+		l("4053708c", [0, y + 1.1, 1600, y - 1.9], .68)
+		for i in 13:
+			var x := fposmod(y * 35. + i * 848.9, 1600.)
+			var a: float = y + 1.1 - x * .001875
+			l("7892af6a", [x, a, x + 10. + i * 3, a - .1], .85)
+
+
 func _road() -> void:
-	g("252b3e", "101426", [0, 759, 1600, 759, 1600, 800, 0, 800])
+	g("252b3e", "101426", [0, 760, 1600, 760, 1600, 800, 0, 800])
 	g("0e162a", "080b19", [0, 791, 1600, 791, 1600, 930, 0, 930])
 	for x in range(-60, 1700, 65):
 		var offset := (x - 817) * .033
-		l("130e2c", [x, 759, x + offset, 788], 2.1)
-		l("79749e8a", [x + 1.4, 759, x + offset + 1.4, 788], .8)
+		l("130e2c", [x, 762, x + offset, 788], 2.1)
+		l("79749e8a", [x + 1.4, 762, x + offset + 1.4, 788], .8)
 	l("7a92b374", [0, 769, 1600, 769], .7)
 	l("07091c", [0, 788, 1600, 788], 6.)
 	l("626686", [0, 785, 1600, 785], 1.7)
@@ -69,32 +115,30 @@ func _road() -> void:
 		var x := 1280. + i * 17.
 		var w := 128. + i * 8.
 		p("8c99b23b", [x, y, x + w, y, x + w + 12, y + 8 + i * .65, x + 9, y + 8 + i * .65])
+	_cold_pools()
 	for x in range(-100, 1750, 183):
-		p("98724882", [x, 849, x + 102, 849, x + 114, 851, x + 4, 851])
+		p("90867863", [x, 849, x + 102, 849, x + 114, 851, x + 4, 851])
 	for x in [125, 367, 613, 984, 1228, 1430]:
 		_ripple(x, 786., 47., Color("6479a259"), 131.)
 	if blade > .001:
-		var sconces: Array[float] = [573., 661., 939., 1027.]
-		for i in sconces.size():
-			var x := sconces[i]
-			if dark_lamps >= 0 and dark_lamps & (1 << i):
+		for i in SCONCES.size():
+			var watt := _sconce(i)
+			if watt <= 0.:
 				continue
-			var watt := 1. if dark_lamps >= 0 else blade
-			g(Color("ffb348", .31 * watt), Color("ffc17b", .07), [x - 13, 760, x + 13, 760, x + 46, 787, x - 41, 787])
+			var x: float = SCONCES[i]
+			g(Color("ffb348", .31 * watt), Color("ffc17b", .07 * watt), [x - 13, 760, x + 13, 760, x + 46, 787, x - 41, 787])
 			_ripple(x, 790., 28., Color("ffad4d", .60 * watt), 116.)
 			_ripple(x - 4, 789., 9., Color("ffe082", .60 * watt), 71.)
 	if marquee > .001:
-		g(Color("ffad48", .7 * marquee), Color("ffc060", .09), [680, 760, 920, 760, 962, 786, 641, 786])
+		g(Color("ffad48", .7 * marquee), Color("ffc060", .09 * marquee), [680, 760, 920, 760, 962, 786, 641, 786])
 		_ripple(801., 788., 119., Color("ff9c33", .56 * marquee), 148.)
 		_ripple(743., 788., 38., Color("fbbb5b", .74 * marquee), 137.)
 		_ripple(862., 788., 43., Color("ffad4a", .85 * marquee), 121.)
 		for x in [719, 751, 843, 867, 882]:
 			_ripple(x, 788., 11., Color("ffce76", .55 * marquee), 112.)
-	g("ffe183aa", "ff992728", [755, 760, 845, 760, 876, 784, 721, 784])
-	_ripple(802., 789., 36., Color("ffd17bb7"), 136.)
-	_ripple(790., 789., 16., Color("fff4ad8b"), 97.)
-	for x in [255, 378, 466, 533, 1158, 1326, 1512]:
-		_ripple(x, 790., 24., Color("ff903d82"), 69.)
+		g(Color("ffe183", .67 * marquee), Color("ff9927", .16 * marquee), [755, 760, 845, 760, 876, 784, 721, 784])
+		_ripple(802., 789., 36., Color("ffd17b", .72 * marquee), 136.)
+		_ripple(790., 789., 16., Color("fff4ad", .55 * marquee), 97.)
 	if not broken.has(&"diner"):
 		_ripple(1500., 787., 84., Color("ff8b3880"), 117.)
 	for i in 2:
@@ -149,8 +193,9 @@ func _el() -> void:
 			box("555474", x + 10, 560, 1.6, 1.5)
 			box("766152", x + 10, 565, 1.6, 1.5)
 		if i % 7 == 3:
-			l("d3a467", [x, 557, x + 27, 557], .8)
-			l("936444", [x - 10, 569, x + 47, 569], .7)
+			var pool := spill(x)
+			l(Color("91a8bf").lerp(Color("d3a467"), pool), [x, 557, x + 27, 557], .8)
+			l(Color("485068").lerp(Color("936444"), pool), [x - 10, 569, x + 47, 569], .7)
 	for x in POSTS:
 		for direction in [-1., 1.]:
 			place(V(x, TRUSS), 0., V(direction, 1.))
@@ -183,12 +228,12 @@ func _facades() -> void:
 		var x := facade.position.x
 		var y := facade.position.y
 		var w := facade.size.x
-		g("15192b" if i % 2 == 0 else "101423", "231922", [x, y, x + w, y, x + w, 761, x, 761])
+		g("15192b" if i % 2 == 0 else "101423", "231922", [x, y, x + w, y, x + w, facade.end.y, x, facade.end.y])
 		box("080d19", x, y, w, 7)
 		box("434057", x, y, w, 1.6)
 		box("28283a", x, y + 8, w, 1.4)
-		box("090b15", x + 3, y + 10, 3, 150)
-		box("080e1c", x + w - 7, y + 10, 6, 150)
+		box("090b15", x + 3, y + 10, 3, facade.size.y - 10.)
+		box("080e1c", x + w - 7, y + 10, 6, facade.size.y - 10.)
 		var n := floori(w / 31.)
 		for row in 2 if y < 592 else 1:
 			var sy := y + 15. + row * 36.
@@ -213,6 +258,18 @@ func _facades() -> void:
 				box("090b15", sx - 1, sy, 2, 24)
 				box("0d0d19", sx - 8, sy + 12, 16, 2)
 				box("413139", sx - 11, sy + 25, 22, 1.6)
+		if i == 3:
+			# Recessed transformer cabinet is a separate, shootable layer.
+			# The lintel and its shutter jamb stop outside the cabinet.
+			box("080b17", x, 658., w, 19.)
+			box("393449", x, 661., w, 2.)
+			box("493638", x, 673., w, 1.)
+			box("100f1c", BAY_WALL.position.x, BAY_WALL.position.y, BAY_WALL.size.x, BAY_WALL.size.y)
+			for k in 15:
+				box("222134", 455., 680. + k * 5., 21., 2.)
+			l("37405a", [477., 677., 477., 759.], 1.)
+			p("0a0a14", [453, 677, 477, 677, 455, 710])
+			continue
 		if i in [0, 6]:
 			continue
 		var left := x + 6.
@@ -224,10 +281,11 @@ func _facades() -> void:
 		for j in cols:
 			var a := left + 2. + j * sx
 			var pane := Rect2(a, top + 17, sx - 4, 747 - top - 17)
-			var lit := i != 3 and (i + j) % 4 != 0
+			var lit := (i + j) % 4 != 0
 			if lit:
 				panes.append(pane)
 			if lit and not broken.has(pane):
+				_ripple(a + sx * .5, 790., 15., Color("fda45e63"), 77.)
 				g("ce8144", "35202a", [a, top + 17, a + sx - 4, top + 17, a + sx - 4, 747, a, 747])
 				p("f0c6803b", [a, top + 21, a + sx - 4, top + 21, a, top + 46])
 			else:
@@ -264,7 +322,7 @@ func _facades() -> void:
 
 
 func strike(at: Vector2) -> String:
-	if at.y >= 760.:
+	if at.y >= 760. or BAY_WALL.has_point(at):
 		return "stone"
 	if Rect2(1376, 674, 224, 30).has_point(at):
 		return "metal"
@@ -294,6 +352,7 @@ func _shops() -> void:
 			box("0f101c", x, 704., 40., 47.)
 			star("615451", x + 19, 724, 6.)
 			continue
+		_ripple(x + 20., 790., 16., Color("ffac505d"), 87.)
 		g("e8a761", "8a492b", [x, 704, x + 40, 704, x + 40, 756, x, 756])
 		p("4e2629", [x, 750, x + 8, 740, x + 32, 741, x + 40, 749, x + 40, 756, x, 756])
 		p("fcd89d36", [x, 729, x + 29, 704, x + 40, 704, x + 40, 712, x, 742])
@@ -388,11 +447,16 @@ func _shops() -> void:
 			dot("f3fdd7", at.x - 2, at.y - 2, 6.3)
 			box("41464c", at.x - 11, at.y, 22, 1.)
 	l("6a778c", [0, 732, 200, 732], 1.7)
-	box("070a1b", 61, 730, 133, 27)
-	l("f1dba4", [62, 730, 195, 730], 1.)
-	_label("Subway", V(96, 749), 16., "fff2c8")
-	dot("91452b", 174, 743, 9)
-	_label("F", V(174, 747), 12., "fff1ca")
+	# Enamel and brass station plate, seated in the old iron balustrade.
+	box("070a1b", 55, 730, 132, 28)
+	box("916f49", 58, 732, 126, 24)
+	g("202331", "090c16", [59, 733, 183, 733, 183, 755, 59, 755])
+	l("d7ac71", [60, 732, 181, 732], .8)
+	for x in [66., 176.]:
+		p("cb9855", [x - 3., 744, x, 740, x + 3., 744, x, 748])
+		l("7f5d47", [x - 4., 738., x + 4., 738.], .75)
+		l("7f5d47", [x - 4., 750., x + 4., 750.], .75)
+	_label("SUBWAY", V(121, 750), 16., "f6e4bd")
 	p("0b0b1b", [0, 769, 217, 769, 234, 778, 0, 778])
 	l("495785", [0, 770, 208, 770], 2.)
 

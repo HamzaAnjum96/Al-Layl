@@ -17,9 +17,12 @@ var hole := Vector2.INF
 var _rims: Array[Node2D] = []
 var parallax := 1.
 var _wound := -1
+var _window := Node2D.new()
 
 
 func _ready() -> void:
+	_window.draw.connect(_glass)
+	add_child(_window)
 	for x in WHEELS:
 		var rim := Node2D.new()
 		rim.position = V(x, -20)
@@ -47,6 +50,20 @@ func tick(t: float, drift: Vector2, ground: float) -> void:
 	position = V(x + drift.x * parallax, y)
 	for i in _rims.size():
 		_rims[i].rotation = -distance / (20. * scale.y)
+
+
+func reflect(power: float) -> void:
+	_window.modulate.a = power if not hole.is_finite() else power * .34
+
+
+func _glass() -> void:
+	# Cached gold edges flare only while a cab is crossing a real pool
+	# of light. The cool reflections below them come from the sky.
+	_window.draw_colored_polygon(pts([85, -63, 96, -88, 111, -88, 94, -63]), Color("ffdf8870"))
+	_window.draw_colored_polygon(pts([138, -63, 157, -88, 177, -88, 157, -63]), Color("ffc26644"))
+	_window.draw_colored_polygon(pts([165, -63, 183, -86, 187, -83, 172, -63]), Color("ffe09d58"))
+	_window.draw_line(V(78, -57), V(201, -59), Color("ffdf8ade"), 2., true)
+	_window.draw_line(V(94, -96), V(163, -96), Color("fff2b3e6"), 2., true)
 
 
 func strike(at: Vector2, t: float) -> String:
@@ -96,9 +113,9 @@ func _paint_plane() -> void:
 	p("110f1e", [75, -58, 90, -91, 100, -96, 178, -96, 193, -90, 210, -53])
 	l(sky, [75, -58, 90, -91, 100, -96, 178, -96, 193, -90, 210, -53], 2.5)
 	l("ffefbf", [100, -97, 161, -97], .9)
-	g("836255", "121626", [83, -62, 96, -88, 129, -88, 129, -62], 0)
-	g("654037", "1c2138", [135, -88, 178, -88, 188, -84, 201, -61, 135, -62], 0)
-	p("faffff8a", [84, -62, 96, -87, 103, -87, 91, -62])
+	g("4f5264", "121626", [83, -62, 96, -88, 129, -88, 129, -62], 0)
+	g("34354a", "181c34", [135, -88, 178, -88, 188, -84, 201, -61, 135, -62], 0)
+	p("aecff974", [84, -62, 96, -87, 103, -87, 91, -62])
 	p("0c0c17", [100, -61, 100, -68, 108, -71, 105, -80, 111, -85, 117, -83, 118, -80, 121, -78, 118, -71, 128, -65, 128, -61])
 	p("291e29", [100, -80, 111, -87, 119, -84, 119, -80])
 	l("f8bc61", [107, -85, 111, -87, 119, -84], 1.)
@@ -155,7 +172,7 @@ func _paint_plane() -> void:
 		draw_set_transform(V(131, -98.), 0., V(.25 if left else -.25, .25))
 		draw_string(TEXT, V(-63, 0), "TAXI", HORIZONTAL_ALIGNMENT_CENTER, 126., 38, Color("1b1120"))
 		place(Vector2.ZERO)
-		glow(V(131, -103), 40., "ffbb5369", .66)
+		glow(V(131, -103), 36., "ffbb5369", .38)
 	if lamp:
 		g("ffc85a00", "ffcf6dab", [11, -44, -229, -22, -229, 13, 11, -35], 0)
 		glow(V(-54, -24), 142., "ffb6486e", .22)

@@ -21,10 +21,10 @@ description = "Find the green lamp and brass cage. Confirm the smoker first."
 [sub_resource type="Resource" id="match"]
 script = ExtResource("2")
 id = "match"
-clue = "Cut his floor’s power on the fire escape."
+clue = "Look for transformers left of the lobby."
 requires = PackedStringArray("shot.mark","route.match")
 title = "One last match"
-description = "His match gave him away. The whole floor went dark."
+description = "The Marlowe went dark. His match gave him away."
 success = true
 
 [sub_resource type="Resource" id="phone"]

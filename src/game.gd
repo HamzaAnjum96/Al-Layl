@@ -29,7 +29,7 @@ const MATERIALS := {
 const FEEDBACK := {
 	"curtain": "Curtain torn",
 	"train": "Train in the way",
-	"fuse": "Floor dark",
+	"fuse": "Hotel dark",
 	"phone": "Line ringing",
 	"neon": "Neon out",
 	"window": "Light out",

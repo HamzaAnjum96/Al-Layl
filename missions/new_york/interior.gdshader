@@ -4,6 +4,7 @@ render_mode unshaded;
 // One material over the cached paint. Guests and glass are independent.
 uniform vec4 state = vec4(1., 0., 0., 0.); // mains, lightning, sweep, match
 uniform vec2 bulb;
+uniform vec2 flame;
 uniform vec2 phase; // local flicker, picture roll
 varying vec2 xy;
 
@@ -34,7 +35,7 @@ void fragment() {
 	paint += enamel * vec3(.0,.75,.36) * gleam * (1.-state.x) * value;
 
 	// Light reflected on the wall behind the hand.
-	vec2 m = (xy - vec2(67.,39.)) * vec2(.017,.018);
+	vec2 m = (xy - flame) * vec2(.017,.018);
 	float halo = max(0.,1. - dot(m,m));
 	paint += state.w * vec3(1.,.39,.073) * halo*halo * (.15+.72*bounce);
 	if (phase.y >= 0.) {

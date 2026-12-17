@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## Water breaks free of the sill and catches the light of its own window.
 ## Rings are on the near side of the curb, below the two traffic lanes.
+const Building = preload("res://missions/new_york/hotel.gd")
 var _clock := 0.
 var _rooms: Array
 var _light := 1.
@@ -13,7 +14,25 @@ func present(t: float, rooms: Array, light: float) -> void:
 	queue_redraw()
 
 
+# The coal flues keep drawing in a power cut. Small banks of steam curl
+# away from the lip, then shear sideways in the same wind as the rain.
+func _draft(mouth: Vector2, phase: float) -> void:
+	var top := mouth + V(0., -12.)
+	var time := _clock * .29 + phase
+	for i in 17:
+		var u := fposmod(time + i / 17., 1.)
+		var w := smoothstep(.0, .56, u)
+		var x := sin(u * 9. - time * 3.1) * (.9 + 4. * w) - u * u * 62.
+		var center := top + V(x, -u * 59.)
+		var width := 6.8 + 21. * u + 2. * sin(2.4 * i + phase)
+		var opacity := smoothstep(0., .085, u) * (1. - smoothstep(.25, .98, u))
+		glow(center, width, Color(.51, .62, .84, opacity * .19), 1.14)
+		glow(center - V(1. + u * 7., 2.), width * .53, Color(.63, .75, .91, .14 * opacity))
+
+
 func _draw() -> void:
+	_draft(Building.STACKS[1], .58)
+	_draft(Building.STACKS[3], 2.71)
 	var cool := Color("839ed6")
 	var gold := Color("ffe2a3")
 	for room in _rooms:

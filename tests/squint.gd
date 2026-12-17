@@ -71,13 +71,22 @@ func run() -> void:
 	var street := capture("city")
 	var hotel = game.stage
 	var room = hotel.target
-	var breaker: Vector2 = hotel.service.box_at(room.index / 4)
+	var bank: Vector2 = hotel.service.box_at(0).lerp(hotel.service.box_at(1), .5)
 	if street:
-		for row in 6:
-			probe(street, "Floor %d breaker" % (7 - row), hotel.service.box_at(row), 4, 35)
+		for i in 2:
+			probe(street, "Transformer %d at 1×" % i, hotel.service.box_at(i), 3, 40)
 		probe(street, "Switchboard", hotel.service.BELL, 5, 35)
-	game.aim = hotel.center(room.index)
 	game.power = 4
+	game.aim = bank - Vector2(3, 21)
+	for i in 24:
+		game._process(.05)
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var utility := capture("utility")
+	if utility:
+		for i in 2:
+			probe(utility, "Transformer %d at 4×" % i, hotel.service.box_at(i), 10, 65)
+	game.aim = hotel.center(room.index)
 	for i in 30:
 		game._process(.05)
 	for i in 2:
@@ -90,14 +99,15 @@ func run() -> void:
 		probe_color("Green lamp", lamp, true)
 		# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
 		probe(suite, "Bird silhouette", bird, 3, 42, true, 9)
-	game.fire(breaker)
+	game.fire(hotel.service.box_at(0))
 	for i in 170:
 		game._process(.05)
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	var flame := capture("match")
 	if flame:
-		var spark: Vector2 = room.position + Vector2(71, 34) * room.scale
+		var flame_at: Vector2 = room.mark.ignition_point()
+		var spark: Vector2 = room.position + flame_at * room.scale
 		probe(flame, "Match", spark, 7, 40)
 		probe_color("Match", spark, false)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")

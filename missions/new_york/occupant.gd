@@ -84,6 +84,11 @@ var _drag_cycle := 0.
 var _switch := false
 var _pickup := 0.
 var _drag_at := -INF
+var _last_pose := -INF
+var _last_body := Transform2D.IDENTITY
+var _last_angle := 0.
+var _last_left := Vector2.ZERO
+var _last_right := Vector2.ZERO
 
 
 func configure(index: int, role: String) -> void:
@@ -400,7 +405,7 @@ func _jacket() -> void:
 	if _look in [EDITOR, HORN, GUARD]:
 		width += 1.5
 		narrow += 1.25
-	_cut(INK, [-2., -29., 2., -28, 3.5, -21, -3.5, -20], true)
+	_cut(INK, [-1.82, -31.6, 2.1, -31.61, 3.5, -21, -3.5, -20], true)
 	if _look == SMOKER:
 		_braces()
 		return
@@ -985,6 +990,25 @@ func _legs(pelvis: Vector2, stride: float, walk: bool, sink: float) -> void:
 func present(t: float, action: String, progress: float, light: Color, facing: float) -> void:
 	if _cuts.is_empty():
 		return
+	# A short weight transfer between blocking marks. Use the scene clock
+	# so stopping time also stops the turn. A seek samples the new pose.
+	if action != _action:
+		_last_pose = -INF
+		if (
+			_action != ""
+			and t > _time
+			and t - _time < .12
+			and (action == "walk" or _action == "walk")
+			and action not in ["shock", "duck", "die"]
+			and _action not in ["shock", "duck", "die"]
+		):
+			_last_pose = _time
+			_last_body = _joint[COAT]
+			_last_angle = _joint[HEAD].get_rotation()
+			_last_left = _joint[L_HAND].origin
+			_last_right = _joint[R_HAND].origin
+	var settling := t - _last_pose
+	var turn := smoothstep(0., .18, settling) if settling >= 0. and settling < .18 else 1.
 	if action == "smoke" and _action != "smoke":
 		# After a match he transfers the cigarette from his lips to his
 		# fingers. Skips and direct seeks sample a normal smoking loop.
@@ -1025,7 +1049,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		_puff = _draw_in(_drag_cycle)
 		var release := smoothstep(.62, .83, _drag_cycle) * (1. - smoothstep(.88, 1., _drag_cycle))
 		nod += .082 * _puff - .113 * release
-		lean += .047 * _puff - .036 * release
+		lean = .032 + .013 * sin(phase * .97) + .027 * _puff - .015 * release
 		rise -= .34 * _puff
 	if walk:
 		lean = .145
@@ -1033,7 +1057,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		shoulder = sin(stride) * 1.78
 	elif action == "match":
 		var incline := smoothstep(.04, .35, u) * (1. - smoothstep(.7, 1., u))
-		lean = .03 + .108 * incline
+		lean = .033 + .038 * incline
 		nod = .08 + .258 * incline
 	elif action == "idle":
 		if _look in [READER, EDITOR, USHER, TROUPE]:
@@ -1043,9 +1067,12 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 			nod = -.072 * _activity
 		elif _look == GUARD:
 			lean = -.07
+			rise += .96
 			nod = -.145 + .2 * _activity
 	elif phone:
 		nod = -.04 + .18 * sin(t * 3.83)
+	if (_look == SMOKER or _look == GUARD) and (action == "open" or phone):
+		lean = .032 + .017 * sin(phase * .97)
 	if down:
 		lean = -.30 * recoil + 1.43 * smoothstep(.12, .76, u)
 		nod = -.27 * recoil + .47 * fall
@@ -1056,15 +1083,20 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		lean -= .23 * tense
 		nod += .16 * tense
 	var sink := fall + crouch
+	var sway := .68 if _look in [SMOKER, GUARD] else 1.21
 	var pelvis := V(
-		1.21 * sin(phase * .72) - 4. * sink,
+		sway * sin(phase * .72) - 4. * sink,
 		-34.35 + 54. * fall + 64. * crouch + tense * 6. + rise * .25
 	)
 	_legs(pelvis, stride, walk, sink)
 	var body := Transform2D(lean, pelvis + V(0., rise))
+	var angle := lean + nod
+	if turn < 1.:
+		body = _last_body.interpolate_with(body, turn)
+		angle = lerp_angle(_last_angle, angle, turn)
 	_joint[COAT] = body
 	var neck := body * V(1.43, -26.68)
-	var head := Transform2D(lean + nod, neck)
+	var head := Transform2D(angle, neck)
 	_joint[HEAD] = head
 	var mouth := head * V(4.1, -2.45)
 	var elbow_l := body * V((-7.47 if _look == SMOKER else -6.8) + shoulder, -19.3)
@@ -1091,9 +1123,10 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		wrist_l = wrist_l.lerp(body * V(-7., -2.), release)
 	elif phone:
 		_pickup = 1. if _switch else smoothstep(0., .154, u) * (1. - smoothstep(.86, 1., u))
-		wrist_l = (body * V(17. if _look == SMOKER else -9.1, -.83)).lerp(
-			head * V(-4., -2.), _pickup
+		var cradle := (
+			transform.affine_inverse() * V(76., 58.) if _look == SMOKER else body * V(-9.1, -.83)
 		)
+		wrist_l = cradle.lerp(head * V(-4., -2.), _pickup)
 		wrist_r = body * V(13. + 5. * beat, -8. - _pickup * (3. + 10. * beat))
 	elif action == "match":
 		var lift := smoothstep(.25, .49, u) * (1. - smoothstep(.72, 1., u))
@@ -1106,7 +1139,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		_breath = smoothstep(.46, .57, u)
 		_puff = _breath
 	elif action == "smoke":
-		var rest := body * V(16., -14.6 + rise * 4.)
+		var rest := body * V(12.2, -16.86 + rise * 2.61)
 		wrist_r = rest.lerp(mouth + V(2.26, 2.91), _puff)
 		if elapsed >= 0. and elapsed < .39:
 			var take := smoothstep(0., .39, elapsed)
@@ -1139,6 +1172,11 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 				wrist_l = body * V(6., -12.)
 			SMOKER:
 				wrist_r = body * V(13., -5.6 - beat * 7.)
+	if turn < 1.:
+		if not phone:
+			wrist_l = _last_left.lerp(wrist_l, turn)
+		if action not in ["match", "smoke"]:
+			wrist_r = _last_right.lerp(wrist_r, turn)
 	_arm(R_SLEEVE, elbow_r, wrist_r)
 	_arm(L_SLEEVE, elbow_l, wrist_l)
 	if action == "smoke":
@@ -1146,6 +1184,10 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		var grip := _tip - V(6.7, -.95).lerp(V(4.79, 1.05), _puff)
 		_bone(R_HAND, wrist_r, wrist_r + (grip - wrist_r).limit_length(2.84), 2.84)
 	queue_redraw()
+
+
+func ignition_point() -> Vector2:
+	return transform * (_spark if _action == "match" else _tip)
 
 
 func on_call() -> bool:
@@ -1273,9 +1315,11 @@ func _plume() -> void:
 			var u := i / 32.
 			var past := 1. if lit_match else _draw_in(fposmod(_drag_cycle - u * .208, 1.))
 			var curl := sin(start - 9.76 * u) + .24 * cos(start * 1.43 - 13. * u)
-			var side := (5.3 + bank * 1.49) * curl + (-6.7 + bank * 2.8 + 11. * past)
+			var side := (4.66 + bank * 1.1) * curl + (-10.1 + bank * 2.4 + 11. * past)
 			var trail := (_puff - past) * smoothstep(0., .66, u)
-			var x := side * u + trail * 7.76
+			# The open sash draws the smoke away from the birdcage.
+			var draft := smoothstep(.03, .37, u) * (1. - smoothstep(.41, .89, u))
+			var x := side * u + trail * 7.76 - 3.45 * (1. - past) * draft
 			var y := -u * (31. + 4. * bank)
 			var plume := _tip + V(x, y)
 			var width := .79 + (u * 3.86 + bank * 1.22) * (1. + .48 * sin(start - 7. * u))
@@ -1313,15 +1357,21 @@ func _telephone() -> void:
 	draw_set_transform_matrix(_reflect)
 	hand = receiver * V(-5., -1.)
 	if _look == SMOKER:
-		# Coil from the earpiece down to the desk base, even during pickup.
-		var last := hand
-		var plug := V(32., -28.)
-		for i in range(1, 43):
-			var u := i / 42.
-			var q := hand.bezier_interpolate(hand + V(-4, 63), plug + V(-17., 17.), plug, u)
-			q += .71 * V(sin(19. * TAU * u), .74 * cos(19. * TAU * u))
-			draw_line(last, q, DARK, .64, true)
-			last = q
+		# The plug stays on the desk when the receiver is lifted. Wrap
+		# the coil around its tangent so each turn reads at 12×.
+		var plug := transform.affine_inverse() * V(85., 66.)
+		var a := hand + V(-4., 11. + 23. * _pickup)
+		var b := plug + V(-8., 11.)
+		var coil := PackedVector2Array()
+		for i in 145:
+			var u := i / 144.
+			var q := hand.bezier_interpolate(a, b, plug, u)
+			var tangent := hand.bezier_derivative(a, b, plug, u).normalized()
+			var angle_at := 16. * TAU * u
+			coil.append(
+				q + .56 * tangent.orthogonal() * sin(angle_at) + .28 * tangent * cos(angle_at)
+			)
+		draw_polyline(coil, DARK, .29, true)
 		return
 	for i in 10:
 		var a := V(sin(float(i) * PI * .5) * 1.8, i * 2.17)

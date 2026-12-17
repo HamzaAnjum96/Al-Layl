@@ -61,6 +61,39 @@ func pixels() -> PackedByteArray:
 	return root.get_texture().get_image().get_data()
 
 
+func check_outage(s) -> void:
+	check(not s.service.powered and s.service.connected, "Hotel dark, phone line still live")
+	check(
+		s.hotel.marquee_power == 0. and s.hotel.blade_power == 0. and s.hotel.dark_lamps() == 15,
+		"Outage extinguishes the marquee and all four entrance lamps"
+	)
+	var street = s.street.get_node("MarloweAvenue")
+	check(
+		street.marquee == 0. and street.blade == 0. and street.dark_lamps == 15,
+		"No reflection from unpowered fixtures"
+	)
+	for i in 24:
+		check(not s.rooms[i].lit and not s.shades[i].lit, "Suite %d and annex are dark" % i)
+
+
+func check_repair(s) -> void:
+	check(s.service.powered and s.service.connected, "Replay restores the grid and phone line")
+	check(
+		s.hotel.marquee_power == 1. and s.hotel.blade_power == 1. and s.hotel.dark_lamps() == 0,
+		"Replay restores all entrance lights"
+	)
+	for i in 24:
+		check(s.rooms[i].lit and s.shades[i].lit, "Suite %d and annex have power again" % i)
+
+
+func mean_luma(frame: Image, area: Rect2i) -> float:
+	var total := 0.
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			total += frame.get_pixel(x, y).get_luminance()
+	return total / area.get_area()
+
+
 func winner(id: String) -> void:
 	tap(game.hud.FIRE)
 	check(game.last_kind == "mark" and game.result == id and game.won(), "Correct route " + id)
@@ -109,6 +142,13 @@ func main() -> void:
 	check(rooms == 2, "Two rooms fit the dossier")
 	run_for(5.)
 	await snap("nyc-wide")
+	var lit := root.get_texture().get_image()
+	check(
+		s.service.LINE == 2 and s.service.lookup(s.service.BELL) == s.service.LINE,
+		"The switchboard is separate from the pair of transformers"
+	)
+	for i in 2:
+		check(s.service.lookup(s.service.box_at(i)) == i, "Transformer %d has its own hit area" % i)
 	tap(s.center(a))
 	for power in [2, 4, 8, 12]:
 		tap(game.hud.SCOPE)
@@ -128,22 +168,27 @@ func main() -> void:
 	for i in 100:
 		game._process(.05)
 		check(not t.mark.visible, "No premature appearance")
-	tap(s.service.box_at(a / 4))
+	tap(s.service.box_at(0))
 	tap(game.hud.FIRE)
-	check(
-		game.last_kind == "fuse" and "breaker" in cues and not t.lit
-		and s.service.mask == (63 ^ (1 << (a / 4))),
-		"Floor fuse"
-	)
-	for i in 24:
-		check(
-			s.rooms[i].lit == (i / 4 != a / 4) and s.shades[i].lit == s.rooms[i].lit,
-			"Only the selected floor and its annexes go dark"
-		)
+	check(game.last_kind == "fuse" and cues.count("breaker") == 1, "First transformer opens circuit")
+	check_outage(s)
 	for i in 32:
 		game._process(.05)
 		check(not (t.guest.visible and t.mark.visible), "Cross the jamb before swapping guests")
+	check(game.zoom == 1., "Review the whole dark hotel")
 	await snap("nyc-dark")
+	var dark := root.get_texture().get_image()
+	# Read broad patches, keeping the wet road sample below the passing cab.
+	var samples := {
+		"Marquee": Rect2i(685, 667, 230, 29),
+		"Lobby": Rect2i(720, 709, 160, 43),
+		"Reflection": Rect2i(720, 820, 160, 35)
+	}
+	for label in samples:
+		var area: Rect2i = samples[label]
+		var drop := mean_luma(lit, area) - mean_luma(dark, area)
+		print(label, " light change Δ", roundi(drop * 255.))
+		check(drop > .07, label + " visibly darkens when the feed trips")
 	tap(game.hud.SCOPE)
 	run_for(.65)
 	for i in 24:
@@ -172,16 +217,15 @@ func main() -> void:
 	winner("match")
 	await snap("nyc-win")
 	tap(game.hud.AGAIN.get_center())
-	check(
-		game.result == "" and s.target.index != a and s.service.mask == 63,
-		"New solution changes address"
-	)
+	check(game.result == "" and s.target.index != a, "New solution changes address")
+	check_repair(s)
 	t = s.target
 	run_for(1.)
 	tap(s.service.BELL)
 	tap(game.hud.FIRE)
 	check(
-		game.last_kind == "phone" and not s.service.connected and "ring" in cues, "Ring the suite"
+		game.last_kind == "phone" and not s.service.connected and s.service.powered and "ring" in cues,
+		"Ring the suite without cutting power"
 	)
 	run_for(4.3)
 	tap(s.center(t.index))
@@ -210,12 +254,22 @@ func main() -> void:
 	)
 	run_for(7.65)
 	check(t.mark.visible and t.route == "wait", "Natural break after train")
+	var sill_y: float = t.mark.position.y
+	var pose_scale: Vector2 = t.mark.scale
+	check(
+		pose_scale.x > 1.5 and sill_y > t.size.y + 30.,
+		"Window frames the smoker above the waist"
+	)
 	var miss := room_point(t, Vector2(7, 9))
 	check(game.fire(miss) == "glass" and t.glass.marks.size() == 1, "Miss breaks glazing")
 	run_for(2.)
-	check(not t.mark.visible, "Smoker left through the side")
+	check(not t.mark.visible and t.mark.position.x > t.size.x, "Smoker left through the side")
 	run_for(13.45)
-	check(t.mark.visible and t.mark.position.y == 94., "Second opportunity, same plane")
+	check(
+		t.mark.visible and is_equal_approx(t.mark.position.y, sill_y)
+		and t.mark.scale.is_equal_approx(pose_scale),
+		"Second opportunity, same plane"
+	)
 	tap(s.center(t.index))
 	for i in 4:
 		tap(game.hud.SCOPE)
@@ -224,12 +278,18 @@ func main() -> void:
 	winner("smoke")
 	check(game.solutions.size() == 3, "All solutions tracked")
 	game.reset()
+	var tank := Vector2(680, 42)
+	var sky := Vector2(800, 12)
+	check(s.hotel.roof_at(tank) and game.fire(tank) == "metal", "Water tank catches the shot")
+	run_for(1.)
+	check(not s.hotel.roof_at(sky) and game.fire(sky) == "air", "No invisible wall above the roof")
+	game.reset()
 	t = s.target
 	run_for(5.3)
 	var guest = s.rooms[4]
 	check(
 		(
-			game.fire(room_point(guest, guest.guest.position + Vector2(0, -48))) == "body"
+			game.fire(room_point(guest, guest.guest.transform * Vector2(0, -48))) == "body"
 			and game.result == "innocent"
 		),
 		"A civilian is protected"
@@ -246,6 +306,32 @@ func main() -> void:
 		check(s.shades[i].torn == (i == s.target.index), "Curtain damage stays local")
 	game.reset()
 	check(not s.shades[s.target.index].torn, "Retry repairs the curtains")
+	# Inspect the pair at 4×, then hit the second transformer through the lens.
+	var bank: Vector2 = s.service.box_at(0).lerp(s.service.box_at(1), .5)
+	tap(bank - Vector2(3, 21))
+	for i in 2:
+		tap(game.hud.SCOPE)
+	run_for(1.)
+	check(game.zoom == 4. and s.service.lookup(game.aim) == 0, "Inspect the bank at 4×")
+	await snap("nyc-utility")
+	var trips := cues.count("breaker")
+	tap(game.screen(s.service.box_at(1)))
+	tap(game.hud.FIRE)
+	check(game.last_kind == "fuse" and cues.count("breaker") == trips + 1, "Second transformer")
+	check_outage(s)
+	for i in 2:
+		run_for(1.3)
+		check(
+			game.fire(s.service.box_at(i)) == "metal" and cues.count("breaker") == trips + 1,
+			"An unpowered transformer cannot trip the grid twice"
+		)
+	run_for(1.3)
+	check(
+		game.fire(s.service.BELL) == "phone" and not s.service.powered and not s.service.connected,
+		"The independent switchboard still works in the dark"
+	)
+	game.reset()
+	check_repair(s)
 	check(game.fire(Vector2(573, 695)) == "neon" and s.hotel.blade_power < 1., "Neon goes out")
 	run_for(1.)
 	var r = s.rooms[0]
@@ -256,7 +342,7 @@ func main() -> void:
 	)
 	run_for(1.)
 	check(
-		game.fire(s.service.box_at(0)) == "fuse" and s.target.lit, "Wrong floor remains recoverable"
+		game.fire(s.service.BELL) == "phone" and s.target.lit, "A broken lamp leaves the phone intact"
 	)
 	run_for(1.)
 	check(

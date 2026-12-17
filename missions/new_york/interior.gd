@@ -205,6 +205,10 @@ func break_cage() -> void:
 	queue_redraw()
 
 
+func reflect_flame(point: Vector2) -> void:
+	_light.set_shader_parameter("flame", point)
+
+
 func present(t: float, power: bool, lamp: bool, flash: float, sweep: float, flare: float) -> void:
 	_elapsed = t
 	if _broken != (not lamp):
