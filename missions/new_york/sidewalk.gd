@@ -3,7 +3,7 @@ extends "res://src/ink.gd"
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
 const Wet = preload("res://missions/new_york/sidewalk.gdshader")
-const BASE := [Vector2(610, 784), Vector2(852, 765), Vector2(1209, 773)]
+const BASE := [Vector2(610, 776), Vector2(852, 765), Vector2(1209, 773)]
 const ORDER := [Cuts.PORTER, Cuts.READER, Cuts.LADY]
 const HELD := [Vector2(0, -49), Vector2(0, 16), Vector2(-26, -10)]
 const NEXT := 1.e6
@@ -192,23 +192,24 @@ func _draw() -> void:
 		var y := p.anchor.y
 		var offset := clampf((x - 963.) * .19, -66., 76.)
 		var fall := smoothstep(.08, .76, _clock - p.hit_at)
-		var reach := (offset if _lights else 14.) * (1. - fall)
+		var space := clampf(781. + x * .004 - y, 2., 21.)
+		var reach := (offset if _lights else 14.) * (1. - fall) * space / 21.
 		if fall > 0.:
 			glow(V(x, y), 71., Color("030417ee") * Color(1., 1., 1., fall), .157)
-		p_shadow(V(x, y), reach)
+		p_shadow(V(x, y), reach, space)
 		if p.art.person == Cuts.PORTER:
 			var base := p.bones[Cuts.OBJECT] * V(0., 25.)
 			glow(V(base.x, y), 34., Color("030417e3"), .145)
 
 
-func p_shadow(pos: Vector2, reach: float) -> void:
+func p_shadow(pos: Vector2, reach: float, space: float) -> void:
 	glow(pos, 59., Color("030417d4"), .129)
 	var x := pos.x
 	var y := pos.y
 	g(
 		"030316cb",
 		"0b0b2000",
-		[x - 14, y, x + 14, y, x + reach + 18, y + 21, x + reach - 19, y + 21]
+		[x - 14, y, x + 14, y, x + reach + 18, y + space, x + reach - 19, y + space]
 	)
 
 

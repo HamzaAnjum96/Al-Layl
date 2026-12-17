@@ -10,13 +10,8 @@ const DIRS := [-1., 1.]
 const LAMPS := [28., 294., 606., 859.]
 const SIGN := [205, 452, 257, 435, 594, 435, 687, 453, 687, 481, 598, 501, 296, 501, 205, 480]
 const SALONS := [102., 688., 795.]
-const SIDE := [970., 1110.]
-const Shutters = preload("res://missions/new_york/shutters.gd")
 const FIRST_SHADE := 20
 const FIRST_PANE := FIRST_SHADE + 1
-var _shutters := Shutters.new()
-var _wood: Array[PackedVector2Array] = []
-var _splinters := PackedVector2Array()
 var _steel := PackedVector2Array()
 var _steel_colors := PackedColorArray()
 var _steel_triangles := PackedInt32Array()
@@ -62,10 +57,6 @@ func _init() -> void:
 	for x in SALONS:
 		_fixtures.append(_project([x - 39, 497, x + 39, 497, x + 39, 601, x - 39, 601]))
 	_scars.resize(_fixtures.size())
-	for x in SIDE:
-		for y in [40., 182., 324., 497.]:
-			var b: float = y + (100. if y > 400. else 92.)
-			_wood.append(_project([x - 40, y, x + 40, y, x + 40, b, x - 40, b]))
 	# Carry the actual ironwork into picking, including sky through the rails.
 	_escape()
 	_steel_uv = _project_batch()
@@ -81,8 +72,7 @@ func contains(at: Vector2) -> bool:
 
 
 func reset() -> void:
-	if _dead or not _mains or not _splinters.is_empty():
-		_splinters.clear()
+	if _dead or not _mains:
 		_mains = true
 		_dead = 0
 		blade_power = 1.
@@ -114,12 +104,6 @@ func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 
 
 func strike(at: Vector2) -> String:
-	if at.x > 1420.:
-		for panel in _wood:
-			if Geometry2D.is_point_in_polygon(at, panel):
-				_splinters.append(at)
-				queue_redraw()
-				return "wood"
 	if at.x > 441. and at.x < 590. and at.y < 675.:
 		for j in range(0, _steel_triangles.size(), 3):
 			var a := _steel[_steel_triangles[j]]
@@ -192,15 +176,11 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 func _paint_plane() -> void:
 	_wall()
 	_lobby()
+	_return_wall()
 	_flush()
 	RenderingServer.canvas_item_add_triangle_array(
 		get_canvas_item(), _steel_triangles, _steel, _steel_colors, _steel_uv
 	)
-	for pos in _splinters:
-		for i in 4:
-			var v := Vector2.from_angle(.56 + i * 1.56) * (6. if i % 2 == 0 else 2.8)
-			draw_line(pos, pos + v, Color("ae795c"), .97, true)
-		draw_circle(pos, 2.1, Color("08091c"), true, -1, true)
 	for i in _scars.size():
 		if _dead & (1 << i):
 			var pos := _scars[i]
@@ -258,15 +238,44 @@ func _wall() -> void:
 		for col in P.COLUMNS:
 			var pane := P.opening(i * P.COLUMNS + col)
 			_opening(pane.x + P.APERTURE.x * .5, pane.y)
-		for x in SIDE:
-			_closed(x, b + 40., 92.)
 		for j in 5:
 			_pier(170. + j * 140., b, 5 + i * 5 + j)
-		for x in [21., 877., 1040.]:
+		for x in [21., 877.]:
 			_quoin(x, b)
 	# Rim and relief at the corner nearest the camera.
 	box("b2837887", 897, -12, 3, 439)
 	box("160e26", 900, -12, 7, 436)
+
+
+func _return_wall() -> void:
+	# A continuous blind return. The stone courses wrap the corner and
+	# disappear in the alley, without a second set of openings or rooms.
+	g("1a133961", "080922ce", [901, -12, 1200, -12, 1200, 668, 901, 668], 0)
+	g("100a2600", "10112cba", [900, 471, 1200, 471, 1200, 670, 900, 670])
+	# Runoff from the coping darkens the joints near the corner.
+	for i in 15:
+		var a := 920. + fposmod(i * 129.43, 260.)
+		var h := 98. + 295. * fposmod(i * .439, 1.)
+		g("110e272d", "14112800", [a, 6, a + 7, 6, a + 4, h, a + 1, h])
+	for i in 32:
+		var y := 6. + 20. * i
+		var w := 21. if i % 2 == 0 else 11.
+		box("533550", 901., y, w, 18.7)
+		box("95617b", 901., y, w, .86)
+		box("21152f", 901., y + 17., w, 1.75)
+	l("c9988b77", [900, 6, 900, 659], 1.2)
+	# Cast-iron rainwater pipe. A thin cool line catches the bridge light.
+	g("0a0a20dd", "0a0a2000", [938, 4, 965, 4, 965, 666, 938, 666], 0)
+	g("273050", "07091f", [934, 0, 948, 0, 948, 658, 934, 658], 0)
+	box("655876", 935, 0, 1.62, 651)
+	box("36446b", 938, 0, 1.33, 651)
+	for y in [11, 151, 291, 431, 563, 644]:
+		box("090a1e", 931, y, 20, 6)
+		box("624465", 931, y, 19, 1.25)
+		box("8d6f84", 934, y, 2.4, 4.)
+		box("1e1b37", 940, y, 6, 4.)
+	box("11132d", 932, 650, 19, 13)
+	box("684568", 932, 651, 19, 1.3)
 
 
 func _quoin(x: float, b: float) -> void:
@@ -277,18 +286,6 @@ func _quoin(x: float, b: float) -> void:
 		box("755264", x - 18, y + 2, 1.2, 15.)
 		box("291432", x + 17, y, 3, 19.)
 		box("150c21", x - 18, y + 18, 38, 1.)
-
-
-func _closed(x: float, y: float, height: float) -> void:
-	box("120d24", x - 46, y - 6, 92, height + 12)
-	box("4d3549", x - 47, y - 11, 94, 5.)
-	box("7e6172", x - 48, y - 11, 96, 1.5)
-	box("301e32", x - 45, y - 4, 4, height + 4)
-	box("793e48", x - 45, y - 4, .95, height + 4)
-	_shutters.paint(self, x, y, height)
-	box("120d24", x - 45, y + height, 92, 7.)
-	box("50344c", x - 47, y + height, 97, 4.2)
-	box("aa7373", x - 47, y + height, 97, 1.)
 
 
 func _opening(x: float, y: float) -> void:
@@ -613,8 +610,6 @@ func _lobby() -> void:
 			box("57374b", b + 2., 620, .8, 41)
 	for x in SALONS:
 		_salon(x)
-	for x in SIDE:
-		_closed(x, 497., 100.)
 	# Heavy stone piers and glazed tiles frame the recessed porte cochere.
 	for x in [28., 178., 294., 606., 742., 859.]:
 		g("261331", "694057", [x - 25, 435, x + 24, 435, x + 24, 661, x - 25, 661], 0)

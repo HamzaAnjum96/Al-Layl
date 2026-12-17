@@ -182,10 +182,12 @@ func _draw_low(a: Cutout) -> void:
 		a.p("835063",[31,84,38,113,39,104])
 
 func _stock() -> Vector2:
-	return Vector2(286.+_aim.x*20.-_kick*29.,892.+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus+207.*(1.-raise))
+	# Leave the near wheel contact and curb visible in New York.
+	var seat := 932. if _sky == CITY else 892.
+	return Vector2(286.+_aim.x*20.-_kick*29.,seat+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus+207.*(1.-raise))
 
 func _pitch() -> float:
-	return -.137 + _aim.y*.045 - _kick*.109 + .003*sin(_clock*1.97) + _focus*.149
+	return (-.204 if _sky == CITY else -.137) + _aim.y*.045 - _kick*.109 + .003*sin(_clock*1.97) + _focus*.149
 
 func _pose_rifle() -> void:
 	var up := raise > 0.

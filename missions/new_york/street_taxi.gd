@@ -5,6 +5,7 @@ const TEXT = preload("res://art/Text.ttf")
 const INK := "090a22"
 const PEARL := "ffe4a9"
 const WHEELS := [47., 184.]
+const DROP := 4.1
 const LENSES := [Vector2(210., -42.), Vector2(235., -44.)]
 const PLATE := Rect2(101., -94., 29., 12.)
 const SHELL := [
@@ -43,6 +44,79 @@ const SHELL := [
 	30,
 	-8
 ]
+# The base of the car stays horizontal when a tyre deflates. Paint the
+# light on the ground in that frame so it can't tip up with the bonnet.
+# One small, car-local mesh replaces a separate pass over the street.
+const WET := """
+shader_type canvas_item;
+render_mode unshaded;
+uniform vec2 lenses;
+uniform float tick;
+uniform float fall;
+varying vec2 xy;
+void vertex() { xy=VERTEX; }
+
+float soften(float x, float radius) {
+	float t=x/radius;
+	float a=max(0.,1.-t*t);
+	return a*a;
+}
+
+float random(vec2 p) {
+	vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
+	v+=dot(v,v.yzx+33.33);
+	return fract((v.x+v.y)*v.z);
+}
+float broken(vec2 p) {
+	vec2 cell=floor(p),f=fract(p);
+	f=f*f*(3.-2.*f);
+	return mix(mix(random(cell),random(cell+vec2(1.,0.)),f.x),
+		mix(random(cell+vec2(0.,1.)),random(cell+vec2(1.)),f.x),f.y);
+}
+
+void fragment() {
+	float x=xy.x, y=xy.y;
+	float w=min(abs(x-47.),abs(x-184.));
+	// The far tyres meet the road behind the near ones. A tight shadow
+	// under rubber and a longer, softer one along the running board.
+	float far_tyre=min(abs(x-80.),abs(x-217.));
+	float chassis=soften(max(0.,abs(x-124.)-96.),57.)*soften(y+2.,13.);
+	float feet=soften(y-.4,3.6)*soften(w,28.)+soften(y+3.,5.)*soften(far_tyre,24.);
+	float shadow=min(.94,.84*chassis+.74*feet);
+	float dist=max(0.,y);
+	float rip=broken(vec2(x*.067,y*.62+.16*sin(tick*1.3+x*.015)));
+	float pool_pattern=broken(vec2(x*.028+1.7,y*.20));
+	float ink=smoothstep(.31,.81,rip*.64+pool_pattern*.36);
+	float j=x+(.84+dist*.22)*(rip+pool_pattern-1.);
+	float envelope=smoothstep(1.,11.,y)*(1.-smoothstep(22.,66.,y));
+	float body=soften(max(0.,abs(j-113.)-82.),26.)*envelope;
+	float doors=soften(max(0.,abs(j-110.)-23.),23.)*smoothstep(8.,26.,y);
+	float side=1.-smoothstep(37.,53.,y);
+	float chrome=soften(y-12.-rip*3.,2.2)*soften(j-110.,66.);
+	vec3 tint=vec3(.033,.033,.106)*body;
+	tint+=mix(vec3(.09,.14,.32),vec3(.69,.30,.096),doors)*side*ink*body;
+	tint+=vec3(.25,.30,.46)*chrome;
+	float tyre=soften(w,25.)*smoothstep(2.,13.,y)*(1.-smoothstep(16.,36.,y));
+	float mask=body*(.34+.23*ink)+tyre*.23;
+	// A reflected light runs down the road under each working lens.
+	// Headlight beams graze the asphalt further ahead in separate pools.
+	float b1=soften(j-211.-dist*.15,10.+dist*.16)*lenses.x;
+	float b2=soften(j-236.-dist*.09,8.+dist*.14)*lenses.y;
+	float gleam=(b1+b2)*smoothstep(-2.,13.,y)*soften(y-24.,57.)*(.24+1.16*ink*ink);
+	float tail=soften(j-3.,13.)*soften(y-28.,27.)*ink;
+	float f=x-245.;
+	float a=soften(f-105.+fall*14.,141.)*soften(y-14.-f*.065-fall*2.,12.+max(f,0.)*.068);
+	float b=soften(f-82.+fall*14.,115.)*soften(y-3.-f*.038-fall*2.,9.+max(f,0.)*.032);
+	float pool=dot(vec2(a,b),lenses)*(.28+.56*ink+.21*pool_pattern);
+	float bright=min(1.,pool*.64+gleam*.74);
+	float alpha=clamp(mask+shadow+bright+tail*.52,0.,1.);
+	vec3 rgb=vec3(.021,.023,.066)*shadow+tint*mask*(1.-shadow);
+	rgb+=vec3(.65,.045,.02)*tail*.59;
+	rgb+=vec3(.92,.36,.064)*bright+vec3(.15,.38,.16)*bright*bright;
+	COLOR=vec4(rgb/max(alpha,.001),alpha);
+}
+"""
+
 var lamp := true
 var topper := true
 var _dark := 0
@@ -50,7 +124,9 @@ var _wheel := -1
 var _struck := 0.
 var _holes: Array[Vector2] = []
 var _glint := Node2D.new()
-var _mirror := Node2D.new()
+var _mirror := Polygon2D.new()
+var _pool := ShaderMaterial.new()
+var _compression := 0.
 var _emitter := Node2D.new()
 var _clock := 0.
 
@@ -58,7 +134,12 @@ var _clock := 0.
 func _ready() -> void:
 	_glint.draw.connect(_paint_glint)
 	add_child(_glint)
-	_mirror.draw.connect(_paint_mirror)
+	var wet := Shader.new()
+	wet.code = WET
+	_pool.shader = wet
+	_mirror.polygon = pts([-40, -20, 510, -20, 510, 90, -40, 90])
+	_mirror.material = _pool
+	_update_lenses()
 	_mirror.show_behind_parent = true
 	add_child(_mirror)
 	_emitter.draw.connect(_exhaust)
@@ -70,18 +151,26 @@ func reset() -> void:
 	lamp = true
 	topper = true
 	_wheel = -1
+	_compression = 0.
 	_holes.clear()
 	_struck = -1.
 	queue_redraw()
-	_mirror.queue_redraw()
+	_update_lenses()
 
 
 func tick(t: float, drift: Vector2, light: float) -> void:
 	_clock = t
-	var puncture := smoothstep(.05, .86, t - _struck) if _wheel >= 0 else 0.
-	var sag := .033 * puncture * (1. if _wheel == 1 else -1.)
+	var puncture := smoothstep(.035, .64, t - _struck) if _wheel >= 0 else 0.
+	# A puncture compresses the tyre at pavement height while the body
+	# pivots around the other wheel. Rebuild only during the short sag.
+	if not is_equal_approx(_compression, puncture):
+		_compression = puncture
+		queue_redraw()
+	_pool.set_shader_parameter("tick", t)
+	_pool.set_shader_parameter("fall", puncture if _wheel == 1 else 0.)
+	var sag := (DROP / (WHEELS[1] - WHEELS[0])) * puncture * (1. if _wheel == 1 else -1.)
 	var axis: float = WHEELS[1 - _wheel] if _wheel >= 0 else 0.
-	var base := V(173 + drift.x * 1.2, 778 + drift.y * .55)
+	var base := V(173 + drift.x * 1.2, 813 + drift.y * .55)
 	rotation = sag
 	position = base + V(axis, .0) - V(axis, .0).rotated(sag)
 	_mirror.transform = transform.affine_inverse() * Transform2D(0., base)
@@ -92,6 +181,8 @@ func tick(t: float, drift: Vector2, light: float) -> void:
 func strike(at: Vector2, t: float) -> String:
 	var q := transform.affine_inverse() * at
 	for i in WHEELS.size():
+		if i == _wheel and q.y > .5 - DROP * _compression:
+			continue
 		if q.distance_to(V(WHEELS[i], -20)) < 20.8:
 			if _wheel < 0:
 				_wheel = i
@@ -103,11 +194,13 @@ func strike(at: Vector2, t: float) -> String:
 		queue_redraw()
 		return "glass"
 	for i in LENSES.size():
-		if q.distance_to(LENSES[i]) < 9. and not _dark & (1 << i):
+		if q.distance_to(LENSES[i]) < 9.:
+			if _dark & (1 << i):
+				return "metal"
 			_dark |= (1 << i)
 			lamp = _dark < 3
 			queue_redraw()
-			_mirror.queue_redraw()
+			_update_lenses()
 			return "headlight"
 	if Geometry2D.is_point_in_polygon(q, pts(SHELL)):
 		_holes.append(q)
@@ -156,11 +249,11 @@ func _oval(col: String, x: float, y: float, a: float, b: float) -> void:
 
 func _paint_plane() -> void:
 	# Underbody and far wheels tuck behind the front-quarter view.
-	p("080826b8", [-21, 2, -4, -6, 194, -10, 261, -6, 245, -1, 180, 3, 64, 5])
 	for x in [80., 217.]:
-		_oval("0a0a19", x, -21, 18, 18)
-		_oval("392337", x + 1., -22, 12., 11.)
-		_oval("0b0b20", x + 1., -22, 10., 10.)
+		var y: float = -21. - (x - WHEELS[1 - _wheel]) * rotation if _wheel >= 0 else -21.
+		_oval("0a0a19", x, y, 18, 18)
+		_oval("392337", x + 1., y - 1., 12., 11.)
+		_oval("0b0b20", x + 1., y - 1., 10., 10.)
 	p("0d0c1c", [18, -26, 215, -31, 244, -16, 222, -10, 29, -8])
 	_body()
 	_windows()
@@ -252,7 +345,7 @@ func _body() -> void:
 		"a1461c",
 		[50, -44, 142, -38, 155, -44, 147, -34, 144, -18, 107, -13, 79, -15, 74, -32, 50, -44]
 	)
-	p("d56524", [68, -34, 80, -30, 141, -31, 144, -25, 76, -23])
+	p("bc5424", [68, -34, 80, -30, 141, -31, 144, -25, 76, -23])
 	g("9443284d", "b7612488", [75, -42, 102, -44, 96, -18, 78, -18])
 	g("f7c35e40", "ecd35537", [125, -43, 146, -43, 138, -21, 111, -20])
 	p("f8d05e36", [58, -47, 68, -47, 87, -18, 75, -18])
@@ -275,6 +368,8 @@ func _body() -> void:
 		box("7d391e", x, -39, 8.5, 2.2)
 		box("fff5ca", x, -39.8, 8., 1.25)
 		box("394054", x, -38.6, 4., .68)
+	# The lower door curves under the sill before meeting the running board.
+	g("76352700", "511c29a1", [74, -26, 149, -27, 145, -16, 77, -15])
 	l("ffb36b", [71, -18, 149, -20], .88)
 	l("482632", [73, -15, 147, -16], 2.)
 	p("211e32", [63, -14, 153, -16, 162, -13, 158, -8, 66, -8])
@@ -316,6 +411,9 @@ func _windows() -> void:
 		place(V(113, -83), 0., V(.21, .21))
 		draw_string(TEXT, V(-62, 0), "TAXI", HORIZONTAL_ALIGNMENT_CENTER, 124, 37, Color("0d0b19"))
 		place(Vector2.ZERO)
+	else:
+		p("432633", [98, -81, 101, -85, 108, -84, 116, -82, 126, -86, 132, -80])
+		l("ffc572", [116, -82, 126, -86], .8)
 
 
 func _hood() -> void:
@@ -421,22 +519,33 @@ func _fenders() -> void:
 	_edge("ffce91", [147, -14, 160, -24, 163, -31], .99)
 	_edge("413b60", [8, -17, 13, -29, 24, -30], 2.)
 	for x in WHEELS:
-		_oval("080917", x, -18., 23.7, 20.)
+		_oval("080917", x, -21.4, 22., 16.9)
 
 
 func _wheel_art(i: int) -> void:
 	var x: float = WHEELS[i]
 	var flat := i == _wheel
 	var y := -20.37
-	var squeeze := .79 if flat else 1.
+	var squeeze := 1. - (DROP / 20.37) * _compression if flat else 1.
 	place(V(x, y), 0., V(.924, squeeze))
 	_oval("06091a", 2, 0, 23., 20.7)
 	_oval("222f54", 0, 0, 20.4, 20.3)
 	_oval("0e0e25", 0, 1., 19.2, 19.)
+	if flat:
+		# Rubber spreads across the road while the steel hub retains its shape.
+		place(V(x, y), 0., V(.924, 1.))
+		var base := 20.37 - DROP * _compression
+		var w := 4. + 11. * _compression
+		p("070916", [-w, base, -w - 1, base - 4., w + 1, base - 4., w, base])
+		l("3c3150", [-w, base - 1., -w + 2., base - 3.], .66)
 	_oval("cd9064", 0, 0, 15.4, 15.6)
 	_oval("686f92", 0., -.6, 15.1, 15.1)
 	_oval("0a0e24", 0., 0, 13.2, 13.4)
 	_oval("372f51", 0., 0., 10.88, 10.9)
+	for j in 10:
+		var vent := Vector2.from_angle(j * TAU / 10.) * 10.67
+		_oval("070c22", vent.x, vent.y, 1.54, 1.34)
+		_oval("795d65", vent.x - .28, vent.y - .77, 1.24, .32)
 	_oval("9f8792", 0., 0., 7.94, 7.97)
 	_oval("4e4861", 0., .61, 7.6, 6.93)
 	_oval("1c1c3d", 0., -.95, 7., 4.2)
@@ -444,11 +553,10 @@ func _wheel_art(i: int) -> void:
 	_edge("d7b194", [-13., 6., -.0, 22., 13., 5.], 1.28)
 	_edge("ffdaa2", [-11., -13., -1., -21., 10., -13.], .68)
 	_edge("a8b8dc", [-15., -12., -3., -22., 11., -15.], .42)
-	l("f7bc80", [-6., 3., 5., 4.], .98)
+	_edge("e8a960", [-6.3, 3., -.5, 6.8, 6., 2.7], .85)
+	l("d3def4", [-4., -1., 1., -2.], .57)
+	_edge("393654", [-14., 12., -3., 22., 16., 11.], .53)
 	_oval("ded4c8", 2., -4., 1.42, .79)
-	if flat:
-		p("0a0c20", [-17, 12, 16, 12, 19, 20, -20, 20])
-		l("bcac92", [-11., 12., 10., 13.], 1.22)
 	place(Vector2.ZERO)
 
 
@@ -479,6 +587,13 @@ func _lights() -> void:
 		_oval("f2bb80", h.x + .7, h.y - .5, 7.48, 8.21)
 		_oval("20172e", h.x + 1., h.y, 6.34, 7.33)
 		if _dark & (1 << i):
+			_oval("3b3141", h.x + 1., h.y, 5.54, 6.71)
+			_oval("0a0b21", h.x + 1., h.y, 3.6, 4.15)
+			for j in 5:
+				var axis := Vector2.from_angle(j * 1.2566 + i * 2.)
+				var p1 := h + V(1., 0.) + V(2.8, 3.) * axis
+				var p2 := h + V(1., 0.) + V(5.8, 6.7) * axis.rotated(.24)
+				l("957779", [p1.x, p1.y, p2.x, p2.y], .54)
 			continue
 		_oval("fff0a3", h.x + 1., h.y, 5.54, 6.71)
 		glow(h, 42., "ff711fc8")
@@ -486,9 +601,9 @@ func _lights() -> void:
 		glass_glint(h, 56., "ffd37991")
 		_oval("fffee4", h.x + 1.2, h.y, 4.4, 5.42)
 		g(
-			"ffce792b",
+			"ffce7925",
 			"ffe8af00",
-			[h.x, h.y - 3, h.x + 188, h.y + 2, h.x + 154, 12, h.x, h.y + 5],
+			[h.x, h.y - 3, h.x + 188, h.y + 2, h.x + 154, 16, h.x, h.y + 5],
 			0
 		)
 		glow(h + V(33., 12.), 62., "ff8b2132", .38)
@@ -513,40 +628,8 @@ func _paint_glint() -> void:
 	_glint.draw_line(V(76, -82), V(128, -82), Color("f2d490"), .92, true)
 
 
-func _paint_mirror() -> void:
-	var m := _mirror
-	m.draw_colored_polygon(pts([2, 6, 244, 4, 267, 25, 191, 63, 25, 59]), Color("131431b1"))
-	for i in 93:
-		var x := fposmod(i * 912.245 + sin(i * 45.) * 32., 266.)
-		var y := fposmod(i * 71.924, 63.) + 3.
-		var a := .54 * (1. - smoothstep(0., 67., y))
-		var h := .36 + absf(cos(i * 23.)) * .85
-		var r := 2. + absf(cos(i * 128.5)) * 26.
-		var hue := Color("d16324") if y > 23. else Color("685568")
-		if absf(x - 47.) < 21. or absf(x - 184.) < 21.:
-			hue = Color("08081b")
-		if y > 47.:
-			hue = Color("5277a2")
-		if i % 5 == 0:
-			hue = Color("ffc666")
-		m.draw_colored_polygon(
-			pts([x - r, y, x, y - h, x + r, y + .21, x + 3., y + h]), Color(hue, a)
-		)
-	for i in 2:
-		if _dark & (1 << i):
-			continue
-		var x: float = LENSES[i].x
-		for j in 14:
-			var u := j / 14.
-			var a := x + 5. + sin(j * 6.47) * 8.
-			var y := 4. + u * 87.
-			var r := 2. + absf(sin(j * 131.1)) * 13.
-			m.draw_colored_polygon(
-				pts([a - r, y, a, y - 1.8, a + r, y, a + 3., y + 1.4]),
-				Color("ffd199", .86 - u * .78)
-			)
-		m.draw_texture_rect(AURA, Rect2(x - 27., -2., 70., 69.), false, Color("f8803495"))
-		m.draw_texture_rect(AURA, Rect2(x - 42., -8., 194., 23.), false, Color("ffc34da1"))
+func _update_lenses() -> void:
+	_pool.set_shader_parameter("lenses", V(float((_dark & 1) == 0), float((_dark & 2) == 0)))
 
 
 func _exhaust() -> void:

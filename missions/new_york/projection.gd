@@ -25,7 +25,7 @@ static func p(x: float, y: float) -> Vector2:
 
 static func pose(topleft: Vector2, size: Vector2, local: Vector2) -> Transform2D:
 	# Fit across the centre of each edge. The residual at a reveal is under
-	# half a pixel on the facade. On the return wall the jambs hide the ends.
+	# half a pixel on the facade. Use the same axes for the room art and inverse picking.
 	var mid := topleft + size * .5
 	var h := Vector2(size.x * .5, 0.)
 	var v := Vector2(0., size.y * .5)
@@ -41,5 +41,5 @@ static func opening(i: int) -> Vector2:
 
 
 static func dressing(i: int) -> int:
-	# Preserve the existing sets, costumes and timing as the side rooms close.
+	# Preserve the existing sets, costumes and timing independent of the room addresses.
 	return i + 2 * (i / COLUMNS)

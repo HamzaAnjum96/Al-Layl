@@ -8,7 +8,7 @@ This is an edited design dialogue from the production review. Each voice represe
 
 **Director** — Can we see the entrance, every guest floor and a stretch of New York sky at once? I want to be able to choose a window before I zoom in.
 
-**Cinematography** — Look across the avenue from under a steel trestle. Keep the river and moon on the left. Run the ledges uphill to the right. Keep all the guests on the front elevation. The moon catches the edges of closed shutters around the corner. The local train cuts across the second floor. Give it a warning sound and make a shot stop at the carriage.
+**Cinematography** — Look across the avenue from under a steel trestle. Keep the river and moon on the left. Run the ledges uphill to the right. Keep all the guests on the front elevation. The moon picks out a drainpipe against the unbroken brownstone around the corner. The local train cuts across the second floor. Give it a warning sound and make a shot stop at the carriage.
 
 **Environment art** — Put a bright brass marquee over the revolving door. Pick out wet edges in the stone, let the iron escape go dark and leave gaps of closed curtain between guests. Follow the angle of each sill when you place the furniture.
 
@@ -33,7 +33,9 @@ This is an edited design dialogue from the production review. Each voice represe
 
 ## Scene construction
 
-[The contract](missions/new_york.tres) owns the rules and optics. [The stage](missions/new_york/marlowe.gd) assembles a 1600×900 world. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. The side elevation has six upstairs windows and two on the ground floor. All eight have [closed wooden shutters](missions/new_york/shutters.gd). Shots leave splinters that clear on retry. These openings have no rooms, guests, lamps or directory entries behind them.
+[The contract](missions/new_york.tres) owns the rules and optics. [The stage](missions/new_york/marlowe.gd) assembles a 1600×900 world. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. Keep the entire side wall solid, including the lobby. All playable windows face the street.
+
+The [avenue](missions/new_york/street_avenue.gd) separates the river rail, walkway, raised curb and wet road. The [taxi](missions/new_york/street_taxi.gd) sits in front of pedestrians. The cab blocks a shot only where its body covers a person. Exposed parts of a pedestrian still take a hit. Shots can nick the railing or pass between the bars. On retry the rail is clean again.
 
 [Projection](missions/new_york/projection.gd) maps a 108×88 room illustration onto an 80×92 opening in building coordinates. Each opening has two projected axes. The sill slopes and the actor’s baseline follows it. [The masonry](missions/new_york/hotel.gd) frames the glass with a recessed stone jamb and lintel. The higher floors expose more of the underside. Aim at any solid edge and the shot stops there. The [room](missions/new_york/room.gd) shares a clipping mask across the actor, curtains and sash. A shot travels through the inverse of the same transform, then through the animated joint transforms. At 12× the wrist, cigarette, lamp and opening still line up. Keep the actor’s feet below the sill and change depth only while completely out of view.
 

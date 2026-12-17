@@ -69,7 +69,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. Each window is set back behind a stone lintel. The back wall moves slightly behind the desk when you pan. The eight openings around the corner have closed wooden shutters. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. Each window is set back behind a stone lintel. The back wall moves slightly behind the desk when you pan. The side wall is solid brownstone from pavement to roof. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 

@@ -1,5 +1,5 @@
 extends "res://src/runtime/stage.gd"
-## Only the street elevation has playable rooms. The return is shuttered.
+## Only the street elevation has playable rooms. The return is solid masonry.
 const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
@@ -38,8 +38,9 @@ func _ready() -> void:
 	shower.mist_centers = PackedVector2Array(
 		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(1222, 758)]
 	)
-	for layer in [skyline, hotel, suites, service, street, sidewalk, bridge, shower, gutters, fx]:
+	for layer in [skyline, hotel, suites, service, street, bridge, shower, gutters, fx]:
 		add_child(layer)
+	street.place_walkers(sidewalk)
 	shower.bank.material.set_shader_parameter("avenue", true)
 	for i in P.COUNT:
 		# A Node2D parent retains both axes of the projected window, including
@@ -126,9 +127,6 @@ func focus_label(at: Vector2) -> String:
 func _trigger(at: Vector2) -> String:
 	# Foreground occluders take priority in exactly the order they are painted.
 	var material: String = bridge.strike(at)
-	if material != "":
-		return material
-	material = sidewalk.strike(at)
 	if material != "":
 		return material
 	material = street.strike(at)

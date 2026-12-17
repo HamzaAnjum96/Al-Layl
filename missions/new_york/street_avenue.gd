@@ -1,6 +1,9 @@
 extends "res://src/batch/plane.gd"
-## The wet negative space between curb and scope. Reflections are evaluated
-## in street coordinates so the painterly ripples hold still under zoom.
+## Street level from the East River railing to the near traffic lane.
+## Fixed world coordinates keep the flags and aggregate stable under zoom.
+const PAVING := preload("res://missions/new_york/street_avenue.gdshader")
+const BANK_END := 431.
+const POSTS := [41., 135., 228., 321., 415.]
 const STEAM := Vector2(1000., 844.)
 const LAMPS := [555., 806., 1118., 1385.]
 const IRON := [-27., -6., 34., -6., 28., 6., -35., 6.]
@@ -10,109 +13,16 @@ var dark_lamps := -1
 var _wet := ShaderMaterial.new()
 var _pavement := Polygon2D.new()
 
-# Rolling one-dimensional noise along the avenue breaks each broad vertical
-# reflection into shorter brush marks. Warm highlights belong to the hotel,
-# cool ones to the river and the sky. A kerb interrupts both at the same depth.
-const PAVING := """
-shader_type canvas_item;
-render_mode unshaded;
-uniform float clock;
-uniform float lobby;
-uniform float hotel;
-uniform float lightning;
-uniform vec4 lamps;
-varying vec2 world;
-void vertex(){world=VERTEX;}
+var _scuffs := PackedVector2Array()
 
-float hash(vec2 p) {
-	vec3 h=fract(p.xyx * vec3(.1031,.1030,.0973));
-	h+=dot(h,h.yzx+33.33);
-	return fract((h.x+h.y)*h.z);
-}
-float stroke(vec2 p){
-	vec2 a=floor(p), f=fract(p);
-	f=f*f*(3.-2.*f);
-	return mix(mix(hash(a),hash(a+vec2(1.,0.)),f.x),
-		mix(hash(a+vec2(0.,1.)),hash(a+vec2(1.,1.)),f.x),f.y);
-}
-float mark(float x,float mean,float radius) {
-	float d=abs(x-mean)/radius;
-	return max(0.,1.-d*d);
-}
 
-void fragment(){
-	vec2 p=world;
-	float d=p.y-748.-(p.x-530.)*.009;
-	float q=max(0.,d)/150.;
-	float y=p.y-.004*p.x;
-	float walk=1.-step(781.,y);
-	float curb=step(781.,y)*(1.-step(786.,y));
-	vec2 u=vec2(p.x,y);
-	float slab=stroke(u*vec2(.017,.151));
-	float split=stroke(u*vec2(.023,.42)+vec2(0.,sin(clock*.96+p.x*.01)*.16));
-	float edge=stroke(u*vec2(.061,.86));
-	float grain=hash(floor(p*2.));
-	float glint=.044*grain+edge*.39+split*.57;
-	float ripple=(.27+q)*(17.*(slab-.5)+33.*(split-.5)+7.*(edge-.5));
-	float x=p.x+ripple-q*(p.x-820.)*.018;
-	float ink=.18+.43*slab+.67*smoothstep(.21,.79,glint);
-	ink*=.49+.51*step(.31,slab);
-	float shine=smoothstep(.61,.91,glint);
-	float gap=fract((p.x-(p.x-50.)*.0016*d+13.)/65.);
-	float seam=walk*step(gap,.022);
-	float slope=1.-smoothstep(.06,1.27,q);
-	float slit=step(.5,fract((y-1.5)*.12));
-	float bridge=1.-smoothstep(250.,560.,p.x);
-
-	// Blue ribbons of moonlight and puddles in the paving.
-	vec3 col=mix(vec3(.041,.034,.103),vec3(.076,.078,.212),slab);
-	col*=.61+.58*ink;
-	col+=vec3(.073,.099,.211)*walk*(.44+.7*bridge);
-	col+=vec3(.22,.40,.90)*bridge*(.15+.55*shine)*slope;
-	col+=vec3(.12,.26,.67)*shine*(.57+.46*slit);
-	col+=vec3(.168,.30,.53)*max(0.,slab-.59)*(.8+.63*edge);
-	col+=vec3(.23,.46,.82)*lightning*(.16+.5*shine);
-	col+=vec3(.14,.21,.41)*mark(x,642.,18.)*ink;
-	col+=vec3(.23,.32,.63)*mark(x,1486.,22.)*ink;
-	float blue=mark(x,326.,18.)+mark(x,388.,8.)+mark(x,181.,22.);
-	col+=vec3(.25,.39,.75)*blue*ink;
-
-	// Four wall lamps, low amber windows and mottled light under the canopy.
-	vec4 dx=abs(vec4(x)-vec4(555.,806.,1118.,1385.));
-	vec4 diffuse=max(vec4(0.),1.-dx/(37.+22.*q));
-	vec4 lamp_core=max(vec4(0.),1.-dx/(6.+8.*q));
-	float flame=dot(lamps,diffuse*diffuse*.70+lamp_core*1.08);
-	float glass=mark(x,622.,29.)+mark(x,1217.,34.)+mark(x,1320.,25.);
-	glass*=hotel*(.16+.56*slope)*(.39+.67*step(.14,fract(x*.038)));
-	float gate=mark(x,963.,87.);
-	float strips=mark(x,914.,9.)+mark(x,947.,12.)+mark(x,982.,14.)+mark(x,1029.,7.);
-	float doors=gate*(.45+.44*slope)+strips*.85;
-	float halo=mark(p.x,963.,259.)*slope*.48;
-	float bulb=mark(x,835.,15.)+mark(x,1089.,15.)+mark(x,1182.,8.);
-	col*=.82;
-	float light=flame+glass+lobby*(doors+bulb*.41+halo);
-	light*=ink*(.53+.57*slope)+shine*.39;
-	light*=.38+.62*smoothstep(.23,.43,split);
-	col*=1.-.58*smoothstep(.25,.94,light);
-	col+=vec3(.62,.134,.048)*light;
-	col+=vec3(.32,.41,.061)*max(0.,light-.46);
-	col+=vec3(.13,.13,.15)*max(0.,light-1.57);
-	col+=vec3(.86,.37,.13)*walk*slope*(.18*lobby*gate+flame*.15)*(.5+slab);
-	col+=vec3(.25,.078,.052)*lobby*halo*1.24;
-	col*=1.-seam*.65;
-	col*=1.-.65*curb;
-	if(abs(y-780.)<.95 || abs(y-786.6)<.59)col+=mix(vec3(.17,.29,.64),vec3(.74,.47,.26),min(light,1.))*(.5+.5*step(.2,slab));
-	if(walk<.5 && abs(y-826.+.006*p.x)<.45)col+=vec3(.23,.14,.16)*ink;
-	col*=.79+.18*smoothstep(.03,.25,edge)+.063*grain;
-	COLOR=vec4(col,1.);
-}
-"""
+func reset() -> void:
+	_scuffs.clear()
+	queue_redraw()
 
 
 func _ready() -> void:
-	var shader := Shader.new()
-	shader.code = PAVING
-	_wet.shader = shader
+	_wet.shader = PAVING
 	_pavement.material = _wet
 	_pavement.polygon = pts([0, 746, 530, 747, 1434, 756, 1600, 754, 1600, 901, 0, 901])
 	_pavement.show_behind_parent = true
@@ -133,8 +43,7 @@ func light(b: float, m: float, mask: int) -> void:
 	queue_redraw()
 
 
-func present(t: float, flash: float) -> void:
-	_wet.set_shader_parameter("clock", t)
+func present(_t: float, flash: float) -> void:
 	_wet.set_shader_parameter("lightning", flash)
 
 
@@ -149,19 +58,75 @@ func spill(x: float) -> float:
 func strike(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, _pavement.polygon):
 		return "stone"
+	if at.x >= 0. and at.x < BANK_END:
+		var y := at.y - at.x * .004
+		if y >= 730. and y < 747.:
+			return "stone"
+		if _on_iron(at.x, y):
+			_scuffs.append(at)
+			queue_redraw()
+			return "metal"
 	return ""
 
 
+func _on_iron(x: float, y: float) -> bool:
+	if y < 680. or y > 730.:
+		return false
+	for post in POSTS:
+		if absf(x - post) < (7. if y < 693. or y > 721. else 4.):
+			return true
+	return absf(y - 690.) < 2.5 or absf(y - 714.) < 1.9
+
+
+func _embankment() -> void:
+	# A cool strip of coping and an iron guard rail separate the avenue
+	# from the river. Keep the openings clear between the actual bars.
+	var end := BANK_END
+	g("343558", "151027", [0, 730, end, 730 + end * .004, end, 747, 0, 746])
+	l("0a081e", [0, 732, end, 732 + end * .004], 2.2)
+	l("7c88ab", [0, 730, end, 730 + end * .004], 1.37)
+	for i in range(6):
+		var x := 18. + 78. * i
+		l("110d20", [x, 732 + x * .004, x, 746], 1.2)
+		l("5c5473", [x + 1.2, 732 + x * .004, x + 1.2, 745], .67)
+	for y in [690., 714.]:
+		var w := 4.8 if y < 700. else 3.6
+		l("080922", [0, y, end, y + end * .004], w)
+		l("616b99", [0, y - w * .39, end, y + end * .004 - w * .39], .85)
+		for x in [86., 174., 309., 391.]:
+			l("aaa7b0", [x - 8, y + x * .004 - w * .39, x + 8, y + x * .004 - w * .39], .68)
+	for x in POSTS:
+		var z: float = x * .004
+		g("232448", "080a21", [x - 5, 686 + z, x + 5, 686 + z, x + 5, 730 + z, x - 5, 730 + z], 0)
+		box("585886", x - 4.4, 692 + z, 1.1, 31.)
+		box("0a0a1e", x - 7, 722 + z, 14., 8.)
+		box("2e2e4c", x - 7, 722 + z, 14., 1.5)
+		box("0c0b23", x - 7, 682 + z, 14., 10.)
+		p("464773", [x - 8, 682 + z, x - 5, 679 + z, x + 5, 679 + z, x + 8, 682 + z])
+		box("9893a1", x - 5, 679 + z, 9., .9)
+		box("915c57", x - 7, 685 + z, 14., 1.25)
+		box("f2c98e", x - 5, 685 + z, 4., .86)
+	for hit in _scuffs:
+		l("f4ba83", [hit.x - 2, hit.y + 1, hit.x + 2, hit.y - 1], 1.)
+		box("080714", hit.x - 1.2, hit.y - .8, 2.3, 1.6)
+
+
 func _paint_plane() -> void:
-	# Fine bright, short marks at the lips of the deepest pools.
-	for i in 219:
+	_embankment()
+	# A small number of low-contrast edge marks, concentrated in the
+	# gutter. The light pools in the shader carry most of the reflection.
+	for i in 62:
 		var x := fposmod(i * 1301.293 + sin(i * 3.2) * 37., 1600.)
-		var y := 758. + fposmod(i * 325.4 + cos(i * 3.7) * 77., 143.)
-		var w := 3. + 26. * absf(sin(i * 54.21))
+		var y := (
+			798.
+			+ x * .004
+			+ fposmod(i * 325.4 + cos(i * 3.7) * 77., 93.) * (.14 if i % 3 == 0 else 1.)
+		)
+		var w := 2. + 16. * absf(sin(i * 54.21))
 		var warmth := spill(x)
-		var tint := Color("7195ee").lerp(Color("ffe198"), warmth)
-		tint.a = .24 + .43 * absf(sin(i * 2.312)) + .18 * warmth
-		p(tint, [x - w, y, x - w * .15, y - .74, x + w, y + .26, x + .14 * w, y + .44])
+		var tint := Color("6b85cc").lerp(Color("ffc878"), warmth)
+		tint.a = .12 + .17 * absf(sin(i * 2.312)) + .16 * warmth
+		p(tint, [x - w, y, x - w * .15, y - .57, x + w, y + .13, x + .14 * w, y + .41])
 	# A narrow steam grate, tilted with the street, in a rain-cut iron rim.
 	place(STEAM)
 	p("080818", IRON)

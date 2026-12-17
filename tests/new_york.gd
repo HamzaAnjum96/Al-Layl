@@ -154,6 +154,39 @@ func winner(id: String) -> void:
 	run_for(1.65)
 
 
+func street_view(at: Vector2, id: String) -> void:
+	tap(at)
+	for i in 2:
+		tap(game.hud.SCOPE)
+	run_for(.85)
+	check(game.zoom == 4. and game.aim.distance_to(at) < .01, "4× street inspection " + id)
+	await snap(id)
+
+
+func check_cab_cover(s) -> void:
+	# Start the same dash twice. At this instant the passenger door hides
+	# the running woman's leg while her upper body clears the taxi roof.
+	for covered in [true, false]:
+		game.reset()
+		check(game.fire(s.street.STEAM) == "steam", "Steam startles the pedestrians")
+		run_for(2.75)
+		var runner = s.sidewalk.people[0]
+		var shin: Vector2 = runner.bones[s.sidewalk.Cuts.SHIN] * Vector2(0, 18)
+		var point: Vector2 = shin if covered else s.sidewalk.chest(0)
+		check(s.sidewalk.visible_at(point) == 0, "The runner occupies the point behind the cab")
+		if covered:
+			check(
+				game.fire(point) == "metal" and not s.sidewalk.down(0) and game.result == "",
+				"The door shields a passing pedestrian's legs"
+			)
+		else:
+			check(
+				game.fire(point) == "body" and s.sidewalk.down(0) and game.result == "innocent",
+				"The exposed part of the same pedestrian can still be hit"
+			)
+	game.reset()
+
+
 func check_street(s) -> void:
 	# The trestle's lamp is close to the player, so its drop must be tracked
 	# in world space. The shot severs the chain before the lamp can break.
@@ -172,19 +205,44 @@ func check_street(s) -> void:
 	run_for(1.)
 	check(game.fire(Vector2(360, 268)) == "air", "The open sky has no invisible wall")
 	game.reset()
+	var paving = s.street.get_node("MarloweAvenue")
+	var bar := Vector2(118, 690)
+	check(s.street.strike(bar + Vector2(0, 12)) == "", "The gap between rails stays open")
+	check(game.fire(bar) == "metal" and bar in paving._scuffs, "A shot scars the river railing")
+	game.reset()
+	check(paving._scuffs.is_empty(), "Rail damage clears on replay")
 	var taxi = s.street.get_node("Taxi")
-	check(game.fire(Vector2(286, 691)) == "glass" and not taxi.topper, "Taxi roof sign")
-	run_for(1.)
-	check(game.fire(Vector2(383, 736)) == "headlight" and taxi.lamp, "One headlamp remains")
-	run_for(1.)
-	check(game.fire(Vector2(408, 734)) == "headlight" and not taxi.lamp, "Both headlamps out")
-	run_for(1.)
-	check(game.fire(Vector2(357, 758)) == "wheel", "Puncture the front tyre")
-	run_for(1.)
+	check(
+		paving.get_index() < s.sidewalk.get_index() and s.sidewalk.get_index() < taxi.get_index(),
+		"The taxi is drawn in front of pedestrians on the pavement"
+	)
+	for person in s.sidewalk.people:
+		var foot: Vector2 = person.anchor
+		check(foot.y < 782. + .004 * foot.x, "Pedestrian stands on the pavement above the curb")
+	for x in taxi.WHEELS:
+		var tire: Vector2 = taxi.transform * Vector2(x, 0)
+		check(tire.y > 792. + .004 * tire.x, "Taxi tires rest on the road")
+	await street_view(Vector2(307, 766), "nyc-cab")
+	tap(game.screen(Vector2(286, 726)))
+	tap(game.hud.FIRE)
+	check(game.last_kind == "glass" and not taxi.topper, "Hit the taxi roof sign at 4×")
+	run_for(1.3)
+	check(game.fire(Vector2(383, 771)) == "headlight" and taxi.lamp, "One headlamp remains")
+	run_for(1.3)
+	check(game.fire(Vector2(408, 769)) == "headlight" and not taxi.lamp, "Both headlamps out")
+	run_for(1.3)
+	check(game.fire(Vector2(357, 793)) == "wheel", "Puncture the front tyre")
+	run_for(1.6)
 	check(absf(taxi.rotation) > .01, "The cab settles onto the flat tyre")
-	check(game.fire(Vector2(1000, 844)) == "steam", "Release the steam vent")
+	check(s.street.strike(Vector2(357, 833)) == "stone", "A reflected tyre is not a target")
+	check(s.street.strike(Vector2(962, 791)) == "stone", "The curb face stops a shot")
 	game.reset()
 	check(taxi.lamp and taxi.topper and is_zero_approx(taxi.rotation), "Taxi restored on replay")
+	await street_view(Vector2(929, 770), "nyc-street")
+	tap(game.screen(Vector2(1000, 844)))
+	tap(game.hud.FIRE)
+	check(game.last_kind == "steam", "Touch the steam grate through the scope")
+	check_cab_cover(s)
 
 
 func check_pedestrians(s) -> void:
@@ -229,24 +287,22 @@ func check_pedestrians(s) -> void:
 
 
 func check_corner(s) -> void:
-	# All six upstairs and both lower side windows are shuttered. Hit
-	# each one in a live round so a stale room or fixture cannot mask it.
+	# Fire into both bays of the solid return wall on every floor.
+	# No hidden opening or fixture should intercept a shot here.
 	for x in [970, 1110]:
 		for y in [86, 228, 370, 560]:
 			var point := P.p(x, y)
 			check(
 				s.room_at(point) == null and s.suite_at(point) == null,
-				"Closed shutter at %s has no suite" % point
+				"Side wall at %s has no suite" % point
 			)
 			check(not s.focus_label(point).begins_with("Room "), "No address at %s" % point)
 			check(
-				game.fire(point) == "wood" and game.result == "",
-				"Shutter at %s takes the impact" % point
+				game.fire(point) == "stone" and game.result == "",
+				"Brownstone at %s takes the impact" % point
 			)
-			check(point in s.hotel._splinters, "Impact stays on the shutter at %s" % point)
 			run_for(.85)
 		game.reset()
-		check(s.hotel._splinters.is_empty(), "Retry repairs shutter damage")
 	# Check actual impacts immediately outside the four inner edges.
 	# Even at the shallowest part, masonry must protect the glass.
 	var slot = s.rooms[11]
@@ -258,7 +314,7 @@ func check_corner(s) -> void:
 		)
 		run_for(.85)
 	game.reset()
-	# Show a lit opening and a shutter together, then inspect the room
+	# Show a lit opening and the solid return wall together, then inspect the room
 	# through the long lens. Hit the guest in their actual pose.
 	run_for(10.3)
 	var corner = s.rooms[11]
@@ -300,7 +356,7 @@ func main() -> void:
 		P.COLUMNS == 6 and P.FLOORS == 3 and P.COUNT == 18,
 		"Only the front elevation contains rooms"
 	)
-	check(s.suites.get_child_count() == P.COUNT, "No actors behind side shutters")
+	check(s.suites.get_child_count() == P.COUNT, "No actors behind the return wall")
 	var t = s.target
 	var cues: Array[String] = []
 	s.cue.connect(func(id, _at): cues.append(id))
@@ -479,7 +535,7 @@ func main() -> void:
 	winner("smoke")
 	check(game.solutions.size() == 3, "All solutions tracked")
 	game.reset()
-	check_street(s)
+	await check_street(s)
 	check_pedestrians(s)
 	await check_corner(s)
 	game.reset()

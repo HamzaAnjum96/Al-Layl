@@ -2,7 +2,6 @@ extends SceneTree
 ## godot --resolution 780x360 --script tests/squint.gd
 ## Render gameplay and the HUD directly at phone resolution. Thin ropes
 ## can disappear at 360p even when they survive resizing a desktop image.
-const P = preload("res://missions/new_york/projection.gd")
 const PHONE := Vector2i(780, 360)
 const FIELD := Vector2i(640, 360)
 var game
@@ -77,6 +76,8 @@ func run() -> void:
 		for i in 2:
 			probe(street, "Transformer %d at 1×" % i, hotel.service.box_at(i), 3, 40)
 		probe(street, "Switchboard", hotel.service.BELL, 5, 35)
+		probe(street, "Taxi roof sign", Vector2(286, 726), 4, 40)
+		probe(street, "Taxi headlight", Vector2(408, 769), 4, 52)
 		probe(street, "Hanging lamp", hotel.bridge.lamp_at(), 6, 45)
 	game.power = 4
 	game.aim = bank - Vector2(8, 17)
@@ -116,18 +117,18 @@ func run() -> void:
 		var spark: Vector2 = hotel.room_point(room.index, flame_at)
 		probe(flame, "Match", spark, 7, 40)
 		probe_color("Match", spark, false)
-	# With a fresh circuit, the return wall must stay closed and dark.
+	# Check that the curb separates the lit pavement from the wet road.
 	game.reset()
 	game.power = 4
-	game.aim = P.p(860, 242)
+	game.aim = Vector2(929, 770)
 	for i in 64:
 		game._process(.05)
 	for i in 2:
 		await RenderingServer.frame_post_draw
-	var corner := capture("corner")
-	if corner:
-		var bolt := P.p(967, 239)
-		probe(corner, "Side shutter latch at 4×", bolt, 4, 16)
+	var pavement := capture("street")
+	if pavement:
+		probe(pavement, "Steam grate at 4×", hotel.street.STEAM, 4, 20, true)
+		probe(pavement, "Curb at 4×", Vector2(962, 791), 4, 20, true)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")
 	game.queue_free()
 	await create_timer(.35).timeout

@@ -19,6 +19,7 @@ const COACH_SCALE := Vector2(CAR / 456., HIGH / 107.)
 var _street := Avenue.new()
 var _cab := Taxi.new()
 var _train: Array[Local] = []
+var _walkers: Node2D
 var _puffs: Array[Node2D] = []
 var _mist := Ink.new()
 var _rail := Ink.new()
@@ -56,7 +57,15 @@ func _ready() -> void:
 	reset()
 
 
+func place_walkers(walkers: Node2D) -> void:
+	# Far to near: pavement, people on the walk, parked cab, steam.
+	_walkers = walkers
+	add_child(walkers)
+	move_child(walkers, _cab.get_index())
+
+
 func reset() -> void:
+	_street.reset()
 	_vent = -1.
 	_cab.reset()
 	for car in _train:
@@ -207,7 +216,7 @@ func _paint_water() -> void:
 	for i in 18:
 		var u := fposmod(_clock * 1.9 + i * .618, 1.)
 		var x := fposmod(i * 1479.38, 1590.) + 5.
-		var y := 789. + fposmod(i * 541.81, 103.)
+		var y := 802. + fposmod(i * 541.81, 92.)
 		var radius := 1. + u * 13.
 		var color := Color(Color("9cb5db").lerp(Color("f9db97"), _street.spill(x)), .3 * (1. - u))
 		_mist.l(color, [x - radius, y, x, y - 2. * u], .85)
@@ -232,11 +241,17 @@ func strike(at: Vector2) -> String:
 		car.holes.append(car.transform.affine_inverse() * at)
 		car.queue_redraw()
 		return "train"
-	if at.y < 670.:
+	if at.y < 550.:
 		return ""
+	# The taxi can hide part of a pedestrian without shielding the part
+	# above the roof or the gap beside the windscreen.
 	var part := _cab.strike(at, _clock)
 	if part != "":
 		return part
+	if _walkers:
+		var hit: String = _walkers.strike(at)
+		if hit != "":
+			return hit
 	if Geometry2D.is_point_in_polygon(at - STEAM, pts(Avenue.IRON)):
 		_vent = _clock
 		return "steam"
