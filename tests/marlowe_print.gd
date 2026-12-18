@@ -2,7 +2,7 @@ extends SceneTree
 ## Calibrate the entire print, including the wet lens and post-process pass.
 ## Run in a 1600×900 rendered viewport. No external image libraries required.
 const P := preload("res://missions/new_york/projection.gd")
-const FIELD := Rect2i(510, 0, 925, 526)
+const FIELD := Rect2i(405, 0, 833, 526)
 const LIMITS := [.08, .16, .28, .45]
 var failed := 0
 var checks := 0

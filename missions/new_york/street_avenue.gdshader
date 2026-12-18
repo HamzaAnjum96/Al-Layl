@@ -14,12 +14,19 @@ uniform vec4 lamp_x;
 uniform vec3 pane_x;
 uniform vec3 entry;
 uniform vec4 uprights;
-uniform vec4 foot;
+uniform vec4 piers;
+// Independent lamp, red sign and mains indicators, then each storefront.
+// Express is the moving interval on the track and the two car lenses.
+uniform vec3 district;
+uniform vec4 shops;
+uniform vec4 express;
+varying float foot;
 varying vec2 world;
 
 #include "res://missions/new_york/depth.gdshaderinc"
 void vertex(){
 	world=VERTEX;
+	foot=UV.y+1.;
 	VERTEX += depth_offset(world);
 }
 
@@ -47,6 +54,60 @@ vec3 amber(float a){
 	return vec3(.82,.265,.102)*min(1.,a)+vec3(.26,.385,.146)*max(0.,a-.50)
 		+vec3(.06,.24,.25)*max(0.,a-1.14);
 }
+// Skylight from the break between the two buildings and each local
+// source scattered on the sidewalk. Distinct dry and wet footprints
+// prevent the neon from simply painting the whole alley red.
+const vec4 SHOP_X = vec4(1534.,1654.,1767.,1875.);
+const vec3 CORAL = vec3(1.,.127,.164);
+const vec3 SKY = vec3(.154,.353,.93);
+vec3 storefront(float x, float spread) {
+	vec4 dx = (x - SHOP_X)/spread;
+	vec4 lit = shops*max(vec4(0.), 1.-dx*dx);
+	return vec3(1.,.565,.241)*(lit.x+.79*lit.y)
+		+ vec3(.90,.256,.12)*lit.z + vec3(.96,.749,.404)*lit.w;
+}
+vec3 alley_light(float x, float v, float neon) {
+	float well = pool(x,1417.,83.+v*29.);
+	float glow = district.x*pool(x,1455.+5.*v,58.+v*33.);
+	float bank = district.z*pool(x,1378.,52.);
+	vec3 doors = storefront(x,44.+v*25.);
+	vec3 lamp_spill = vec3(1.,.58,.235)*(glow*.64+bank*.118);
+	vec3 ambient = SKY*(.16*well+.40*pool(x,1417.,22.+21.*v));
+	return ambient + lamp_spill + doors*.44 + CORAL*neon*.38*pool(x,1532.,64.);
+}
+
+// Use the current block position, including parallax, for the moving
+// band of compartment lights. A wide, low sheen leads the reflected car
+// and the sharper window streaks are confined to open stretches of water.
+vec4 rail_glow(float rx,float v,float wet,float breakage){
+	if (express.x>=express.y || rx<express.x-207. || rx>express.y+83.)
+		return vec4(0.);
+	float lengthways = (rx-express.x)*(456./440.);
+	float car = mod(lengthways,456.);
+	float doors = mod(car-63.5+82.5,165.)-82.5;
+	float row = mod(car-90.,165.);
+	float mullion = abs(mod(row,29.)-14.5);
+	float band = smoothstep(13.,31.,car)*(1.-smoothstep(419.,443.,car));
+	float window = strip(mullion,13.)*step(90.,car)*step(row,116.)+.68*strip(abs(doors)-10.,9.);
+	float track = strip(v-84.,43.);
+	float streak = strip(v-84.,17.);
+	float lit = (window*.65*streak+.14*track)*band*wet*breakage;
+	float spill = .19*wet*band+.082;
+	vec3 carriage = vec3(.95,.47,.15)*(lit+.48*spill*track);
+	carriage += vec3(.4,.59,.89)*strip(v-72.,2.2)*breakage*wet*band*.47;
+	// The leading white lamp fans forward, while the ruby rear marker
+	// draws a much shorter, thinner trace in the wake of the last car.
+	float head = express.z*(pool(rx,express.x-49.,148.)*.22 + strip(rx-express.x-11.,25.));
+	float tail = express.w*strip(rx-express.y+9.,27.);
+	float lens_splash = (.11+wet*breakage)*strip(v-76.,41.);
+	vec3 hot = vec3(1.,.79,.43)*head + vec3(1.,.102,.063)*tail;
+	float sides = step(express.x,rx)*step(rx,express.y);
+	// Steel interrupts the reflected hotel. The darkest passage
+	// lies just below the broken streak of compartment lights.
+	float cover = sides*wet*strip(v-80.,29.)*(.35+.22*strip(v-68.,9.));
+	return vec4(sides*carriage+hot*lens_splash,cover);
+}
+
 void fragment(){
 	vec2 p=world;
 	float x=p.x;
@@ -54,10 +115,9 @@ void fragment(){
 	float grain=hash(floor(p*1.7))-.5;
 	float texture_scale=texture(grit,p/vec2(256.,93.)).r-.5;
 	float rough=texture(grit,p/vec2(2070.,458.)).b;
-	float threshold=mix(foot.y,foot.w,clamp((x-foot.x)/(foot.z-foot.x),0.,1.))-.004*x;
+	float threshold=foot-.004*x;
 	float west=1.-smoothstep(210.,620.,x);
-	// Faint indirect amber from the side street beyond the corner.
-	float alley = pool(x,1701.,131.);
+	float neon = district.y*(.94+.06*sin(clock*7.5));
 	vec3 col=vec3(0.);
 	if(y<782.){
 		float along=y-threshold;
@@ -81,7 +141,15 @@ void fragment(){
 		light+=lobby*pool(gate,0.,78.+t*42.)*(.47-.38*shadow);
 		light*=1.-.69*(strip(x+55.*t-entry.y,26.+t*8.)+strip(x-49.*t-entry.z,22.+t*7.));
 		light*=1.26-.32*t;
-		light+=.19*alley;
+		vec3 side = x>1210. ? alley_light(x,t,neon) : vec3(0.);
+		// Diffuse movement on the pavement. Leave the bright, sharp
+		// image for the water beyond the curb.
+		if (express.y>express.x) {
+			float passing = smoothstep(express.x-91.,express.x+17.,x) *
+				(1.-smoothstep(express.y-12.,express.y+48.,x));
+			float bars = strip(abs(mod(x-express.x,440.)-220.)-79.,76.);
+			light+=.096*passing*(.39+.61*bars);
+		}
 		// Bounces from the curb give wet seams an occasional thin glint.
 		float rain = texture(grit,vec2(x*.05, y*.91 + .21*sin(clock*2.+x*.07))/64.).r;
 		float glimmer = smoothstep(.56,.79,rain);
@@ -91,8 +159,22 @@ void fragment(){
 		stone*=.92+.14*rough+.086*texture_scale;
 		col=stone*(1.-.53*min(1.,light))+amber(max(0.,light)*(.84+rough*.17));
 		col+=vec3(.115,.187,.29)*(.54+tile*.46)*smoothstep(.62,.92,rough);
+		col+=side*(.7+.33*rough+.21*glimmer);
+		// The plinth cuts the lamp fan. Keep the power leads legible on
+		// the dark side even with red neon and the street lamp both lit.
+		if(x>1270. && x<1478.) {
+			float shade = strip(x-1376.+19.*t,65.)*(1.-smoothstep(.07,.79,t));
+			col*=1.-.78*shade;
+		}
 		col*=.46+.54*smoothstep(.1,6.,along);
 		col+=vec3(.13,.23,.59)*glimmer*(.27+.43*west);
+		// The trestle bears on the flagstones. Its iron shoes cut
+		// the light from the shopfront and the river behind them.
+		vec4 px = abs(x-drift.x*lens.x*.5-piers);
+		float pier = min(min(px.x,px.y),min(px.z,px.w));
+		float shoe = strip(p.y-760.,6.)*strip(pier,24.);
+		float cast_iron = strip(pier,13.)*strip(p.y-769.,15.);
+		col*=1.-max(.72*shoe,.51*cast_iron);
 		col*=1.-line*.51;
 		col+=glint*(.43+.33*tile)*mix(vec3(.086,.102,.19),vec3(.45,.35,.19),min(light,1.));
 		col*=1.-.46*strip(y-778.,.93);
@@ -104,11 +186,12 @@ void fragment(){
 		float unit=(x-18.)/117.;
 		float joint=abs(fract(unit+.5)-.5)*117.;
 		float tile=hash(vec2(floor(unit),1.));
-		float warmth=.21*alley+.37*windows(x,51.)+.9*lamp(x,52.)+lobby*pool(x,entry.x+8.,175.);
+		float warmth=.37*windows(x,51.)+.9*lamp(x,52.)+lobby*pool(x,entry.x+8.,175.);
 		col=mix(vec3(.104,.107,.204),vec3(.41,.216,.188),clamp(warmth,.0,1.));
 		col*=.58+.5*tile+.31*rough;
 		col += vec3(.48,.225,.078)*warmth*(.47+.2*texture_scale);
-		col*=1.-.72*smoothstep(3.,10.,h);
+		if (x>1210.) col+=alley_light(x,.84,neon)*(.23+.56*strip(h-1.,1.8));
+		col*=1.-.89*smoothstep(2.2,8.,h);
 		col+=strip(h-1.,1.8)*mix(vec3(.21,.24,.395),vec3(.77,.47,.21),min(1.,warmth))*(.86+.18*rough);
 		col*=1.-.73*strip(joint,1.29);
 		col*=1.-.44*strip(h-3.2,.79);
@@ -175,7 +258,7 @@ void fragment(){
 		float thin = (1.-.72*wet)*smoothstep(.21,.82,bed.b);
 		float cold = pool(u,-143.,13.) + .67*pool(u,1810.,23.) + pool(u,119.,12.)
 			+ pool(u,196.,24.) + pool(u,435.,26.)
-			+ .64*pool(u,pane_x.x+44.,11.) + .53*pool(u,pane_x.y+45.,19.) + pool(u,foot.z+37.,24.);
+			+ .64*pool(u,pane_x.x+44.,11.) + .53*pool(u,pane_x.y+45.,19.) + pool(u,elevation.y+37.,24.);
 		col += vec3(.22,.36,.78)*cold*(.045+wet*(.2*facet+.46*nick));
 		// The actual posts cast a broken blue-black lattice in the first
 		// band of water along the river. Leave the pale, lit caps intact.
@@ -199,8 +282,7 @@ void fragment(){
 		float steps = strip(gate,126.)*(strip(v-5.,1.55)+.7*strip(v-11.,1.3));
 		float fire = lamp(u,22.+d*9.)+.52*windows(u,24.);
 		float sharp = lamp(u,8.+d*2.)+.43*windows(u,8.);
-		float glow = lamp(u,65.+d*19.)+.32*windows(u,55.)+.55*lobby*pool(u,entry.x,183.)
-			+.31*pool(u,1701.,114.);
+		float glow = lamp(u,65.+d*19.)+.32*windows(u,55.)+.55*lobby*pool(u,entry.x,183.);
 		float light = .81*fire + sharp*.55 + lobby*(.55*panes+.45*coffers+.55*brass+.66*steps);
 		float cast = (1.07-.26*d)*(.9+.23*pool(x,entry.x,264.));
 		float glint = (.11+1.13*wet)*(.63+sliver.b*.34+.33*nick);
@@ -214,6 +296,34 @@ void fragment(){
 		vec3 sky_glint = mix(vec3(.43,.59,1.),vec3(1.,.79,.46),min(1.,glow+light));
 		col += sky_glint*(bevel*thin*.24 + (.12+.33*wet)*max(0.,lip)+.57*max(0.,wake));
 		col *= 1.-wet*.56*max(0.,-lip);
+		// Break vertical sources into reflected fragments. The distant
+		// opening stays cold when the mains, shop or alley lamp goes out.
+		float film = (.51+.32*sliver.r+.56*nick+.34*edge)*(1.-.49*facet);
+		if (x>1190.) {
+			float mirror = (.074+1.09*wet)*film;
+			float lamp_dx = u-1455.;
+			float sign_dx = u-1532.;
+			float far_light = pool(u,1414.,35.)*(.54+.35*strip(v-28.,27.));
+			float yard = district.x*(.44*pool(u,1455.,44.)+.98*strip(lamp_dx,14.+d*5.));
+			float hot = .96*strip(lamp_dx,6.)*district.x;
+			float copper = (strip(u-1360.,8.)+strip(u-1397.,8.))*.57;
+			float cans = district.z*copper*(1.-smoothstep(27.,54.,v));
+			// Paired glass highlights skirt the dark centre of the neon box.
+			float letters = .46+.54*strip(mod(v,16.)-8.,6.);
+			float red = neon*(.32*pool(u,1532.,64.) + letters *
+				(.76*strip(sign_dx,21.)+.54*strip(abs(sign_dx)-13.,6.)));
+			vec3 shop = storefront(u,33.+8.*d)*(1.-smoothstep(46.,93.,v));
+			vec3 glow_east = CORAL*red + SKY*far_light + .58*shop;
+			glow_east += vec3(1.,.486,.133)*(yard+cans) + vec3(.56,.58,.36)*hot;
+			col+=glow_east*mirror*(1.-.57*thin*gap);
+			col+=.12*alley_light(u,1.,neon)*(.27+wet);
+		}
+		// Unlike the fixed hotel far beyond the street, the elevated
+		// line is nearly overhead. Use the screen-aligned track centre.
+		float rail_x = x + depth_offset(p).x + bend.x;
+		vec4 trail = rail_glow(rail_x,v,wet,film);
+		col*=1.-trail.a;
+		col+=trail.rgb*(1.-.49*min(col,vec3(1.)));
 		col *= .38+.62*smoothstep(792.,797.,y);
 	}
 	col+=vec3(.20,.31,.65)*lightning*(.28+.24*rough);

@@ -9,6 +9,9 @@ uniform float lightning;
 uniform float clock;
 uniform float mains = 1.;
 uniform vec2 rotor;
+// Front axle, tail, headlamp circuit, service alley light.
+uniform vec4 express;
+varying vec2 avenue;
 varying vec3 facade;
 varying float masonry;
 varying float inked;
@@ -63,6 +66,7 @@ void vertex(){
   facade /= h.z;
  }
  VERTEX += depth_offset(VERTEX);
+ avenue = VERTEX;
  vec3 ink=COLOR.rgb;
  float val=dot(ink,vec3(.29,.60,.11));
  float raised=smoothstep(.07,.48,val);
@@ -199,6 +203,21 @@ void fragment(){
   float stretch=graze(floor(p*vec2(2.9,.23)));
   float amount=.64+.36*(1.-smoothstep(.17,.66,fwidth(p.x)));
   c+=amount*((relief-.5)*.063+(stretch-.5)*.013)*(.59+max(c.r,c.b));
+  // The passing light skims the piers ahead of the train. Passenger
+  // windows make a softer traveling ribbon below the ironwork.
+  if(express.y>express.x && avenue.y>308. && avenue.y<595.) {
+   float lead=avenue.x-express.x;
+   float falloff=1.-smoothstep(0.,132.,abs(avenue.y-445.));
+   float beam=express.z*(1.-smoothstep(-23.,38.,lead))*smoothstep(-254.,-24.,lead);
+   float ribbon=smoothstep(0.,62.,lead)*smoothstep(0.,58.,express.y-avenue.x);
+   ribbon*=.62+.38*cos(lead*.143);
+   c+=vec3(1.,.62,.27)*(beam*falloff*.65+ribbon*.136*falloff)*(.17+c.r*1.4);
+  }
+  if(p.x>corner && avenue.y>443.) {
+   vec2 delta=(avenue-vec2(1455.,583.))/vec2(199.,182.);
+   float pool=max(0.,1.-dot(delta,delta));
+   c+=vec3(.55,.246,.052)*pool*pool*express.w*(.12+1.28*c.r);
+  }
   // A wash of cool air over the river end of the facade.
   float mist=1.-smoothstep(0.,320.,p.x);
   c+=vec3(.055,.078,.17)*mist*.63;

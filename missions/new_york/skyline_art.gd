@@ -6,7 +6,7 @@ const Street := preload("res://missions/new_york/side_street.gd")
 const SHORE_LIGHTS := 25
 const Air := preload("res://missions/new_york/skyline_air.gdshader")
 const Water := preload("res://missions/new_york/skyline_water.gdshader")
-const MOON_AT := Vector2(335., 319.)
+const MOON_AT := Vector2(311., 298.)
 # One entry per skyline layer. Each stack stores x, roof height,
 # flue height and plume scale. A cold flue emits no steam.
 const STACKS := [
@@ -37,8 +37,8 @@ func _paint_plane() -> void:
 			# Leave room for the wedge of sky above the slanted cornice,
 			# without evaluating cloud noise behind the whole building.
 			box("ffffff", -352, -30, 927, 790)
-			box("ffffff", 1466, -30, 480, 790)
-			box("ffffff", 575, -30, 891, 152)
+			box("ffffff", 1300, -30, 646, 790)
+			box("ffffff", 575, -30, 725, 152)
 		CLOUD:
 			_clouds()
 		MOON:

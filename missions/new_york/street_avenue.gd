@@ -3,16 +3,18 @@ extends "res://src/batch/plane.gd"
 ## Fixed world coordinates keep the flags and aggregate stable under zoom.
 const P := preload("res://missions/new_york/projection.gd")
 const Hotel := preload("res://missions/new_york/hotel.gd")
+const PIERS := preload("res://missions/new_york/viaduct.gd").PIERS
 const DETAIL := preload("res://missions/new_york/street_detail.gdshader")
 const PAVING := preload("res://missions/new_york/street_avenue.gdshader")
 # Includes the extra view at 21:9 and an allowance for drift and recoil.
 const WEST := -320.
 const EAST := 1920.
 const SOUTH := 930.
-const BANK_END := 431.
-const POSTS := [-239., -146., -53., 41., 135., 228., 321., 415.]
+const BANK_END := P.RIVER.x - 1.
+const POSTS := [-239., -146., -53., 41., 135., 228., 321., BANK_END - 11.]
 const STEAM := Vector2(1000., 844.)
 const IRON := [-27., -6., 34., -6., 28., 6., -35., 6.]
+static var _grain: ImageTexture
 var marquee := 1.
 var blade := 1.
 var dark_lamps := -1
@@ -22,11 +24,13 @@ var _pavement := Node2D.new()
 var _outline := PackedVector2Array()
 var _lamp_x := Vector4.ZERO
 var _entry_x := 0.
+var _district := Vector3.ZERO
+var _shops := 0
+var _express := Vector4.ZERO
 
 var _scuffs := PackedVector2Array()
 var _chips := PackedVector2Array()
 var _time := 0.
-static var _grain: ImageTexture
 
 
 func reset() -> void:
@@ -83,17 +87,23 @@ func _place_reflections() -> void:
 	_wet.set_shader_parameter("pane_x", panes)
 	_wet.set_shader_parameter("entry", entry)
 	_wet.set_shader_parameter("uprights", uprights)
+	_wet.set_shader_parameter("piers", Vector4(PIERS[0], PIERS[1], PIERS[2], PIERS[3]))
 	var river := P.p(0., 670.)
 	var corner := P.p(P.WIDTH, 670.)
-	var rear := P.p(P.WIDTH + P.RETURN, 670.)
-	_wet.set_shader_parameter("foot", Vector4(river.x, river.y, corner.x, corner.y))
+	# The hotel alley climbs away from the curb toward the service yard.
+	# Its mouth and the adjoining shop have independent vanishing points.
+	var rear := P.p(P.WIDTH + P.RETURN, 670.) + Vector2.UP
+	var shop := V(1490., 755.)
+	var end := shop.lerp(V(1960., 742.), (EAST - shop.x) / (1960. - shop.x))
 	_outline = PackedVector2Array(
 		[
 			V(WEST, 745.),
 			river + Vector2.UP,
 			corner + Vector2.UP,
 			rear + Vector2.UP,
-			V(EAST, rear.y - 1.),
+			V(1450., 734.),
+			shop + Vector2.UP,
+			end + Vector2.UP,
 			V(EAST, SOUTH),
 			V(WEST, SOUTH)
 		]
@@ -119,14 +129,19 @@ func _slab(a: Vector2, b: Vector2) -> void:
 	var c := V(a.x, maxf(a.y, P.BUILDING_LINE))
 	var d := V(b.x, maxf(b.y, P.BUILDING_LINE))
 	if a.y < c.y or b.y < d.y:
+		# Carry the foot of each facade down the slab in UV. The gradient
+		# of the contact shadow follows the same line that stops the shot.
 		var edge := PackedVector2Array([a, b])
+		var edge_uv := edge.duplicate()
 		if b.y < d.y:
 			edge.append(d)
+			edge_uv.append(b)
 		if a.y < c.y:
 			edge.append(c)
-		_pavement.draw_colored_polygon(edge, Color.WHITE)
+			edge_uv.append(a)
+		_pavement.draw_colored_polygon(edge, Color.WHITE, edge_uv)
 	var slab := PackedVector2Array([c, d, V(b.x, SOUTH), V(a.x, SOUTH)])
-	_pavement.draw_colored_polygon(slab, Color.WHITE)
+	_pavement.draw_colored_polygon(slab, Color.WHITE, PackedVector2Array([a, b, b, a]))
 
 
 func light(b: float, m: float, mask: int) -> void:
@@ -140,6 +155,33 @@ func light(b: float, m: float, mask: int) -> void:
 	_wet.set_shader_parameter("lobby", marquee)
 	_wet.set_shader_parameter("hotel", float(b > .0 or m > .0))
 	queue_redraw()
+
+
+func district(
+	train: Rect2,
+	alley_lit: bool,
+	sign_lit: bool,
+	powered: bool,
+	shops: int,
+	head := true,
+	tail := true
+) -> void:
+	# Neighbours have their own service. Keep the wet street independent
+	# of the hotel's mains so breaking a lamp leaves a local gap.
+	var local := Vector3(float(alley_lit), float(sign_lit), float(powered))
+	if _district != local:
+		_district = local
+		_wet.set_shader_parameter("district", local)
+	if _shops != shops:
+		_shops = shops
+		var glass := Vector4.ZERO
+		for i in 4:
+			glass[i] = float((shops & (1 << i)) != 0)
+		_wet.set_shader_parameter("shops", glass)
+	var express := Vector4(train.position.x, train.end.x, float(head), float(tail))
+	if _express != express:
+		_express = express
+		_wet.set_shader_parameter("express", express)
 
 
 func present(t: float, flash: float, drift: Vector2) -> void:

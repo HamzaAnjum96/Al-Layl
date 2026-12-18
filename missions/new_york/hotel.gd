@@ -286,7 +286,7 @@ func _moving_brass(at: Vector2) -> bool:
 func strike(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, _brass) and _moving_brass(at):
 		return "metal"
-	if at.x > 441. and at.x < 590. and at.y < 675.:
+	if absf(at.x - P.RIVER.x) < 90. and at.y < 675.:
 		for j in range(0, _steel_triangles.size(), 3):
 			var a := _steel[_steel_triangles[j]]
 			var b := _steel[_steel_triangles[j + 1]]

@@ -11,11 +11,13 @@ const APERTURE := Vector2(80, 92)
 ## Fit g from the relative sizes at the two ends, then solve X and Y
 ## for the two pinned cornice points. The return uses x relative to WIDTH.
 const RETURN := 322.
-const RIVER := Vector2(519.622, 78.)
-const CORNER := Vector2(1419.622, -32.7)
-const END := CORNER + Vector2(.575, 670. * .00138) * RETURN
+const RIVER := Vector2(415., 78.)
+const CORNER := Vector2(1228., -32.7)
 const NEAR_SCALE := 1.1773
 const END_SCALE := NEAR_SCALE - .00138 * RETURN
+# The hotel ends inside the sixteen-nine gate. Its base steps up
+# towards the back of the alley, where it meets the far pavement.
+const END := Vector2(1385., 735. - 670. * END_SCALE)
 const FRONT_X := (CORNER / NEAR_SCALE - RIVER) / WIDTH
 const SIDE_X := (END / END_SCALE - CORNER / NEAR_SCALE) / RETURN
 const FRONT := Basis(

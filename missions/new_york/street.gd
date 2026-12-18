@@ -22,10 +22,17 @@ const TOP := 375.
 const HIGH := 118.
 const COACH_SCALE := Vector2(CAR / 456., HIGH / 107.)
 var river_lamp := true
+var _powered := true
+var _alley := true
+var _sign := true
+var _shops := 15
+var _sweep := 0.
+var _spills := PackedColorArray()
 var _street := Avenue.new()
 var _cab := Taxi.new()
 var _train: Array[Local] = []
 var _walkers: Node2D
+var _service: Node2D
 var _plume := Polygon2D.new()
 var _vapor := ShaderMaterial.new()
 var _mist := Ink.new()
@@ -69,8 +76,12 @@ func _ready() -> void:
 	reset()
 
 
-func place_walkers(walkers: Node2D) -> void:
-	# Far to near: pavement, people on the walk, parked cab, steam.
+func place_sidewalk(walkers: Node2D, service: Node2D) -> void:
+	# The transformer plinth projects onto the paving. The people on
+	# the walk and the parked cab can both pass in front of it.
+	_service = service
+	add_child(service)
+	move_child(service, _street.get_index() + 1)
 	_walkers = walkers
 	add_child(walkers)
 	move_child(walkers, _cab.get_index())
@@ -83,8 +94,8 @@ func reset() -> void:
 	_vent = -1.
 	_cab.reset()
 	for car in _train:
-		car.holes.clear()
-		car.queue_redraw()
+		car.reset()
+	district(true, PackedColorArray(), 0., true, true, 15)
 	_street.light(1., 1., 0)
 	present(0., Vector2.ZERO, 0.)
 
@@ -95,6 +106,21 @@ func set_neon(blade: float, marquee: float, dark_lamps := -1) -> void:
 	if _street.blade == blade and _street.marquee == marquee and _street.dark_lamps == dark_lamps:
 		return
 	_street.light(blade, marquee, dark_lamps)
+
+
+func district(
+	powered: bool, lamps: PackedColorArray, sweep: float, alley: bool, sign_lit: bool, shops: int
+) -> void:
+	_powered = powered
+	_spills = lamps
+	_sweep = sweep
+	_alley = alley
+	_sign = sign_lit
+	_shops = shops
+
+
+func headlight_on() -> bool:
+	return _pass.has_area() and _train[0].lens_on
 
 
 func ground(rest: Vector2) -> Vector2:
@@ -135,8 +161,9 @@ func _draw_rail() -> void:
 		_rail.box("0e1023f3", first, y, last - first, 4.)
 		_rail.l("8189ba", [first, y, last, y], 1.23)
 	_rail.g("0e1023f3", "0e102300", [last, y, right, y, right, y + 4., last, y + 4.], 0)
-	_rail.p("faad56b0", [x - 214., y, x + 118., y - 1., x + 144., y + .22, x + 49., y + 1.26])
-	_rail.glow(V(x + 8., y), 120., "ff9a3791", .058)
+	if headlight_on():
+		_rail.p("faad56b0", [x - 214., y, x + 118., y - 1., x + 144., y + .22, x + 49., y + 1.26])
+		_rail.glow(V(x + 8., y), 120., "ff9a3791", .058)
 	for i in range(-2, 14):
 		var at := 27. + 139. * i + _drift.x * P.LENS.x * TRACK_DEPTH
 		if at >= first and at <= last:
@@ -165,6 +192,19 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		car.visible = rolling and x + CAR > Avenue.WEST - 140. and x < Avenue.EAST + 215.
 		if car.visible:
 			car.position = V(x, _pass.position.y)
+			car.illuminate(
+				t,
+				drift,
+				flash,
+				float(_powered),
+				_street.marquee,
+				river_lamp,
+				_sweep,
+				_spills,
+				_alley,
+				_sign
+			)
+	_street.district(_pass, _alley, _sign, _powered, _shops, _train[0].lens_on, _train[-1].lens_on)
 	_street.present(t, flash, drift)
 	_cab.tick(t, drift, flash, _street.marquee, river_lamp, nose if rolling else 10000.)
 	_vapor.set_shader_parameter("clock", t)
@@ -214,10 +254,14 @@ func _paint_water() -> void:
 		_mist.l(
 			color,
 			[
-				x + radius, y,
-				x + radius * .78, y + height * .66,
-				x + radius * .26, y + height,
-				x - radius * .51, y + height * .89
+				x + radius,
+				y,
+				x + radius * .78,
+				y + height * .66,
+				x + radius * .26,
+				y + height,
+				x - radius * .51,
+				y + height * .89
 			],
 			.77
 		)
@@ -245,9 +289,7 @@ func strike(at: Vector2) -> String:
 	var index := _car_at(at)
 	if index >= 0:
 		var car := _train[index]
-		car.holes.append(car.transform.affine_inverse() * at)
-		car.queue_redraw()
-		return "train"
+		return "headlight" if car.puncture(car.transform.affine_inverse() * at) else "train"
 	if at.y < 550.:
 		return ""
 	var rest := unproject(at)
@@ -255,4 +297,9 @@ func strike(at: Vector2) -> String:
 		if _vent < 0. or _clock - _vent >= 3.3:
 			_vent = _clock
 		return "steam"
+	if (
+		_service
+		and _service.PLINTH.has_point(_service.transform.affine_inverse() * at - _service.BOX)
+	):
+		return "stone"
 	return _street.strike(rest)

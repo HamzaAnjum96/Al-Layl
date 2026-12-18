@@ -185,7 +185,7 @@ func check_cab_cover(s) -> void:
 		check(
 			game.fire(s.street.ground(s.street.STEAM)) == "steam", "Steam startles the pedestrians"
 		)
-		run_for(2.75)
+		run_for(2.05)
 		var runner = s.sidewalk.people[0]
 		var shin: Vector2 = runner.bones[s.sidewalk.Cuts.SHIN] * Vector2(0, 18)
 		var point: Vector2 = shin if covered else s.sidewalk.chest(0)
@@ -534,6 +534,88 @@ func check_corner(s) -> void:
 	)
 
 
+func check_district(s) -> void:
+	game.reset()
+	game.lead = 1.
+	s.clock = 15.61
+	game.refresh()
+	var shop = s.neighbour
+	var alley = s.alley
+	var train = s.street
+	var head = train._train[0]
+	var tail = train._train[-1]
+	var bulb: Vector2 = alley.LAMP + alley.fixture.position
+	var sign_at: Vector2 = shop.position + Vector2(42, 241)
+	var window_at: Vector2 = shop.position + Vector2(38, 655)
+	# A negative ray past the side-plane horizon must never wrap onto the
+	# pharmacy glass, even with a window exactly behind the reticle.
+	for i in P.COUNT:
+		check(shop.strike(s.center(i)) == "", "Neighbour clears room %d" % i)
+	check(shop.strike(Vector2(360, 268)) == "", "Shop never wraps onto the sky")
+	check(s.focus_label(bulb) == "Alley lamp", "Find the independent alley light")
+	check(train.headlight_on() and tail.lens_on, "Both lamps on at approach")
+	await snap("nyc-local")
+	var live := root.get_texture().get_image()
+	var bank = s.service
+	check(
+		s._trigger(bank.transform * bank.box_at(1)) == "fuse", "Rear alley transformer trips hotel"
+	)
+	game.refresh()
+	check_outage(s)
+	check(alley.lit and shop.sign_lit and shop.shop_lit(0), "Separate circuit across the alley")
+	check(train.headlight_on(), "Hotel outage leaves the train lit")
+	await snap("nyc-local-dark")
+	var dark := root.get_texture().get_image()
+	# Sample only the lower strips of carriage steel, never the hotel
+	# behind them. Keep clock, train, rain and camera fixed between frames.
+	var skirt := Rect2i(680, 450, 200, 21)
+	var delta := mean_luma(live, skirt) - mean_luma(dark, skirt)
+	print("Hotel light on carriage steel Δ", roundi(delta * 255.))
+	check(delta > .046, "Marquee reflection on the passing train")
+	var nose: Vector2 = head.transform * head.HEAD
+	check(s._trigger(nose) == "headlight" and not head.lens_on, "Break moving headlight")
+	check(s._trigger(nose) == "train" and head.holes.size() == 2, "Broken lens stays dark")
+	game.refresh()
+	await pixels()
+	var dim := root.get_texture().get_image()
+	var lens := Rect2i(Vector2i(nose) - Vector2i(8, 8), Vector2i(16, 16))
+	check(mean_luma(dark, lens) - mean_luma(dim, lens) > .14, "Headlight glow disappears")
+	check(s._trigger(bulb) == "lamp" and s._trigger(bulb) == "metal", "Alley lamp breaks once")
+	check(
+		s._trigger(sign_at) == "neon" and s._trigger(sign_at) == "metal",
+		"Drugstore sign opens once"
+	)
+	check(s._trigger(window_at) == "glass" and not shop.shop_lit(0), "First shop bay goes dark")
+	game.refresh()
+	check(
+		not shop.sign_lit and shop.shop_lit(1) and not alley.lit, "Storefront bays are independent"
+	)
+	check(not bank.alley_lit and not shop.alley_lit, "Both alley surfaces lose the lamp")
+	s.clock = 18.
+	game.refresh()
+	check(
+		s._trigger(tail.transform * tail.TAIL) == "headlight" and not tail.lens_on,
+		"Rear marker has its own lens"
+	)
+	game.reset()
+	check(
+		head.lens_on and tail.lens_on and head.holes.is_empty() and tail.holes.is_empty(),
+		"New train lenses on retry"
+	)
+	check(
+		shop.sign_lit and shop.shop_lit(0) and alley.lit and bank.powered,
+		"Retry restores both buildings"
+	)
+	game.lead = 1.
+	game.power = 4
+	game.zoom = 4.
+	game.aim = Vector2(1384., 658.)
+	s.clock = 4.2
+	game.refresh()
+	await snap("nyc-alley")
+	game.reset()
+
+
 func main() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	game = load("res://main.tscn").instantiate()
@@ -622,11 +704,12 @@ func main() -> void:
 	var dark := root.get_texture().get_image()
 	# Read broad patches of the sign, doorway and their broken reflections.
 	var side := Vector2i(P.point(s.hotel.side_glass(6).get_center()))
+	var entry := roundi(P.p(450., 658.).x)
 	var samples := {
 		"Side window": Rect2i(side - Vector2i(8, 20), Vector2i(16, 40)),
-		"Marquee": Rect2i(851, 515, 221, 40),
-		"Lobby": Rect2i(910, 629, 113, 93),
-		"Reflection": Rect2i(895, 785, 120, 43)
+		"Marquee": Rect2i(entry - 110, 515, 221, 40),
+		"Lobby": Rect2i(entry - 56, 629, 113, 93),
+		"Reflection": Rect2i(entry - 60, 785, 120, 43)
 	}
 	for label in samples:
 		var area: Rect2i = samples[label]
@@ -857,6 +940,7 @@ func main() -> void:
 	run_for(.6)
 	check(game.result == "timeout", "Hotel deadline")
 	Depth.new().verify(self)
+	await check_district(s)
 	game.reset(true)
 	game.command("book")
 	run_for(.6)

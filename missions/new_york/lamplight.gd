@@ -24,8 +24,8 @@ func illuminate(t: float, building: Hotel, flash: float) -> void:
 
 func _draw() -> void:
 	# Cold spray under the fire escape, flowing in from the river.
-	_patch(0, V(458, 516), V(244, 412), Color("477ed5", .19))
-	_patch(0, V(530, 684), V(278, 126), Color("767be0", .12))
+	_patch(0, V(P.RIVER.x - 60., 516), V(244, 412), Color("477ed5", .19))
+	_patch(0, V(P.RIVER.x + 10., 684), V(278, 126), Color("767be0", .12))
 	for i in P.COUNT:
 		var mid := P.point(P.opening(i) + P.APERTURE * .5)
 		_patch(1 + i, mid + V(-13., 10.), V(114., 119.), Color("ffa741", .118))

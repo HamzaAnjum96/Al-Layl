@@ -40,8 +40,8 @@ func _elevations() -> void:
 	# Check both walls independently of the fitted 3×3 matrices. In a
 	# pinhole view, the projected distance along a course is weighted by
 	# inverse column height. Equal spacing inside a trapezoid must fail.
-	suite.check(P.p(0, -21).distance_to(Vector2(519.622, 57.)) < .01, "River cornice")
-	suite.check(P.p(900, -21).distance_to(Vector2(1419.622, -57.4233)) < .01, "Corner cornice")
+	suite.check(P.p(0, -21).distance_to(Vector2(415., 57.)) < .01, "River cornice")
+	suite.check(P.p(900, -21).distance_to(Vector2(1228., -57.4233)) < .01, "Corner cornice")
 	suite.check(absf(P.depth(P.p(0, 450)) - .2) < .01, "River end depth")
 	suite.check(absf(P.depth(P.p(900, 450)) + .2) < .01, "Corner depth")
 	suite.check(absf(P.depth(P.p(1222, 450)) - .05) < .01, "Return depth")
@@ -154,8 +154,18 @@ func _impacts() -> void:
 		var glass: Rect2 = stage.hotel.side_glass(pane)
 		var edge := P.point(glass.get_center().lerp(glass.end, .995))
 		if pane == 6:
-			# The haunch of the elevated line covers only the lower corner.
-			suite.check(stage._trigger(P.project(edge, stage.drift)) == "metal", "Steel over return")
+			# A slight pan can move the lower corner just past the top of
+			# the deck. Check the actual rail plane separately from the glass.
+			var rail: Vector2 = stage.street.viaduct.position + Vector2(edge.x, 499.)
+			suite.check(stage._trigger(rail) == "metal", "Steel over return")
+		if pane in [10, 11]:
+			var contact: Vector2 = P.project(edge, stage.drift)
+			var grid = stage.service
+			suite.check(
+				grid.lookup(grid.transform.affine_inverse() * contact) == pane - 10,
+				"Alley tanks cover the bottom of each rear sash"
+			)
+		if pane in [6, 10, 11]:
 			edge = P.point(glass.get_center().lerp(Vector2(glass.end.x, glass.position.y), .995))
 		var hit: String = stage._trigger(P.project(edge, stage.drift))
 		suite.check(hit == "glass", "Return glass %s at %s" % [pane, stage.drift])

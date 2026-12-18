@@ -3,7 +3,7 @@ extends "res://src/ink.gd"
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
 const Wet = preload("res://missions/new_york/sidewalk.gdshader")
-const BASE := [Vector2(610, 776), Vector2(852, 765), Vector2(1209, 773)]
+const BASE := [Vector2(509, 776), Vector2(712, 765), Vector2(1035, 773)]
 const ORDER := [Cuts.PORTER, Cuts.READER, Cuts.LADY]
 const HELD := [Vector2(0, -49), Vector2(0, 16), Vector2(-26, -10)]
 const NEXT := 1.e6
@@ -213,7 +213,7 @@ func _draw() -> void:
 	for p in people:
 		var x := p.anchor.x
 		var y := p.anchor.y
-		var offset := clampf((x - 963.) * .19, -66., 76.)
+		var offset := clampf((x - 794.) * .19, -66., 76.)
 		var fall := smoothstep(.08, .76, _clock - p.hit_at)
 		var space := clampf(781. + x * .004 - y, 2., 21.)
 		var reach := (offset if _lights else 14.) * (1. - fall) * space / 21.

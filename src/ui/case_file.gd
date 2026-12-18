@@ -216,8 +216,8 @@ func case_notes(stage) -> void:
 	_pose(V(753, 510))
 	_exchange(connected)
 	_pose()
-	var power := "Hit a transformer on the left to cut power."
-	var phone := "The blue box on the right rings his room."
+	var power := "Hit a transformer in the right alley."
+	var phone := "The blue box by the lobby rings his room."
 	if not powered:
 		power = "Lights out. Watch for a match."
 	if not connected:

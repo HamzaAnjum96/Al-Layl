@@ -8,6 +8,8 @@ const VISITORS := [8, 3, 12, 15]
 const COLUMNS := P.COLUMNS
 const CABIN := Rect2(Vector2.ZERO, Room.SIZE)
 var skyline = preload("res://missions/new_york/skyline.gd").new()
+var alley = preload("res://missions/new_york/passage.gd").new()
+var neighbour = preload("res://missions/new_york/neighbour.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
 var lamplight = preload("res://missions/new_york/lamplight.gd").new()
 var service = preload("res://missions/new_york/service.gd").new()
@@ -40,9 +42,22 @@ func _ready() -> void:
 	shower.mist_centers = PackedVector2Array(
 		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(1222, 758)]
 	)
-	for layer in [skyline, hotel, suites, lamplight, service, street, bridge, shower, gutters, fx]:
+	for layer in [
+		skyline,
+		alley,
+		hotel,
+		suites,
+		lamplight,
+		neighbour,
+		alley.fixture,
+		street,
+		bridge,
+		shower,
+		gutters,
+		fx
+	]:
 		add_child(layer)
-	street.place_walkers(sidewalk)
+	street.place_sidewalk(sidewalk, service)
 	shower.bank.material.set_shader_parameter("avenue", true)
 	for i in P.COUNT:
 		# A Node2D parent retains both axes of the projected window, including
@@ -81,7 +96,7 @@ func start() -> void:
 		rooms.append(r)
 		suites.get_child(i).add_child(r)
 		shades.append(r.drape)
-	for layer in [skyline, hotel, service, street, sidewalk, bridge, fx]:
+	for layer in [skyline, alley, neighbour, hotel, service, street, sidewalk, bridge, fx]:
 		layer.reset()
 
 
@@ -123,6 +138,10 @@ func focus_label(at: Vector2) -> String:
 		return "Room %d0%d" % [4 - r.index / COLUMNS, 1 + r.index % COLUMNS]
 	if bridge.lamp_at().distance_to(at) < 39.:
 		return "River lamp"
+	if alley.lamp_at(at):
+		return "Alley lamp"
+	if at.x >= 1490.:
+		return "Pharmacy"
 	var bank := P.project(P.p(0., 570.), drift)
 	return "East River" if at.x < bank.x and at.y < bank.y else "The Marlowe"
 
@@ -146,6 +165,12 @@ func _trigger(at: Vector2) -> String:
 		cue.emit("ring", center(target.index))
 	if material != "":
 		return material
+	material = alley.strike_fixture(at)
+	if material != "":
+		return material
+	material = neighbour.strike(at)
+	if material != "":
+		return material
 	var room := room_at(at)
 	if room:
 		material = room.strike(inverses[room.index] * at)
@@ -162,6 +187,9 @@ func _background_hit(at: Vector2) -> String:
 		return material
 	if hotel.contains(rest):
 		return "stone"
+	material = alley.strike_background(at)
+	if material != "":
+		return material
 	if skyline.switch_off(at):
 		return "window"
 	return "air"
@@ -219,14 +247,15 @@ func _stage_camera() -> void:
 		planes[i] = pose
 		inverses[i] = pose.affine_inverse()
 		suites.get_child(i).transform = pose
-	# The power bank and the switchboard sit against opposite ends of
-	# the same wall. Fit one shallow plane through their two footpoints.
-	var left := Vector2(service.BOX.x, 749.)
-	var right := Vector2(service.BELL.x, 749.)
+	# Fit the switchboard to the front and the tanks to the alley.
+	# Only interpolate the parallax displacement, keeping the boxes level.
+	var left := Vector2(service.BELL.x, 749.)
+	var right := Vector2(service.BOX.x, 738.)
 	var a := P.project(left, drift)
-	var axis := (P.project(right, drift) - a) / (right.x - left.x)
+	var slope := (P.depth(right) - P.depth(left)) / (right.x - left.x)
+	var axis := Vector2.RIGHT + drift * P.LENS * slope
 	service.transform = Transform2D(axis, Vector2.DOWN, a - left.x * axis - left.y * Vector2.DOWN)
-	sidewalk.position = drift * P.LENS * P.depth(Vector2(960., 768.))
+	sidewalk.position = drift * P.LENS * -.22
 
 
 func _pool(x: float, y: float, radius: float, strength: float) -> Vector4:
@@ -263,7 +292,21 @@ func present(lens_drift: Vector2) -> void:
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.river_lamp = bridge.lit
 	street.reduced = reduced
+	service.alley_lit = alley.lit
+	neighbour.alley_lit = alley.lit
+	var shops := 0
+	for i in 4:
+		if neighbour.shop_lit(i):
+			shops |= 1 << i
+	street.district(service.powered, hotel.spills, sweep, alley.lit, neighbour.sign_lit, shops)
 	street.present(t, drift, flash)
+	var train: Rect2 = street.train_rect()
+	neighbour.present(t, drift, flash, train)
+	alley.present(t, drift, flash, train)
+	hotel.material.set_shader_parameter(
+		"express",
+		Vector4(train.position.x, train.end.x, float(street.headlight_on()), float(alley.lit))
+	)
 	sidewalk.present(t, service.powered, flash)
 	bridge.present(t, drift)
 	var at: Vector2 = bridge.lamp_at()

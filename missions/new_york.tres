@@ -21,7 +21,7 @@ description = "Find the green lamp and brass cage. Confirm the smoker first."
 [sub_resource type="Resource" id="match"]
 script = ExtResource("2")
 id = "match"
-clue = "Look for transformers left of the lobby."
+clue = "Find the transformers in the alley on the right."
 requires = PackedStringArray("shot.mark","route.match")
 title = "One last match"
 description = "The Marlowe went dark. His match gave him away."
@@ -50,7 +50,7 @@ script = ExtResource("2")
 id = "timeout"
 requires = PackedStringArray("timeout")
 title = "Checked out"
-description = "Grey left the Marlowe. Try the switchboard on the right."
+description = "Grey left the Marlowe. Try the blue box by the lobby."
 
 [sub_resource type="Resource" id="spent"]
 script = ExtResource("2")
