@@ -59,6 +59,8 @@ const P = preload("res://missions/new_york/projection.gd")
 # Horizon to shoreline, all behind the Marlowe. The bridge sits in front
 # of the last row, the clouds drift independently behind the tallest spire.
 const DISTANCES := [1.28, 1., .72, .57]
+const NO_CAR := -999999.
+const CAPACITY := 5
 var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
@@ -70,15 +72,15 @@ var _water: Node2D
 var _bridge: Painter
 var _shore_dark := 0
 var _facades: Array[Array] = []
-var _breaks := PackedFloat32Array([0., 0., 0., 0., 0., 0., 0., 0.])
+var _breaks := PackedVector3Array()
 var _broken := 0
 var _clock := 0.
-const NO_CAR := -999999.
 var _dark_cars := PackedFloat32Array([NO_CAR, NO_CAR, NO_CAR, NO_CAR, NO_CAR])
 var _dents := 0
 
 
 func _ready() -> void:
+	_breaks.resize(CAPACITY)
 	_sky = _make_art(Painter.SKY)
 	_clouds = _make_art(Painter.CLOUD)
 	_make_art(Painter.MOON)
@@ -191,6 +193,13 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 ## Building, floor from the bottom, column from the left. All start at one.
 ## Call after the foreground hotel and street have declined the shot.
 func address(at: Vector2) -> Vector3i:
+	var cell := _pick(at)
+	return Vector3i.ZERO if cell.is_empty() else cell[0]
+
+
+# The cell contains both the opening and the masonry around it. Keep the
+# offset in tile space so a crack stays on the glass through every pan.
+func _pick(at: Vector2) -> Array:
 	for depth in range(_plates.size() - 1, -1, -1):
 		var plane := at - _plates[depth].position
 		for i in range(_facades[depth].size() - 1, -1, -1):
@@ -198,13 +207,15 @@ func address(at: Vector2) -> Vector3i:
 			var frame := Rect2(b[0], b[1], b[2], b[3])
 			if frame.has_point(plane):
 				var cell: Vector2 = (plane - frame.position) * Vector2(b[4], b[5]) / frame.size
-				return Vector3i(b[7], b[5] - floori(cell.y), floori(cell.x) + 1)
-	return Vector3i.ZERO
+				var id := Vector3i(b[7], b[5] - floori(cell.y), floori(cell.x) + 1)
+				return [id, cell - cell.floor(), b[6]]
+	return []
 
 
 func _publish() -> void:
 	for layer in _plates:
-		layer.material.set_shader_parameter("outages", _breaks)
+		layer.material.set_shader_parameter("fractures", _breaks)
+		layer.material.set_shader_parameter("fracture_count", mini(_broken, CAPACITY))
 
 
 func reset() -> void:
@@ -218,7 +229,7 @@ func reset() -> void:
 		_shore_dark = 0
 		_water.material.set_shader_parameter("dark_lamps", _shore_dark)
 	_broken = 0
-	_breaks.fill(0.)
+	_breaks.fill(Vector3.ZERO)
 	_publish()
 
 
@@ -246,7 +257,7 @@ func _traffic_hit(point: Vector2) -> float:
 	return NO_CAR
 
 
-func switch_off(at: Vector2) -> bool:
+func strike(at: Vector2) -> String:
 	# The cables and lamps are nearer than the distant windows. The first
 	# row lines the quay. Each lamp throws a streak across the water.
 	var location := at - _bridge.position
@@ -259,31 +270,46 @@ func switch_off(at: Vector2) -> bool:
 			closest = index
 	if closest >= 0:
 		if _bridge.dark.has(closest) or _bridge.screened(closest):
-			return false
+			return "metal"
 		_bridge.dark.append(closest)
 		_bridge.queue_redraw()
 		if closest < Painter.SHORE_LIGHTS:
 			_shore_dark |= 1 << closest
 			_water.material.set_shader_parameter("dark_lamps", _shore_dark)
-		return true
+		return "window"
 	var id := _traffic_hit(location)
 	if id != NO_CAR:
 		if _dark_cars.has(id):
-			return false
+			return "metal"
 		_dark_cars[_dents % _dark_cars.size()] = id
 		_dents += 1
 		_water.material.set_shader_parameter("dark_cars", _dark_cars)
-		return true
-	var room := address(at)
-	if room == Vector3i.ZERO:
-		return false
+		return "window"
+	return _hit_facade(at)
+
+
+func _hit_facade(at: Vector2) -> String:
+	var picked := _pick(at)
+	if picked.is_empty():
+		return ""
+	var room: Vector3i = picked[0]
+	var q: Vector2 = picked[1]
+	var design: int = picked[2]
+	# Same half-extents as the pane mask in skyline.gdshader. Include
+	# the larger lit tower windows above the bridge.
+	var pane := Vector2(.183 if design >= 2 else .134, .108 + .025 * (design % 2))
+	if room.x == 20:
+		pane = Vector2(.133, .208)
+	if not Rect2(Vector2(.5, .5) - pane, pane * 2.).has_point(q):
+		return "stone"
 	var code := room.x * 65536 + room.y * 256 + room.z
-	if _breaks.has(code):
-		return false
-	_breaks[_broken % _breaks.size()] = code
+	var hit := Vector3(code, q.x, q.y)
+	if _breaks.has(hit):
+		return "glass"
+	_breaks[_broken % CAPACITY] = hit
 	_broken += 1
 	_publish()
-	return true
+	return "glass"
 
 
 ## Test-only color encoding. Hide roof ornament, clouds and sky so the

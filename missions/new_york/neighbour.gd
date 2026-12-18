@@ -46,12 +46,24 @@ const SHOPS := [
 	Rect2(219, 594, 83, 150),
 	Rect2(319, 594, 128, 125)
 ]
+# Each illuminated bulb under the fascia belongs to the case beneath it.
+const BULB := Vector2(13.25, 582.9)
+const SPACING := 21.
+const BULBS := 22
+const TUBES := [
+	[0, 0, 0, 29, 11, 29, 17, 23, 17, 6, 11, 0, 0, 0],
+	[0, 29, 0, 0, 12, 0, 17, 5, 17, 11, 12, 16, 3, 16],
+	[9, 16, 18, 29],
+	[0, 0, 0, 24, 5, 29, 12, 29, 17, 24, 17, 0],
+	[17, 6, 12, 0, 5, 0, 0, 5, 0, 24, 5, 29, 17, 29, 17, 16, 10, 16],
+	[17, 3, 13, 0, 5, 0, 0, 5, 0, 10, 5, 14, 13, 15, 17, 19, 17, 24, 12, 29, 4, 29, 0, 26]
+]
 const INK := "090922"
 const COPPER := "c18157"
 const GILT := "ffca7d"
 var sign_lit := true
 var alley_lit := true
-var _dead := 0
+var _cut_shops := 0
 var _hits := PackedVector2Array()
 var _finish := ShaderMaterial.new()
 var _panes: Array[Rect2] = []
@@ -73,14 +85,16 @@ func _init() -> void:
 func reset() -> void:
 	sign_lit = true
 	alley_lit = true
-	_dead = 0
+	_cut_shops = 0
 	_hits.clear()
 	_refresh()
 	queue_redraw()
 
 
 func shop_lit(id: int) -> bool:
-	return (_dead & (1 << id)) == 0
+	if id >= SHOPS.size():
+		return id in [4, 7, 10, 13, 16, 17, 19]
+	return (_cut_shops & (1 << id)) == 0
 
 
 func _refresh() -> void:
@@ -119,6 +133,14 @@ static func _address(local: Vector2) -> Vector2:
 	return Vector2(x, CORNER + (local.y - CORNER) * (1. + slope * x))
 
 
+static func _circuit(bulb: int) -> int:
+	if bulb < 4:
+		return 0
+	if bulb < 10:
+		return 1
+	return 2 if bulb < 15 else 3
+
+
 func strike(point: Vector2) -> String:
 	# Clip before inversion. A ray beyond the side's vanishing point
 	# otherwise wraps around the back of the plane onto the shop glass.
@@ -130,24 +152,37 @@ func strike(point: Vector2) -> String:
 		return ""
 	_hits.append(at)
 	queue_redraw()
+	return _contact(at)
+
+
+func _contact(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, pts(NEON)):
 		if sign_lit:
 			sign_lit = false
 			_refresh()
 			return "neon"
 		return "metal"
-	for i in _panes.size():
-		if _panes[i].has_point(at):
-			_dead |= 1 << i
-			_refresh()
+	# The pane is in front of the display lights. Only a shot at
+	# the actual fitting under the iron lip can break its circuit.
+	for pane in _panes:
+		if pane.has_point(at):
 			return "glass"
-	if (
+	var bulb := roundi((at.x - BULB.x) / SPACING)
+	if bulb >= 0 and bulb < BULBS:
+		var d := at - BULB - Vector2.RIGHT * SPACING * bulb
+		if absf(d.x) <= 4.5 and absf(d.y) <= 2.8:
+			var bay := _circuit(bulb)
+			if not shop_lit(bay):
+				return "metal"
+			_cut_shops |= 1 << bay
+			_refresh()
+			return "lamp"
+	var metal := (
 		(at.y > 522. and at.y < 591.)
 		or Rect2(-37, 567, 28, 182).has_point(at)
 		or Rect2(60, 131, 5, 214).has_point(at)
-	):
-		return "metal"
-	return "stone"
+	)
+	return "metal" if metal else "stone"
 
 
 func _flush() -> void:
@@ -179,24 +214,42 @@ func _paint_plane() -> void:
 	_storefront()
 	_sign()
 	for at in _hits:
-		var x := at.x
-		var y := at.y
-		var limits := Rect2()
 		for pane in _panes:
 			if pane.has_point(at):
-				limits = pane
+				_fracture(at, pane)
 				break
-		for i in 6:
-			var a := Vector2.from_angle(x + i * 1.047)
-			var chip := at + a * 4.
-			l("b7c8d6ba", [x, y, chip.x, chip.y], .6)
-			if limits.has_point(chip):
-				# Hairline forks stop at the frame.
-				var tip := chip + a.rotated(.39) * (8. + 6. * sin(y + i * 3.))
-				tip = tip.clamp(limits.position, limits.end)
-				l("a5c9f591", [chip.x, chip.y, tip.x, tip.y], .54)
-		dot("98715b", x, y + .78, 2.2)
-		dot("060519", x, y, 1.8)
+		dot("98715b", at.x, at.y + .78, 2.2)
+		dot("060519", at.x, at.y, 1.8)
+
+
+func _fissure(a: Vector2, b: Vector2, width := .68) -> void:
+	# A cool edge and its dark return read against both bright drapes
+	# and unlit blinds. Use projected strips to follow the glass.
+	if a.distance_squared_to(b) < .03:
+		return
+	var normal := (b - a).normalized().orthogonal() * width
+	fill_shape(PackedVector2Array([a, a - normal, b - normal * .53, b]), Color("140a2fd9"))
+	fill_shape(PackedVector2Array([a, a + normal * .88, b + normal * .38, b]), Color("e6f7ffde"))
+
+
+func _fracture(at: Vector2, pane: Rect2) -> void:
+	# Seed each fork from the point of impact. Redraws for later shots
+	# leave all earlier cracks in place. Stop the tips at the frame.
+	for i in 7:
+		var turn := sin(at.y + i * 4.9)
+		var ray := Vector2.from_angle(at.x + i * TAU / 7. + .27 * turn)
+		var bend := at + ray * (4.7 + 1.4 * turn)
+		_fissure(at, bend.clamp(pane.position, pane.end))
+		if not pane.has_point(bend):
+			continue
+		var knee := bend + ray.rotated(.52 * turn) * (4.5 + 1.8 * sin(at.x + i * 2.5))
+		_fissure(bend, knee.clamp(pane.position, pane.end), .53)
+		if i % 2:
+			var fork := bend + ray.rotated(-.94 * turn) * 6.
+			_fissure(bend, fork.clamp(pane.position, pane.end), .35)
+		if pane.has_point(knee):
+			var tip := knee + ray.rotated(-.18 * turn) * (7. + 5. * sin(at.x + i * 2.5))
+			_fissure(knee, tip.clamp(pane.position, pane.end), .4)
 
 
 func _brick_bands() -> void:
@@ -278,7 +331,7 @@ func _upper(i: int) -> void:
 	var y := r.position.y
 	var w := r.size.x
 	var bottom := r.end.y
-	var live := shop_lit(i) and i in [4, 7, 10, 13, 16, 17, 19]
+	var live := shop_lit(i)
 	# Lintel ledges, recessed brass stops and cast shadow.
 	p("09071eab", [x - 11, y - 9, x + w + 11, y - 9, x + w + 14, bottom + 12, x - 5, bottom + 10])
 	g("67384e", "211532", [x - 4, y - 6, x + w + 9, y - 6, x + w + 9, bottom, x - 4, bottom], 0)
@@ -358,10 +411,11 @@ func _storefront() -> void:
 	box("345763", 0, 576, 470, 5)
 	box("6c898a", 0, 577, 470, 1.15)
 	box("100c25", 0, 581, 470, 9)
-	for i in 22:
-		var x := 10. + 21. * i
-		box("6e4b42", x, 582, 7., 3.)
-		box("f9c369", x + 1, 582, 4.5, 1.8)
+	for i in BULBS:
+		var x := BULB.x - 3.25 + SPACING * i
+		var lit := shop_lit(_circuit(i))
+		box("6e4b42" if lit else "252036", x, BULB.y - .9, 7., 3.)
+		box("f9c369" if lit else "434364", x + 1, BULB.y - .9, 4.5, 1.8)
 	# Fan-shaped gilt ornaments and stamped Deco chevrons.
 	for x in [40., 147., 257., 378., 442.]:
 		for n in [-1., 1.]:
@@ -485,14 +539,6 @@ func _shop_window(i: int) -> void:
 
 # Bent glass tubes, traced once in sign space. Each line has a ceramic
 # bed carrying the unlit silhouette, a gas halo and an incandescent core.
-const TUBES := [
-	[0, 0, 0, 29, 11, 29, 17, 23, 17, 6, 11, 0, 0, 0],
-	[0, 29, 0, 0, 12, 0, 17, 5, 17, 11, 12, 16, 3, 16],
-	[9, 16, 18, 29],
-	[0, 0, 0, 24, 5, 29, 12, 29, 17, 24, 17, 0],
-	[17, 6, 12, 0, 5, 0, 0, 5, 0, 24, 5, 29, 17, 29, 17, 16, 10, 16],
-	[17, 3, 13, 0, 5, 0, 0, 5, 0, 10, 5, 14, 13, 15, 17, 19, 17, 24, 12, 29, 4, 29, 0, 26]
-]
 
 
 func _sign() -> void:

@@ -71,8 +71,7 @@ func furnish(address: int, style: String, who: String) -> void:
 	motif = style
 	role = who
 	size = SIZE
-	# The shared clipping shader follows both sloping sills. Godot's
-	# Control scissor is aligned to the viewport and would cut off corners.
+	# Guest and dressing layers share the exact edges of the opening.
 	_mask.shader = Mask
 	# Stage illumination by address rather than guest identity. A change of
 	# tenant never reveals the target by switching a window on.
@@ -343,7 +342,9 @@ func _tenant(t: float) -> void:
 		else:
 			action = "duck"
 			phase = _cover(_now)
-		open *= 1. - smoothstep(.2, 1., fright) * (1. - smoothstep(_safe_at, _safe_at + RECOVERY, _now))
+		open *= (
+			1. - smoothstep(.2, 1., fright) * (1. - smoothstep(_safe_at, _safe_at + RECOVERY, _now))
+		)
 	guest.position = Vector2(x, FLOOR_LINE)
 	_heading = side
 	guest.present(t, action, phase, _edge(), side)
@@ -419,7 +420,7 @@ func strike(point: Vector2) -> String:
 		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
-	elif not broken and prop.distance_to(interior.fixture) < 11.:
+	elif not broken and interior.hits_lamp(prop):
 		broken = true
 		kind = "lamp"
 	elif prop.distance_to(interior.cage) < 11.:

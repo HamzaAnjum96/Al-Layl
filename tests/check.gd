@@ -49,6 +49,7 @@ func run() -> void:
 	test_repeat_fire()
 	test_rail_signal()
 	test_reaction_hits()
+	test_umbrella()
 	game.sound.mute(true)
 	game.queue_free()
 	for frame in 6:
@@ -1206,3 +1207,36 @@ func test_reaction_hits() -> void:
 	pavement.present(3.7, true, 0.)
 	pavement.strike(pavement.chest(1))
 	check(pavement.people[1].hit_at == 3.62, "A street hit cannot rewind a fall")
+
+
+func test_umbrella() -> void:
+	game.reset()
+	var city = game.stage
+	var walk = city.sidewalk
+	var lady = walk.people[walk.Cuts.LADY]
+	var held: Vector2 = walk.prop(walk.Cuts.LADY)
+	shoot(walk.transform * held, "metal")
+	city.advance(1.)
+	game.refresh()
+	var flying: Vector2 = walk.prop(walk.Cuts.LADY)
+	game.pause(true)
+	tick(3)
+	check(walk.prop(walk.Cuts.LADY) == flying, "Pause holds the umbrella in flight")
+	game.pause(false)
+	var release: float = lady.released
+	check(
+		walk.strike(flying) == "metal" and lady.released == release,
+		"A second hit leaves the umbrella in flight"
+	)
+	city.advance(4.)
+	game.refresh()
+	# A phone can show up to 300 more points on the left. Allow room
+	# for the reflection displaced by the height above the pavement.
+	var west: float = game.MID.x - .5 * game.MAX_WIDTH
+	var pose: Transform2D = walk.transform * lady.bones[walk.Cuts.OBJECT]
+	var right := -INF
+	for pt in pose * lady.art.vertices[walk.Cuts.OBJECT]:
+		right = maxf(right, pt.x)
+	check(right + 32. < west, "The umbrella and its reflection clear the widest screen")
+	game.reset()
+	check(walk.prop(walk.Cuts.LADY) == held, "Retry restores the umbrella to its owner")

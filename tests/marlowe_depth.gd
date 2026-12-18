@@ -37,18 +37,30 @@ func verify(tests) -> void:
 
 
 func _elevations() -> void:
-	# Check both walls independently of the fitted 3×3 matrices. In a
-	# pinhole view, the projected distance along a course is weighted by
-	# inverse column height. Equal spacing inside a trapezoid must fail.
-	suite.check(P.p(0, -21).distance_to(Vector2(415., 57.)) < .01, "River cornice")
-	suite.check(P.p(900, -21).distance_to(Vector2(1228., -57.4233)) < .01, "Corner cornice")
-	suite.check(absf(P.depth(P.p(0, 450)) - .2) < .01, "River end depth")
+	# Check both elevations independently. Front bays stay equally
+	# spaced. Only the alley wall converges with distance.
+	suite.check(P.p(0, -21).distance_to(Vector2(415., 22.95)) < .01, "River cornice")
+	suite.check(P.p(900, -21).distance_to(Vector2(1279., 22.95)) < .01, "Corner cornice")
+	suite.check(absf(P.depth(P.p(0, 450)) + .2) < .01, "River end depth")
 	suite.check(absf(P.depth(P.p(900, 450)) + .2) < .01, "Corner depth")
 	suite.check(absf(P.depth(P.p(1222, 450)) - .05) < .01, "Return depth")
 	suite.check(
 		absf(P.depth(Vector2(900, 752)) - P.depth(Vector2(900, 824)) - 1.) < .01,
 		"Ground gains one depth unit per 72 px"
 	)
+	for row in P.FLOORS:
+		var origin := P.point(P.opening(row * P.COLUMNS))
+		for col in P.COLUMNS:
+			var loc := P.opening(row * P.COLUMNS + col)
+			var start := P.point(loc)
+			suite.check(
+				start.distance_to(origin + Vector2(134.4 * col, 0.)) < .01,
+				"Level row at bay %d" % col
+			)
+			suite.check(
+				(P.point(loc + P.APERTURE) - start).distance_to(Vector2(76.8, 96.6)) < .01,
+				"Uniform aperture at bay %d" % col
+			)
 	for wall in [Vector2(0, 900), Vector2(900, 1222)]:
 		var left := P.p(wall.x, -21.)
 		var right := P.p(wall.y, -21.)
@@ -154,8 +166,7 @@ func _impacts() -> void:
 		var glass: Rect2 = stage.hotel.side_glass(pane)
 		var edge := P.point(glass.get_center().lerp(glass.end, .995))
 		if pane == 6:
-			# A slight pan can move the lower corner just past the top of
-			# the deck. Check the actual rail plane separately from the glass.
+			# Check the rail crossing independently of the clear glass above it.
 			var rail: Vector2 = stage.street.viaduct.position + Vector2(edge.x, 499.)
 			suite.check(stage._trigger(rail) == "metal", "Steel over return")
 		if pane in [10, 11]:
@@ -171,7 +182,7 @@ func _impacts() -> void:
 		suite.check(hit == "glass", "Return glass %s at %s" % [pane, stage.drift])
 	for entry in [[0, "fixture", "lamp"], [0, "poster", "wood"], [6, "cage", "metal"]]:
 		var room = stage.rooms[entry[0]]
-		var radius := 9.8 if entry[1] == "poster" else 10.8
+		var radius: float = {"fixture": 6.6, "poster": 9.8, "cage": 10.8}[entry[1]]
 		var local: Vector2 = (
 			room.interior.get(entry[1]) + room.interior.offset + Vector2.DOWN * radius
 		)

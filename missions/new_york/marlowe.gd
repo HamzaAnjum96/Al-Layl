@@ -40,7 +40,7 @@ func _ready() -> void:
 	shower.speed = .74
 	shower.ripples = 0
 	shower.mist_centers = PackedVector2Array(
-		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(1222, 758)]
+		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(P.CORNER.x, 758)]
 	)
 	for layer in [
 		skyline,
@@ -190,8 +190,9 @@ func _background_hit(at: Vector2) -> String:
 	material = alley.strike_background(at)
 	if material != "":
 		return material
-	if skyline.switch_off(at):
-		return "window"
+	material = skyline.strike(at)
+	if material != "":
+		return material
 	return "air"
 
 

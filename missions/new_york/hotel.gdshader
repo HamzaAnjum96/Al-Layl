@@ -104,7 +104,9 @@ vec3 window_return(vec2 p, vec3 ink) {
              *smoothstep(-46.,-18.,d.y)*(1.-smoothstep(44.,46.,d.y));
  float sill = (1.-smoothstep(40.,49.,abs(d.x)))*(1.-smoothstep(.45,3.,abs(d.y-47.)));
  vec3 warmth=lamps[int(cell.x)+6*int(cell.y)].rgb;
- ink+=warmth*(.28*jamb+.31*sill);
+ float recess = (1.-smoothstep(2.,10.,abs(d.x+42.))) *
+                smoothstep(-42.,25.,d.y)*(1.-smoothstep(44.,49.,d.y));
+ ink+=warmth*(.39*jamb+.35*sill+.18*recess);
  float wet = smoothstep(.61,.96,sin(p.x*.083-p.y*.87+clock*1.8));
  return ink+vec3(.08,.15,.24)*sill*wet;
 }
@@ -113,7 +115,7 @@ vec3 window_return(vec2 p, vec3 ink) {
 // a slight delay across the building. The brass cup stays at y = 115.
 vec3 flame(vec2 off, float seed, vec3 ink, float aa) {
  float gust = sin(clock*4.7+seed)+.44*sin(clock*9.1-seed);
- float h = clamp(-off.y/(11.1+gust*.37),0.,1.);
+ float h = clamp(-off.y/(10.18+gust*.27),0.,1.);
  float lean = h*h*(1.2*gust-.7)+.72*sin(h*5.);
  float x = abs(off.x-lean);
  float w = min(2.+5.5*h,4.3*(1.-h));
@@ -123,8 +125,59 @@ vec3 flame(vec2 off, float seed, vec3 ink, float aa) {
  return mix(ink,fire,mask);
 }
 
+// Light from the river hits the west edges of the masonry. Separate
+// that grazing light from the room and lamp contributions underneath.
+vec3 relief_light(vec2 p, vec3 ink, float value) {
+ float h = mod(p.y,142.);
+ float bay = mod(p.x-30.,140.)-70.;
+ float edge = abs(bay);
+ float web = 70.-edge;
+ float moon = 1.-smoothstep(76.,843.,p.x);
+ float pier = 1.-smoothstep(14.,19.,web);
+ // Project the escape onto the masonry, including the shadow of each
+ // railing upright. The steps stop at the landing on the lowest floor.
+ float shadow = 0.;
+ if (p.x<186. && p.y>8.) {
+  float bend = 2.1*pier;
+  vec2 iron=vec2(p.x+12.-(449.-p.y)*.078-bend,p.y+9.-p.x*.19-bend);
+  float run=mod(iron.y,142.);
+  float reach=1.-smoothstep(112.,149.,iron.x);
+  float step_x=iron.x+run*.512;
+  float bar=1.-smoothstep(1.6,3.6,abs(mod(iron.x,9.)-4.5));
+  float fence=smoothstep(99.,103.,run)*(1.-smoothstep(126.,134.,run));
+  float deck=smoothstep(125.,130.,run)*(1.-smoothstep(137.,141.,run));
+  float stair=(1.-smoothstep(16.,20.,abs(step_x-96.)))*
+              (1.-smoothstep(2.6,4.5,abs(mod(run,9.5)-5.)));
+  shadow = reach*max(deck, max(.53*fence*bar,.83*stair));
+ }
+ // The east wall catches a deep triangular shadow from across the
+ // alley. Light from the rooms falls over it on the inner stone stops.
+ float cross_street = smoothstep(829.,859.,p.x+p.y*.53);
+ float ledge = (1.-smoothstep(5.,26.,h))*(.29+.71*(1.-pier));
+ float jamb = smoothstep(46.,49.,bay)*(1.-smoothstep(53.,62.,bay));
+ float pocket = (1.-smoothstep(38.,48.,edge))*smoothstep(24.,30.,h)*(1.-smoothstep(38.,53.,h));
+ float cast = max(pocket*.68,max(.53*ledge,.72*shadow));
+ ink *= 1.-vec3(.74,.71,.54)*cast;
+ ink *= mix(vec3(1.),vec3(.56,.66,.91),cross_street);
+ ink *= 1.-.48*jamb*smoothstep(40.,66.,h);
+ // A low blue moon and a narrower moving searchlight catch the
+ // rain-polished corners. Keep the face in the half-tone.
+ float lip=1.-smoothstep(.65,3.,abs(bay-54.));
+ float coping=1.-smoothstep(.7,2.2,abs(h-2.));
+ float top=smoothstep(12.,32.,h)*(1.-smoothstep(28.,43.,h));
+ float wash=(.19+.81*moon)*(1.-.91*cast);
+ float wave=1.-smoothstep(15.,90.,abs(avenue.x-hand+.25*(avenue.y-450.)));
+ float gloss=(.42*coping+.71*lip+.48*top+.43*max(0.,bay*.017)*pier);
+ float sheen=(.18+.86*value)*wash*(.27+.58*gloss)+wave*(.16+.53*gloss)*value;
+ ink+=vec3(.129,.296,.61)*sheen;
+ // Behind each lamp the bronze backplate is sheltered from the sky.
+ float bronze=(1.-smoothstep(6.,14.,web))*smoothstep(41.,73.,h)*(1.-smoothstep(107.,136.,h));
+ return ink*(1.-bronze*.39);
+}
+
 vec3 ashlar(vec2 p, vec3 ink, float footprint) {
  float v = dot(ink,vec3(.28,.46,.26));
+ ink=relief_light(p,ink,v);
  float bounce = .24 + .85*smoothstep(.03,.56,v);
  float grain = .5+.5*sin(p.x*.044+2.1*sin(.062*p.y)+1.2*sin(p.x*.14-.02*p.y));
  float varied = .5+.5*sin(.021*p.y-.041*p.x+sin(.071*p.x+grain));
@@ -148,9 +201,11 @@ vec3 ashlar(vec2 p, vec3 ink, float footprint) {
   float dx = abs(off.x);
   int bulb = 5+int(bay.x)+5*int(bay.y);
   float drive = alive(bulb);
-  vec2 q = (off+vec2(0.,5.))*vec2(.09,.071);
+  vec2 q = (off+vec2(0.,5.))*vec2(.09,.081);
   float back = (1.-smoothstep(14.,23.,dx))/(1.+dot(q,q));
-  ink+=vec3(1.,.33,.08)*back*drive*(.15+.26*bounce)*(1.-ink);
+  float flicker=.985+.035*sin(7.1*clock+2.73*float(bulb))+.05*sin(4.3*clock+float(bulb));
+  float cheek=(1.-smoothstep(1.,5.,abs(dx-11.)))*smoothstep(-41.,-12.,off.y);
+  ink+=vec3(1.,.36,.083)*back*drive*(.153+.239*bounce+cheek*.21)*flicker*(1.-ink);
   if (drive>.5 && dx<6. && off.y<0. && off.y>-13.)
    ink=flame(off,float(bulb)*.73,ink,max(.18,.56*footprint));
  }

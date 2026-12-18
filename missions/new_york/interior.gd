@@ -64,6 +64,10 @@ const DARK := Color("090a15")
 const BONE := Color("fff3be")
 const KEY := Color("f5b657")
 const PLACE := Vector2(91, 32)
+const BANK_SCALE := Vector2(.58, .53)
+const DROP_RADIUS := 3.8
+const ORB_RADIUS := 10.
+const MIRROR_RADIUS := 4.5
 var fixture := Vector2.ZERO
 var poster := Vector2.INF
 var cage := Vector2.INF
@@ -75,6 +79,8 @@ var _index := 0
 var _motif := ""
 var _set := STUDY
 var _kind := BANK
+var _housing: Array = []
+var _diffuser: Array = []
 var _shade := INK
 var _halo := BONE
 var _panel := INK
@@ -200,6 +206,59 @@ func _choose_fixture() -> void:
 func _lamp(kind: int, x: float, y: float) -> void:
 	_kind = kind
 	fixture = V(x, y)
+	# Use the same outline to paint and hit the lamp. A shot through
+	# the pool of light around the shade should only crack the glass.
+	_housing = []
+	_diffuser = []
+	match kind:
+		BANK:
+			_housing = [3, 62, 3, 55, 7, 51, 11, 50, 26, 50, 30, 51, 33, 55, 33, 62]
+		STANDARD:
+			_housing = [x - 9, y - 3, x - 3, y - 7, x + 1, y - 4, x + 10, y - 2, x - 2, y + 6]
+			_diffuser = [x - 2, y + 5, x + 9, y - 2, x + 9, y + 1, x, y + 7]
+		SHADE:
+			_housing = [x - 8, y - 10, x + 8, y - 10, x + 14, y + 10, x - 14, y + 10]
+		DROP:
+			_housing = [x - 12, y + 1, x - 6, y - 5, x + 6, y - 5, x + 12, y + 1]
+			_diffuser = [x - 13, y, x + 13, y, x + 8, y + 3, x - 7, y + 3]
+		SCREEN:
+			_housing = [
+				x - 12,
+				y - 9,
+				x + 5,
+				y - 9,
+				x + 8,
+				y - 6,
+				x + 8,
+				y + 6,
+				x + 5,
+				y + 9,
+				x - 12,
+				y + 9,
+				x - 15,
+				y + 6,
+				x - 15,
+				y - 6
+			]
+		SCONCE:
+			_housing = [x - 9, y - 13, x + 9, y - 13, x + 5, y + 10, x, y + 16, x - 5, y + 10]
+
+
+func hits_lamp(point: Vector2) -> bool:
+	var local := point - fixture
+	match _kind:
+		BANK:
+			point = fixture + local / BANK_SCALE
+		ORB:
+			return local.length_squared() <= ORB_RADIUS * ORB_RADIUS
+		DRESSING:
+			return local.length_squared() <= MIRROR_RADIUS * MIRROR_RADIUS
+		DROP:
+			if local.distance_squared_to(V(0, 2)) <= DROP_RADIUS * DROP_RADIUS:
+				return true
+	if Geometry2D.is_point_in_polygon(point, pts(_housing)):
+		return true
+	return not _diffuser.is_empty() and Geometry2D.is_point_in_polygon(point, pts(_diffuser))
 
 
 func break_poster() -> void:
@@ -421,17 +480,17 @@ func _fixture() -> void:
 			dot(_panel, base - 4. * sign_x, y - 7, 2.6)
 			dot(_panel, x - 3. * sign_x, y - 4, 3.)
 			p(INK, [base - 6, 73, base - 2, 70, base + 3, 70, base + 7, 73])
-			p(_panel, [x - 9, y - 3, x - 3, y - 7, x + 1, y - 4, x + 10, y - 2, x - 2, y + 6])
+			p(_panel, _housing)
 			if not _broken:
 				dot(BONE, x, y + 1, 3.)
-				p(_halo, [x - 2, y + 5, x + 9, y - 2, x + 9, y + 1, x, y + 7])
+				p(_halo, _diffuser)
 		SHADE:
 			box(_panel, x - 1.4, y, 2.8, 82. - y)
 			box(KEY, x - .9, y, 1., 80. - y)
 			box(_panel, x - 9, 81, 18, 2.)
 			dot(_panel, x, y + 14., 3.)
 			if not _broken:
-				p(_panel, [x - 8, y - 10, x + 8, y - 10, x + 14, y + 10, x - 14, y + 10])
+				p(_panel, _housing)
 				g(spill, _halo, [x - 7, y - 9, x + 7, y - 9, x + 12, y + 8, x - 12, y + 8])
 				p(BONE, [x - 3, y - 8, x + 3, y - 8, x + 6, y + 8, x - 5, y + 8])
 				# Silk pleating and tassels around the floor lamp.
@@ -448,16 +507,16 @@ func _fixture() -> void:
 		DROP:
 			box(INK, x - .8, 0, 1.6, y - 4.)
 			box(_panel, x - 3, y - 8., 6, 6)
-			p(INK, [x - 12, y + 1, x - 6, y - 5, x + 6, y - 5, x + 12, y + 1])
+			p(INK, _housing)
 			if not _broken:
-				dot(BONE, x, y + 2, 3.8)
-				p(_halo, [x - 13, y, x + 13, y, x + 8, y + 3, x - 7, y + 3])
+				dot(BONE, x, y + 2, DROP_RADIUS)
+				p(_halo, _diffuser)
 				l(KEY, [x - 11, y - 1, x + 11, y - 1], .84)
 		ORB:
 			box(_panel, x - .8, 0, 1.6, y - 5.)
 			p(INK, [x - 6, y - 8, x, y - 13, x + 6, y - 8])
 			if not _broken:
-				dot(_shade, x, y, 10.)
+				dot(_shade, x, y, ORB_RADIUS)
 				dot(_halo, x, y, 9.2)
 				dot(BONE, x - 1., y + 1., 7.1)
 				# Two brass bands on the opaline pendant.
@@ -488,29 +547,7 @@ func _fixture() -> void:
 			box(_shade, x - 17, y - 11, 34, 22)
 			box(DARK, x - 16, y - 10, 25, 20)
 			if not _broken:
-				g(
-					_halo,
-					spill,
-					[
-						x - 12,
-						y - 9,
-						x + 5,
-						y - 9,
-						x + 8,
-						y - 6,
-						x + 8,
-						y + 6,
-						x + 5,
-						y + 9,
-						x - 12,
-						y + 9,
-						x - 15,
-						y + 6,
-						x - 15,
-						y - 6
-					],
-					0
-				)
+				g(_halo, spill, _housing, 0)
 				p(Color(BONE, .48), [x - 14, y + 3, x - 8, y - 8, x - 4, y - 8, x - 12, y + 8])
 				for i in 5:
 					box(Color(INK, .18), x - 14, y - 7 + i * 3, 21, .54)
@@ -523,9 +560,9 @@ func _fixture() -> void:
 			# Main bulb of the wall mirror.
 			box(INK, x - 8, y - 4, 16, 3)
 			if not _broken:
-				dot(BONE, x, y, 4.5)
+				dot(BONE, x, y, MIRROR_RADIUS)
 		SCONCE:
-			p(INK, [x - 9, y - 13, x + 9, y - 13, x + 5, y + 10, x, y + 16, x - 5, y + 10])
+			p(INK, _housing)
 			if not _broken:
 				g(BONE, spill, [x - 8, y - 12, x + 8, y - 12, x + 4, y + 8, x - 4, y + 8])
 				p(BONE, [x - 2, y - 12, x + 2, y - 12, x + 1, y + 9, x - 1, y + 9])
@@ -566,8 +603,7 @@ func _bank() -> void:
 	dot(INK, 18, 71, 2.4)
 	dot(KEY, 17.4, 70.4, .82)
 	# Keep a jewel of green centred on the same interactive point.
-	var shade := Vector2(.58, .53)
-	place(fixture * (Vector2.ONE - shade), 0., shade)
+	place(fixture * (Vector2.ONE - BANK_SCALE), 0., BANK_SCALE)
 	l(INK, [5, 58, 5, 64, 11, 67, 18, 68, 25, 67, 31, 64, 31, 58], 1.7)
 	l(KEY, [5.35, 59, 5.35, 63.7, 11, 66.6, 18, 67.6, 25, 66.6, 30.65, 63.7, 30.65, 59], .58)
 	if _broken:
@@ -575,7 +611,7 @@ func _bank() -> void:
 		return
 	glow(fixture, 22., "ffd66270", .69)
 	# A blown-glass bevel, a broad reflection and two thin glints.
-	p(INK, [3, 62, 3, 55, 7, 51, 11, 50, 26, 50, 30, 51, 33, 55, 33, 62])
+	p(INK, _housing)
 	g("007044", "00fa7b", [4, 61, 4, 55, 8, 52, 11, 51, 26, 51, 29, 52, 32, 55, 32, 61])
 	p("00a649", [4, 56, 8, 52, 13, 51, 27, 51, 31, 54, 19, 53, 9, 54])
 	p("05eb64", [4, 57, 8, 53, 13, 52, 23, 52, 11, 54, 6, 58])

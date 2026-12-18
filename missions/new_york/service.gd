@@ -2,7 +2,7 @@ extends "res://src/ink.gd"
 ## The power bank is mounted in the right-hand alley. Its two tanks
 ## share one circuit. The switchboard remains on a separate line.
 const BOX := Vector2(1360, 704)
-const BELL := Vector2(1190, 700)
+const BELL := Vector2(1239, 700)
 const LINE := 2
 # The cables, link and sill all use the first tank's local coordinates.
 const LINK := Rect2(13, -14, 11, 32)

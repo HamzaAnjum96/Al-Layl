@@ -77,6 +77,134 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 			_tints.append(paint(c))
 
 
+# The skyline profile is also the hit boundary. Two shallow setbacks
+# expose the crown over the middle pair of rooms.
+const PARAPET := [
+	0,
+	-21,
+	36,
+	-21,
+	36,
+	-25,
+	162,
+	-25,
+	162,
+	-21,
+	290,
+	-21,
+	290,
+	-28,
+	351,
+	-28,
+	351,
+	-33,
+	408,
+	-33,
+	408,
+	-39,
+	492,
+	-39,
+	492,
+	-33,
+	549,
+	-33,
+	549,
+	-28,
+	610,
+	-28,
+	610,
+	-21,
+	738,
+	-21,
+	738,
+	-25,
+	864,
+	-25,
+	864,
+	-21,
+	900,
+	-21
+]
+
+
+func _cornice() -> void:
+	# Rain-darkened copper coping. The lip, stepped frieze and soffit
+	# project successively further toward the viewer.
+	var outline := PARAPET.duplicate()
+	outline.append_array([900, -3, 0, -3])
+	g("64516c", "17152f", outline)
+	l("af98a8", PARAPET, 1.65)
+	for z in [36., 738.]:
+		box("39243d", z, -22., 126., 11.)
+		for j in 8:
+			var x: float = z + 7. + j * 15.
+			g("795263", "38263e", [x, -21, x + 11, -21, x + 8, -14, x + 2, -14])
+			box("907582", x, -21, 11., 1.)
+	for i in 2:
+		var d := -1. if i == 0 else 1.
+		var end := 450. + d * 157.
+		# Projecting wings of the centre block have deeper bed joints.
+		p(
+			"150e29",
+			[
+				450,
+				-35,
+				450 + d * 40,
+				-35,
+				450 + d * 40,
+				-29,
+				450 + d * 95,
+				-29,
+				450 + d * 95,
+				-24,
+				end,
+				-24,
+				end,
+				-12,
+				450,
+				-12
+			]
+		)
+		for j in 5:
+			var a := 450. + d * (38. + j * 23.)
+			var y := -25. if j < 2 else -21.
+			g("836072", "362d4b", [a, y, a + 21 * d, y, a + 19 * d, -13, a + 2 * d, -13])
+			box("b19489", minf(a, a + 21 * d), y, 21., .71)
+	# A brass sunrise repeats the fans on the marquee, seen from below.
+	for i in range(-4, 5):
+		var angle := .282 * i
+		var at := V(450., -13.)
+		var outer := at + V(33. * sin(angle), -19. * cos(angle))
+		var core := at + V(7. * sin(angle), -4. * cos(angle))
+		p(
+			"b5774f",
+			[
+				core.x - 1.,
+				core.y,
+				outer.x - 2.1,
+				outer.y,
+				outer.x + 2.1,
+				outer.y,
+				core.x + 1,
+				core.y
+			]
+		)
+		l("f5c488", [outer.x - 1.8, outer.y, core.x, core.y], .9)
+	for a in [0., 290., 610.]:
+		var w := 320. if a == 290. else 290.
+		var y := -14. if a == 290. else -10.
+		var c := "816272" if a == 290. else "644757"
+		g(c, "2f2039", [a, y, a + w, y, a + w, -2, a, -2])
+		box("9b878f", a, y, w, 1.23)
+		box("191027", a, -3, w, 5.)
+	# Deep dentils cut up the reflection in the underside of the eave.
+	for i in 45:
+		var u := i * 20. + 4.
+		g("482e45", "1b112c", [u, -2, u + 12, -2, u + 10, 4, u + 2, 4])
+		box("574357", u, -2, 12., 1.)
+	_flush()
+
+
 func _wall() -> void:
 	# Two continuous elevations. The shader lays their courses in local
 	# units and filters the mortar as it recedes towards the water.
@@ -86,10 +214,11 @@ func _wall() -> void:
 			g("4f2c42", "633040", [end, -21, end + w, -21, end + w, 434, end, 434])
 		else:
 			g("3e213f", "331b36", [end, -21, end + w, -21, end + w, 670, end, 670])
+	_submit(BRICK)
 	for row in P.FLOORS:
 		for col in 5:
 			_pier_stone(170. + col * 140., 142. * row)
-	_submit(BRICK)
+	_submit(RUSTICATED)
 	for end in [0., 900.]:
 		var w := 900. if end == 0 else 322.
 		for i in 4:
@@ -102,13 +231,14 @@ func _wall() -> void:
 		box("685770", end, -13, w, 3.)
 		box("95829c", end, -13, w, 1.)
 		box("4e3f61", end, -5, w, 2.)
+	_cornice()
 	for i in 3:
 		var b := 142. * i
 		for col in P.COLUMNS:
 			var pane := P.opening(i * P.COLUMNS + col)
 			_opening(pane.x + P.APERTURE.x * .5, pane.y)
 		for j in 5:
-			_pier(170. + j * 140., b, 5 + i * 5 + j)
+			_pilaster(170. + j * 140., b, 5 + i * 5 + j)
 		_west_corner(21., b)
 	_flush()
 	# Give the projecting stone trim the same fine grain as the corner.
@@ -314,14 +444,12 @@ func _side_stone(i: int) -> void:
 
 
 func _side_lift(at: Vector2, run: float) -> float:
-	# Lines perpendicular to the return share the front vanishing point.
-	# Solve for the height at the mouth of this reveal in side-wall units.
+	# A line normal to the alley wall lies parallel to the camera.
+	# Preserve its screen height even on a foreshortened side reveal.
 	var back := P.point(at)
 	var lip := P.p(at.x + run, at.y)
 	var scale_y := P.p(at.x + run, at.y + 1.).y - lip.y
-	var vanishing := Vector2(P.FRONT.x.x, P.FRONT.x.y) / P.FRONT.x.z
-	var slope := (back.y - vanishing.y) / (back.x - vanishing.x)
-	return (lip.y - back.y - slope * (lip.x - back.x)) / scale_y
+	return (lip.y - back.y) / scale_y
 
 
 func _side_reveal(r: Rect2, depth: float, lamp: bool) -> void:
@@ -586,9 +714,9 @@ func _opening(x: float, y: float) -> void:
 	# The window sits roughly a foot behind the brick. Looking up from the
 	# street, we see the left return and the underside of the lintel. Use
 	# the same receding direction as the side elevation at this height.
-	var lip := x - 50.
+	var lip := x - 49.
 	var back := x - 41.
-	var right := x + 43.
+	var right := x + 46.
 	var bottom := y + 92.
 	var rise := _rise_at(y)
 	var top := y - rise * .67
@@ -612,19 +740,22 @@ func _opening(x: float, y: float) -> void:
 	g("634154", "311b38", [lip - 2., top, lip + 1., top, lip + 1., bottom, lip - 2., bottom])
 	# Broad angled masonry. Mortar joints run into the opening and become
 	# less steep near the street. The room's light tints its inner edge.
-	g("28182f", "0c081d", [lip, top, back, y, back, bottom, lip, bottom - 1.], 0)
+	g("694554", "180d25", [lip, top, back, y, back, bottom, lip, bottom - 1.], 0)
+	l("855568", [lip, top, lip, bottom - 1.], 1.39)
 	g("171024e6", "17092200", [lip, top, back, y, back, y + 31, lip, y + 14])
 	for i in range(1, 5):
 		var z: float = y - 1. + (bottom - y) * .2 * i
 		var dy := rise * (670. - z) / (670. - y)
 		l("0e091a", [lip, z - dy, back, z], 1.27)
+		l("8a536b", [lip + .3, z - dy + 1.2, back - 1., z + .3], .71)
 	# Overhead stone, iron retaining strip and the lacquered inner stop.
 	g("0c081c", "211127", [lip, top, right, top, right, y, back, y])
 	p("130a22", [back - 2.5, y - 3., right, y - 3., right, bottom, back - 2.5, bottom])
 	l("26142a", [back - 2.5, bottom, back - 2.5, y - 3., right, y - 3.], 1.05)
 	box("17102a", back - 1.67, y - 1.5, 1.78, bottom - y + 1.5)
 	box("28162d", x + 41.75, y - 2., 1.28, bottom - y + 2.)
-	box("201027", x + 43., top, 2.6, bottom - top)
+	g("251127", "5b3446", [x + 43, y, right, top, right, bottom, x + 43, bottom], 0)
+	l("28142d", [right, top, right, bottom], 1.76)
 	box("0d081d", back + .3, y - .86, 82., 1.13)
 
 
@@ -649,7 +780,19 @@ func _lintel(x: float, y: float, rise: float) -> void:
 	g("995c66", "612736", [x - 11, y - 17, x + 11, y - 17, x + 7, y + 1, x - 7, y + 1])
 	p("e0a296", [x - 11, y - 17, x - 8, y - 15, x - 6, y, x - 7, y + 1])
 	p("2d173181", [x + 8, y - 15, x + 11, y - 17, x + 7, y + 1, x + 5, y])
-	box("ffb899", x - 11, y - 17, 22, .97)
+	box("d28f80", x - 11, y - 17, 22, .97)
+	for side in DIRS:
+		# The joint between voussoirs follows the pitch of the fan.
+		p(
+			"27162d",
+			[x + 29 * side, y, x + 31 * side, y, x + 36 * side, y - 11, x + 34 * side, y - 11]
+		)
+		l("a77170", [x + 30 * side, y - .8, x + 35 * side, y - 11], .8)
+		l("935e65", [x + 24 * side, y - 10, x + 50 * side, y - 10], 1.37)
+	g("35172c", "643045", [x - 8, y - 14, x + 8, y - 14, x + 5, y - 1, x - 5, y - 1])
+	p("a7665c", [x - 5, y - 11, x, y - 14, x + 5, y - 11, x, y - 2])
+	p("dea488", [x - 5, y - 11, x, y - 14, x, y - 3])
+	l("c69983", [x - 10, y - 16, x - 7, y], 1.1)
 
 
 func _sill(x: float, b: float, rise: float) -> void:
@@ -669,9 +812,66 @@ func _sill(x: float, b: float, rise: float) -> void:
 
 
 func _pier_stone(x: float, b: float) -> void:
-	p("170e24af", [x - 18, b + 6, x + 18, b + 6, x + 18, b + 141, x - 26, b + 141])
-	g("583049", "815266", [x - 13, b + 6, x + 12, b + 6, x + 12, b + 139, x - 13, b + 139], 0)
-	box("46263c", x + 10, b + 7, 4, 130)
+	# Fluted piers stand in front of the infill. Shadows fall across the
+	# brick on the lee side, never across the playable glass.
+	var low := b + 140.
+	var top := b + 5.
+	var proud := absf(x - 450.) == 140.
+	var w := 18. if proud else 14.
+	p("0a071da6", [x - w, top, x + w, top, x + 27, top + 21, x + 27, low, x - w, low])
+	g("0e091d00", "0b071cc5", [x - w - 7, top, x - w, top, x - w, low, x - w - 7, low], 0)
+	g("522c44", "835469", [x - w, top, x + w, top, x + w, low, x - w, low], 0)
+	p("26152d", [x + w - 3, top, x + w, top, x + w + 3, top + 7, x + w + 3, low, x + w - 3, low])
+	l("8d625e", [x - w, top + 6, x - w, low], 1.14)
+
+
+func _pilaster(x: float, b: float, idx: int) -> void:
+	var proud := absf(x - 450.) == 140.
+	var w := 18. if proud else 14.
+	var rim := "915a54" if proud else "684659"
+	for d in DIRS:
+		var a: float = x + d * (w - 5.)
+		g("130d27", "502736", [a - 2, b + 29, a + 2, b + 29, a + 2, b + 113, a - 2, b + 113], 0)
+		l(rim, [a - 1., b + 32, a - 1., b + 105], .7)
+		# Block joints line up on the face and die into the fluting.
+		for j in 4:
+			var y := b + 39. + j * 19.4
+			l("25152c", [x + d * 4, y, x + d * (w - 2), y], 1.25)
+			l("9d6861", [x + d * 5, y + 1.1, x + d * (w - 2), y + 1.1], .55)
+	for k in 2:
+		var y := b + 8. + k * 4.
+		var r := w - 2. * k + 2.
+		box("130c21", x - r, y, 2. * r, 5.)
+		g("624153", "433044", [x - r, y, x + r, y, x + r - 2, y + 3, x - r + 2, y + 3])
+		l(rim, [x - r, y, x + r, y], 1.)
+	# The plated back of each lamp is slightly proud of the stone.
+	g("110e23", "522539", [x - 6, b + 73, x + 6, b + 73, x + 9, b + 117, x - 9, b + 117])
+	_pier(x, b, idx)
+	# Bevels on the carved brackets pick up the neighbouring flame.
+	var hot := _active(idx)
+	for i in 3:
+		var a := x - 8. - i * 4.
+		var y := b + 116. + i * 9.
+		p("382038", [a - 2, y, a, y + 1, a, y + 5, a - 2, y + 7])
+		l("d98855" if hot else "715469", [a, y + 1, x + 6. + 4 * i, y + 1], 1.2)
+		g(
+			"492438",
+			"1f1429",
+			[x + 5 + 4 * i, y + 1, x + 10 + 4 * i, y, x + 10 + 4 * i, y + 7, x + 5 + 4 * i, y + 6]
+		)
+	if proud:
+		# Paired ribbed bronze finials frame the centre bays.
+		for d in DIRS:
+			var a: float = x + 7. * d
+			g(
+				"a48464",
+				"443044",
+				[a - 2, b + 14, a + 2, b + 14, a + 1, b + 31, a, b + 36, a - 1, b + 31]
+			)
+			l("f7bf906b", [a - 1, b + 15, a, b + 30], .68)
+	p("243049", [x - 5, b + 42, x + 5, b + 42, x, b + 50])
+	l("deb47b", [x - 4, b + 41, x, b + 45, x + 4, b + 41], 1.02)
+	l("825444", [x - 2, b + 66, x - 2, b + 87], .69)
 
 
 func _pier(x: float, b: float, index: int) -> void:
@@ -720,8 +920,8 @@ func _pier(x: float, b: float, index: int) -> void:
 	# the cup and plinth but loses both layers of light in the rain.
 	y = b + 115.
 	if on:
-		glow(V(x, y - 5), 27., "ff6b1747", 1.46)
-		glow(V(x, y - 4), 11., "ffd48761")
+		glow(V(x, y - 5), 27., "ff6b1737", 1.46)
+		glow(V(x, y - 4), 11., "ffd48752")
 	p("20112a", [x - 8, y, x + 8, y, x + 4, y + 4, x - 4, y + 4])
 	p("713440" if on else "42263c", [x - 7, y, x + 3, y, x - 1, y + 3, x - 4, y + 3])
 	box("ffae53" if on else "674052", x - 8, y - .5, 16, 1.35)

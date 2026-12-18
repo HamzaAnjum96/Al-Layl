@@ -2,6 +2,7 @@ extends "res://src/batch/plane.gd"
 ## Elevated line. The thin deck fits between the lowest guest rooms and
 ## the canopy. The pressed-steel haunches leave a clear arch at each end.
 const Ink = preload("res://src/ink.gd")
+const P := preload("res://missions/new_york/projection.gd")
 const TRACK := 493.
 const PIERS := [-165., 308., 1565., 1898.]
 const SIGNAL := Vector2(308., 452.)
@@ -192,8 +193,18 @@ func _traffic() -> void:
 		_live.l("bfa7a6", [-5, 3, 0, 5, 2, 3], .8)
 		_live.draw_set_transform(Vector2.ZERO)
 	if _power:
-		_live.g("c1754e00", "f2aa63a8", [547, 503, 794, 502, 794, 504, 547, 504], 0)
-		_live.g("f2aa63a8", "bf774900", [794, 502, 1022, 503, 1022, 504, 794, 504], 0)
+		_live.g(
+			"c1754e00",
+			"f2aa63a8",
+			[P.DOOR_X - 247, 503, P.DOOR_X, 502, P.DOOR_X, 504, P.DOOR_X - 247, 504],
+			0
+		)
+		_live.g(
+			"f2aa63a8",
+			"bf774900",
+			[P.DOOR_X, 502, P.DOOR_X + 228, 503, P.DOOR_X + 228, 504, P.DOOR_X, 504],
+			0
+		)
 	for hole in _marks:
 		_live.dot("b58569", hole.x, hole.y + .72, 1.94)
 		_live.dot("060516", hole.x, hole.y, 1.72)

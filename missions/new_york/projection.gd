@@ -1,30 +1,26 @@
 extends RefCounted
 ## The building is drawn on two elevations in architectural coordinates.
-## Horizontals above the observer's eye converge, jambs stay plumb.
+## The front is parallel to the film plane. Only the alley recedes.
 const WIDTH := 900.
 const COLUMNS := 6
 const FLOORS := 3
 const COUNT := COLUMNS * FLOORS
 const APERTURE := Vector2(80, 92)
-## Front and return are two pinhole views that share a plumb corner.
-## A column of height h at x has apparent height h / (1 + g*x).
-## Fit g from the relative sizes at the two ends, then solve X and Y
-## for the two pinned cornice points. The return uses x relative to WIDTH.
+## All six windows on a floor are at the same distance. Anchor the
+## front directly to the river corner and keep every sill level. The
+## return shares the corner and converges into the service alley.
 const RETURN := 322.
-const RIVER := Vector2(415., 78.)
-const CORNER := Vector2(1228., -32.7)
-const NEAR_SCALE := 1.1773
-const END_SCALE := NEAR_SCALE - .00138 * RETURN
-# The hotel ends inside the sixteen-nine gate. Its base steps up
-# towards the back of the alley, where it meets the far pavement.
+const RIVER := Vector2(415., 45.)
+const CORNER := Vector2(1279., 45.)
+const NEAR_SCALE := 1.05
+const END_SCALE := .64
 const END := Vector2(1385., 735. - 670. * END_SCALE)
-const FRONT_X := (CORNER / NEAR_SCALE - RIVER) / WIDTH
-const SIDE_X := (END / END_SCALE - CORNER / NEAR_SCALE) / RETURN
 const FRONT := Basis(
-	Vector3(FRONT_X.x, FRONT_X.y, (1. / NEAR_SCALE - 1.) / WIDTH),
-	Vector3.UP,
+	Vector3((CORNER.x - RIVER.x) / WIDTH, 0., 0.),
+	Vector3(0., NEAR_SCALE, 0.),
 	Vector3(RIVER.x, RIVER.y, 1.)
 )
+const SIDE_X := (END / END_SCALE - CORNER / NEAR_SCALE) / RETURN
 const SIDE := Basis(
 	Vector3(SIDE_X.x, SIDE_X.y, (1. / END_SCALE - 1. / NEAR_SCALE) / RETURN),
 	Vector3.UP,
@@ -34,17 +30,15 @@ const LENS := Vector2(7., 2.)
 const RECESS := .06
 const BUILDING_LINE := 752.
 const GROUND_STEP := 72.
-# For a plumb plane, reciprocal camera distance 1/W is affine in
-# projected x. Its derivative is -g / (a*d - g*c) for X=(a*x+c)/(g*x+d).
-# Calibrate the two stage flats to .40 and .25 stops of lens travel.
-const FRONT_Z := -FRONT.x.z / (FRONT.x.x * FRONT.z.z - FRONT.x.z * FRONT.z.x)
-const SIDE_Z := -SIDE.x.z / (SIDE.x.x * SIDE.z.z - SIDE.x.z * SIDE.z.x)
-const SLOPES := Vector2(-.4 * FRONT_Z / (NEAR_SCALE - 1.), .25 * SIDE_Z / (END_SCALE - NEAR_SCALE))
+# Parallax is constant along the front. On the return it follows
+# reciprocal distance, which is linear in projected x.
+const SLOPES := Vector2(0., .25 / (END.x - CORNER.x))
 const PIVOT := -.2
+const DOOR_X := (RIVER.x + CORNER.x) * .5
 
 
 static func bind(surface: ShaderMaterial) -> void:
-	# The shader include uses these exact coefficients, including the two
+	# The shader include uses these exact coefficients, including the
 	# slope changes at the corner and foot of the hotel.
 	surface.set_shader_parameter("lens", LENS)
 	surface.set_shader_parameter("elevation", Vector4(RIVER.x, CORNER.x, END.x, PIVOT))

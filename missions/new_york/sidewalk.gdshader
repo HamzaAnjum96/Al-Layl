@@ -1,6 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+uniform float entry;
 uniform float clock = 0.;
 uniform float power = 1.;
 uniform float flash = 0.;
@@ -22,10 +23,10 @@ void vertex() {
 }
 
 void fragment() {
-	float lamp = power * (1. - smoothstep(22.,433.,abs(xy.x-794.)));
+	float lamp = power * (1. - smoothstep(22.,433.,abs(xy.x-entry)));
 	float luma = dot(COLOR.rgb, vec3(.30,.6,.1));
 	float edge = smoothstep(.64,1.,abs(side));
-	float towards = smoothstep(-18.,18.,(794.-xy.x)*side*sign(dFdx(side)));
+	float towards = smoothstep(-18.,18.,(entry-xy.x)*side*sign(dFdx(side)));
 	float shine = lamp*edge*towards;
 	vec3 shade = COLOR.rgb * mix(vec3(.45,.57,.87),vec3(.95,.84,.85),power);
 	shade += vec3(.26,.107,.015)*lamp*(.085+luma);

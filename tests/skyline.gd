@@ -63,8 +63,8 @@ func _run() -> void:
 		n += 1
 	check(n == 1000 and seen.size() >= 30, "Expected coverage across the skyline")
 	skyline.debug_addresses(false)
-	# Locate a live lamp on the lit spire and confirm the shader draws
-	# the outage, including its effect on the surrounding glow.
+	# A bullet breaks glass. Only a direct hit on a real lamp leaves
+	# the lamp and the corresponding water reflection dark.
 	var lum := -1.
 	var brightest := Vector2i.ZERO
 	for x in range(362, 399):
@@ -74,12 +74,15 @@ func _run() -> void:
 				lum = level
 				brightest = Vector2i(x, y)
 	var sample := Vector2(brightest) + Vector2(.5, .5)
-	check(skyline.switch_off(sample), "Disconnect occupied room")
-	check(not skyline.switch_off(sample), "Repeated impact on the same room")
+	check(skyline.strike(sample) == "glass", "Crack the lit pane")
+	check(skyline.strike(sample) == "glass", "Glass still takes a second hit")
 	var broken := await capture()
-	check(broken.get_pixelv(brightest).get_luminance() < lum * .57, "Switched room dims")
+	_check_glass(live, broken, brightest)
 	var lamp: Vector2 = skyline._bridge.bulbs[6] + skyline._bridge.position
-	check(skyline.switch_off(lamp) and not skyline.switch_off(lamp), "Trip a single quay lamp")
+	check(
+		skyline.strike(lamp) == "window" and skyline.strike(lamp) == "metal",
+		"Trip a single quay lamp"
+	)
 	var without_lamp := await capture()
 	var shore := Vector2i(lamp)
 	check(
@@ -128,15 +131,15 @@ func check_edge(skyline: Skyline, side: int) -> void:
 				brightest = lum
 				pixel = p
 	var point := Vector2(pixel) + Vector2(.5, .5) - skyline.position
-	check(brightest > .25 and skyline.switch_off(point), "Switch off an extended skyline window")
-	check(not skyline.switch_off(point), "One outage per extended skyline address")
+	check(brightest > .25 and skyline.strike(point) == "glass", "Crack an extended skyline window")
+	check(skyline.strike(point) == "glass", "A repeated hit still strikes glass")
 	var hit := await capture()
-	check(hit.get_pixelv(pixel).get_luminance() < brightest * .9, "Extended tower responds visibly")
+	_check_glass(wide, hit, pixel)
 	var lamp_id := 18 if side < 0 else skyline._bridge.bulbs.size() - 1
 	var bulb: Vector2 = skyline._bridge.bulbs[lamp_id] + skyline._bridge.position
 	var center := Vector2i(bulb + skyline.position)
 	var shine := Rect2i(center.x - 6, 664 if side < 0 else 741, 12, 14)
-	check(skyline.switch_off(bulb), "Extinguish lamp on side %d" % side)
+	check(skyline.strike(bulb) == "window", "Extinguish lamp on side %d" % side)
 	var unlit := await capture()
 	check(
 		unlit.get_pixelv(center).get_luminance() < hit.get_pixelv(center).get_luminance(),
@@ -171,7 +174,9 @@ func check_traffic(skyline: Skyline) -> void:
 	skyline.present(7.4, drift, 0.)
 	var lit := await capture()
 	var car := Vector2(277.76, 607.33)
-	check(skyline.switch_off(car) and not skyline.switch_off(car), "Hit one eastbound car")
+	check(
+		skyline.strike(car) == "window" and skyline.strike(car) == "metal", "Hit one eastbound car"
+	)
 	var dark := await capture()
 	var water := Rect2i(258, 655, 40, 39)
 	check(
@@ -186,4 +191,15 @@ func check_traffic(skyline: Skyline) -> void:
 	check(
 		moved.get_region(deck).get_data() != restored.get_region(deck).get_data(),
 		"Broken headlights travel with the car until reset"
+	)
+
+
+func _check_glass(lit: Image, cracked: Image, point: Vector2i) -> void:
+	var area := Rect2i(point - Vector2i(2, 2), Vector2i(5, 5))
+	var before := lit.get_region(area)
+	var after := cracked.get_region(area)
+	check(before.get_data() != after.get_data(), "Local fracture at %s" % point)
+	check(
+		cracked.get_pixelv(point).get_luminance() >= lit.get_pixelv(point).get_luminance() * .85,
+		"Light behind the pane stays on at %s" % point
 	)

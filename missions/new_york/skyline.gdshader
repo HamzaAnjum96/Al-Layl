@@ -2,12 +2,13 @@ shader_type canvas_item;
 render_mode unshaded;
 
 // Each indexed quad carries its own dimensions and persistent building ID.
-// Only these time, storm and cut circuits change during the mission.
+// Damage records keep the address and the fragment offset within its cell.
 uniform vec4 shade : source_color;
 uniform float depth_wash;
 uniform float flash = 0.;
 uniform float clock = 0.;
-uniform float outages[8];
+uniform vec3 fractures[5];
+uniform int fracture_count = 0;
 uniform bool ids = false;
 varying vec4 layout_data;
 varying vec2 site;
@@ -44,10 +45,6 @@ void fragment() {
 		float shade_open = smoothstep(.03,.13,pace)*(1.-smoothstep(.77,.97,pace));
 		float light = step(.725+.027*depth_wash+band*.084-family*.14,pick);
 		light *= mix(1.,shade_open,step(.77,pulse));
-		float fault = 0.;
-		for(int i=0;i<8;i++) {
-			if(outages[i] == code) { light=0.; fault=1.; }
-		}
 		vec2 q = fract(grid);
 		vec2 footprint = max(fwidth(grid),vec2(.018));
 		// A little filtering is enough to keep the dense lit grid legible
@@ -138,7 +135,26 @@ void fragment() {
 		float feather=.024+.28*haze_layer+.28*mist*(1.-bank);
 		building=mix(building,vapour,feather*(1.-inside*.46));
 		building+=vec3(.33,.39,.57)*flash*((.12+depth_wash*.37)+ribs*.13);
-		building*=1.-fault*inside*.72;
+		// Only the glass catches the bright edge of a fracture. Light
+		// through the blind and the surrounding halo remain independent.
+		if (fracture_count > 0 && inside > .0) {
+			for (int i=0; i<fracture_count; i++) {
+				if (fractures[i].x == code) {
+					vec2 v = (q-fractures[i].yz)/frame;
+					float r = length(v);
+					float w = clamp(max(footprint.x,footprint.y)*2.5,.05,.42);
+					float chip = 1.-smoothstep(.18,.22+w,r);
+					float streak = min(abs(v.x+v.y*.47), abs(v.y-v.x*.58));
+					streak = min(streak,abs(v.y+v.x*1.47+.09));
+					float rays = (1.-smoothstep(.34,1.18,r))*inside;
+					float glint = 1.-smoothstep(.0,.04+w,streak);
+					// At high power the broken edge has a fine blue bevel.
+					float bevel = (1.-smoothstep(.0,.08+w,abs(streak-.13)))*smoothstep(.16,.39,r);
+					building = mix(building,vec3(.17,.25,.53),.59*bevel*rays);
+					building = mix(building,vec3(.74,.93,1.),max(.86*chip*inside,.85*glint*rays));
+				}
+			}
+		}
 		COLOR=vec4(building,1.);
 	}
 }

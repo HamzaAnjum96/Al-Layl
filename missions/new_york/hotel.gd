@@ -164,7 +164,7 @@ func _init() -> void:
 	spills.resize(P.COUNT)
 	spills.fill(Color.BLACK)
 	_brass = _project([333, 514, 450, 499, 566, 514, 566, 658, 333, 658], DRUM)
-	_footprint = _project([0, -21, 900, -21, 1222, -21, 1222, 670, 900, 670, 0, 670])
+	_footprint = _project(PARAPET + [1222, -21, 1222, 670, 900, 670, 0, 670])
 	for x in LAMPS:
 		_fixtures.append(_project([x - 12, 519, x + 12, 519, x + 12, 573, x - 12, 573]))
 	_fixtures.append(_project(SIGN, HOOD))

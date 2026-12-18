@@ -1,9 +1,10 @@
 extends "res://src/ink.gd"
 ## Three independent figures between the door and the curb. The same
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
+const P = preload("res://missions/new_york/projection.gd")
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
 const Wet = preload("res://missions/new_york/sidewalk.gdshader")
-const BASE := [Vector2(509, 776), Vector2(712, 765), Vector2(1035, 773)]
+const BASE := [Vector2(509, 776), Vector2(P.DOOR_X - 83., 765), Vector2(P.DOOR_X + 241., 773)]
 const ORDER := [Cuts.PORTER, Cuts.READER, Cuts.LADY]
 const HELD := [Vector2(0, -49), Vector2(0, 16), Vector2(-26, -10)]
 const NEXT := 1.e6
@@ -35,6 +36,7 @@ class Person:
 		for layer in [glass, paper]:
 			var mat := ShaderMaterial.new()
 			mat.shader = Wet
+			mat.set_shader_parameter("entry", P.DOOR_X)
 			mat.set_shader_parameter("reflection", layer == glass)
 			mat.set_shader_parameter("floor_y", ground)
 			layer.material = mat
@@ -100,7 +102,7 @@ class Person:
 				var lift := smoothstep(.0, .72, elapsed)
 				var dx := 252. * (elapsed - .24 * (1. - exp(-elapsed / .24)))
 				var ripple := sin(elapsed * 5.2)
-				point.x = maxf(-120., point.x - dx)
+				point.x -= dx
 				point.y -= lift * (64. + 13. * ripple)
 				var tilt := -1.96 + .39 * ripple + .14 * sin(elapsed * 8.4)
 				bones[Cuts.OBJECT] = Transform2D(lerpf(initial, tilt, lift), point)
@@ -213,7 +215,7 @@ func _draw() -> void:
 	for p in people:
 		var x := p.anchor.x
 		var y := p.anchor.y
-		var offset := clampf((x - 794.) * .19, -66., 76.)
+		var offset := clampf((x - P.DOOR_X) * .19, -66., 76.)
 		var fall := smoothstep(.08, .76, _clock - p.hit_at)
 		var space := clampf(781. + x * .004 - y, 2., 21.)
 		var reach := (offset if _lights else 14.) * (1. - fall) * space / 21.

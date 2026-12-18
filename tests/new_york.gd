@@ -63,14 +63,17 @@ func _facade(x: float, y: float) -> Vector2:
 
 func check_opening(s, room) -> void:
 	# Cross-check projectile coordinates against the actual canvas transform,
-	# including the sloping sill of each recessed opening.
+	# including the level sill of each recessed opening.
 	var i: int = room.index
 	var center: Vector2 = s.center(i)
 	var middle: Vector2 = P.opening(i) + P.APERTURE * .5
 	var rear: Vector2 = P.project(P.point(middle), s.drift) + P.LENS * s.drift * P.RECESS
 	check(center.distance_to(rear) < .25, "Room %d centered in the masonry" % i)
 	var slope := room_point(room, Vector2(96, 82)) - room_point(room, Vector2(12, 82))
-	check(slope.y < -1., "Sill %d follows the wall" % i)
+	check(
+		absf(slope.y) < .001 and absf(slope.x - 59.73333) < .01,
+		"Sill %d stays parallel to camera" % i
+	)
 	var address := "Room %d0%d" % [4 - i / P.COLUMNS, 1 + i % P.COLUMNS]
 	check(s.focus_label(center) == address, "Correct front room address " + address)
 	var top := Vector2(54, 1)
@@ -534,6 +537,30 @@ func check_corner(s) -> void:
 	)
 
 
+func check_window_hits(s) -> void:
+	game.reset()
+	s.clock = 5.3
+	game.refresh()
+	for index in [0, 2, 5, 14]:
+		var r = s.rooms[index]
+		var loose_glass := Vector2(0., 9.9 if index < 5 else -7.)
+		var lamp_at: Vector2 = r.interior.fixture + r.interior.offset
+		var at: Vector2 = s.room_point(index, lamp_at + loose_glass)
+		var light: Color = s.hotel.spills[index]
+		check(s._trigger(at) == "glass", "Open pane beside lamp %d takes a glass hit" % index)
+		game.refresh()
+		check(
+			r.lit and not r.broken and r.glass.marks.size() == 1 and light == s.hotel.spills[index],
+			"Lamp %d and its spill survive broken glass" % index
+		)
+		check(
+			s._trigger(s.room_point(index, lamp_at)) == "lamp", "Aimed strike on fixture %d" % index
+		)
+		game.refresh()
+		check(not r.lit and r.broken and s.service.powered, "Only fixture %d turns off" % index)
+	game.reset()
+
+
 func check_district(s) -> void:
 	game.reset()
 	game.lead = 1.
@@ -585,7 +612,22 @@ func check_district(s) -> void:
 		s._trigger(sign_at) == "neon" and s._trigger(sign_at) == "metal",
 		"Drugstore sign opens once"
 	)
-	check(s._trigger(window_at) == "glass" and not shop.shop_lit(0), "First shop bay goes dark")
+	check(
+		s._trigger(window_at) == "glass" and shop.shop_lit(0),
+		"Cracking the pharmacy leaves the light on"
+	)
+	var upstairs: Vector2 = shop.position + shop._projected(Vector2(123, 40))
+	check(
+		s._trigger(upstairs) == "glass" and shop.shop_lit(4),
+		"Upper pharmacy window stays lit after a glass hit"
+	)
+	game.refresh()
+	check(train._shops == 15, "All wet shop reflections persist through broken glass")
+	var strip: Vector2 = shop.position + shop._projected(shop.BULB + Vector2.RIGHT * shop.SPACING)
+	check(
+		s._trigger(strip) == "lamp" and not shop.shop_lit(0),
+		"Only a direct bulb hit darkens the first shop bay"
+	)
 	game.refresh()
 	check(
 		not shop.sign_lit and shop.shop_lit(1) and not alley.lit, "Storefront bays are independent"
@@ -940,6 +982,7 @@ func main() -> void:
 	run_for(.6)
 	check(game.result == "timeout", "Hotel deadline")
 	Depth.new().verify(self)
+	check_window_hits(s)
 	await check_district(s)
 	game.reset(true)
 	game.command("book")
