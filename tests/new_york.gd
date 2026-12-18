@@ -774,7 +774,8 @@ func main() -> void:
 	game.persistent = false
 	root.add_child(game)
 	game.set_process(false)
-	tap(game.hud.PREV.get_center())
+	tap(game.hud.OPEN_BOOK.get_center())
+	tap(game.hud.tile_rect(2).get_center())
 	run_for(.75)
 	check(game.selection == 2 and game.contract.id == "new_york", "Third contract")
 	var s = game.stage

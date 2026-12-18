@@ -52,7 +52,8 @@ func main() -> void:
 		await refire()
 		await finish()
 		return
-	tap(game.hud.PREV.get_center())
+	tap(game.hud.OPEN_BOOK.get_center())
+	tap(game.hud.tile_rect(2).get_center())
 	run_for(.75)
 	tap(game.hud.RESUME.get_center())
 	run_for(3.)
