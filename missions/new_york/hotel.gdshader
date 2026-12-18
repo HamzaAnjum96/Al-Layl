@@ -219,7 +219,7 @@ void fragment(){
    vec2 shade=(1.-smoothstep(vec2(.8),vec2(4.),blade))*smoothstep(vec2(0.),vec2(.54),rotor);
    c*=1.-.54*apron*max(shade.x,shade.y)*mains;
    float streak=p.x+.33*p.y+clock*8.;
-   float patina=pow(.5+.5*sin(.108*dx),11.);
+   float patina=pow(.5+.5*sin(.108*streak),11.);
    float gold=1.-smoothstep(.0,57.,abs(mod(streak,130.)-75.));
    c+=vec3(.11,.135,.17)*patina*gold*(.2+c.r)*(.18+.82*mains);
    c *= vec3(.99,.9,.77) + .13*smoothstep(.54,.97,c.g);
