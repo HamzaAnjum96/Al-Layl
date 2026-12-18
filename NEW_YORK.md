@@ -28,22 +28,26 @@ This is an edited design dialogue from the production review. Each voice represe
 - **Smoke break** — The visitor crosses between 2.6 and 10.8 seconds. Grey first enters at 19.8 seconds, opens the window and lights up. A visit lasts 11.8 seconds. Uninterrupted visits repeat roughly every 16 seconds. A near miss sends him sideways out of view. Wait for another visit.
 - **One last match** — Two small transformers sit just left of the lobby at street level. A shot to either cuts power to the entire hotel. Watch for the single warm light among the dark panes. If Grey is behind the wall he gives the visitor time to leave, then walks in. A flare peaks a few seconds later. A dark room can also bring out his match on a later visit.
 - **A call for Mr. Grey** — Hit the blue switchboard to the right of the lobby while the suite has power. Follow the ringing line, watch who answers and wait for the cigarette if uncertain. The phone line still rings in a power cut, but Grey will need a match.
-- The Queens local appears 14 seconds into the street loop, passes floor 2 and clears by 19.53 and repeats every 26 seconds. Street time includes time spent on the briefing. Grey's schedule begins on **Begin**. No one moves between visible planes.
+- **Rail signal** — The Queens local crosses floor 2 every 26 seconds, first appearing 14 seconds into the street loop. Break the green signal on the elevated line left of the hotel to hold future trains. A train already in the block keeps going. Street time includes time spent on the briefing. Grey's schedule begins on **Begin**. No one moves between visible planes.
 - A new solution changes the room assignment on the next attempt. A failed attempt keeps the same address. Earn all three seals in any order.
 
 ## Scene construction
 
 [The contract](missions/new_york.tres) owns the rules and optics. [The stage](missions/new_york/marlowe.gd) keeps all 18 guest rooms in the central 1600×900. Wider displays reveal more of the bridge to the west and the alley past the hotel corner. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. Each of the four floors has three closed side panes, with the last one close to the edge on a 16∶9 display. Individual panes can crack. The side has no directory entries or occupants.
 
+The [viaduct](missions/new_york/viaduct.gd) carries the train on a riveted steel deck. Its posts are behind the cab and the pedestrians. The trolley lights reflect on the wet cab and the road. Bridge traffic on the far bank has its own lights and moving reflections.
+
 The [avenue](missions/new_york/street_avenue.gd) separates the river rail, walkway, raised curb and wet road. The [taxi](missions/new_york/street_taxi.gd) sits in front of pedestrians. The cab blocks a shot only where its body covers a person. Exposed parts of a pedestrian still take a hit. Shots can nick the railing or pass between the bars. Hits on the pavement leave chips or disturb a puddle. On retry the rail and paving are clean again.
 
 Both cab tyres can lose pressure. The front and rear have separate hit tests, air bursts and compression. A second shot on the same flat hits metal. The headlamps, tail lamp, roof sign, windows and body also react. Cut the hotel power and the amber reflection disappears from the front wing while the independent river lantern still lights the roof.
 
-At the [entrance](missions/new_york/hotel.gd), the door's brass posts and glass take different hits. An impact leaves a crack on the struck pane. On the upper floors, aim for the hanging gold cords in 403 and 205. Cutting a cord lifts the blind and leaves the glass behind it intact. Pause freezes the movement. Retry closes both blinds and repairs all the glass.
+At the [entrance](missions/new_york/hotel.gd), the door's brass posts and glass take different hits. A hit jams the revolving door in place. The crack stays on the struck pane. On the upper floors, aim for the hanging gold cords in 403 and 205. Cutting a cord lifts the blind and leaves the glass behind it intact. Pause freezes the movement. Retry closes both blinds and repairs all the glass.
 
 [Projection](missions/new_york/projection.gd) fits a homography to each elevation. The two share the corner. Vertical edges stay plumb and the bays widen towards the entrance. The [hotel shader](missions/new_york/hotel.gdshader) applies the same matrices to the cached geometry and interpolates masonry coordinates with perspective correction. The projection also sets the horizontal depth gradients used in [the common lens shader](missions/new_york/depth.gdshaderinc). A point moves by the camera drift times (7, 2) times its depth. The ground comes forward by one depth unit every 72 pixels below y = 752. The trestle, train, walkers, taxi and skyline are rigid planes. The ground carries its own glints, impacts and steam grate.
 
 Each 80×92 opening holds a 108×88 [room](missions/new_york/room.gd) just behind the reveal. Every frame, the room pose and its inverse update together. Curtains and glass use that pose directly. The guest and the furnishings each use a constant depth within it. Take the inverse of the current layer transform before checking a projectile against a pane, fixture or animated joint. Keep NPCs on their own plane until they have fully left view.
+
+Repeated shots near a guest extend the time in cover. A guest still rising turns back from the current height. A nearby report cannot rewind a prop already in free fall. A power cut during a call preserves the approach to the window. If Grey is already leaving, he finishes his exit before returning. The guest and Grey always cross the jamb separately.
 
 The [interior shader](missions/new_york/interior.gdshader) sends a ray from the glass into a box. Which surface it hits depends on the window's position in the viewport. The side walls trade places as a window crosses the lens. More ceiling shows on the upper floors. The guest's shadow and matchlight follow the same moving local coordinates. At 1×, the furniture recedes into the wall colour. At 4×, the five green desk shades and brass cages remain distinct. Changing a room's decoration never changes its address.
 
@@ -65,10 +69,12 @@ Run these commands after import. Each pass advances the same simulation at 30 st
 godot --resolution 800x450 --script tests/marlowe_clip.gd -- "$PWD/build/clip"
 ffmpeg -framerate 30 -i build/clip/A_%03d.jpg -pix_fmt yuv420p build/drift.mp4
 ffmpeg -framerate 30 -i build/clip/B_%03d.jpg -pix_fmt yuv420p build/pan.mp4
+godot --resolution 800x450 --script tests/marlowe_clip.gd -- "$PWD/build/clip" refire
+ffmpeg -framerate 30 -i build/clip/C_%03d.jpg -pix_fmt yuv420p build/refire.mp4
 godot --resolution 800x450 --disable-vsync --script tests/marlowe_clip.gd -- timing
 ```
 
-A sweeps the aim across the whole street at 1× for four seconds. B pans along rooms 201–206 and back at 4× for five seconds. Timing mode skips image saves and reports the median and 95th percentile between rendered frames after a warmup. Report the renderer, resolution and device alongside the numbers. For the Android comparison, use the same handset, display refresh rate and 1× framing on both builds, with all 18 rooms in view. Record frame timing in Android Studio System Trace and inspect both cutout orientations.
+A sweeps the aim across the whole street at 1× for four seconds. B pans along rooms 201–206 and back at 4× for five seconds. C holds the camera on room 401 at 8× and fires into the upper corners on frames 22, 58 and 94. Check for one startle, one continuous duck and three impacts. Timing mode skips image saves and reports the median and 95th percentile between rendered frames after a warmup. Report the renderer, resolution and device alongside the numbers. For the Android comparison, use the same handset, display refresh rate and 1× framing on both builds, with all 18 rooms in view. Record frame timing in Android Studio System Trace and inspect both cutout orientations.
 
 ## Reading and verification
 

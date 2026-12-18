@@ -26,7 +26,90 @@ float curve(float x) {
 	return 1./(1.+x*x);
 }
 
-void fragment() {
+// Perspective shortens both spacing and speed towards the east bank.
+// A cell number persists with the car, its headlights and the reflection.
+// Keep the same arithmetic as _traffic_hit in skyline.gd.
+uniform float dark_cars[5];
+struct Car {
+	float x;
+	float id;
+	float size;
+};
+
+Car lane(float x, float sign_x) {
+	float street=x*(1.+.00155*max(x,0.));
+	float velocity=sign_x>0. ? 49. : -38.;
+	float distance_along=street-velocity*clock;
+	float cell=floor(distance_along/91.);
+	float offset=mod(cell*31.,27.);
+	float id=2.*cell+step(0.,sign_x);
+	float size=mod(cell,6.)==4. ? 0. : 1.08+.081*mod(cell,4.);
+	return Car(sign_x*(distance_along-91.*cell-33.-offset),id,size);
+}
+
+float power_of(Car car){
+	for (int i=0; i<5; i++) {
+		if (dark_cars[i] == car.id) return 0.;
+	}
+	return 1.;
+}
+
+// Draw only on the narrow road strip behind the steel. Premultiplied
+// parts let one car occult the other when the two lanes cross.
+vec4 motor(float dir, float pixel){
+	Car car=lane(xy.x,dir);
+	if(car.size==0. || abs(car.x)>32.) return vec4(0.);
+	float factor=1.+.0031*max(0.,xy.x);
+	float height=(591.+xy.x*.068-xy.y)*factor;
+	vec2 p=vec2(car.x,height-(dir<0. ? 2.9 : .4))/car.size;
+	float x=p.x;
+	float y=p.y;
+	float aa=max(.13,pixel*factor/car.size*.42);
+	// Tapered saloon, upright windows, bonnet, fenders, wheel arches.
+	float hood=max(abs(x)-8.15,abs(y-2.63)-1.58+.1*abs(x));
+	float top=max(abs(x+1.)+.48*(y-4.)-5., abs(y-4.52)-1.9);
+	float body=min(hood,top);
+	float wheel=length(vec2(abs(x)-5.17,y-1.48))-1.61;
+	float hull=min(body,wheel);
+	float edge=1.-smoothstep(.0,aa,abs(body));
+	float window=1.-smoothstep(-aa,aa,max(top+.61,3.93-y));
+	float pillar=smoothstep(.12,.46,abs(x+1.));
+	vec3 paint=mix(vec3(.089,.119,.277),vec3(.36,.207,.236),step(4.,mod(car.id,7.)));
+	paint+=vec3(.26,.255,.33)*(edge+.54*smoothstep(3.55,5.4,y));
+	paint=mix(paint,vec3(.065,.086,.221),1.-smoothstep(-aa,aa,wheel));
+	// Fenders catch the mercury-blue bridge lamps, hubcaps the road.
+	float hub=1.-smoothstep(.0,.5,abs(wheel+.86));
+	float fender=1.-smoothstep(.0,.49,abs(wheel-.18));
+	paint+=vec3(.35,.327,.431)*(hub+.71*fender*smoothstep(1.,3.,y));
+	float chrome=(1.-smoothstep(.0,.21,abs(y-3.45)))*smoothstep(-8.,-.68,x);
+	paint+=vec3(.384,.353,.477)*chrome;
+	float key=power_of(car);
+	vec3 glass=mix(vec3(.078,.086,.195),vec3(.417,.469,.78),smoothstep(-.91,4.,x));
+	glass+=vec3(.37,.34,.48)*(1.-smoothstep(.0,.61,abs(x+.59*y+.74)));
+	paint=mix(paint,glass,window*pillar);
+	float opacity=1.-smoothstep(-aa,aa,hull);
+	vec2 dl=p-vec2(7.56,2.81);
+	vec2 dt=p-vec2(-7.63,2.68);
+	float head=curve(dot(dl,dl)*.28)+.57*curve(dot(dl,dl)*.049);
+	float tail=curve(dot(dt,dt)*.29)+.53*curve(dot(dt,dt)*.077);
+	float mist=1.-smoothstep(.1,1.,abs(dl.y)/max(.6,dl.x*.22));
+	mist*=step(.0,dl.x)*(1.-smoothstep(1.,19.,dl.x));
+	float bounce=curve(y*.74)*curve((x-12.)*.19);
+	vec3 light=vec3(1.,.893,.661)*(1.18*head+.41*mist+.49*bounce);
+	light+=vec3(1.27,.146,.087)*tail;
+	return vec4(paint*opacity + key*light, max(opacity,key*(.44*head+.36*tail+.16*mist+.11*bounce)));
+}
+
+vec3 wake(float x, float dir) {
+	Car car=lane(x, dir);
+	if(car.size==0. || abs(car.x)>27.) return vec3(0.);
+	float dx=car.x/car.size;
+	vec3 trace=vec3(.86,.885,1.)*curve((dx-7.56)*.18);
+	trace+=vec3(.94,.16,.103)*curve((dx+7.63)*.19);
+	return trace * power_of(car);
+}
+
+vec4 river() {
 	float distance_down=max(0.,xy.y-648.);
 	float depth=clamp(distance_down/107.,0.,1.);
 	// Long gently undulating marks recede close to the bank. The slower
@@ -87,6 +170,25 @@ void fragment() {
 	float thread=1.-smoothstep(.01,.14,abs(fract(y*2.43+s*.2+clock*.12)-.5));
 	sky+=vec3(.36,.569,.877)*glint*thread;
 	sky+=vec3(.041,.083,.188)*crest*smoothstep(.34,.87,t);
+	// A path of broken moonlight, crossed by the two streams of traffic.
+	float silver=curve((water_x-322.-11.*drift)/(13.+32.*depth));
+	float glitter=crest*(.21+.79*bright)+.32*thread;
+	sky+=vec3(.321,.529,.82)*silver*(.12+glitter)*(.65+.52*chop);
+	vec3 traces=wake(water_x,1.)+wake(water_x,-1.)*.73;
+	sky+=traces*(.052+.5*glitter)*(1.-.65*occlusion)*(1.-smoothstep(.04,.69,depth));
 	sky+=vec3(.19,.25,.41)*flash*(.62+.32*crest);
-	COLOR=vec4(sky,1.);
+	return vec4(sky,1.);
+}
+
+void fragment(){
+	float pixel=fwidth(xy.x);
+	if(xy.y<648.) {
+		vec4 near_car=motor(1.,pixel);
+		vec4 far_car=motor(-1.,pixel);
+		vec4 result=near_car+far_car*(1.-near_car.a);
+		// Convert the two composited layers back to straight alpha.
+		COLOR=vec4(result.rgb/max(.001,result.a),result.a);
+	} else {
+		COLOR=river();
+	}
 }

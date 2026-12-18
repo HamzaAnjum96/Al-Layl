@@ -148,15 +148,19 @@ func patrol() -> void:
 		_rest = dwell
 
 func hear(at: Vector2, left: Vector2, right: Vector2) -> void:
+	# One alarm owns the entire escape, including the reaction delay.
+	# A new danger may change the exit without restarting the flinch.
 	var first := reaction < 0.
+	if not first and (job == "watch" or reaction < reflex + .28):
+		return
 	danger = at
 	# Test the whole silhouette. Firing at the sky directly above a
 	# runner should never make them reverse back into the crowd.
 	var nearest := Vector2(position.x,clampf(at.y,position.y-194.*scale.y,position.y))
 	var nearby := nearest.distance_to(at)
-	if first or nearby < 255.:
+	if first:
 		reaction = 0.
-	if first: _flee_to = shelter
+		_flee_to = shelter
 	var choose_exit := first and (fallback.is_empty() or job in ["deliver","receive"])
 	if job != "watch" and (choose_exit or nearby < 184.):
 		_flee_to = left if at.x >= position.x else right

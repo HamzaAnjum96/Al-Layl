@@ -153,6 +153,10 @@ func _impacts() -> void:
 	for pane in 12:
 		var glass: Rect2 = stage.hotel.side_glass(pane)
 		var edge := P.point(glass.get_center().lerp(glass.end, .995))
+		if pane == 6:
+			# The haunch of the elevated line covers only the lower corner.
+			suite.check(stage._trigger(P.project(edge, stage.drift)) == "metal", "Steel over return")
+			edge = P.point(glass.get_center().lerp(Vector2(glass.end.x, glass.position.y), .995))
 		var hit: String = stage._trigger(P.project(edge, stage.drift))
 		suite.check(hit == "glass", "Return glass %s at %s" % [pane, stage.drift])
 	for entry in [[0, "fixture", "lamp"], [0, "poster", "wood"], [6, "cage", "metal"]]:

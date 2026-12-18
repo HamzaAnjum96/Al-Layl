@@ -21,75 +21,8 @@ const PLATE := Rect2(101., -94., 29., 12.)
 # The base of the car stays horizontal when a tyre deflates. Paint the
 # light on the ground in that frame so it can't tip up with the bonnet.
 # One small, car-local mesh replaces a separate pass over the street.
-const WET := """
-shader_type canvas_item;
-render_mode unshaded;
-uniform vec3 lenses;
-uniform float tick;
-uniform float fall;
-varying vec2 xy;
-void vertex() { xy=VERTEX; }
-
-float soften(float x, float radius) {
-	float t=x/radius;
-	float a=max(0.,1.-t*t);
-	return a*a;
-}
-
-float random(vec2 p) {
-	vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
-	v+=dot(v,v.yzx+33.33);
-	return fract((v.x+v.y)*v.z);
-}
-float broken(vec2 p) {
-	vec2 cell=floor(p),f=fract(p);
-	f=f*f*(3.-2.*f);
-	return mix(mix(random(cell),random(cell+vec2(1.,0.)),f.x),
-		mix(random(cell+vec2(0.,1.)),random(cell+vec2(1.)),f.x),f.y);
-}
-
-void fragment() {
-	float x=xy.x, y=xy.y;
-	float w=min(abs(x-47.),abs(x-184.));
-	// The far tyres meet the road behind the near ones. A tight shadow
-	// under rubber and a longer, softer one along the running board.
-	float far_tyre=min(abs(x-80.),abs(x-217.));
-	float chassis=soften(max(0.,abs(x-124.)-96.),57.)*soften(y+2.,13.);
-	float feet=soften(y-.4,3.6)*soften(w,28.)+soften(y+3.,5.)*soften(far_tyre,24.);
-	float shadow=min(.94,.84*chassis+.74*feet);
-	float dist=max(0.,y);
-	float rip=broken(vec2(x*.067,y*.62+.16*sin(tick*1.3+x*.015)));
-	float pool_pattern=broken(vec2(x*.028+1.7,y*.20));
-	float ink=smoothstep(.31,.81,rip*.64+pool_pattern*.36);
-	float j=x+(.84+dist*.22)*(rip+pool_pattern-1.);
-	float envelope=smoothstep(1.,11.,y)*(1.-smoothstep(22.,66.,y));
-	float body=soften(max(0.,abs(j-113.)-82.),26.)*envelope;
-	float doors=soften(max(0.,abs(j-110.)-23.),23.)*smoothstep(8.,26.,y);
-	float side=1.-smoothstep(37.,53.,y);
-	float chrome=soften(y-12.-rip*3.,2.2)*soften(j-110.,66.);
-	vec3 tint=vec3(.033,.033,.106)*body;
-	tint+=mix(vec3(.09,.14,.32),vec3(.69,.30,.096),doors)*side*ink*body;
-	tint+=vec3(.25,.30,.46)*chrome;
-	float tyre=soften(w,25.)*smoothstep(2.,13.,y)*(1.-smoothstep(16.,36.,y));
-	float mask=body*(.34+.23*ink)+tyre*.23;
-	// A reflected light runs down the road under each working lens.
-	// Headlight beams graze the asphalt further ahead in separate pools.
-	float b1=soften(j-211.-dist*.15,10.+dist*.16)*lenses.x;
-	float b2=soften(j-236.-dist*.09,8.+dist*.14)*lenses.y;
-	float gleam=(b1+b2)*smoothstep(-2.,13.,y)*soften(y-24.,57.)*(.24+1.16*ink*ink);
-	float tail=soften(j-3.,13.)*soften(y-28.,27.)*ink*lenses.z;
-	float f=x-245.;
-	float a=soften(f-105.+fall*14.,141.)*soften(y-14.-f*.065-fall*2.,12.+max(f,0.)*.068);
-	float b=soften(f-82.+fall*14.,115.)*soften(y-3.-f*.038-fall*2.,9.+max(f,0.)*.032);
-	float pool=dot(vec2(a,b),lenses.xy)*(.28+.56*ink+.21*pool_pattern);
-	float bright=min(1.,pool*.64+gleam*.74);
-	float alpha=clamp(mask+shadow+bright+tail*.52,0.,1.);
-	vec3 rgb=vec3(.021,.023,.066)*shadow+tint*mask*(1.-shadow);
-	rgb+=vec3(.65,.045,.02)*tail*.59;
-	rgb+=vec3(.92,.36,.064)*bright+vec3(.15,.38,.16)*bright*bright;
-	COLOR=vec4(rgb/max(alpha,.001),alpha);
-}
-"""
+const WET := preload("res://missions/new_york/taxi_rain.gdshader")
+const Avenue := preload("res://missions/new_york/street_avenue.gd")
 
 var lamp := true
 var topper := true
@@ -114,10 +47,14 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_glint.draw.connect(_paint_glint)
 	add_child(_glint)
-	var wet := Shader.new()
-	wet.code = WET
-	_pool.shader = wet
-	_mirror.polygon = pts([-40, -20, 510, -20, 510, 90, -40, 90])
+	_pool.shader = WET
+	_pool.set_shader_parameter("coach", COACH)
+	_pool.set_shader_parameter("tyre", TYRE)
+	_pool.set_shader_parameter("grit", Avenue.aggregate())
+	_pool.set_shader_parameter("parked", PARKED)
+	_mirror.polygon = pts(
+		[-40, -20, 211, -20, 211, -56, 510, -56, 510, 90, -40, 90]
+	)
 	_mirror.material = _pool
 	_mirror.show_behind_parent = true
 	add_child(_mirror)
@@ -162,7 +99,10 @@ func _sag(age: float) -> float:
 	return smoothstep(.02, .36, age) + .23 * sin(landing * 18.) * exp(-5.7 * landing)
 
 
-func tick(t: float, drift: Vector2, light: float, marquee := 1., river_lamp := true) -> void:
+func tick(
+	t: float, drift: Vector2, light: float, marquee := 1.,
+	river_lamp := true, train_nose := 10000.
+) -> void:
 	_clock = t
 	for i in 2:
 		if not is_flat(i):
@@ -171,8 +111,7 @@ func tick(t: float, drift: Vector2, light: float, marquee := 1., river_lamp := t
 		if not is_equal_approx(_compression[i], fall):
 			_compression[i] = fall
 			_under.queue_redraw()
-	_pool.set_shader_parameter("tick", t)
-	_pool.set_shader_parameter("fall", _compression.y)
+	_pool.set_shader_parameter("crush", _compression)
 	# Solve both axle heights together. Either tyre can go first. With two
 	# punctures the cab sits level again, lower by the full suspension travel.
 	var base := PARKED + drift * P.LENS * LANE_DEPTH
@@ -181,7 +120,15 @@ func tick(t: float, drift: Vector2, light: float, marquee := 1., river_lamp := t
 	position = base + pivot - pivot.rotated(rotation) + Vector2.DOWN * DROP * _compression.x
 	_mirror.transform = transform.affine_inverse() * Transform2D(0., base)
 	_weather = Vector4(t, light, marquee, float(river_lamp))
+	# The wet side glass catches carriage windows while the elevated
+	# line crosses. Both puddle and paint go cold just behind its tail.
+	var distance := base.x + 113. - train_nose
+	var passing := smoothstep(-163., 91., distance) * (1. - smoothstep(2540., 2800., distance))
+	_pool.set_shader_parameter("weather", _weather)
+	_pool.set_shader_parameter("passing", passing)
+	_pool.set_shader_parameter("sign_light", float(topper))
 	_clearcoat.set_shader_parameter("weather", _weather)
+	_clearcoat.set_shader_parameter("track", Vector3(distance, passing, drift.x))
 	_clearcoat.set_shader_parameter("lean", rotation)
 	_under.modulate = (
 		Color(.48 + .33 * marquee + .16 * float(river_lamp), .62 + .32 * marquee, 1.)
@@ -429,10 +376,11 @@ func _lights() -> void:
 		glow(h, 17., "ffb040a3")
 		glass_glint(h, 66., "ffd381c1")
 		_oval("fffbe0", h.x + 1.2, h.y, 3.78, 4.84)
+		# The beam behind the body meets this short glint at the lens edge.
 		g(
-			"ffce7925",
-			"ffe8af00",
-			[h.x, h.y - 3, h.x + 188, h.y + 2, h.x + 154, 16, h.x, h.y + 5],
+			"fff3ae50",
+			"ffc45900",
+			[h.x, h.y - 2, h.x + 78, h.y + 2, h.x + 57, h.y + 16, h.x, h.y + 3],
 			0
 		)
 		glow(h + V(33., 12.), 62., "ff8b2132", .38)

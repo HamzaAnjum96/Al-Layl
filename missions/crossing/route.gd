@@ -143,7 +143,8 @@ func shoot(at: Vector2) -> String:
 	else:
 		if kind == "air" and (at.y > 626. or at.x < 160. or at.x > 1390.):
 			kind = "stone"
-		_flinch = .42
+		if _flinch <= 0. and not (left.locked or right.locked or _caught or _safe):
+			_flinch = .42
 	_observe()
 	return kind
 
@@ -177,6 +178,8 @@ func advance(dt: float) -> void:
 	elif _caught:
 		runner.pose("duck", 1.)
 	elif left.locked or right.locked:
+		# Taking cover supersedes the startle. Don't replay it on release.
+		_flinch = 0.
 		_exposure = minf(1., _exposure + dt / maxf(.1, lock_time))
 		_caught = _exposure >= 1.
 		runner.speed = 0.

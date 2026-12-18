@@ -44,10 +44,14 @@ func _paint_plane() -> void:
 		MOON:
 			_crescent()
 		FLASH:
-			g("c5dbff28", "b7caffcd", [-352, 100, 1940, 100, 1940, 665, -352, 665])
-			glow(V(477, 390), 551., "c8e7ff8f", .54)
+			g("c5dbff00", "b7caffcd", [-430, -30, 2040, -30, 2040, 665, -430, 665])
+			glow(V(234, 362), 390., "c8e7ff8f", .73)
+			_lightning()
 		WATER:
 			box("ffffff", -352, 648, 946, 113)
+			# The two lanes share the river shader. A narrow strip behind
+			# the railings lets the steel mask the headlights as they pass.
+			p("ffffff", [-352, 542, 545, 605, 545, 631, -352, 570])
 		VAPOUR:
 			box("ffffff", -67., -54., 83., 54.)
 		BRIDGE:
@@ -58,11 +62,77 @@ func _paint_plane() -> void:
 		_:
 			_roofs()
 			if kind == 1:
+				_steel()
 				_spire()
 			if kind == 3:
 				g("6380d900", "857ad622", [-352, 531, 551, 531, 551, 648, -352, 648])
 				glow(V(194., 555.), 242., "6c8cea20", .35)
 				glow(V(404., 532.), 171., "867bd615", .63)
+
+
+func _lightning() -> void:
+	# The long discharge disappears into cloud above the lamp and behind
+	# the far terraces below. Only drawn during the existing storm cue.
+	var forks := [
+		[
+			278,
+			220,
+			259,
+			281,
+			239,
+			303,
+			218,
+			345,
+			231,
+			339,
+			220,
+			358,
+			195,
+			387,
+			185,
+			409,
+			189,
+			407,
+			170,
+			451,
+			166,
+			474,
+			152,
+			521
+		],
+		[195, 387, 209, 384, 204, 396, 177, 438, 211, 425, 194, 436, 184, 458],
+		[218, 345, 196, 357, 184, 370, 172, 373, 162, 385, 146, 392],
+		[239, 303, 241, 311, 254, 299, 254, 324, 276, 318, 261, 344, 263, 351],
+	]
+	for pass_index in 2:
+		for branch in forks.size():
+			var bolt: Array = forks[branch]
+			var thickness := (6. if pass_index == 0 else 1.35) * (.45 if branch > 0 else 1.)
+			var hue := Color("89cbff42" if pass_index == 0 else "f3fcff")
+			for j in range(2, bolt.size(), 2):
+				var u := float(j) / bolt.size()
+				var alpha := hue.a * (1. - u * .68)
+				if branch == 0:
+					alpha *= (
+						smoothstep(220., 328., float(bolt[j + 1]))
+						* (1. - smoothstep(399., 535., float(bolt[j])))
+					)
+				var p0 := V(bolt[j - 2], bolt[j - 1])
+				var end := V(bolt[j], bolt[j + 1])
+				var last := p0
+				for cut in 4:
+					var v := .25 * (cut + 1.)
+					var point := p0.lerp(end, v)
+					if cut != 3:
+						point += V(2.1 * sin(.47 * point.y), 1.8 * cos(.88 * point.x))
+					var taper := smoothstep(220., 282., point.y) if branch == 0 else 1.
+					l(
+						Color(hue, alpha * taper),
+						[last.x, last.y, point.x, point.y],
+						thickness * (1. - .41 * u)
+					)
+					last = point
+	glow(V(186., 401.), 131., "afe6ff8b", 1.13)
 
 
 func _crescent() -> void:
@@ -167,7 +237,7 @@ func _roofs() -> void:
 	rng.seed = 1980 + kind * 7733
 	var stone := Color(["5d6dbb", "334586", "223168", "182653"][kind])
 	for spec in blocks:
-		if kind == 1 and spec[0] == 361:
+		if kind == 1 and spec[0] in [94, 361]:
 			continue
 		var w := float(spec[2])
 		var cornice := w * rng.randf_range(.49, .89)
@@ -209,7 +279,7 @@ func _roofs() -> void:
 			cornice -= 2. * dx
 			y = top
 			h *= .61
-		if spec[0] in [94, 282, 425]:
+		if spec[0] in [282, 425]:
 			# Stepped crowns interrupt the flat roofline on the far bank.
 			for i in 3 if spec[0] == 282 else 2:
 				var w0 := cornice * (1. - .23 * i)
@@ -256,6 +326,109 @@ func _roofs() -> void:
 			g("6786f500", "756de53a", [-352, 584, 543, 584, 543, 654, -352, 654])
 
 
+# Behind the western suspension tower, cool stainless shell courses
+# curve up into a narrow needle. Keep its value well below the gold
+# observation deck across the river.
+func _steel() -> void:
+	place(V(110.5, 485))
+	var ink := "273777"
+	var moon := "a0b1df"
+	g("566dbc", ink, [-16., -11., 5., -11., 5., 0., -16., 0.], 0)
+	g("374583", "24316a", [5., -11., 16., -11., 16., 0., 5., 0.], 0)
+	for i in 7:
+		var x := -14.7 + i * 3.03
+		box("273573", x, -10.5, 2., 10.5)
+		box("7a88c4", x + 2., -10.5, .65, 10.5)
+		if i % 3:
+			box("eed9b2ba", x + .52, -9.7, 1.15, 3.55)
+	for i in 3:
+		box("626db3", 6. + 3.5 * i, -10., .82, 10.)
+	for h in [-11.5, -5.7]:
+		box("172964", -16.4, h, 32.8, 1.48)
+		box(moon, -16.3, h, 21.3, .6)
+		box("687bbe", 5., h, 11., .46)
+	# Staggered sunburst arches in stainless cladding. The triangular
+	# vents follow each arch, growing narrower towards the needle.
+	g("8697cc", "263671", [-15., -11.5, -3., -43., 3., -43., 15., -11.5], 0)
+	for tier in range(5, -1, -1):
+		var base := -11.5 - tier * 5.15
+		var half := 15.45 - tier * 2.27
+		var high := 10.6 - .47 * tier
+		var units := 7 - tier
+		var edge := V(-half, base)
+		for j in 16:
+			var theta := PI * ((j + 1.) / 16. - .5)
+			var flank := V(half * sin(theta), base - high * cos(theta))
+			var tint := Color("7486bf").lerp(Color("293d7c"), smoothstep(-.67, .3, theta))
+			var cap := V(-half * .12, base)
+			p(tint, [cap.x, cap.y, edge.x, edge.y, flank.x, flank.y])
+			edge = flank
+		for j in units:
+			var theta := 2.65 * ((j + .5) / units - .5)
+			var tip := V(half * sin(theta), base - high * cos(theta))
+			var axis := (tip - V(0., base)).normalized()
+			var side := axis.orthogonal() * (1.43 - .08 * tier)
+			var a := tip - axis * .87
+			var b := tip - axis * 3.9 + side
+			var c := tip - axis * 3.9 - side
+			p(ink, [a.x, a.y, b.x, b.y, c.x, c.y])
+			var pivot := (a + b + c) / 3.
+			a = a.lerp(pivot, .23)
+			b = b.lerp(pivot, .23)
+			c = c.lerp(pivot, .23)
+			g("fff7da" if j < 3 else "a0baff", "91a7d3", [a.x, a.y, b.x, b.y, c.x, c.y])
+		edge = V(-half, base)
+		for j in 16:
+			var theta := PI * ((j + 1.) / 16. - .5)
+			var flank := V(half * sin(theta), base - high * cos(theta))
+			var color := "acbfe5" if j < 8 else "708cca"
+			l(color, [edge.x, edge.y, flank.x, flank.y], .51)
+			edge = flank
+	p("b7ccf4", [-2., -44., -.37, -71., 1.34, -44.])
+	p("4f66ae", [0., -59., 1.34, -44., .31, -44.])
+	for j in 3:
+		var x := 2.22 - j * .6
+		box("c6d8f6", -x, -46. - j * 5., x * 2., .53)
+	glow(V(-3, -23), 28., "95c3fe55")
+	glow(V(-.37, -71.), 7., "f7988789")
+	box("ffafa3", -.82, -71., 1., .8)
+	place(Vector2.ZERO)
+
+
+func _sheds() -> void:
+	# A row of gabled ferry sheds along the shore. Their light falls
+	# across the open apron before the brighter individual pier lamps.
+	for cad in [[76., 637., 2], [227., 638., 3], [312., 635., 2], [398., 636., 2]]:
+		var left: float = cad[0]
+		var sill: float = cad[1]
+		var count: int = cad[2]
+		for j in count:
+			var x := left + 16. * j
+			g(
+				"192753",
+				"393679",
+				[x, sill, x + 8., sill - 8., x + 16., sill, x + 16., 645., x, 645.]
+			)
+			p("39457d", [x + 8., sill - 8., x + 11., sill - 8., x + 18., sill, x + 16., sill])
+			l("7c6d9a", [x, sill, x + 8., sill - 8.], .48)
+			l("484a7d", [x + 8., sill - 8., x + 16., sill], .44)
+			box("ab83a0", x + .74, sill + .21, 14.5, .48)
+			box("203368", x + 2.2, sill + 1.1, 11.9, 644. - sill)
+			if roundi(x) % 3 != 2:
+				for i in 4:
+					box("dd987ab9", x + 2.9 + i * 2.89, sill + 1.51, 1.74, 643.8 - sill)
+				box("293469", x + 1.9, sill + 3.18, 12., .47)
+				g(
+					"f4ab6a3c",
+					"e09b6600",
+					[x + 2., 644., x + 14., 644., x + 17., 646., x - 1., 646.]
+				)
+			for i in range(-2, 3):
+				var h := 3.5 - 1.15 * absf(i)
+				box("f8a47a73", x + 7.4 + i * 1.68, sill - h - 1.22, 1.1, h)
+		glow(V(left + count * 8., 644.), 18. * count, "fe7b535a", .37)
+
+
 func _spire() -> void:
 	# Lit piers on the east face reach farther down the tower than the crown.
 	# Each setback has its own balustrade, recessed bays and shadowed return.
@@ -287,6 +460,43 @@ func _spire() -> void:
 					"ff6c3a00",
 					[left, top + 1., left + 1.3, top + 1., left + 1.25, low + 7., left, low + 7.]
 				)
+			if high > 3.:
+				# Cut narrow shadow notches below the brass pilasters.
+				var base := left + dx * .5
+				var y := low - .28
+				p(
+					"402755",
+					[
+						base - .84,
+						y - 1.31,
+						base - .71,
+						y - 1.96,
+						base + .86,
+						y - .77,
+						base + .92,
+						y,
+						base - .76,
+						y
+					]
+				)
+				p(
+					"e9ad6e",
+					[
+						base - 1.14,
+						y - 1.82,
+						base - .16,
+						y - 2.64,
+						base + .78,
+						y - 1.51,
+						base - .22,
+						y - 2.1
+					]
+				)
+				l("e59369", [left + .48, y - 1.2, left + .74, top + 1.7], .3)
+			if high > 6.:
+				p("de806c", [left + 1., low - 4., left + 1.23, top + .62, left + 2.2, top + .82])
+				l("934853", [left + .5, top + 3.76, left + dx - .16, top + 3.76], .42)
+				l("934853", [left + .5, top + 6.1, left + dx - .16, top + 6.1], .34)
 		for j in 3:
 			var x := end + (j + .4) * (half - end) / 3.
 			box(bronze, x, top + .7, .81, high - .8)
@@ -294,6 +504,10 @@ func _spire() -> void:
 		box(night, -half - .18, top - .9, 2. * half + .5, .91)
 		box(cream, -half - .27, top - .9, 2. * half + .56, .46)
 		box("ff9944", -half + .29, top + .28, 2. * half - .55, .65)
+		for j in 4:
+			var x := -half + (j + .37) * half * .52
+			box(night, x - .51, top - 1.6, 1.03, 1.51)
+			box(cream, x - .51, top - 1.7, .46, 1.64)
 		if low == 0.:
 			for j in [-19., -12., 4., 12., 19.]:
 				g("ffe998bb", "ff833800", [j, top, j + 1., top, j + 1., low + 58., j, low + 58.])
@@ -311,6 +525,21 @@ func _spire() -> void:
 	p("fff2c3", [-1.05, -45, 0, -75, 1.05, -45])
 	l("ffe1bbcc", [0, -44, 0, -75], .53)
 	box("fff1ca", -.51, -75, 1., 1.23)
+	# Relays, lattice and catwalks break up the mast at scope scale.
+	for i in 6:
+		var y := -45. - 3.1 * i
+		var width := 2.03 - .27 * i
+		l("dda875", [0., y - 3.4, width, y, .0, y + 2.], .43)
+		l("fcd692", [0., y - 3.4, -width, y, .0, y + 2.], .4)
+		box("562d5a", -width, y, width * 2., .44)
+		box(cream, -width, y - .46, width * 2., .33)
+	for side in [-1., 1.]:
+		l(dusk, [side * 4., -29., side * 4.6, -36.], .41)
+		l("dd9556", [side * 3., -29., side * 4.1, -36.], .42)
+		l(cream, [side * 11., -15., side * 11., -24.], .5)
+		l("ff9b54", [side * 8., -15., side * 11., -22.], .53)
+		l("ffac63", [side * 9., -18., side * 11., -18.], .52)
+		box("ffdb85", side * 13., -18., .82, 3.)
 	glow(V(0, -17), 35., "ff9b5361")
 	glow(V(0, -34), 20., "fdcd8377")
 	glow(V(0, -74), 7., "ffabb36b")
@@ -333,6 +562,7 @@ func _shore() -> void:
 		for j in 4:
 			if rng.randf() > .41:
 				box("ac9fca" if i % 3 == 0 else "ed9a77", x + j * 3.2, y + 3.6, 1.76, 1.59)
+	_sheds()
 	box("9f69a1", -352, 645., 900, .9)
 	glow(V(249., 640.), 318., "bc78c749", .16)
 	glow(V(379., 643.), 169., "eda88b6c", .17)

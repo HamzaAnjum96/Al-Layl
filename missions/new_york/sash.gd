@@ -20,6 +20,16 @@ var _lit := false
 var _glint := 0.
 var _flare := 0.
 var _ring := 10.
+var _rain := ShaderMaterial.new()
+
+
+func _init() -> void:
+	var pane := Polygon2D.new()
+	pane.polygon = pts([2, 1, 106, 1, 106, 85, 2, 85])
+	_rain.shader = preload("res://missions/new_york/window_rain.gdshader")
+	pane.material = _rain
+	pane.show_behind_parent = true
+	add_child(pane)
 
 
 func cut_cord(point: Vector2, now: float) -> bool:
@@ -45,6 +55,11 @@ func paint_window(
 	var sh := snappedf(maxf(sweep * .45, flash), .04)
 	var rise := snappedf(opening * LIFT, .12)
 	var value := snappedf(flare, .05)
+	_rain.set_shader_parameter("clock", now)
+	_rain.set_shader_parameter("lift", rise)
+	_rain.set_shader_parameter("lamplight", illuminance if lit else 0.)
+	_rain.set_shader_parameter("sweep", sh)
+	_rain.set_shader_parameter("seed", float(index) * 17.41)
 	if (
 		rise != _rise
 		or lit != _lit
@@ -92,17 +107,6 @@ func _reflections(cut: float) -> void:
 				if h < base - 1.:
 					var px := x + 2. + fposmod((i + j + index) * 4.999, 11.)
 					box(Color(cold, .24 * fade), px, h, 1.12, 1.3)
-	for i in 9:
-		var x := 4. + fposmod(i * 42.87 + index * 26.19, 100.)
-		if x > 29. and x < 82.:
-			continue
-		var h := 5. + fposmod(i * 17.36 + index * 7.56, 77.) - _rise
-		if h < 1.:
-			continue
-		var size := .39 + .52 * fposmod(i * .471 + index * .372, 1.)
-		draw_arc(V(x, h), size, -2.7, -.6, 7, Color("0914378a"), .41, true)
-		draw_arc(V(x, h), size, .86, 2.55, 7, Color(cold, .39 + _glint * .23), .42, true)
-		l(Color(cold, .2), [x - .25, h - size, x - .55, h - size * (2. + i * .68)], .23)
 
 
 func _stops() -> void:
@@ -208,13 +212,19 @@ func _draw() -> void:
 		box("ca9c67", 48, cut - 5, 12, 1.5)
 	for hole in marks:
 		var pt := hole - V(0, _rise)
-		for i in 8:
-			var ray := Vector2.from_angle(i * TAU / 8. + sin(i * 8.) * .24)
-			var b := pt + ray * (7. + 4. * cos(4.3 * i))
+		var seed := hole.dot(Vector2(.173, .331))
+		var last := Vector2.ZERO
+		for i in 9:
+			var ray := Vector2.from_angle(i * TAU / 9. + sin(seed + i * 8.) * .20)
+			var b := pt + ray * (6. + 3. * cos(seed + 4.3 * i))
+			var end := b + ray.rotated(sin(i + seed) * .65) * (5. + i * .64)
+			if last != Vector2.ZERO and sin(i + seed) > -.3:
+				draw_line(last, b, Color("c7eaff91"), .3, true)
+			last = b
 			draw_polyline(
-				PackedVector2Array([pt, b, b + ray.rotated(sin(i) * .83) * (6. + i * .56)]),
-				Color("cbe4ffbd"),
-				.64,
+				PackedVector2Array([pt, b, end]),
+				Color("d0ebffd9"),
+				.42,
 				true
 			)
 		draw_circle(pt, 2.3, Color("080620"), true, -1., true)

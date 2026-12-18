@@ -24,6 +24,8 @@ A contract is a Godot resource in `missions/`. It points to one stage scene. The
 
 If a player can see a person, they can hit them. This includes bystanders, passengers behind clear glass, crew, people in motion and any exposed part of a silhouette. Trace hits through the same transforms used to draw the figure. Resolve opaque cover in front-to-back order. A window frame can stop the shot, but a room rectangle or the empty space between wheels cannot.
 
+A second report can extend cover or change an escape destination. Keep the elapsed time of the ongoing flinch, duck, run or fall. A character already coming up reverses from the current pose. A direct hit can interrupt that motion. Keep dropped objects on their own clocks and restore them on retry. Test a second shot at the earliest legal interval, another during recovery, and a direct hit on a moving person.
+
 Play the hit and any dropped prop before presenting failure. Lock further shots as soon as the outcome is known. Test a moving limb, a partially obscured actor and a fully covered actor at normal and maximum magnification. Characters stay on one depth plane as long as any part is visible. They can enter a different plane only after a complete exit.
 
 ## Light and exits

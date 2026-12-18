@@ -63,6 +63,7 @@ var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
 var _chimneys: Array[Painter] = []
+var _sky: Painter
 var _clouds: Node2D
 var _storm: Node2D
 var _water: Node2D
@@ -71,10 +72,14 @@ var _shore_dark := 0
 var _facades: Array[Array] = []
 var _breaks := PackedFloat32Array([0., 0., 0., 0., 0., 0., 0., 0.])
 var _broken := 0
+var _clock := 0.
+const NO_CAR := -999999.
+var _dark_cars := PackedFloat32Array([NO_CAR, NO_CAR, NO_CAR, NO_CAR, NO_CAR])
+var _dents := 0
 
 
 func _ready() -> void:
-	_make_art(Painter.SKY)
+	_sky = _make_art(Painter.SKY)
 	_clouds = _make_art(Painter.CLOUD)
 	_make_art(Painter.MOON)
 	_storm = _make_art(Painter.FLASH)
@@ -100,6 +105,7 @@ func _ready() -> void:
 			if stack.w > 0.:
 				_steam(i, Vector2(stack.x, stack.y - stack.z), stack.w)
 	_water = _make_art(Painter.WATER)
+	_water.material.set_shader_parameter("dark_cars", _dark_cars)
 	_bridge = _make_art(Painter.BRIDGE)
 	present(0., Vector2.ZERO, 0.)
 
@@ -157,10 +163,19 @@ func _mesh(depth: int) -> void:
 func present(t: float, drift: Vector2, flash: float) -> void:
 	if _plates.is_empty():
 		return
-	_clouds.position = Vector2(-43. * sin(t * .045), 0.) + drift * P.LENS * 1.3
+	# The broad cloud field, ragged brushwork and crossing shafts travel
+	# independently. Freeze them with the same clock as the room actions.
+	_sky.material.set_shader_parameter("wind", t)
+	_sky.material.set_shader_parameter(
+		"angles", Vector2(.36 + .48 * sin(.27 * t + .2), -.56 + .42 * cos(.23 * t + 1.2))
+	)
+	_clouds.position = Vector2(-61. * sin(t * .065), 0.) + drift * P.LENS * 1.3
+	_storm.position = Vector2(-57. * sin(floor((t + 12.) / 27.) * 12.79), 0.)
+	_storm.visible = flash > 0.
 	_storm.modulate.a = clampf(flash, 0., 1.)
 	_bridge.position = drift * P.LENS * .43
 	_water.position = _bridge.position
+	_clock = t
 	_water.material.set_shader_parameter("clock", t)
 	_water.material.set_shader_parameter("flash", flash)
 	for puff in _chimneys:
@@ -193,6 +208,10 @@ func _publish() -> void:
 
 
 func reset() -> void:
+	if _dents > 0:
+		_dark_cars.fill(NO_CAR)
+		_dents = 0
+		_water.material.set_shader_parameter("dark_cars", _dark_cars)
 	if not _bridge.dark.is_empty():
 		_bridge.dark.clear()
 		_bridge.queue_redraw()
@@ -201,6 +220,30 @@ func reset() -> void:
 	_broken = 0
 	_breaks.fill(0.)
 	_publish()
+
+
+# Bridge traffic occupies two lanes behind the cable lamps. Tag a car by
+# lane and moving cell, so a light stays broken as it travels down the span.
+func _traffic_hit(point: Vector2) -> float:
+	var x := point.x
+	var y := 591. + x * .068 - point.y
+	if x < -352. or x >= 545. or y < 0. or y > 12.:
+		return NO_CAR
+	var stretch := maxf(x, 0.) * .00155
+	var street := x * (1. + stretch)
+	for dir in [1., -1.]:
+		var distance_along := street - (49. if dir > 0. else -38.) * _clock
+		var cell := floori(distance_along / 91.)
+		if posmod(cell, 6) == 4:
+			continue
+		var size := 1.08 + .081 * posmod(cell, 4)
+		var u: float = dir * (distance_along - 91. * cell - 33. - posmod(cell * 31, 27)) / size
+		var v: float = (y * (1. + 2. * stretch) - (2.9 if dir < 0. else .4)) / size
+		var hood := absf(u) <= 8.15 and absf(v - 2.63) + .1 * absf(u) <= 1.58
+		var roof := absf(u + 1.) + .48 * (v - 4.) <= 5. and absf(v - 4.52) <= 1.9
+		if hood or roof or Vector2(absf(u) - 5.17, v - 1.48).length() < 1.61:
+			return float(2 * cell + int(dir > 0.))
+	return NO_CAR
 
 
 func switch_off(at: Vector2) -> bool:
@@ -222,6 +265,14 @@ func switch_off(at: Vector2) -> bool:
 		if closest < Painter.SHORE_LIGHTS:
 			_shore_dark |= 1 << closest
 			_water.material.set_shader_parameter("dark_lamps", _shore_dark)
+		return true
+	var id := _traffic_hit(location)
+	if id != NO_CAR:
+		if _dark_cars.has(id):
+			return false
+		_dark_cars[_dents % _dark_cars.size()] = id
+		_dents += 1
+		_water.material.set_shader_parameter("dark_cars", _dark_cars)
 		return true
 	var room := address(at)
 	if room == Vector3i.ZERO:

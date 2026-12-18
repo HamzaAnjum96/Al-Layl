@@ -264,11 +264,8 @@ func alarm(at: Vector2) -> void:
 	if panic < 0.:
 		panic = 0.
 		_set_phase("chase")
-	elif board == 0. and not riding and _owner.position.distance_to(at)<220.:
-		# A second nearby impact can stop the carrier mid-stride.
-		_route_age = 0.
-		_route_wait = .33
-		_owner.speed = 0.
+	# Changes to the gate or car can still change the destination in
+	# _escape(). Noise alone never rewinds a turn, sprint or pickup.
 	for actor in actors:
 		actor.hear(at,$West.position,$East.position)
 

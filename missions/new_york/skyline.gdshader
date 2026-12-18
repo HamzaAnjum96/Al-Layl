@@ -111,13 +111,18 @@ void fragment() {
 			vec3 copper=mix(vec3(.164,.113,.311),vec3(.81,.5,.22),roof);
 			body+=gold*copper*pow(1.-UV.y,5.)*(1.-inside*.81);
 		}
-		float fall = .09+.22*side+.19*smoothstep(.15,1.,UV.y);
-		float power = light*flicker*(1.-fall)*(1.-.29*depth_wash)*(.57+.77*pulse);
+		// Street uplights graze the flutes on the stainless tower.
+		if (block==19.) {
+			float trace=step(0.91,cos(6.283185*grid.x));
+			body+=vec3(.255,.345,.502)*roof*(.26+.37*trace)*(1.-side*.61);
+		}
+		float fall = .06+.23*side+.19*smoothstep(.15,1.,UV.y);
+		float power = light*flicker*(1.-fall)*(1.-.29*depth_wash)*(.68+.76*pulse);
 		vec3 glass = mix(body*.87,source,min(1.,power*panes*1.3));
 		vec3 building = mix(body,glass,inside);
 		vec2 lens = (q-.5)*vec2(.93,1.23);
 		float glow = max(.0,1.-dot(lens,lens)*3.1);
-		building += source*glow*glow*power*.255;
+		building += source*glow*glow*power*.319;
 		// Reflected street light drifts upwards. Far roofs pass into
 		// the same air colour as the eastern horizon.
 		float mist=smoothstep(443.,652.,site.y);

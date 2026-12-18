@@ -22,36 +22,60 @@ float value_noise(vec2 q) {
 		mix(random_cell(g+vec2(0.,1.)),random_cell(g+1.),v.x),v.y);
 }
 
-vec4 sky(){
-	// Dark cobalt at the zenith, cornflower above the roofs. The glow
-	// rises from the streets behind the skyline and fades into the cloud.
-	float h=xy.y;
-	vec3 air=mix(vec3(.031,.043,.203),vec3(.081,.165,.485),smoothstep(80.,298.,h));
-	air=mix(air,vec3(.224,.377,.807),smoothstep(294.,493.,h));
-	air=mix(air,vec3(.738,.567,.79),smoothstep(426.,608.,h));
-	float bloom=length((xy-vec2(377.,474.))*vec2(.7,1.));
-	air+=vec3(.19,.048,.029)*(1.-smoothstep(3.,175.,bloom));
-	air+=vec3(.123,.047,.031)*(1.-smoothstep(0.,58.,bloom));
+uniform vec2 angles = vec2(.5,-.5);
 
-	// Wind-stretched cloud planes. Each ragged edge has a brighter
-	// lower lip, fine fibres and a long, soft wake toward the bridge.
-	float slope=xy.y+xy.x*.286;
-	vec2 brush=vec2(xy.x*.013,slope*.051);
-	float roll=value_noise(brush*.27);
-	float curl=value_noise(brush + roll*.65);
-	float tuft=value_noise(brush*2.36);
-	float fibre=value_noise(brush*vec2(2.3,6.1));
-	float noise=.59*roll+.26*curl+.1*tuft+.05*fibre;
-	float sdf=slope+noise*58.+tuft*3.;
-	float moon=1.-smoothstep(10.,200.,distance(xy,vec2(305.,311.)));
-	float sheet=min(abs(sdf-365.),abs(sdf-521.));
+// Axial beams pick up the warm light trapped in the cloud above the city.
+// Soft extinction at the zenith and a narrower core keep the edges airy.
+float shaft(vec2 lamp, float slope) {
+	float rise = max(0., lamp.y-xy.y);
+	float span = 3. + .097*rise;
+	float ray = abs(xy.x-lamp.x-slope*rise)/span;
+	float energy = 1.-smoothstep(.17,1.16,ray);
+	energy += .47*(1.-smoothstep(.0,1.98,ray));
+	return energy * (1.-smoothstep(24.,329.,rise))*smoothstep(0.,24.,rise);
+}
+
+vec4 sky(){
+	// The storm hangs low over a narrow band of sodium haze.
+	float h=xy.y;
+	vec3 air=mix(vec3(.022,.032,.155),vec3(.071,.133,.401),smoothstep(56.,325.,h));
+	air=mix(air,vec3(.16,.263,.685),smoothstep(301.,469.,h));
+	air=mix(air,vec3(.683,.474,.777),smoothstep(408.,558.,h));
+	float bloom=length((xy-vec2(369.,483.))*vec2(.65,1.));
+	air+=vec3(.26,.086,.089)*(1.-smoothstep(3.,194.,bloom));
+	air+=vec3(.14,.08,.022)*(1.-smoothstep(0.,73.,bloom));
+
+	// The coarse billows roll past a faster wind-sheared leading edge.
+	// Each colour band follows the same warped surface as its moonlit lip.
+	float slope=h+xy.x*.284;
+	vec2 brush=vec2(xy.x*.012,slope*.048);
+	vec2 gust=vec2(.081,.006)*wind;
+	float roll=value_noise(brush*.27+gust*.21);
+	float curl=value_noise(brush+roll*.85+gust);
+	float tuft=value_noise(brush*2.36+gust*2.6);
+	float fibre=value_noise(brush*vec2(2.3,6.1)+gust*2.85);
+	float noise=.46*roll+.30*curl+.16*tuft+.08*fibre;
+	float sdf=slope+noise*53.+tuft*3.;
+	float moon=1.-smoothstep(7.,213.,distance(xy,vec2(311.,315.)));
+	float lip=min(abs(sdf-377.),abs(sdf-524.));
 	float w=4.+15.*curl+8.*tuft;
-	float cloud=(1.-smoothstep(w*.21,w+.4,sheet))*(.44+.48*roll+.18*fibre);
-	float silver=(1.-smoothstep(.0,.32,abs(sheet/w-.42)))*smoothstep(.31,.75,curl);
-	float plume=smoothstep(.36,.79,noise)*smoothstep(176.,374.,h);
-	air+=(noise-.58)*vec3(.064,.112,.23);
-	air+=vec3(.139,.186,.34)*(.53*cloud+.26*silver+.3*plume)*(.65+.55*moon);
-	air+=vec3(.032,.06,.17)*moon;
+	float sheet=(1.-smoothstep(w*.2,w+.4,lip))*(.44+.48*roll+.18*fibre);
+	float silver=(1.-smoothstep(.0,.29,abs(lip/w-.42)))*smoothstep(.31,.75,curl);
+	float plume=smoothstep(.32,.85,noise)*smoothstep(176.,374.,h);
+	float cloudbank=slope+22.*noise+12.*roll+8.*curl;
+	float brink=max(397.-cloudbank,cloudbank-474.);
+	float storm=smoothstep(-3.,.45,brink);
+	float rim=1.-smoothstep(.0,3.8,abs(brink+1.4));
+	float underside=1.-smoothstep(0.,16.,abs(brink+4.8));
+	air+=(noise-.58)*vec3(.125,.188,.28);
+	air+=vec3(.128,.221,.389)*(.45*sheet+.32*silver+.2*plume)*(.7+.55*moon);
+	air*=1.-storm*(.38-.18*noise)*(1.-smoothstep(21.,70.,brink));
+	air+=vec3(.265,.345,.554)*(rim*.47+underside*.42)*(.18+1.27*moon)*(.41+.9*noise);
+	air+=vec3(.047,.088,.188)*moon;
+
+	// The searchlights fan out from rooftops behind the stone silhouettes.
+	float beams=shaft(vec2(103.,515.),angles.x)+shaft(vec2(327.,523.),angles.y);
+	air+=vec3(.155,.188,.257)*beams*(.29+.54*noise+.34*sheet);
 	air+=(random_cell(floor(xy*1.4))-.5)*.017;
 	return vec4(air,1.);
 }

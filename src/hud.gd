@@ -1,4 +1,4 @@
-extends "res://src/ui/drawing.gd"
+extends "res://src/ui/case_file.gd"
 ## The dial and buttons stay outside the magnified world.
 const FIRE := Vector2(1512, 813)
 const SCOPE := Vector2(1369, 825)
@@ -684,14 +684,14 @@ func pause_panel() -> void:
 	_fitted(game.contract.title, 392, 83, 33, PALE, FONT, 410.)
 	var n: int = game.rounds
 	var ammo := "1 round left" if n == 1 else "%d rounds left" % n
-	label(ammo + "    ·    %d×" % game.power, V(942, 77), 26, SKY, FONT)
+	label(ammo + "    ·    %d×" % game.power, V(969, 81), 26, SKY, FONT)
 	_anchor(bottom_center)
 	_secondary(Rect2(1028, 764, 218, 77), "Restart", "replay", PALE)
 	if not game.preview:
 		_secondary(Rect2(353, 764, 218, 77), "Contracts", "brief", PALE)
 	if game.contract.motif == "city":
 		_anchor(middle)
-		_dossier()
+		case_notes(game.stage)
 		_anchor(bottom_center)
 	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
@@ -768,117 +768,21 @@ func _draw() -> void:
 
 
 func _surveillance() -> void:
-	plate(CASE_FILE, 12., Color("cca977"), Color("0b1027e9"))
-	p("edc786", [51, 136, 65, 136, 70, 141, 87, 141, 87, 158, 51, 158])
-	l("ffe8b8", [51, 133, 65, 133, 71, 137, 86, 137], 1.4)
-	label("Case file", V(160, 155), 26, PALE, FONT)
+	var touch: bool = (
+		game.held == "pause"
+		and CASE_FILE.grow(6.).has_point(transform.affine_inverse() * game.controls.down)
+	)
+	plate(CASE_FILE, 12., GOLD if touch else Color("cca977"), Color("31345c") if touch else BLUE)
+	_pose(V(70, 146))
+	p("a96439", [-21, -15, -7, -15, -3, -11, 17, -11, 17, 12, -21, 12])
+	p("fff1c9", [-17, -8, 12, -17, 16, 0, -12, 2])
+	g("ffdd85", "ba723b", [-17, -6, 24, -6, 18, 14, -21, 14])
+	l(CREAM, [-20, 13, -17, -6, 23, -6], 1.8)
+	dot("9b3029", 3, 3, 6.6)
+	star(GOLD, 3, 3, 4.)
+	_pose()
+	label("Case file", V(160, 156), 28, PALE, FONT)
 	if game.zoom <= 1.8:
 		return
 	_anchor(top_right)
-	var loc: String = game.stage.focus_label(game.aim)
-	var suite = game.stage.suite_at(game.aim)
-	panel(Rect2(1147, 114, 428, 238), 14., Color("070b22ed"), Color("b49162"), 1.7)
-	label(loc, V(1361, 151), 26, PALE, HEAD)
-	var cols: int = game.stage.COLUMNS
-	var pitch := DIRECTORY.size.x / cols
-	for i in game.stage.rooms.size():
-		var origin := DIRECTORY.position + V(pitch * (i % cols), 59 * (i / cols))
-		var r = game.stage.rooms[i]
-		var active: bool = r == suite
-		var lit: bool = r.lit and r.level > .2
-		var col := Color("d2a36a") if lit else Color("656892")
-		if active:
-			col = CREAM
-		var at := origin + V(10., 6.)
-		var w := pitch - 20.
-		draw_rect(Rect2(at, V(w, 47)), Color(col, .43 if active else .16))
-		draw_rect(Rect2(at, V(w, 47)), col, false, 1.75)
-		draw_line(at + V(0, 10), at + V(w, 10), col, 1.32)
-		var center := at + V(w * .5, 28)
-		if active:
-			star(CREAM, center.x, center.y, 10.)
-		elif lit:
-			draw_line(center - V(7, 0), center + V(7, 0), col, 2.)
-		else:
-			draw_line(center - V(9, -9), center + V(9, -9), col, 2.)
-
-
-func _dossier() -> void:
-	var card := Rect2(229, 176, 1142, 387)
-	panel(card, 25., Color("090b23f6"), BRASS, 2.)
-	panel(card.grow(-10), 21., Color("0e1127"), Color("57434a"), 1.)
-	var center := V(413, 371)
-	_pose(center)
-	glow(Vector2.ZERO, 198., Color("e654293d"))
-	# An eyewitness sketch kept in the file. No target marks on the live cast.
-	var light := Color("ffe39f")
-	p("ac4941", [-111, 113, -111, -76, -62, -124, 57, -124, 111, -76, 111, 113])
-	g("ffb760", "963449", [-99, 101, -99, -72, -55, -112, 50, -112, 99, -72, 99, 101])
-	p(
-		"130f29",
-		[
-			-110,
-			115,
-			-106,
-			60,
-			-40,
-			28,
-			-27,
-			7,
-			-34,
-			-46,
-			-56,
-			-74,
-			-20,
-			-69,
-			9,
-			-79,
-			43,
-			-59,
-			31,
-			-39,
-			16,
-			8,
-			-7,
-			8,
-			-10,
-			27,
-			28,
-			57,
-			51,
-			115
-		]
-	)
-	p("30233c", [-56, -74, -20, -69, 9, -79, 43, -59, 0, -63, -34, -46])
-	p("fff1c3", [-106, 60, -40, 28, -11, 19, 28, 57, 51, 114, -110, 114])
-	p("cc9065", [-101, 65, -76, 89, -89, 114, -110, 114])
-	p("d59b66", [13, 38, 29, 58, 50, 114, 31, 114])
-	p("372a47", [-75, 45, -62, 38, -46, 115, -58, 115])
-	p("372a47", [6, 35, 19, 48, 30, 114, 20, 114])
-	p("130f29", [-23, 41, -14, 34, -8, 44, -12, 49, 0, 76, -11, 97, -18, 54])
-	p("130f29", [-13, 73, -2, 72, 6, 114, -9, 114])
-	l("c93423", [-16, 75, 3, 73], 3.)
-	l("dca15d", [-66, 84, -52, 81], 4.)
-	l(light, [18, -6, 62, -2], 5.)
-	dot("ff5a28", 63, -2, 6.)
-	glow(V(63, -2), 39., Color("ff8035dd"))
-	p("fff2c4b5", [63, -8, 72, -29, 62, -51, 85, -91, 68, -49, 76, -30])
-	_pose(Vector2.ZERO)
-	l("805d46", [564, 220, 564, 518], 1.4)
-	left("Grey   /   The Marlowe", 613, 257, 45, PALE)
-	_fitted(
-		"Green lamp. Brass cage. White shirt, dark suspenders.", 614, 308, 29, CREAM, FONT, 700.
-	)
-	_fitted("Wait for smoke. The man in the hat is a guest.", 614, 350, 29, PALE, FONT, 700.)
-	l("805d46", [614, 379, 1306, 379], 1.4)
-	_fitted(
-		"Two transformers left of the lobby feed the hotel.",
-		614,
-		427,
-		27,
-		Color("ffd491"),
-		FONT,
-		701.
-	)
-	_fitted("The blue box on the right rings his room.", 614, 470, 27, Color("91ebdf"), FONT, 701.)
-	_fitted("Zoom in. Tap a window on the grid to center it.", 614, 514, 27, SKY, FONT, 701.)
+	room_directory(game.stage, game.aim, DIRECTORY, game.held)

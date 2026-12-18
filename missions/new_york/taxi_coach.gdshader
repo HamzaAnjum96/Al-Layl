@@ -5,6 +5,8 @@ render_mode unshaded;
 // every reflection holds on the very same frame as the paused street.
 uniform vec4 weather;
 uniform vec2 beams;
+// Train distance from the cab, passing weight and camera drift.
+uniform vec3 track;
 uniform float lean;
 
 float soft(float d, float r) {
@@ -56,7 +58,7 @@ void fragment() {
 	// image bows out across each door and breaks at the window mullions.
 	float dx = (x-108.)*.025;
 	float bow = dx*dx*3.1;
-	float roll = x + lean*85. + shimmer*.65;
+	float roll = x + lean*85. + shimmer*.65 + track.z*4.;
 	float wall = roll + (y+39.)*.31 - bow*.54;
 	float pane = soft(wall-75.,2.) + .54*soft(wall-82.,1.)
 		+ .42*soft(wall-136.,2.2) + soft(wall-140.,.88);
@@ -68,6 +70,35 @@ void fragment() {
 	coat += sky * (.17*river_door*doors + .085*belt);
 	coat += sugar * (amber*.27*amber_door*doors + .08*wharf*river_door);
 	coat += glass * (.41*sugar*pane*(.38+amber*.62) + .13*sky*river_door);
+
+	// The glass mirrors narrow lit buildings between two dark channels.
+	// Roof lights and the high hotel windows catch different facets of
+	// the lacquer as the viewer moves sideways in the scope.
+	float tilt = roll - .31*(y+66.) - bow*.28;
+	float tower = soft(tilt-86.,11.) + .7*soft(tilt-133.,6.);
+	float jamb = abs(fract((tilt + 1.)*.25)-.5);
+	float row = abs(fract((y-tilt*.11)/4.4)-.5);
+	float gold_grid = (1.-smoothstep(.14,.33,jamb))*(1.-smoothstep(.17,.35,row));
+	float avenue = soft(y+67.,16.)*tower*glass;
+	coat += avenue*mix(sky*.19, (white*.36+sugar*.3)*amber, gold_grid);
+	coat += .26*sky*soft(tilt-102.,8.)*glass;
+	coat += .12*sky*soft(tilt-92.,.97)*doors;
+
+	// The elevated train moves left. Its warm rectangular reflections
+	// traverse the curved window and roll off the near enamel wing.
+	if (track.y > 0.) {
+		float train = track.x + (tilt-110.)*4.1;
+		float carriage = mod(train,440.);
+		float amber_row = smoothstep(12.,78.,carriage)*(1.-smoothstep(390.,425.,carriage));
+		// Soft light from each carriage sweeps once over the enamel.
+		// Keep the faster passing window pattern confined to dim highlights
+		// in the glass, avoiding rapid flashes over the entire cab.
+		float pulse = track.y*(.35+.65*amber_row);
+		float tile = soft(abs(fract(train/35.)-.5),.45);
+		float lamps = glass * soft(y+70.-.063*(x-110.),6.);
+		coat += sugar*pulse*(.31*lamps+.14*doors+.17*up);
+		coat += white*pulse*(.072*glass+.109*lamps*tile);
+	}
 
 	// Long, narrow bands of reflected sky trace each wing. Their hot
 	// points shift as the springs fall away or the lamp moves in the rain.
@@ -113,6 +144,12 @@ void fragment() {
 	float shade = spot(d-vec2(.02,.06),bead_size*1.3);
 	coat *= 1.-.68*shade*bead;
 	coat += (.53*sky + white*(.28+.55*max(wharf,courtyard))) * spec * bead;
+	// A narrow runnel forms behind a slipping bead. A reflected strip
+	// gets brighter on the lip and is interrupted by its shadow.
+	float track_len = .38*slide;
+	float streak = smoothstep(-track_len-.03,-track_len+.01,d.y)*(1.-smoothstep(-.04,.01,d.y));
+	float thread = d.x+.019*sin(8.*d.y+id2*31.);
+	coat += streak*bead*slide*(.24*sky*soft(thread,.049)-.25*coat*soft(thread-.045,.056));
 	coat += (random(floor(p*3.))-.5)*.032;
 	COLOR.rgb = coat;
 }

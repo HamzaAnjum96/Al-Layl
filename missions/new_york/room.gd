@@ -36,10 +36,17 @@ var _cast_layer := Node2D.new()
 var _mask := ShaderMaterial.new()
 var _previous := Transform2D.IDENTITY
 var _set_id: int
-var _moved := false
+var _queued_visit := ""
 var _now := 0.
 var _last := -100.
+# A nearby report extends cover. Never re-enter the first shock pose while
+# a character is already lowering their head or rising from the sill.
+const RECOVERY := .75
 var _startle := -100.
+var _safe_at := -100.
+var _duck_again := -100.
+var _return_depth := 0.
+var _lost_time := 0.
 var _down := -100.
 var _dead
 var _heading := 1.
@@ -126,9 +133,33 @@ func furnish(address: int, style: String, who: String) -> void:
 	guest.visible = not vacant
 
 
+func _cover(now: float) -> float:
+	var lower := smoothstep(.38, .99, now - _startle)
+	if _duck_again >= _startle:
+		lower = lerpf(_return_depth, 1., smoothstep(0., .38, now - _duck_again))
+	return lower * (1. - smoothstep(_safe_at, _safe_at + RECOVERY, now))
+
+
+func _take_cover(now: float, delay := 0.) -> void:
+	if _dead or vacant:
+		return
+	if now >= _safe_at + RECOVERY:
+		if _startle >= 0.:
+			_lost_time += _safe_at + RECOVERY - _startle
+		_startle = now + delay
+	elif now > _safe_at:
+		# Already getting up. Reverse from this exact height.
+		_return_depth = _cover(now)
+		_duck_again = now
+	elif now < _startle:
+		# A local hit can precede the delayed reaction to an outage.
+		_startle = minf(_startle, now + delay)
+	_safe_at = maxf(_safe_at, now + delay + 3. + .36 * (_set_id % 7))
+
+
 func blackout(now: float) -> void:
 	# Every circuit drops together. People notice at slightly different times.
-	_startle = now + .05 + .51 * fposmod(index * .619, 1.)
+	_take_cover(now, .05 + .51 * fposmod(index * .619, 1.))
 	if mark:
 		draw_out(now, "match")
 
@@ -136,32 +167,38 @@ func blackout(now: float) -> void:
 func draw_out(now: float, how: String) -> void:
 	# The alert guest exits on foot. A forced entrance uses the same
 	# window and plane, even when a switch is shot during a smoke break.
-	if not mark or _dead:
+	if not mark or _dead or (how == route and reveal_at < SHUT):
 		return
 	if how == "phone":
 		_bell = now
-	if mark.visible and now - _door >= 1.52:
-		_last = now
+	_last = now
+	if reveal_at < SHUT:
+		var elapsed := now - reveal_at
+		if elapsed >= 10.2:
+			# Finish the walk out before returning. Switching cues in this
+			# interval must not snap him across the room to the desk.
+			_queued_visit = how
+			return
 		route = how
-		reveal_at = now - 1.41
-		_depart = mark.position.x
-		_moved = true
+		# Preserve the visitor's exit, the approach and the moving sash.
+		# A guest already at the desk can respond there immediately.
+		if elapsed >= 2.25:
+			reveal_at = now - 2.25
 		return
-	_guard_exit = now if guest.visible else -100.
+	_guard_exit = minf(_guard_exit, now) if guest.visible else -100.
 	reveal_at = now + 1.52
 	route = how
-	_moved = false
-	_last = now
 
 
 func react(now: float, close: bool) -> void:
 	if _dead:
 		return
-	_startle = now
+	_take_cover(now)
 	if close and mark and mark.visible and now - _door > 1.52:
 		_door = now
 		_depart = mark.position.x
 		reveal_at = SHUT
+		_queued_visit = ""
 		# Keep credit if the player catches him before he clears the jamb.
 
 
@@ -170,12 +207,12 @@ func advance(now: float) -> void:
 		return
 	# A missed visit is recoverable, including after a blackout.
 	if now >= reveal_at + CALL_LENGTH:
-		reveal_at = SHUT
-		route = ""
+		route = _queued_visit
+		reveal_at = SHUT if route.is_empty() else now + .55
+		_queued_visit = ""
 	if reveal_at == SHUT and now >= 19.8 and now > _last + 16. and now > _door + 7.:
 		_last = now
 		reveal_at = now
-		_moved = false
 		route = "wait" if lit else "match"
 
 
@@ -194,12 +231,10 @@ func _enter(t: float) -> void:
 	var action := "smoke"
 	var u := 0.
 	var x := DESK
-	if elapsed < 1.4 and not _moved:
+	if elapsed < 1.4:
 		u = smoothstep(0., 1.4, elapsed)
 		x = lerpf(ENTRY, DESK, u)
 		action = "walk"
-	elif _moved and elapsed < 2.25:
-		x = lerpf(_depart, DESK, smoothstep(1.4, 2.25, elapsed))
 	if elapsed >= 1.4:
 		var beat := elapsed - 1.4
 		open = maxf(open, smoothstep(0., .88, beat) * (1. - smoothstep(9.6, 10.35, beat)))
@@ -230,7 +265,10 @@ func _edge() -> Color:
 func _tenant(t: float) -> void:
 	if vacant:
 		return
-	var cycle := fposmod(t + _shift, 24.)
+	# Hold the walking mark through the duck. A guest should not slide
+	# across the window under cover or skip to the next routine.
+	var held := _lost_time + clampf(_now - _startle, 0., _safe_at + RECOVERY - _startle)
+	var cycle := fposmod(t + _shift - (held if _startle >= 0. else 0.), 24.)
 	guest.show()
 	var x := 54. + 7. * sin(_set_id * 4.2)
 	var side := 1. if _set_id % 2 == 0 else -1.
@@ -244,6 +282,10 @@ func _tenant(t: float) -> void:
 			3:
 				x = 43.
 				side = 1.
+			4, 12:
+				x = 43.
+			5:
+				x = 65.
 			13:
 				x = 66.
 			9, 16:
@@ -285,24 +327,23 @@ func _tenant(t: float) -> void:
 	elif _set_id == 13:
 		# The reader glances over the top of his newspaper.
 		action = "idle"
-	elif _set_id % 3 == 1 and cycle < 9.:
+	elif _set_id == 19 and role == "guest" and cycle < 9.:
 		action = "phone"
 		phase = (cycle - 3.) / 6.
-	elif (_set_id % 2 == 0 or _set_id % 5 == 1) and cycle > 9.:
+	elif _set_id not in [4, 12] and (_set_id % 2 == 0 or _set_id % 5 == 1) and cycle > 9.:
 		open = smoothstep(9., 10.4, cycle) * (1. - smoothstep(14.5, 16., cycle))
 		if cycle < 10.4 or cycle > 14.5:
 			action = "open"
 			phase = open
 	var fright := _now - _startle
-	if fright >= 0. and fright < 6.6:
-		var wait := 3. + .36 * (_set_id % 7)
+	if fright >= 0. and _now < _safe_at + RECOVERY:
 		if fright < .38:
 			action = "shock"
 			phase = fright / .38
-		elif fright < wait + .75:
+		else:
 			action = "duck"
-			phase = smoothstep(.38, .99, fright) * (1. - smoothstep(wait, wait + .75, fright))
-		open *= 1. - smoothstep(.2, 1., fright)
+			phase = _cover(_now)
+		open *= 1. - smoothstep(.2, 1., fright) * (1. - smoothstep(_safe_at, _safe_at + RECOVERY, _now))
 	guest.position = Vector2(x, FLOOR_LINE)
 	_heading = side
 	guest.present(t, action, phase, _edge(), side)
@@ -387,7 +428,7 @@ func strike(point: Vector2) -> String:
 	elif prop.distance_to(interior.poster) < 10.:
 		interior.break_poster()
 		kind = "wood"
-	if _dead:
+	if _dead and _down < 0.:
 		_down = _now
 	if kind == "glass" and point.y >= 88. - open * Glass.LIFT:
 		kind = "wood"

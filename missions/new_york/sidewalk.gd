@@ -173,8 +173,9 @@ func strike(at: Vector2) -> String:
 	var id := visible_at(at)
 	if id >= 0:
 		var p := people[id]
-		p.hit_at = _clock
-		p.stopped = p.anchor.x
+		if not down(id):
+			p.hit_at = _clock
+			p.stopped = p.anchor.x
 		p.detach(_clock)
 		scare(at)
 		return "body"

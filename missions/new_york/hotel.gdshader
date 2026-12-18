@@ -8,6 +8,7 @@ uniform float hand;
 uniform float lightning;
 uniform float clock;
 uniform float mains = 1.;
+uniform vec2 rotor;
 varying vec3 facade;
 varying float masonry;
 varying float inked;
@@ -22,8 +23,38 @@ void vertex(){
  // bounds are retained for canvas culling and picking. Haloes and cracks
  // already use world positions and only take the lateral camera offset.
  inked=step(1.5,UV.x);
- masonry=step(900.,UV.y);
- vec2 p = UV-vec2(160., masonry*1024.);
+ float part = floor((UV.y+64.)/1024.);
+ masonry = float(part == 1.);
+ vec2 p = UV-vec2(160.,part*1024.);
+ if(part >= 2. && part <= 5.) {
+  // The revolving wings project from the centre post of the cylinder.
+  // Draw the receding pair first and let the street show in the enamel.
+  vec2 axis = part<2.5 ? -rotor : part<3.5 ? vec2(rotor.y,-rotor.x) :
+              part<4.5 ? vec2(-rotor.y,rotor.x) : rotor;
+  float radius = p.x-450.;
+  p.x = 450.+axis.x*radius;
+  p.y += axis.y*radius*(p.y-576.)*.00365;
+  COLOR.a *= smoothstep(-.03,.36,abs(axis.x)) * (.40+.60*smoothstep(-.22,.22,axis.y));
+  float sheen = max(0.,1.-abs(axis.x-.53)*3.8);
+  COLOR.rgb += vec3(.51,.36,.13)*sheen*sheen;
+ }
+ if(part == 9.) {
+  // A cool sky reflection crosses the salon glass with the passing beam.
+  float shine = 1.-smoothstep(0.,165.,abs(VERTEX.x-hand));
+  COLOR.a *= .7+1.7*shine;
+  COLOR.rgb = mix(COLOR.rgb,vec3(.65,.82,1.),shine);
+ } else if(part == 8.) {
+  // The planters shelter the root of each palm from the river wind.
+  float flex = clamp((618.-p.y)*.024,0.,1.);
+  p.x -= flex*flex*(1.3+1.7*sin(clock*2.4+p.x*.053)+.62*sin(clock*4.75+.04*p.y));
+ } else if(part >= 6.) {
+  // A narrow wave of reflected light rolls down the marquee, with the
+  // fringe bulbs sharing the circuit and the phase of the lettering.
+  float x = p.x - mod(clock*128.,1060.) + 185.;
+  float gleam = (1.-smoothstep(0.,76.,abs(x))) * canopy;
+  if(part == 7.) COLOR.a *= .18+.82*gleam;
+  else COLOR.rgb += vec3(.65,.52,.44)*gleam;
+ }
  facade = vec3(p,1.);
  if(inked>.5){
   vec3 h = p.x>corner ? side_camera*vec3(p.x-corner,p.y,1.) : front_camera*vec3(p,1.);
@@ -192,6 +223,14 @@ void fragment(){
   c*=1.-vec3(.43,.32,.16)*shadow;
   // A reflected band sweeps slowly across the curved doors.
   if(p.y>511. && p.y<655. && abs(p.x-450.)<106.){
+   // The same rotating vanes interrupt the light as it crosses the
+   // threshold. Project their two edges out over the polished floor.
+   float apron=smoothstep(622.,645.,p.y)*(1.-smoothstep(658.,665.,p.y));
+   float broaden=.777+.031*max(0.,p.y-649.);
+   float shadow_x=(p.x-450.)/broaden;
+   vec2 blade=abs(shadow_x+44.*vec2(rotor.y,-rotor.x));
+   vec2 shade=(1.-smoothstep(vec2(.8),vec2(4.),blade))*smoothstep(vec2(0.),vec2(.54),rotor);
+   c*=1.-.54*apron*max(shade.x,shade.y)*mains;
    float dx=p.x+.33*p.y+clock*8.;
    float patina=pow(.5+.5*sin(.108*dx),11.);
    float gold=1.-smoothstep(.0,57.,abs(mod(dx,130.)-75.));

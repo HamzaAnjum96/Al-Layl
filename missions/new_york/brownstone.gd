@@ -35,18 +35,18 @@ func _project_batch() -> PackedVector2Array:
 
 
 func _flush() -> void:
-	_submit(false)
+	_submit(0)
 
 
-func _submit(masonry: bool) -> void:
+func _submit(band: int) -> void:
 	if _tri.is_empty():
 		return
 	var uv := _project_batch()
-	# Reserve a separate UV range for the two stone faces. Mortar must
-	# stop at the wooden jambs, brass, cut stone and projecting ledges.
-	if masonry:
+	# One indexed batch per material or moving part. Band 1 carries the
+	# mortar bed. Bands 2–5 carry the four wings of the revolving door.
+	if band > 0:
 		for i in uv.size():
-			uv[i].y += 1024.
+			uv[i].y += band * 1024.
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri, _xy, _tints, uv)
 	_clear_batch()
 
@@ -81,7 +81,7 @@ func _wall() -> void:
 	for row in P.FLOORS:
 		for col in 5:
 			_pier_stone(170. + col * 140., 142. * row)
-	_submit(true)
+	_submit(1)
 	for end in [0., 900.]:
 		var w := 900. if end == 0 else 322.
 		for i in 4:

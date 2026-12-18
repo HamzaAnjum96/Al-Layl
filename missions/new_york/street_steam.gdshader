@@ -1,8 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Vapor lifts from the slots in the drain. Sample the eddies in a
-// rising coordinate frame so pausing the scene holds every curl still.
 uniform float clock;
 uniform float steam;
 uniform float lamp;
@@ -20,36 +18,57 @@ float hash(vec2 p) {
 float noise2d(vec2 p) {
 	vec2 a = floor(p), f = fract(p);
 	f = f*f*(3.-2.*f);
-	return mix(mix(hash(a),hash(a+vec2(1.,0.)),f.x),
-			mix(hash(a+vec2(0.,1.)),hash(a+vec2(1.,1.)),f.x),f.y);
+	return mix(mix(hash(a), hash(a+vec2(1.,0.)), f.x),
+		mix(hash(a+vec2(0.,1.)), hash(a+vec2(1.,1.)), f.x), f.y);
 }
+
+// The ribbon rolls about a chain of drifting eddies. Stagger the centres
+// left and right so their curls alternate. Keep the stir zero at the seam
+// between eddies and at the slots, where the steam is still under pressure.
+vec2 stir(vec2 p, float rise) {
+	float band = floor(p.y);
+	vec2 d = fract(p)-.5;
+	d.x = p.x - .23*sin(band*2.61);
+	float a = sin(band*2.61)*rise*(1.-smoothstep(.04,.5,length(d)));
+	float c = cos(a), s = sin(a);
+	return p + mat2(vec2(c-1.,s),vec2(-s,c-1.))*d;
+}
+
 void fragment() {
 	float y = -pos.y;
-	float h = y / (135. + 151.*steam);
-	if(h>1.) discard;
-	float wind = h*(17.+11.5*sin(clock*.89-h*5.1));
-	float width = 15. + 24.*h + 15.*steam;
-	float x = pos.x+wind;
-	float age = y/(1.+2.*steam);
-	vec2 lift = vec2(x*.048 + .31*sin(age*.093-clock*2.3),age*.046-clock*1.86);
-	float wave = noise2d(lift)*2.-1.;
-	float twist = noise2d(lift.yx*2.3+vec2(wave,clock*.56))*2.-1.;
-	float filament = noise2d(lift*4.65 + vec2(twist,wave)*.73);
-	float curl = .65*wave + .34*twist + .19*(filament-.5);
-	float root = 1. - smoothstep(0.,27.,age);
-	float slots = 2.*fract((x-.58*y-1.)/6.)-1.;
-	float u = (x+12.*curl+8.*sin(clock*2.72-age*.15)*(1.-root))/width;
-	float fog = 1.-smoothstep(.24,1.34,abs(u));
-	float column = fog * (.31+.29*curl+.22*filament);
-	float ribbon = 1.-smoothstep(.02,.36,abs(u+curl*.32+.18));
-	float rim = 1.-smoothstep(.02,.28,abs(u-.49-curl*.25));
-	float density = column + ribbon*.18 + rim*.22;
-	density *= 1.-root*.68*smoothstep(.15,.74,abs(slots));
-	density += .19*root*(1.-smoothstep(.2,1.,abs(x*.04)));
-	density *= smoothstep(-3.,6.,y) * (1.-smoothstep(.34,1.,h));
-	vec3 moon = vec3(.49,.64,.96)+flash*vec3(.35,.32,.24);
-	vec3 gold = vec3(1.,.75,.49);
-	vec3 tint = mix(moon,gold,lamp*(.32+.58*root));
-	tint += vec3(.22,.17,.13)*(filament+rim*.53);
-	COLOR = vec4(tint,clamp(density*(.87+steam*.72),0.,.87));
+	float h = y / (158. + 128.*steam);
+	if(h > 1.) discard;
+	float age = y / (1. + steam*.81);
+	float root = 1. - smoothstep(.0,17.,age);
+	float spread = smoothstep(0.,.9,h);
+	float wind = h*(38.+19.*sin(clock*.81-h*5.1));
+	float w = 13.+18.*spread+10.*steam;
+	float x = pos.x + wind + smoothstep(0.,31.,age)*
+		(8.*sin(clock*2.43-age*.096) + 6.*sin(clock*1.4-h*8.));
+	if(abs(x) > w*2.25) discard;
+
+	vec2 rising = vec2(x*.023, age*.022-clock*1.04);
+	vec2 p = stir(rising, smoothstep(2.,44.,age)*2.7);
+	float billow = noise2d(p*2.1);
+	float eddy = noise2d(p.yx*4.9 + vec2(.51*billow,.22*clock));
+	float fray = noise2d(p*9.35 + eddy*.57);
+	float bend = (billow-.5)*1.16 + (eddy-.5)*.52 + (fray-.5)*.17;
+	float u = (x+(p.x-rising.x)*40.)/w + bend;
+	float cloud = 1.-smoothstep(.36,1.51,abs(u));
+	float fog = .15+.52*billow+.35*eddy+.12*fray;
+	float strand = u + bend*.48 + .27;
+	float rim = 1.-smoothstep(.06,.24,abs(u-.69));
+	float silk = 1.-smoothstep(.02,.19,abs(strand));
+	float density = cloud*fog*.78 + (silk*.32 + rim*.4)*fog;
+
+	// Individual ribbons peel from the grate, then coalesce.
+	float slot = abs(fract((pos.x - y*.25)/6.)-.5);
+	density = mix(density, (.27+.63*(1.-smoothstep(.04,.37,slot)))*
+		(1.-smoothstep(6.,27.,abs(pos.x))),root);
+	density *= smoothstep(-3.,4.,y)*(1.-smoothstep(.21,1.,h));
+	vec3 moon = vec3(.49,.67,.98)+flash*vec3(.35,.32,.24);
+	vec3 gold = vec3(1.,.69,.47);
+	vec3 tint = mix(moon,gold,lamp*(.23+.71*root+.2*cloud));
+	tint += vec3(.41,.31,.19)*(silk*.65+rim*.92+.41*billow);
+	COLOR = vec4(tint,clamp(density*(.96+steam*.59),0.,.84));
 }

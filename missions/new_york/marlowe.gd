@@ -109,6 +109,8 @@ func center(i: int) -> Vector2:
 
 
 func focus_label(at: Vector2) -> String:
+	if street.viaduct.signal_at(at):
+		return "Line held" if street.viaduct.cut else "Rail signal"
 	if street.train_at(at):
 		return "Local train"
 	var key: int = service.lookup(service.transform.affine_inverse() * at)
@@ -189,7 +191,7 @@ func advance(dt: float) -> void:
 	var ignition := target.reveal_at + 2.85
 	if target.route == "match" and before < ignition and clock >= ignition:
 		cue.emit("match", center(target.index))
-	if fposmod(clock + offset - 13., 26.) < dt:
+	if not street.viaduct.cut and fposmod(clock + offset - 13., 26.) < dt:
 		cue.emit("rail", P.project(P.p(720., 366.), drift))
 	idle(dt, clock + offset)
 
@@ -260,6 +262,7 @@ func present(lens_drift: Vector2) -> void:
 	lamplight.illuminate(t, hotel, flash)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.river_lamp = bridge.lit
+	street.reduced = reduced
 	street.present(t, drift, flash)
 	sidewalk.present(t, service.powered, flash)
 	bridge.present(t, drift)

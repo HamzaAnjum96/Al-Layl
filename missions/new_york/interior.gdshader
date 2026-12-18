@@ -8,13 +8,27 @@ uniform vec2 bulb;
 uniform vec2 night_light;
 uniform vec4 tungsten : source_color;
 uniform vec2 flame;
-uniform vec2 phase; // local flicker, picture roll
+uniform vec4 phase; // flicker, picture roll, air current, birdsong
 uniform vec4 view; // position in lens (xy), guest head in aperture space (zw)
 uniform float dado;
 uniform float wallpaper;
 varying float layer;
 
 void vertex() {
+	// UV.y is a hinge tag only on untextured prop runs.
+	if (UV.y > 1.5) {
+		if (UV.y < 2.5) {
+			float nod = phase.w;
+			VERTEX += vec2(1. - VERTEX.y, VERTEX.x) * nod;
+		} else if (UV.y < 3.5) {
+			VERTEX.x += phase.z * max(0., VERTEX.y)*.08;
+		} else if (UV.y < 4.5) {
+			VERTEX.x += phase.z * max(0., -VERTEX.y)*.06;
+		} else {
+			float curl = smoothstep(4.,16.,-VERTEX.x);
+			VERTEX += vec2(-.65,1.8)*phase.z*curl;
+		}
+	}
 	pane = local_point(MODEL_MATRIX * vec4(VERTEX,0.,1.));
 	layer = UV.x;
 }
@@ -42,6 +56,40 @@ float cast_shadow(vec2 p, vec2 lamp, vec2 shift) {
 	float head = 1.-smoothstep(.58,1.44,length(a/vec2(11.,13.)));
 	float shoulder = 1.-smoothstep(.56,1.46,length(vec2(a.x,max(21.-a.y,0.))/vec2(22.,13.)));
 	return max(head,shoulder)*(1.-smoothstep(85.,96.,view.w));
+}
+
+// Three prints cut from the same stepped fan as the canopy. The coordinates
+// follow the plaster around the corners. The relief is only visible on zoom.
+vec3 brocade(vec2 q, vec3 ink, float amount) {
+	vec2 tile = vec2(q.x, q.y-12.);
+	float motif;
+	float foil;
+	if (wallpaper < .5) {
+		// Staggered scallops with an inlaid spear through the centre.
+		float row = floor(tile.y/13.);
+		float u = abs(mod(tile.x + 8.*mod(row,2.),16.)-8.);
+		float v = mod(tile.y,13.);
+		float arch = v-4.6+u*.62;
+		float fan = min(arch,13.-arch);
+		motif = smoothstep(-.1,.56,fan)*(1.-smoothstep(.6,1.22,abs(fan-1.6)));
+		foil = min(abs(fan),min(abs(arch+u*.85-8.),abs(arch+u*2.7-8.)));
+	} else if (wallpaper < 1.5) {
+		// Inlaid chevrons. Leave a strip of velvet between the panels.
+		float u = abs(mod(tile.x,12.)-6.);
+		float v = abs(mod(tile.y+u*.75,9.)-4.5);
+		foil = min(abs(v-2.2),u);
+		motif = smoothstep(2.43,2.88,v);
+	} else {
+		// Long linked lozenges, with a gilded star in each link.
+		vec2 cell = abs(mod(tile,vec2(14.,22.))-vec2(7.,11.));
+		float d = cell.x+cell.y*.64;
+		motif = 1.-smoothstep(3.,3.6,d);
+		foil = min(abs(d-6.8),abs(d-1.4));
+	}
+	float edge = 1.-smoothstep(.10,.55,foil);
+	float face = smoothstep(10.,15.,q.y)*(1.-smoothstep(dado-5.,dado-1.,q.y));
+	float filigree = amount*face*(.19+.40*smoothstep(3.,32.,abs(q.x-54.)));
+	return ink*(1.-.16*filigree*motif) + filigree*edge*(vec3(.105,.079,.062)+.06*ink);
 }
 
 vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
@@ -81,6 +129,9 @@ vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
 	ink = mix(ink,shadow*(.26+.44*hit.z),horizontal);
 	if (detail > .0) {
 		float width = mix(18.,36.,step(.5,wall));
+		if (wall > .01 && horizontal < .99) {
+			ink = brocade(vec2(x,y),ink,detail * wall * (1.-horizontal));
+		}
 		vec2 margin = vec2(abs(mod(x,width)-width*.5)-width*.5+3.,
 			max(12.-y,y-dado+5.));
 		if (y>dado) margin.y = max(dado+6.-y,y-84.);
@@ -92,8 +143,12 @@ vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
 		// A recessed edge runs unbroken around the ceiling.
 		float cove = 1.-smoothstep(.5,1.8,abs(run-8.));
 		ink += tungsten.rgb*.20*cove*horizontal*detail;
-		float stripe = abs(mod(x+y*.18,11.)-5.5);
-		ink *= 1.-.11*detail*(1.-step(.5,wallpaper))*smoothstep(2.1,2.7,stripe)*wall*(1.-horizontal);
+		// A fluted brass rail in the electric light.
+		float fret = abs(mod(x,6.)-3.) + abs(y-dado+2.);
+		ink += detail * wall * tungsten.rgb * .17 * (1.-smoothstep(.24,.76,abs(fret-1.7)));
+		// Passing light from the street throws the sash onto the wall.
+		float shade = abs(mod(x+y*.42+8.*phase.z,27.)-13.5);
+		ink *= 1. - detail*state.z*.44*(1.-smoothstep(.2,2.8,shade));
 	}
 	return ink;
 }
@@ -132,6 +187,12 @@ void fragment() {
 	float spill = pilot * pool((pane-point)*vec2(.036,.031));
 	float glint = pilot * step(2.5,layer) * mix(.67,1.,detail);
 	float light = max(state.x,max(.56*glint,.39*spill));
+	// Contrast stays low in unlit rooms. Polished rims pick up just
+	// enough blue light from the avenue to give the props a silhouette.
+	if (detail > 0. && !shell) {
+		dark += vec3(.057,.068,.106)*detail*value;
+		lit *= 1. - detail*.145*(1.-warmth);
+	}
 	vec3 paint = mix(dark,lit,light) + gleam*bounce*sheen*(1.-enamel);
 	paint += spill * (1.-enamel) * vec3(.24,.092,.02);
 	paint += enamel*vec3(.0,.75,.36)*gleam*(1.-state.x)*value;

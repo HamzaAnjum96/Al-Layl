@@ -26,6 +26,7 @@ var _entry_x := 0.
 var _scuffs := PackedVector2Array()
 var _chips := PackedVector2Array()
 var _time := 0.
+static var _grain: ImageTexture
 
 
 func reset() -> void:
@@ -35,8 +36,24 @@ func reset() -> void:
 	queue_redraw()
 
 
+static func aggregate() -> ImageTexture:
+	if _grain:
+		return _grain
+	# A repeatable strip of random aggregate. Use bilinear sampling for
+	# puddles, stone grain and displacement instead of rebuilding noise.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5128
+	var grit := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	for y in 64:
+		for x in 64:
+			grit.set_pixel(x, y, Color(rng.randf(), rng.randf(), rng.randf()))
+	_grain = ImageTexture.create_from_image(grit)
+	return _grain
+
+
 func _ready() -> void:
 	_wet.shader = PAVING
+	_wet.set_shader_parameter("grit", aggregate())
 	_detail.shader = DETAIL
 	P.bind(_wet)
 	P.bind(_detail)

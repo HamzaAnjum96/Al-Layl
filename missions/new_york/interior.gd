@@ -1,6 +1,6 @@
 extends "res://src/batch/plane.gd"
 ## A 108 by 88 hotel interior, in local opening coordinates. Only damage
-## changes the triangulated art. The room shader traces the shell and lights
+## and handset changes refresh the triangulated art. The room shader traces the shell and lights
 ## it, while the cached illustration travels on a single mid-room plane.
 enum {
 	STUDY,
@@ -29,6 +29,8 @@ enum {
 	TAILOR
 }
 enum { BANK, STANDARD, SHADE, DROP, ORB, SCREEN, DRESSING, SCONCE }
+# UV.y 0–1 belongs to glow sprites. Higher tags identify articulated ink.
+enum Motion { REST, BIRD = 2, PRINT, STEM, TAIL }
 const LIGHT = preload("res://missions/new_york/interior.gdshader")
 # Tungsten, candle and occasional reflected blue from the street sign.
 const COLORS := [
@@ -82,9 +84,11 @@ var _nail := Vector2.INF
 var _fallen := false
 var _light := ShaderMaterial.new()
 var _clue_ink := false
+var _hinge := Motion.REST
 var _old := Vector4(-1., 0., 0., 0.)
 var _step := -1
 var _damage_time := -1.
+var _print_time := -1.
 var _elapsed := 0.
 
 
@@ -118,6 +122,7 @@ func reset() -> void:
 	_fallen = false
 	_step = -1
 	_damage_time = -1.
+	_print_time = -1.
 	_old = Vector4(-1., 0., 0., 0.)
 	cage = PLACE if _motif in ["suite", "bird"] else Vector2.INF
 	poster = Vector2.INF
@@ -201,6 +206,7 @@ func break_poster() -> void:
 	if not poster.is_finite():
 		return
 	_nail = poster
+	_print_time = _elapsed
 	poster = Vector2.INF
 	queue_redraw()
 
@@ -231,19 +237,30 @@ func present(
 	if state != _old:
 		_light.set_shader_parameter("state", state)
 		_old = state
+	# While a prop is dropping, resample the fall at camera cadence. A
+	# second hit can start a different animation but never rewinds this one.
+	if _damage_time >= 0. or _print_time >= 0.:
+		if t - _damage_time > .82:
+			_damage_time = -1.
+		if t - _print_time > .74:
+			_print_time = -1.
+		queue_redraw()
 	var beat := floori(t * 14.)
 	if beat != _step:
 		_step = beat
-		if _damage_time >= 0.:
-			if t - _damage_time > .82:
-				_damage_time = -1.
-			queue_redraw()
 		var flicker := .026 * sin(1.8 * t + float(_index))
 		var roll := -1.
 		if _kind == SCREEN:
 			roll = 44. + fposmod(t * 22., 25.)
 			flicker = .19 * sin(t * 12.3) + .097 * sin(34. * t)
-		_light.set_shader_parameter("phase", V(flicker, roll))
+		# Clocked secondary action. A short bird nod interrupts the
+		# breeze every few seconds. Vertices stay in the cached batches.
+		var breeze := sin(t * 1.92 + _index) * .74 + sin(t * 3.35 + _index * .3) * .26
+		var beat_at := fposmod(t + .84 * _index, 3.72)
+		var nod := smoothstep(.1, .39, beat_at) * (1. - smoothstep(.52, .79, beat_at))
+		_light.set_shader_parameter(
+			"phase", Vector4(flicker, roll, breeze, .32 * nod - .08 * breeze)
+		)
 
 
 # The general-purpose feather would spread a highlight across half a
@@ -283,18 +300,25 @@ func depth(view: Vector2, anchor: Vector2) -> void:
 
 
 func _flush() -> void:
-	if not _clue_ink or _tri.is_empty():
+	if (not _clue_ink and _hinge == Motion.REST) or _tri.is_empty():
 		super()
 		return
 	# UV.x 0–1 is ordinary furniture or a halo, 2 is the virtual room and
 	# 3 is reserved for clue shapes that must survive the wide view.
 	var tag := PackedVector2Array()
 	tag.resize(_xy.size())
-	tag.fill(V(3., 0.))
+	tag.fill(V(3. if _clue_ink else 0., _hinge))
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri, _xy, _tints, tag)
 	_xy = PackedVector2Array()
 	_tints = PackedColorArray()
 	_tri = PackedInt32Array()
+
+
+# Motion tags are packed with the geometry and interpreted in the
+# vertex shader. No separate canvas item per leaf, print or bird.
+func _hinge_at(tag: Motion) -> void:
+	_flush()
+	_hinge = tag
 
 
 func _paint_plane() -> void:
@@ -331,16 +355,14 @@ func _paint_plane() -> void:
 		_clue_ink = false
 
 
-func _print() -> void:
-	var x := poster.x
-	var y := poster.y
-	box(Color(_shade, .66), x - 8, y - 11, 23, 31)
-	box(_panel, x - 12, y - 15, 23, 30)
-	box(_halo, x - 11, y - 14, 21, 28)
+func _print(angle := 0., drop := Vector2.ZERO) -> void:
+	place(poster if poster.is_finite() else _nail + drop, angle)
+	box(Color(_shade, .66), -8, -11, 23, 31)
+	box(_panel, -12, -15, 23, 30)
+	box(_halo, -11, -14, 21, 28)
 	var dusk := Color("9f3761") if _index % 2 else Color("3c436d")
-	g(dusk, _shade, [x - 9, y - 12, x + 8, y - 12, x + 8, y + 12, x - 9, y + 12])
+	g(dusk, _shade, [-9, -12, 8, -12, 8, 12, -9, 12])
 	# Silhouettes from the hotel's travel poster series.
-	place(poster)
 	match _set:
 		VINYL, GUITAR:
 			p(_halo, [-9, -10, 8, -3, 8, 4, -9, 10])
@@ -373,8 +395,14 @@ func _scraps() -> void:
 	dot(_panel, 0, -14, 1.3)
 	p(_halo, [-5, -15, 4, -15, -2, -13, -3, -5])
 	place(Vector2.ZERO)
-	var x := _nail.x
-	l(_panel, [x - 10, 72, x + 9, 76, x + 7, 87], 2.)
+	# The nail pulls out. The frame tips, tumbles down one side of the
+	# wall, then bounces once at the skirting board.
+	var t := 1. if _print_time < 0. else clampf((_elapsed - _print_time) / .72, 0., 1.)
+	var side := 1. if _nail.x < 54. else -1.
+	var fall := minf(1., t * t * 2.45)
+	var bounce := 3.4 * maxf(0., sin((t - .64) * PI / .36)) if t > .64 else 0.
+	var drop := V(side * 6. * t, (78. - _nail.y) * fall - bounce)
+	_print(side * (1.35 * smoothstep(0., .74, t) + bounce * .068), drop)
 
 
 func _fixture() -> void:
@@ -406,7 +434,15 @@ func _fixture() -> void:
 				p(_panel, [x - 8, y - 10, x + 8, y - 10, x + 14, y + 10, x - 14, y + 10])
 				g(spill, _halo, [x - 7, y - 9, x + 7, y - 9, x + 12, y + 8, x - 12, y + 8])
 				p(BONE, [x - 3, y - 8, x + 3, y - 8, x + 6, y + 8, x - 5, y + 8])
+				# Silk pleating and tassels around the floor lamp.
+				for i in range(-4, 5):
+					l("8b302c5e", [x + 1.42 * i, y - 8.8, x + 2.59 * i, y + 8], .4)
+					var bx := x + 2.53 * i
+					p("be6037", [bx - 1., y + 9., bx + 1., y + 9., bx, y + 11.4])
+					dot(_halo, bx, y + 11.55, .54)
 				box(_panel, x - 10, y + 9, 20, 1)
+				box("e7ab60", x - 8, y - 10, 16, .47)
+				l(KEY, [x - 12, y + 8, x + 12, y + 8], .61)
 				l(_panel, [x + 6, y + 9, x + 6, y + 18], .62)
 				dot(KEY, x + 6, y + 18, 1.2)
 		DROP:
@@ -424,6 +460,25 @@ func _fixture() -> void:
 				dot(_shade, x, y, 10.)
 				dot(_halo, x, y, 9.2)
 				dot(BONE, x - 1., y + 1., 7.1)
+				# Two brass bands on the opaline pendant.
+				for d in [-1., 1.]:
+					l(
+						"ac5b35",
+						[
+							x + d * 3.,
+							y - 8.,
+							x + d * 5.,
+							y - 3.,
+							x + d * 5.,
+							y + 3.,
+							x + d * 2.,
+							y + 8.
+						],
+						.56
+					)
+				box(INK, x - 9.83, y + 2., 19.66, 1.2)
+				box("ce8243", x - 9.31, y + 2.15, 18.62, .47)
+				dot("fff8e1", x - 3., y - 4., 1.55)
 				box(INK, x - 4, y - 9, 8, 1.6)
 				box(INK, x - 3, y + 8, 6, 1.6)
 				dot(KEY, x, y + 10., 1.4)
@@ -583,11 +638,15 @@ func _bird() -> void:
 		dot(INK, stud, -4.35, 1.36)
 		dot(KEY, stud, -4.4, .6)
 	l(INK, [-9, 7.6, 8, 7.6], 1.12)
+	_hinge_at(Motion.BIRD)
 	p(INK, [-10, 9, -6, 4, -5, 1, -2, 0, 1, -2.8, 4, -2.8, 5, -1, 8, 0, 5, .8, 4, 4, 1, 6, -4, 5])
 	p("472025", [-10, 9, -5, 3, -3, 4])
 	p("9f3a19", [-5, 4, -3, 1, 2, 1.65, 1, 3.7, -1, 4.5])
 	p("f19636", [-5, 4, -3, 1, 1, 1.5, -2, 2])
 	p("ac4717", [1, -2.8, 4, -2.8, 5, -1, 3, -2])
+	dot("ffbe50", 3.1, -1.4, .39)
+	p("f2b549", [5, -.94, 8, 0, 5, .42])
+	_hinge_at(Motion.REST)
 	l(INK, [1, 5.6, 0, 7.6], .8)
 	l(INK, [-1, 5, -2, 7.6], .8)
 	box(INK, -14, 11, 28, 4.)
@@ -636,8 +695,11 @@ func _green_desk() -> void:
 		TYPE:
 			_armchair(73.)
 			_books(29, 78, 3)
+			_desk(74, 81, 34)
+			_decanter(85., 81.)
 		_:
 			_desk(70, 76, 38)
+			_pages(78., 73.)
 			_typewriter(90, 76)
 			_photos()
 
@@ -652,16 +714,17 @@ func _aviary() -> void:
 			_desk(0, 67, 39)
 			_bags()
 		SUITE:
-			_palm(18, 74, .66)
-			_palm(92, 80, .59)
+			_palm(24, 80, 1.)
+			_palm(83, 79, .62)
 			_sofa()
 		GUITAR:
 			_piano()
 			_bottles(78, 72)
+			_decanter(86., 72.)
 			_desk(71, 72, 37)
 		RADIO:
-			_desk(52, 79, 56)
-			_palm(76, 70, 1.08)
+			_desk(57, 79, 51)
+			_bouquet(77., 79., 1.09)
 			_books(19, 82, 4)
 		_:
 			_sewing_machine()
@@ -723,14 +786,18 @@ func _set_dressing() -> void:
 		return
 	match _set:
 		SUITE:
+			_screen()
 			_desk(0, 78, 48)
 			_books(32, 78, 3)
+			_correspondence()
 			_phone(77, 71)
 			_desk(69, 71, 39)
 		STUDY:
 			_desk(0, 73, 45)
 			_phone(33, 73)
 			_files(76, 45)
+			_pages(92, 42)
+			_books(29, 84, 3)
 		TYPE:
 			_desk(0, 73, 59)
 			_typewriter(35, 73)
@@ -766,6 +833,7 @@ func _set_dressing() -> void:
 			if _set == FERNS:
 				_desk(72, 81, 34)
 				_armchair(44.)
+				_bouquet(21., 83., .96)
 			else:
 				_palm(13, 71, 1.)
 				_sofa()
@@ -804,6 +872,7 @@ func _set_dressing() -> void:
 			_shelves()
 			_armchair(47.)
 			_books(3, 80, 3)
+			_pages(40., 81.)
 		FAN:
 			_fan(17)
 			_desk(66, 73, 42)
@@ -877,6 +946,7 @@ func _armchair(x: float) -> void:
 
 
 func _shelves() -> void:
+	var spine := [Color("663042"), INK, Color("1f2342"), Color("3c1c28"), Color("493e48")]
 	box(INK, 77, 7, 31, 77)
 	for row in 4:
 		var y := row * 19 + 9
@@ -884,8 +954,16 @@ func _shelves() -> void:
 		for i in 7:
 			var h := 9. + posmod(i * 9 + row * 3, 7)
 			var x := 80. + i * 3.65
-			box(INK if i % 3 else _panel, x, y + 16 - h, 3., h)
-			box(spill if i % 3 else KEY, x, y + 18 - h, 2.7, .82)
+			var spine_color: Color = spine[(i + 3 * row) % 5]
+			var lean := 1.2 if i == 1 and row % 2 == 0 else 0.
+			p(
+				spine_color,
+				[x, y + 16, x + lean, y + 16 - h, x + 3. + lean, y + 16 - h, x + 3., y + 16]
+			)
+			box(spill if i % 3 else KEY, x + lean, y + 18 - h, 2.7, .56)
+			box("b47547", x, y + 14., 2.7, .48)
+			if i % 2 == 0:
+				box("c08c4c", x + 1., y + 20. - h, .6, 1.6)
 		box(spill, 77, y + 16, 31, .69)
 
 
@@ -893,6 +971,206 @@ func off_hook(value: bool) -> void:
 	if _off_hook != value:
 		_off_hook = value
 		queue_redraw()
+
+
+# A lacquered folding screen with the Marlowe's stepped skyline and rays.
+# Mounted behind the desk. Its warm inlay picks up Grey's match in the dark.
+func _screen() -> void:
+	place(V(18., 21.))
+	var brass := Color("c88149")
+	var gilt := Color("ffe49c")
+	p(Color(INK, .51), [-12, -3, 9, 1, 13, -2, 20, 1, 20, 49, -10, 54])
+	for i in 3:
+		var x := -13. + i * 10.
+		var y := -6. if i == 1 else -3.
+		box(INK, x, y, 10., 56.)
+		box(brass, x + .65, y + .77, 8.75, 55.)
+		box("311b2a", x + 1., y + 1.3, 8.1, 53.)
+		box("896043", x + 1., y + 1.3, 6.7, .75)
+		box("b47645", x + 2., y + 2.4, 2., .5)
+		box("331126", x + 1.5, y + 29., 7., 1.1)
+		for j in 2:
+			box(KEY, x + 9.54, y + 10. + j * 15, 1., 1.82)
+	# Outward light rays share one vanishing point.
+	for i in 7:
+		var x := -11. + i * 4.3
+		var y := -4. if i == 3 else -.6
+		p("815343", [2., 23., x, y, x + 1.6, y])
+	dot(brass, 2., 19., 6.8)
+	dot(gilt, 2., 19., 5.7)
+	for j in 4:
+		box("b67231", -3., 19. + 1.5 * j, 10, .64)
+	p(
+		"19132b",
+		[
+			-12,
+			23,
+			-8,
+			23,
+			-8,
+			21,
+			-6,
+			21,
+			-6,
+			17,
+			-4,
+			17,
+			-4,
+			19,
+			-2,
+			19,
+			-2,
+			15,
+			0,
+			15,
+			0,
+			13,
+			1,
+			13,
+			2,
+			7,
+			3,
+			13,
+			4,
+			13,
+			4,
+			15,
+			5,
+			15,
+			5,
+			21,
+			7,
+			21,
+			7,
+			17,
+			9,
+			17,
+			9,
+			19,
+			11,
+			19,
+			11,
+			14,
+			12,
+			14,
+			12,
+			21,
+			15,
+			21,
+			15,
+			18,
+			16,
+			18,
+			16,
+			26,
+			-12,
+			26
+		]
+	)
+	l(brass, [-.8, 15, .5, 15, .5, 13, 1.1, 13, 2, 7], .54)
+	for j in 5:
+		var h := 15.45 + j * 1.89
+		box("e3a55a", 1.2, h, .53, 1.04)
+		if j != 2:
+			box("c07745", 2.68, h, .53, 1.04)
+		if j > 1:
+			box("c07745", -5.46, h, 1., .68)
+			box("c07745", 7.61, h - .31, 1., .68)
+	dot("fee88a", 2., 7., .57)
+	for x in [-3., 6.9]:
+		box("1d1229", x, -.9, .6, 28.)
+		box(brass, x + .58, -.9, .41, 28.)
+	box(brass, -12, 25, 28., .62)
+	place(Vector2.ZERO)
+
+
+func _correspondence() -> void:
+	# A black enamel pen sits in the inkstand with a bent brass nib.
+	place(V(38, 67))
+	box(INK, -4, -4, 8, 4)
+	p("544552", [-3, -3, -.5, -4, 2, -4, 1, -1, -3, -1])
+	box("cc8c4c", -4, -4, 8, .87)
+	l(INK, [0, -4, -3, -16], 1.47)
+	l("c89d67", [.1, -5, -2.3, -14], .4)
+	l(BONE, [-3.63, -15.8, -2.52, -15.95], .7)
+	place(V(92, 66))
+	# A clutch of telegrams in the rack beside the rotary set.
+	p("8a4828", [-4, 6, -3, -7, 10, -7, 12, 5])
+	p("dea355", [-3, 2, -2, -11, 9, -10, 8, 3])
+	p("f5ce89", [-5, -7, 7, -10, 8, 1, -4, 3])
+	p("bc6e43", [-5, -7, 7, -10, 2, -3])
+	p("ffebb8", [-5, -7, 7, -10, 2, -4])
+	p("522431", [-6, 4, -5, -3, 12, -5, 14, 5])
+	l(KEY, [-5, -2, 11, -4], .61)
+	place(Vector2.ZERO)
+
+
+# A vase of lilies. The foliage responds to the draught at the window.
+func _bouquet(x: float, y: float, size: float) -> void:
+	place(V(x, y), 0., V(size, size))
+	g(
+		"633135",
+		"201431",
+		[-5, 0, -9, -9, -6, -14, -3, -16, -5, -20, 5, -20, 3, -16, 6, -14, 9, -9, 5, 0]
+	)
+	p("df7f3e", [-4, -19, 4, -19, 3, -18, -4, -18])
+	l(KEY, [-6, -12, -3, -15, 2, -15], .72)
+	p("af5751", [-6, -10, -3, -12, -3, -5, -5, -4])
+	box(KEY, -6, -3, 12, .75)
+	_hinge_at(Motion.STEM)
+	for tip: Vector2 in [V(-14, -31), V(-6, -40), V(-2, -29), V(5, -36), V(16, -29)]:
+		var a := tip.x
+		var b := tip.y
+		l(INK, [0, -20, a * .56, b + 4., a, b], .92)
+		p(INK, [0, -19, a, b + 8., a + 4, b + 10.])
+		p(
+			"8b2244",
+			[
+				a,
+				b + 3.,
+				a - 4,
+				b - 2.,
+				a - 2,
+				b + .1,
+				a - 1,
+				b - 5.,
+				a + 1,
+				b - 2.,
+				a + 5,
+				b - 4.,
+				a + 4,
+				b - .5
+			]
+		)
+		p("fa7150", [a, b + 3., a - 4, b - 2., a + 1, b + .1, a + 5, b - 4., a + 4, b - .5])
+		p("ffcb79", [a - 4, b - 2., a + 1, b + .1, a + 5, b - 4., a + 1, b + 1.])
+	_hinge_at(Motion.REST)
+	place(Vector2.ZERO)
+
+
+func _decanter(x: float, y: float) -> void:
+	place(V(x, y))
+	# Cut glass facets pick up amber from the base of the lamp.
+	g("a45c37", "331d31", [-7, 0, -8, -12, -4, -16, -3, -21, 3, -21, 4, -16, 8, -12, 7, 0])
+	p("eca355", [-7, -11, 6, -11., 4, -2, -6, -2])
+	p("9b4135", [-5, -10, 5, -10, 4, -3, -4, -3])
+	p(KEY, [-4, -25, -2, -26, 2, -26, 4, -25, 2, -21, -2, -21])
+	p("fff0cc", [-4, -25, 2, -26, -1, -24, -2, -21])
+	l(BONE, [-6, -6, -6, -12, -3, -15, -2, -20], .9)
+	l(KEY, [-7, -1, 6, -1, 7, -2], .48)
+	for j in 3:
+		var s := -4. + j * 3.8
+		l("f8ae6266", [s, -10, s - 1.8, -7, s, -4, s + 1.8, -7, s, -10], .46)
+	place(Vector2.ZERO)
+
+
+func _pages(x: float, y: float) -> void:
+	# A torn review and a folded matinee programme.
+	place(V(x, y), -.035)
+	g("d4a263", "654035", [-15, -2, 5, -4, 12, -1, 8, 3, 4, 5, -17, 5])
+	p("2e1b29", [-10, -1, 9, -2, 3, 1, -12, 3])
+	p("ffe3a9", [-8, -1, 4, -2, 1, .2, -10, 1])
+	place(Vector2.ZERO)
 
 
 func _phone(x: float, y: float) -> void:
@@ -1097,7 +1375,11 @@ func _cat(x: float, y: float) -> void:
 			0
 		]
 	)
+	p("513440", [-5, -20, -6, -27, -1, -24, -4, -24])
+	p("3e2544", [2, -15, 5, -20, 5, -17, 4, -11, 6, 0, 3, 0])
+	_hinge_at(Motion.TAIL)
 	l(INK, [-5, -3, -11, -3, -15, -6, -15, -11, -11, -12], 2.)
+	_hinge_at(Motion.REST)
 	place(Vector2.ZERO)
 
 
@@ -1145,12 +1427,14 @@ func _guitar(left: bool = false) -> void:
 
 func _photos() -> void:
 	l(INK, [0, 12, 35, 16, 76, 13], .84)
+	_hinge_at(Motion.PRINT)
 	for i in 4:
 		place(V(9 + 15 * i, 14 + 2. * sin(i * .8)), .18 * sin(i * 2.3))
 		box(_halo, -6, 0, 12, 15)
 		box(_panel, -5, 1, 10, 11)
 		p(_shade, [-5, 11, -1, 6, 1, 8, 3, 3, 5, 11])
 		box(INK, -1, -2, 2, 4)
+	_hinge_at(Motion.REST)
 	place(Vector2.ZERO)
 
 

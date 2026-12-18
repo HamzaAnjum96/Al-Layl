@@ -19,7 +19,7 @@ enum {
 }
 enum { INK, NEAR, FAR, SILK, SEAM, LIGHT, JEWEL, METAL, WHITE, LINEN, FOLD, RIM }
 enum {
-	BELLE,
+	VIOLINIST,
 	READER,
 	CAMERA,
 	STARLET,
@@ -36,7 +36,7 @@ enum {
 }
 const DARK := Color("08081a")
 const PALE := Color("ffebba")
-const BRASS := Color("e8a258")
+const Prop := preload("res://missions/new_york/hand_props.gd")
 const CUTS := [0.94, 0.99, 0.96, 1., 0.93, 1., 0.98, 0.99, 1., .94, .97, .95, 1., 1.]
 const DYES := [
 	Color("972244"),
@@ -85,10 +85,24 @@ var _switch := false
 var _pickup := 0.
 var _drag_at := -INF
 var _last_pose := -INF
+var _interrupted := -INF
+var _interrupted_pose: Array[Transform2D] = []
 var _last_body := Transform2D.IDENTITY
 var _last_angle := 0.
 var _last_left := Vector2.ZERO
 var _last_right := Vector2.ZERO
+var _fiddle := Transform2D.IDENTITY
+var _fingerboard := Vector2.ZERO
+var _bow := Transform2D.IDENTITY
+var _accent := 0.
+var _cover := 0.
+var _hat := false
+var _instrument := false
+var _prop := Prop.new()
+var _camera_lift := 0.
+var _cigarette_angle := .0
+var _ember_trail := .0
+var _rim := Color.WHITE
 
 
 func configure(index: int, role: String) -> void:
@@ -97,9 +111,14 @@ func configure(index: int, role: String) -> void:
 	if _study:
 		_look = CLERK
 	if index == 16 and role == "guest":
-		_look = EDITOR
-	_dress = _look in [BELLE, STARLET, DIVA, DANCER, TROUPE]
+		_look = CAMERA
+	_hat = index == 9 and role == "guest"
+	_dress = _look in [VIOLINIST, STARLET, DIVA, DANCER, TROUPE]
 	_offset = fposmod(index * 4.819, 13.741)
+	if not _prop.get_parent():
+		_prop.use_parent_material = true
+		_prop.hide()
+		add_child(_prop)
 	_count = 0
 	_cuts.clear()
 	_collision.clear()
@@ -191,12 +210,53 @@ func _tailor() -> void:
 					[-w * .82, 9.12, w * .71, 9.45, w * .73, 10.36, -w * .85, 10.54]
 				)
 			R_HAND, L_HAND:
+				# Taper the wrist to the knuckle and leave an index finger
+				# free for the shutter, bow or cigarette.
 				_cut(
 					INK,
-					[-1.12, -1.04, 1., -.6, 1.59, 1.51, 1.1, 3.16, -1.05, 3.74, -1.48, 1.92],
+					[
+						-1.03,
+						-.7,
+						.91,
+						-.86,
+						1.5,
+						1.25,
+						1.32,
+						2.71,
+						.36,
+						3.37,
+						-.79,
+						3.64,
+						-1.59,
+						2.45,
+						-1.39,
+						.87
+					],
 					true
 				)
-				_cut(SEAM, [1, -.56, 1.59, 1.51, 1.09, 3.1, .41, 1.09])
+				_cut(NEAR, [-1.34, 1.65, -.68, 1.32, 1.43, 1.48, .65, 2.19, -.31, 2.27])
+				_cut(
+					INK,
+					[
+						-1.37,
+						2.53,
+						-.09,
+						2.19,
+						-.21,
+						3.22,
+						-.92,
+						4.41,
+						-1.45,
+						4.65,
+						-1.28,
+						3.66,
+						-1.65,
+						3.24
+					]
+				)
+				_cut(LIGHT, [-1.64, 3.24, -1.38, 2.54, -1.15, 3.51, -1.45, 4.65])
+				_cut(SEAM, [1.41, 1.12, 1.46, 2.65, .26, 3.32, -.35, 3.36, .98, 2.34])
+				_cut(SILK, [-1.4, 1.7, -.71, 1.3, .94, 1.32, -.42, 1.71])
 			COAT:
 				_jacket()
 			HEAD:
@@ -559,6 +619,42 @@ func _profile() -> void:
 		true
 	)
 	_cut(SEAM, [4.26, -8.66, 4.77, -5, 4.2, -4.1, 4.47, -1.41, 3.74, -4.3])
+	if _hat:
+		# Asymmetric picture hat seen in silhouette against the curtains.
+		_cut(NEAR, [-7, -7, -6, -14, -1, -16, 4, -14.8, 6, -9, 5, -6], true)
+		_cut(JEWEL, [-6.9, -12, 5.24, -10.8, 6, -8.52, -7, -9.2])
+		_cut(INK, [-16, -11, -4, -10.4, 10, -9.4, 15.4, -6.6, 8, -7.1, -6, -8.2, -13, -9.3])
+		_cut(RIM, [-15.9, -11, -3, -10.55, 10, -9.4, 15.4, -6.6, 9.7, -8.73, -4, -9.86])
+		_cut(
+			FAR,
+			[
+				-6,
+				-10,
+				-10,
+				-13,
+				-15,
+				-14,
+				-12,
+				-14,
+				-16,
+				-16.25,
+				-17,
+				-20.7,
+				-12.6,
+				-18.9,
+				-11,
+				-16.8,
+				-11.1,
+				-18.6,
+				-7.4,
+				-14.5
+			]
+		)
+		_cut(SEAM, [-16.4, -19.96, -10.2, -14.5, -6, -10, -10.53, -13.33])
+		_cut(METAL, [-8.6, -11.9, -7, -13.38, -5.6, -11.76, -7.5, -10.32])
+		_cut(NEAR, [-6, -11, -4, -6, -2, -3, -3, 1, -6, .59, -8, -3])
+		_cut(METAL, [-1.73, -4, -.9, -.83, -1.7, 1.36, -2.39, -.99])
+		return
 	match _look:
 		SMOKER:
 			# Two pomade highlights run parallel to the swept silhouette.
@@ -780,7 +876,7 @@ func _profile() -> void:
 				)
 				_cut(INK, [-4.5, -12.31, -1.7, -11.89, -2.13, -9.52, -4.56, -10.18])
 				_cut(METAL, [-4.5, -12.31, -1.7, -11.89, -3.67, -11.69, -4.56, -10.18])
-		BELLE, TROUPE:
+		VIOLINIST, TROUPE:
 			_cut(
 				NEAR,
 				[
@@ -856,6 +952,70 @@ func _profile() -> void:
 			)
 			_cut(LIGHT, [-8, -10.22, -4.4, -13, 1.87, -14.08, 5.98, -11.2, .36, -12.5])
 			_cut(METAL, [-1.73, -4, -.9, -.83, -1.7, 1.36, -2.39, -.99])
+			if _look == DIVA:
+				_cut(JEWEL, [-9, -8, -6.2, -11, 4.7, -11.43, 6, -9.52, -5, -9.15])
+				_cut(
+					NEAR,
+					[
+						-7,
+						-9,
+						-12,
+						-12,
+						-13,
+						-15,
+						-17,
+						-18,
+						-18,
+						-22,
+						-13,
+						-20,
+						-10,
+						-16,
+						-10,
+						-17.7,
+						-8,
+						-15,
+						-8.2,
+						-12
+					]
+				)
+				_cut(RIM, [-18, -22, -13, -20, -10, -16, -14, -19])
+				_cut(METAL, [-9, -10, -7.1, -12, -5.4, -10.1, -7.2, -8.72])
+		CAMERA:
+			_cut(
+				INK,
+				[
+					-6,
+					-4,
+					-8,
+					-10,
+					-7,
+					-12,
+					-5,
+					-13.2,
+					-7,
+					-13.6,
+					-3.5,
+					-16.5,
+					3,
+					-15.1,
+					6.1,
+					-11.4,
+					4.1,
+					-9.58,
+					-.5,
+					-9,
+					-2.34,
+					-3.88
+				],
+				true
+			)
+			_cut(
+				SILK,
+				[-5, -13.2, -7, -13.6, -3.5, -16.5, 3, -15.1, 6.1, -11.4, 2.9, -13.3, -2, -14.1]
+			)
+			_cut(RIM, [-7, -13.6, -3.5, -16.5, 3, -15.1, -3.35, -15.72])
+			_cut(SEAM, [-7.68, -10, -3, -12.4, 4.9, -11.22, -2.4, -11.71])
 		EDITOR, DANCER:
 			_cut(
 				FAR,
@@ -922,15 +1082,16 @@ func _shade_wardrobe(light: Color) -> void:
 	var fabric := slate.lerp(DYES[_look], .065)
 	var glaze := smoothstep(.32, .95, value)
 	var rim := Color("7392ce").lerp(key, .78 * glaze)
+	_rim = rim
 	var palette: Array[Color] = [
 		midnight,
 		fabric,
 		Color("0c0a20"),
-		fabric.lerp(rim, .061),
-		slate.lerp(rim, .15),
-		slate.lerp(rim, .28),
-		fabric.lerp(DYES[_look], .17),
-		slate.lerp(rim, .25),
+		fabric.lerp(rim, .082),
+		slate.lerp(rim, .185),
+		slate.lerp(rim, .37),
+		fabric.lerp(DYES[_look], .47),
+		slate.lerp(rim, .55),
 		slate.lerp(rim, .33),
 		slate.lerp(rim, .18),
 		midnight.lerp(rim, .11),
@@ -945,6 +1106,8 @@ func _shade_wardrobe(light: Color) -> void:
 		palette[RIM] = Color("889dd3").lerp(Color("ffdd95"), fill)
 		palette[WHITE] = Color("94a7df").lerp(Color("ffdca7"), fill)
 		palette[JEWEL] = Color("952438")
+		palette[SEAM] = midnight.lerp(Color("ff8e45"), .19 + .56 * _match)
+		palette[LIGHT] = midnight.lerp(Color("ffd191"), .35 + .48 * _match)
 	for i in palette.size():
 		palette[i].a = 1.
 	for i in _palette.size():
@@ -1007,9 +1170,24 @@ func _legs(pelvis: Vector2, stride: float, walk: bool, sink: float) -> void:
 func present(t: float, action: String, progress: float, light: Color, facing: float) -> void:
 	if _cuts.is_empty():
 		return
+	# Resuming a routine must not put a fallen object back
+	# into the hands. The guest can still walk or operate the sash.
+	if _prop.dropped and action in ["idle", "sit", "reach"]:
+		action = "watchful"
 	# A short weight transfer between blocking marks. Use the scene clock
 	# so stopping time also stops the turn. A seek samples the new pose.
 	if action != _action:
+		# Keep the pose from the exact interruption, including a seated
+		# figure or a bent elbow. A later shot cannot reset this blend.
+		_interrupted = -INF
+		if (
+			_action != ""
+			and (action in ["shock", "die", "watchful"] or _action == "duck")
+			and t >= _time
+			and t - _time < .12
+		):
+			_interrupted_pose.assign(_joint)
+			_interrupted = _time
 		_last_pose = -INF
 		if (
 			_action != ""
@@ -1042,7 +1220,13 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	# durations differ, so neighbouring residents never perform in unison.
 	var phase := t + _offset
 	_activity = smoothstep(-.14, .87, sin(phase * (.67 + _look * .023)))
-	_switch = action == "idle" and not _study and _look in [CLERK, STARLET]
+	_switch = action == "idle" and not _study and _look == CLERK
+	# Each action has a held silhouette and a second, quicker beat.
+	# The quick beat travels from the wrist into the neck and shoulders.
+	_accent = sin(phase * 3.95) * .79 + sin(phase * 7.9) * .21
+	_instrument = action in ["idle", "walk"] and _look == VIOLINIST and not _prop.dropped
+	_camera_lift = smoothstep(-.45, .45, sin(phase * 1.36))
+	_cover = smoothstep(0., .86, fposmod(phase, 4.01))
 	var walk := action == "walk"
 	var duck := action == "duck"
 	var down := action == "die"
@@ -1072,6 +1256,11 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		lean = .145
 		rise = -absf(cos(stride)) * 1.6
 		shoulder = sin(stride) * 1.78
+	elif action == "watchful":
+		# After cover, check the street over one shoulder.
+		lean = -.12 + .13 * _activity
+		nod = -.22 + .43 * _activity + .029 * _accent
+		rise += 1.3 - .7 * _activity
 	elif action == "match":
 		var incline := smoothstep(.04, .35, u) * (1. - smoothstep(.7, 1., u))
 		lean = .033 + .038 * incline
@@ -1083,9 +1272,20 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		elif _look == SMOKER:
 			nod = -.072 * _activity
 		elif _look == GUARD:
-			lean = -.07
-			rise += .96
-			nod = -.145 + .2 * _activity
+			lean = -.07 + .10 * _activity
+			rise += .96 - .89 * _activity
+			nod = -.145 + .48 * _activity
+		elif _instrument:
+			nod = .19 + .1 * cos(phase * 3.95)
+			lean = -.12 + .088 * cos(phase * 1.975)
+			rise += .55 * _accent
+		elif _look == HORN:
+			lean = -.08 + .12 * sin(phase * 1.81)
+			nod = -.02 + .13 * _accent
+			rise += .75 * absf(_accent)
+		elif _look == DIVA:
+			nod = .13 * _accent
+			lean = -.11 + .058 * _activity
 	elif phone:
 		nod = -.04 + .18 * sin(t * 3.83)
 	if (_look == SMOKER or _look == GUARD) and (action == "open" or phone):
@@ -1108,10 +1308,13 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		var fold := sin(seat * PI)
 		lean += .43 * fold - .072 * seat
 		nod += (.09 + .11 * _activity) * seat
-		rise += 6.2 * seat
+		rise += 5.4 * seat
+		if _look == CAMERA:
+			nod += .26 - .56 * _camera_lift
+			lean += .14 * _camera_lift
 	if action == "reach":
-		lean += .09 * u
-		nod -= (.23 + .09 * _activity) * u
+		lean -= .08 * u
+		nod += (.04 - .16 * _activity) * u + .19 * (1. - u)
 	var pelvis := V(
 		sway * sin(phase * .72) - 4. * sink,
 		-34.35 + 54. * fall + 64. * crouch + tense * 6. + rise * .25
@@ -1133,7 +1336,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	var wrist_r := body * V(11., .3)
 	var beat := _activity
 	_breath = 0.
-	if walk:
+	if walk and (_prop.dropped or _look not in [VIOLINIST, HORN, READER, PORTER]):
 		wrist_l = elbow_l + V(-11.5 * sin(stride), 16.8 + 2.16 * cos(stride))
 		wrist_r = elbow_r + V(11.5 * sin(stride), 16.8 - 2.16 * cos(stride))
 	elif duck or down or startle:
@@ -1142,18 +1345,26 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		if duck:
 			wrist_l = elbow_l.lerp(neck + V(-8., -3.), smoothstep(0., .25, u))
 			wrist_r = elbow_r.lerp(neck + V(8., -3.), smoothstep(0., .33, u))
+	elif action == "watchful":
+		# Draw back from the glass, arms raised protectively.
+		wrist_l = body * V(3.42, -14. - beat * 4.)
+		wrist_r = body * V(13. + beat * 2., -8. - beat * 5.)
 	elif action == "sit":
 		if _look == DANCER:
 			wrist_r = body * V(15., -10.)
 			wrist_r = wrist_r.lerp(mouth + V(5.6, 7.8), .71 + .29 * beat)
 			wrist_l = body * V(6., -9.)
+		elif _look == CAMERA:
+			wrist_r = (body * V(17., -14.)).lerp(head * V(10., -.3), _camera_lift)
+			wrist_l = wrist_r + V(-9., 1.75)
 		else:
 			wrist_r = body * V(19., -16. - 3. * beat)
 			wrist_l = body * V(4., -13. - 3. * beat)
 	elif action == "reach":
-		wrist_r = body * V(16., -10.)
-		wrist_r = wrist_r.lerp(body * V(22., -30. - 3. * beat), u)
-		wrist_l = body * V(-2., -7.)
+		wrist_r = (body * V(17., -14.)).lerp(body * V(21.1, -21.8 + _accent), u)
+		wrist_l = (body * V(-2., -10.)).lerp(
+			mouth + V(1.1, 4.2) + V(1., .18) * _accent, u * smoothstep(-.62, .32, sin(phase * 1.42))
+		)
 	elif action == "open":
 		var push := smoothstep(.01, .72, u)
 		var release := smoothstep(.72, 1., u)
@@ -1181,17 +1392,33 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		_breath = smoothstep(.46, .57, u)
 		_puff = _breath
 	elif action == "smoke":
-		var rest := body * V(12.2, -16.86 + rise * 2.61)
-		wrist_r = rest.lerp(mouth + V(2.26, 2.91), _puff)
+		var flick := sin(PI * smoothstep(.051, .15, _drag_cycle))
+		var rest := body * V(14.6 + .72 * _accent, -17.08 + rise * 2.61 + 1.42 * flick)
+		wrist_r = rest.lerp(mouth + V(2.58, 3.93), _puff)
+		_cigarette_angle = lerp_angle(-.29 + .21 * _accent + .27 * flick, .18, _puff)
 		if elapsed >= 0. and elapsed < .39:
 			var take := smoothstep(0., .39, elapsed)
 			wrist_r = (body * V(12., -6.)).lerp(wrist_r, take)
 			wrist_l = (body * V(2.69, -7.1)).lerp(wrist_l, take)
-		_tip = (rest + V(8., -3.3)).lerp(mouth + V(7.2, 1.35), _puff)
+		var resting_tip := rest + V(1.63, -3.68) + Vector2.from_angle(_cigarette_angle) * 5.93
+		_tip = resting_tip.lerp(mouth + V(7.2, 1.35), _puff)
+		_ember_trail = smoothstep(.1, .24, _drag_cycle)
 		_breath = 1.
-	elif action == "idle":
+	elif action in ["walk", "idle"]:
 		match _look:
-			BELLE, DANCER:
+			VIOLINIST:
+				# A slow rocking violin under the chin. Both wrists derive
+				# from its pose so the bow never slips off the bridge.
+				_fiddle = Transform2D(-.08 + .065 * _accent, body * V(3., -22.))
+				_fingerboard = _fiddle * V(13.9 + 1.31 * _accent, .25)
+				wrist_r = _fingerboard + V(-.14, 3.21)
+				var theta := -1.11 + .11 * _accent + .09 * cos(phase * 3.95)
+				var cross_at := _fiddle * V(3., -1.3)
+				_bow = Transform2D(
+					theta, cross_at - Vector2.from_angle(theta) * (12. + 7.74 * _accent)
+				)
+				wrist_l = _bow * V(-1., 1.8)
+			DANCER:
 				wrist_r = (body * V(16., -11.)).lerp(mouth + V(5., 8.), beat)
 			READER, EDITOR, TROUPE:
 				# The lower corner and spine track the reader's hands.
@@ -1206,27 +1433,91 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 			PORTER:
 				wrist_r = body * V(18. + rise, -11.)
 			HORN:
-				wrist_r = mouth + V(9., 15.)
-				wrist_l = mouth + V(1., 12.)
+				wrist_r = head * V(11.41, 13.92 + .58 * _accent)
+				wrist_l = head * V(9.3, 7.84 + .51 * _accent)
 			DIVA:
 				wrist_r = body * V(16., -11. - 7. * beat)
 			GUARD:
-				wrist_r = body * V(-4., -13.)
-				wrist_l = body * V(6., -12.)
+				# Check a wristwatch, then fold both arms again.
+				wrist_l = (body * V(6., -12.)).lerp(body * V(9., -19.), beat)
+				wrist_r = (body * V(-4., -13.)).lerp(wrist_l + V(-3., 2.), beat)
 			SMOKER:
 				wrist_r = body * V(13., -5.6 - beat * 7.)
 	if turn < 1.:
-		if not phone:
+		if not phone and not _instrument:
 			wrist_l = _last_left.lerp(wrist_l, turn)
-		if action not in ["match", "smoke"]:
+		if action not in ["match", "smoke"] and not _instrument:
 			wrist_r = _last_right.lerp(wrist_r, turn)
 	_arm(R_SLEEVE, elbow_r, wrist_r)
 	_arm(L_SLEEVE, elbow_l, wrist_l)
 	if action == "smoke":
-		# Aim the last bone at the moving filter of the cigarette.
-		var grip := _tip - V(6.7, -.95).lerp(V(4.79, 1.05), _puff)
-		_bone(R_HAND, wrist_r, wrist_r + (grip - wrist_r).limit_length(2.84), 2.84)
+		# Index finger and thumb straddle the burning shaft. The ember
+		# stays at his lips until the hand has reached the cigarette.
+		var grip := _tip - Vector2.from_angle(_cigarette_angle) * lerpf(5.93, 4.96, _puff)
+		_bone(R_HAND, wrist_r, wrist_r + (grip - wrist_r).limit_length(4.27), 3.21)
+	elif action == "match":
+		_bone(R_HAND, wrist_r, _spark + V(0., 1.76), 3.29)
+		_bone(L_HAND, wrist_l, wrist_l + V(1.53, -2.86), 3.1)
+	elif _instrument:
+		_bone(R_HAND, wrist_r, _fingerboard, 2.76)
+		_bone(L_HAND, wrist_l, _bow.origin, 2.23)
+	elif action == "reach":
+		_bone(R_HAND, wrist_r, wrist_r + V(1., -2.), 2.4)
+	if t >= _interrupted and t < _interrupted + .12:
+		var lift := smoothstep(0., .12, t - _interrupted)
+		for i in JOINTS:
+			_joint[i] = _interrupted_pose[i].interpolate_with(_joint[i], lift)
+	_accessory(light)
 	queue_redraw()
+
+
+func _accessory(light: Color) -> void:
+	if _prop.dropped or (_action in ["shock", "duck", "die"] and _look != GUARD):
+		_prop.release(_time, true)
+		return
+	var at := Transform2D(0., _joint[R_HAND].origin)
+	var piece := Prop.EMPTY
+	if _look == GUARD:
+		piece = Prop.WATCH
+		at = _joint[L_CUFF]
+	elif _action == "reach":
+		piece = Prop.MIRROR
+		at = at.rotated_local(.17 + .13 * _accent)
+		var rouge := Transform2D(-.16 + .05 * _accent, _joint[L_HAND].origin)
+		_prop.secondary = at.affine_inverse() * rouge
+	elif _instrument:
+		piece = Prop.VIOLIN
+		at = _fiddle
+		_prop.secondary = at.affine_inverse() * Transform2D(0., _fingerboard)
+		_prop.bow = at.affine_inverse() * _bow
+	elif _action in ["idle", "sit", "walk"]:
+		match _look:
+			DANCER:
+				piece = Prop.GLASS
+				at = at.rotated_local(-.31 * _activity)
+			READER, EDITOR, TROUPE:
+				piece = Prop.NEWSPAPER
+				at = at.rotated_local(-.046 + _activity * .13)
+			CAMERA:
+				piece = Prop.CAMERA
+				at = at.rotated_local(.12 - .22 * _camera_lift)
+			PORTER:
+				piece = Prop.TRAY
+			HORN:
+				piece = Prop.HORN
+				at = _joint[HEAD]
+			DIVA:
+				piece = Prop.FAN
+				at = at.rotated_local(_activity * .32 + .14 * _accent)
+	if piece == Prop.EMPTY:
+		_prop.release(_time, false)
+		return
+	_prop.page = _cover
+	_prop.lift = _camera_lift
+	_prop.accent = _accent
+	_prop.activity = _activity
+	_prop.rim = _rim
+	_prop.hold(_reflect * at, piece, _time, light)
 
 
 func shadow_anchor() -> Vector2:
@@ -1266,8 +1557,6 @@ func _draw() -> void:
 		_cigarette()
 	elif _switch or _action == "phone":
 		_telephone()
-	elif _action in ["idle", "sit"]:
-		_prop()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
@@ -1278,11 +1567,18 @@ func _draw_in(cycle: float) -> float:
 func _cigarette() -> void:
 	var t := _time
 	var mouth := _joint[HEAD] * V(4.15, -2.37)
-	var foot := mouth if _action == "match" else _tip - V(8., -.95).lerp(V(7.2, 1.35), _puff)
+	var direction := Vector2.from_angle(_cigarette_angle)
+	var foot := mouth if _action == "match" else _tip - direction * lerpf(8., 7.32, _puff)
 	var stem := (_tip - foot).normalized()
 	draw_line(foot, _tip, DARK, 1.57, false)
 	draw_line(foot + stem * .38, _tip, PALE, 1.03, false)
 	draw_line(foot, foot + stem * 1.77, Color("c58543"), .97, false)
+	if _action == "smoke":
+		# Finger shading is painted over the shaft at the actual joint.
+		draw_set_transform_matrix(_reflect * _joint[R_HAND])
+		p(DARK, [-1.24, 1.53, -.11, 1.84, .44, 3.38, .08, 4.12, -.64, 4., -.92, 2.97])
+		l("c26c44", [-.69, 4., -.03, 4.12, .44, 3.38], .22)
+		draw_set_transform_matrix(_reflect)
 	if _action == "match":
 		var wrist := _joint[R_HAND].origin
 		draw_line(wrist, _spark, Color("9b4d23"), 1.02, true)
@@ -1345,6 +1641,39 @@ func _cigarette() -> void:
 	dot(Color(1., .17, .018, _breath), _tip.x, _tip.y, 1.35)
 	dot(Color(1., .91, .53, pulse), _tip.x, _tip.y, .74)
 	_plume()
+	if _action == "smoke":
+		_exhale(mouth)
+
+
+func _exhale(mouth: Vector2) -> void:
+	# The short breath is separate from the fine, continuous plume off
+	# the ash. Move the tail away from the lips as the gesture ends.
+	var phase := fposmod(_drag_cycle + .31, 1.) / .36
+	if phase > 0. and phase < 1.:
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		var indices := PackedInt32Array()
+		var power := sin(PI * phase) * .42
+		for i in 18:
+			var u := i / 17.
+			var f := lerpf(smoothstep(.37, 1., phase), 1., u) * phase
+			var pos := mouth + V(28. * f + 1.42 * sin(13. * f), -19. * f * f - 1.23 * sin(8. * f))
+			var w := (1. + 7. * f) * (.8 + .24 * sin(f * 24.))
+			var tint := Color("cbd9ff", power * (1. - u) * smoothstep(0., .25, u))
+			var j := points.size()
+			points.append(pos - V(0., w))
+			points.append(pos)
+			points.append(pos + V(0., w))
+			colors.append(Color(tint, 0.))
+			colors.append(tint)
+			colors.append(Color(tint, 0.))
+			if i > 0:
+				for k in [j, j + 1]:
+					indices.append_array(PackedInt32Array([k - 3, k - 2, k, k, k - 2, k + 1]))
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, colors)
+	if _ember_trail > 0. and _ember_trail < 1.:
+		var ash := _tip + V(1.2 + 1.64 * _ember_trail, 18. * _ember_trail * _ember_trail)
+		draw_line(ash - V(.22, 1.3), ash, Color("fd944f", 1. - _ember_trail), .48, true)
 
 
 func _plume() -> void:
@@ -1401,7 +1730,10 @@ func _telephone() -> void:
 		DARK,
 		[-8, -7, -5, -9, -3, -8, -3, -5, -5, -4, -3, .4, -1, .4, 1, 3, -1, 4.5, -5, 3.1, -8, -2]
 	)
-	l("756179", [-7, -6.6, -6, -2.8, -3.5, 1], .74)
+	p("483952", [-7.76, -6.97, -5.13, -8.74, -3.28, -7.8, -5.26, -7.51, -7.21, -5.56])
+	l("997464", [-7.71, -6.7, -5.62, -8.43, -4.01, -8.12], .42)
+	l("756179", [-7, -5.65, -6, -2.8, -3.5, 1], .54)
+	l("cc8954", [-1, .63, .94, 2.92, -.22, 3.83], .44)
 	draw_set_transform_matrix(_reflect)
 	hand = receiver * V(-5., -1.)
 	if _look == SMOKER or _study:
@@ -1425,109 +1757,3 @@ func _telephone() -> void:
 		var a := V(sin(float(i) * PI * .5) * 1.8, i * 2.17)
 		var b := V(sin(float(i + 1) * PI * .5) * 1.8, 2.17 + i * 2.17)
 		draw_line(hand + a, hand + b, DARK, .74, true)
-
-
-func _prop() -> void:
-	var hand := _joint[R_HAND].origin
-	var now := _activity
-	match _look:
-		BELLE, DANCER:
-			draw_set_transform_matrix(_reflect * Transform2D(-.29 * now, hand))
-			p(DARK, [-5, -10, 5, -10, .5, -5, .52, .66, 3, 2, -3, 2, -.54, .65, -.55, -5])
-			p("c74f45", [-2.82, -8.82, 3.5, -9.08, 0, -5.72])
-			l(PALE, [-5, -10, 4.67, -10], .64)
-		READER, EDITOR, TROUPE:
-			draw_set_transform_matrix(_reflect * Transform2D(-.046 + now * .13, hand))
-			p(DARK, [-16, -10, -8, -8, 1.7, -12, .91, .62, -7, 4.7, -15.7, 2.33])
-			p(Color("926e60"), [-15, -9, -8, -7, -7.3, 3.84, -14.8, 1.8])
-			p(Color("e8b569"), [-15.5, -10., -8., -8., 1.7, -12., -7.97, -7.09])
-			p(Color("ac826b"), [-7.32, -7, .9, -10, -.12, -.1, -7, 3.3])
-			l("564055", [-14, -7, -9, -5.9], 1.3)
-			for i in 3:
-				var y := -4. + i * 1.6
-				l("64516a", [-13.71, y, -9.24, y + 1.22], .49)
-				l("70596b", [-5.37, y, -1.93, y - 1.21], .53)
-		CAMERA:
-			draw_set_transform_matrix(_reflect * Transform2D(.04, hand))
-			box("110d20", -10, -6, 12, 7)
-			box(Color("675575"), -8, -7.5, 4, 2)
-			box("453853", 1.65, -5.16, 3.4, 5.09)
-			box(PALE, 4.86, -4.88, .73, 4.76)
-			dot("b53443", -6, -4, 1)
-		PORTER:
-			draw_set_transform_matrix(_reflect * Transform2D(0., hand))
-			p(DARK, [-12, -2, 12, -2, 9, .62, -9, .62])
-			p(DARK, [-8, -2.2, -7, -5.88, -3.88, -9.33, 1.55, -10, 6, -8, 8, -2.2])
-			p(Color("675575"), [1, -9.89, 6, -8, 8, -2.2, 6.2, -2.2, 4.7, -7.3])
-			dot(BRASS, 0, -10.4, 1.04)
-			l(BRASS, [-11, -2.3, 10, -2.3], .79)
-		HORN:
-			draw_set_transform_matrix(_reflect * _joint[HEAD])
-			p(
-				DARK,
-				[
-					4,
-					-3,
-					9,
-					-2,
-					13,
-					9,
-					17,
-					19,
-					21,
-					12,
-					25,
-					14,
-					21,
-					25,
-					16,
-					28,
-					11,
-					27,
-					6,
-					17,
-					8,
-					11,
-					7,
-					.87,
-					4,
-					.6
-				]
-			)
-			p(
-				BRASS,
-				[
-					4,
-					-2,
-					8.65,
-					-1.4,
-					16,
-					21,
-					18,
-					23,
-					21,
-					14,
-					23.77,
-					15.9,
-					20.33,
-					25,
-					16.66,
-					26.4,
-					12.43,
-					24.16,
-					8.2,
-					.11
-				]
-			)
-			p("f6ca71", [17.2, 10, 26.6, 12, 24.35, 17, 21, 16.9])
-			l(PALE, [20, 10.82, 26.16, 12.37], .78)
-		DIVA:
-			draw_set_transform_matrix(_reflect * Transform2D(now * .36, hand))
-			for i in 7:
-				var a := Vector2.from_angle(-2.83 + i * .36) * 12.
-				var b := a.rotated(.4)
-				draw_colored_polygon(
-					PackedVector2Array([Vector2.ZERO, a, b]),
-					Color("aa3347") if i % 2 else Color("67194a")
-				)
-				draw_line(a, b, BRASS, .71, true)

@@ -48,6 +48,10 @@ func main() -> void:
 	game.persistent = false
 	root.add_child(game)
 	game.set_process(false)
+	if args.size() > 1 and args[1] == "refire":
+		await refire()
+		await finish()
+		return
 	tap(game.hud.PREV.get_center())
 	run_for(.75)
 	tap(game.hud.RESUME.get_center())
@@ -92,6 +96,27 @@ func main() -> void:
 		game._process(1. / 30.)
 		await frame("B_%03d" % f)
 	await finish()
+
+
+func refire() -> void:
+	# Hold the camera on the actor. Deliver the shots to the upper corners
+	# through game.fire so both takes use the same recoil and cooldown.
+	game.load_contract(game.catalog[2], false)
+	game.lead = 1.
+	run_for(5.)
+	var city = game.stage
+	var lens: Vector2 = city.center(0)
+	game.power = 8.
+	game.zoom = 8.
+	game._lens_velocity = 0.
+	game.aim = lens
+	var hits := {22: Vector2(30, 9), 58: Vector2(80, 9), 94: Vector2(80, 20)}
+	for f in 144:
+		if f in hits:
+			print("Room 401, frame ", f, " ", game.fire(city.room_point(0, hits[f])))
+		game.aim = lens
+		game._process(1. / 30.)
+		await frame("C_%03d" % f)
 
 
 func finish() -> void:

@@ -46,6 +46,9 @@ func run() -> void:
 	test_cutoff()
 	test_impact()
 	test_scene_lights()
+	test_repeat_fire()
+	test_rail_signal()
+	test_reaction_hits()
 	game.sound.mute(true)
 	game.queue_free()
 	for frame in 6:
@@ -1052,3 +1055,154 @@ func test_scene_lights() -> void:
 		watch.light_map.sample(chest).r < before.r - .25,
 		"A broken searchlight releases the courier immediately"
 	)
+
+
+func test_repeat_fire() -> void:
+	game.load_contract(game.catalog[0], false)
+	var cast = game.stage.crowd
+	game.fire(SKY)
+	tick(60)
+	var age: float = cast._route_age
+	var reaction: float = cast._watch.reaction
+	cast.alarm(cast._owner.position - Vector2(0, 50))
+	cast.alarm(cast._watch.position)
+	check(age > 0. and cast._route_age == age, "A nearby report cannot restart the escape")
+	check(reaction > 0. and cast._watch.reaction == reaction, "The lookout keeps taking cover")
+
+	game.load_contract(game.catalog[1], false)
+	var roof = game.stage
+	roof.shoot(SKY)
+	tick(9)
+	var flinch: float = roof._flinch
+	roof.shoot(SKY)
+	check(flinch > 0. and roof._flinch == flinch, "A courier flinches once per reaction")
+	game.reset()
+	tick(186)
+	roof.shoot(SKY)
+	check(roof.left.locked and roof._flinch <= 0., "No delayed flinch under a beam")
+	roof.shoot(roof.left.position)
+	tick(1)
+	check(not roof.left.locked and roof._flinch <= 0., "Resume the run without replaying shock")
+
+	game.load_contract(game.catalog[2], false)
+	var city = game.stage
+	tick(300)
+	var suite = city.rooms[0]
+	var glass: Vector2 = city.room_point(0, Vector2(30., 9.))
+	check(game.fire(glass) != "" and suite._startle >= 0., "Report by an occupied window")
+	tick(44)
+	var origin: float = suite._startle
+	var depth: float = suite.guest._progress
+	var end: float = suite._safe_at
+	var pos: Vector2 = suite.guest.position
+	check(suite.guest._action == "duck" and depth > 0. and depth < 1., "Mid-duck after first round")
+	check(game.fire(glass) != "", "Second round during duck")
+	game.refresh()
+	check(suite._startle == origin and suite._safe_at > end, "Extend cover without new shock")
+	check(suite.guest._action == "duck" and suite.guest._progress >= depth, "No snapped posture")
+	tick(50)
+	shoot(city.service.transform * city.service.box_at(1), "fuse")
+	tick(45)
+	check(suite.guest._action == "duck" and suite.guest._progress == 1., "Power loss keeps cover")
+	check(suite.guest.position == pos, "Hidden walkers do not slide along their window")
+	var reveal: float = city.target.reveal_at
+	shoot(city.service.transform * city.service.BELL, "phone")
+	check(city.target.reveal_at == reveal, "An active match route cannot restart on a phone hit")
+
+	# Catch a guest half way back up. Reverse the lift from its current
+	# height, hold again, then return to the independent room routine.
+	var now: float = suite._safe_at + suite.RECOVERY * .5
+	suite.present(now, now, false, 0., 0.)
+	depth = suite.guest._progress
+	suite.react(now, true)
+	suite.present(now, now, false, 0., 0.)
+	check(is_equal_approx(depth, .5) and suite.guest._progress == depth, "No snap on recovery")
+	suite.present(now + .22, now + .22, false, 0., 0.)
+	check(suite.guest._progress > depth, "Recovery turns back into cover")
+	now = suite._safe_at + 1.
+	suite.present(now, now, false, 0., 0.)
+	check(suite.guest._action not in ["shock", "duck"], "Recovery eventually completes")
+
+	game.reset()
+	var target = city.target
+	target.present(5., 5., true, 0., 0.)
+	target.draw_out(5., "phone")
+	target.present(5.78, 5.78, true, 0., 0.)
+	reveal = target.reveal_at
+	pos = target.guest.position
+	target.blackout(5.78)
+	target.present(5.78, 5.78, false, 0., 0.)
+	check(target.guest.position == pos and target.reveal_at == reveal, "Preserve the visitor's exit")
+	target.present(reveal + .74, reveal + .74, false, 0., 0.)
+	check(target.mark.visible and target.route == "match", "The next cue changes the arrival action")
+
+	game.reset()
+	target = city.target
+	target.advance(19.8)
+	target.present(30.6, 30.6, true, 0., 0.)
+	pos = target.mark.position
+	target.blackout(30.6)
+	target.present(30.6, 30.6, false, 0., 0.)
+	check(target.mark.position == pos and pos.x > target.DESK, "No teleport on the way out")
+	target.advance(31.7)
+	target.present(31.7, 31.7, false, 0., 0.)
+	check(not target.mark.visible and target.route == "match", "New action waits for exit")
+	target.present(32.8, 32.8, false, 0., 0.)
+	check(target.mark.visible and target.mark.position.x < target.DESK, "Return from the jamb")
+
+	game.reset()
+	target = city.target
+	target.draw_out(.1, "phone")
+	target.present(5., 5., true, 0., 0.)
+	check(target.mark.visible and not target.guest.visible, "An early call cancels the visitor")
+
+
+func test_rail_signal() -> void:
+	game.reset()
+	var city = game.stage
+	var line = city.street
+	var pole = line.viaduct
+	var point: Vector2 = pole.position + pole.SIGNAL
+	shoot(point, "signal")
+	check(city._trigger(point) == "metal", "A ruined signal stays broken")
+	city.advance(16.)
+	game.refresh()
+	check(not line._pass.has_area(), "A red signal holds the next train")
+	game.reset()
+	city.advance(16.)
+	game.refresh()
+	var nose: float = line._pass.position.x
+	check(line._pass.has_area() and not pole.cut, "Reset opens the block")
+	shoot(pole.position + pole.SIGNAL, "signal")
+	city.advance(.4)
+	game.refresh()
+	check(line._pass.has_area() and line._pass.position.x < nose, "A passing train clears the signal")
+	city.advance(26.)
+	game.refresh()
+	check(not line._pass.has_area(), "After passage the next train remains off screen")
+
+
+func test_reaction_hits() -> void:
+	game.reset()
+	var city = game.stage
+	var guest = city.rooms[0]
+	guest.present(5., 5., true, 0., 0.)
+	guest.react(5., true)
+	guest.present(5.19, 5.19, true, 0., 0.)
+	var hit: Vector2 = guest.guest.transform * Vector2(0., -48.)
+	check(guest.strike(hit) == "body", "A visible guest can be hit during a reaction")
+	guest.present(5.26, 5.26, true, 0., 0.)
+	guest.strike(Vector2(9., 9.))
+	check(guest._down == 5.19, "A new impact cannot restart a fall")
+
+	var pavement = city.sidewalk
+	pavement.present(3., true, 0.)
+	pavement.scare(pavement.people[1].anchor)
+	var first: float = pavement.people[1].alarm
+	pavement.present(3.62, true, 0.)
+	pavement.scare(pavement.people[1].anchor)
+	check(first < 3.62 and pavement.people[1].alarm == first, "Street panic starts once")
+	check(pavement.strike(pavement.chest(1)) == "body", "A startled porter is still exposed")
+	pavement.present(3.7, true, 0.)
+	pavement.strike(pavement.chest(1))
+	check(pavement.people[1].hit_at == 3.62, "A street hit cannot rewind a fall")

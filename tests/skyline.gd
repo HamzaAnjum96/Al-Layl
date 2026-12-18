@@ -95,6 +95,7 @@ func _run() -> void:
 	check((await capture()).get_data() == live.get_data(), "Reset restores the captured frame")
 	await check_edge(skyline, -1)
 	await check_edge(skyline, 1)
+	await check_traffic(skyline)
 	print(
 		(
 			"Skyline · %d windows · %d addresses · %d buildings · %d errors"
@@ -161,3 +162,28 @@ func check_edge(skyline: Skyline, side: int) -> void:
 	skyline.reset()
 	check((await capture()).get_data() == wide.get_data(), "Side lighting restored")
 	print("Side %d · %d address probes" % [side, n])
+
+
+# Compare each pair at the same instant so the waves cannot fake a hit.
+func check_traffic(skyline: Skyline) -> void:
+	skyline.position = Vector2.ZERO
+	var drift := Vector2(.31, -.624)
+	skyline.present(7.4, drift, 0.)
+	var lit := await capture()
+	var car := Vector2(277.76, 607.33)
+	check(skyline.switch_off(car) and not skyline.switch_off(car), "Hit one eastbound car")
+	var dark := await capture()
+	var water := Rect2i(258, 655, 40, 39)
+	check(
+		lit.get_region(water).get_data() != dark.get_region(water).get_data(),
+		"Bridge headlights reflect on the river"
+	)
+	skyline.present(8.4, drift, 0.)
+	var moved := await capture()
+	skyline.reset()
+	var restored := await capture()
+	var deck := Rect2i(294, 603, 20, 10)
+	check(
+		moved.get_region(deck).get_data() != restored.get_region(deck).get_data(),
+		"Broken headlights travel with the car until reset"
+	)

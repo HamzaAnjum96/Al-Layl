@@ -29,6 +29,9 @@ var _walkers: Node2D
 var _plume := Polygon2D.new()
 var _vapor := ShaderMaterial.new()
 var _mist := Ink.new()
+var viaduct := preload("res://missions/new_york/viaduct.gd").new()
+var reduced := false
+var _admitted_until := -1.
 var _rail := Ink.new()
 var _clock := 0.
 
@@ -52,9 +55,10 @@ func _ready() -> void:
 		_train.append(carriage)
 	_rail.draw.connect(_draw_rail)
 	add_child(_rail)
+	add_child(viaduct)
 	_cab.name = "Taxi"
 	add_child(_cab)
-	_plume.polygon = pts([-111, -287, 83, -287, 83, -60, 38, 4, -38, 4, -111, -155])
+	_plume.polygon = pts([-138, -287, 87, -287, 87, -83, 40, 4, -40, 4, -138, -170])
 	_plume.position = STEAM
 	_vapor.shader = PLUME
 	_plume.material = _vapor
@@ -74,6 +78,8 @@ func place_walkers(walkers: Node2D) -> void:
 
 func reset() -> void:
 	_street.reset()
+	viaduct.reset()
+	_admitted_until = -1.
 	_vent = -1.
 	_cab.reset()
 	for car in _train:
@@ -147,7 +153,9 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	var offset := drift * P.LENS * TRACK_DEPTH
 	var nose := 1600. - SPEED * phase + offset.x
 	var rolling := nose + LENGTH > Avenue.WEST - 180. and t >= START - LEAD
+	rolling = rolling and (not viaduct.cut or t <= _admitted_until)
 	_pass = Rect2(nose, TOP + offset.y, LENGTH, HIGH) if rolling else Rect2()
+	viaduct.present(t, offset, _pass, fposmod(START - t, INTERVAL), _street.marquee > .1, reduced)
 	_rail.visible = rolling
 	if rolling:
 		_rail.queue_redraw()
@@ -158,7 +166,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		if car.visible:
 			car.position = V(x, _pass.position.y)
 	_street.present(t, flash, drift)
-	_cab.tick(t, drift, flash, _street.marquee, river_lamp)
+	_cab.tick(t, drift, flash, _street.marquee, river_lamp, nose if rolling else 10000.)
 	_vapor.set_shader_parameter("clock", t)
 	_vapor.set_shader_parameter("steam", _burst())
 	_vapor.set_shader_parameter("lamp", _street.marquee)
@@ -184,26 +192,56 @@ func _paint_water() -> void:
 		var at := ground(V(lane + Avenue.WEST, across))
 		var x := at.x
 		var y := at.y
-		var radius := 1. + u * (10. + 4. * sin(i * 7.))
-		var drop := (1. - u) * (.68 + .12 * sin(i * 1.7))
-		var height := radius * .195
+		var radius := 1. + sqrt(u) * (14. + 6. * sin(i * 7.))
+		var drop := (1. - smoothstep(.03, .96, u)) * (.58 + .14 * sin(i * 1.7))
+		var height := radius * .202
 		var color := Color(
-			Color("9cb5db").lerp(Color("fff7ac"), _street.spill(lane + Avenue.WEST)), drop
+			Color("b7dafa").lerp(Color("fff4ac"), _street.spill(lane + Avenue.WEST)), drop
 		)
 		if u < .19:
-			var lift := 1. + sin(u * 16.) * 3.
-			_mist.l(color, [x - 2., y - lift, x, y], .84)
-			_mist.l(color, [x + 3.4, y - lift * .64, x + 1., y], .72)
-		_mist.l(color, [x - radius, y, x - radius * .65, y - height * .77, x + .3, y - height], .77)
+			var side := sin(i * 2.7)
+			var lift := .45 + sin(u * 16.4) * (3.5 + side * 1.3)
+			var reach := .83 + u * 18.
+			_mist.l(color, [x - reach, y - lift, x - .72, y - lift * .34], .86)
+			_mist.l(color, [x + reach, y - lift * .65, x + .78, y], .73)
+			_mist.glow(at, 5., Color(color, drop * .68), .36)
+		# Only the two grazing edges catch light, leaving a dark centre.
+		_mist.l(
+			Color(color, drop * .51),
+			[x - radius, y, x - radius * .65, y - height * .81, x + .3, y - height],
+			.74
+		)
 		_mist.l(
 			color,
-			[x + radius, y, x + radius * .73, y + height * .82, x - radius * .33, y + height],
-			.78
+			[
+				x + radius, y,
+				x + radius * .78, y + height * .66,
+				x + radius * .26, y + height,
+				x - radius * .51, y + height * .89
+			],
+			.77
 		)
 	_mist.glow(_plume.position, 62., Color("9fb6f4", .09 + .32 * k), .21)
 
 
 func strike(at: Vector2) -> String:
+	# A pedestrian and the cab are drawn in front of the rail supports.
+	if at.y >= 550.:
+		var part := _cab.strike(at, _clock)
+		if part != "":
+			return part
+		if _walkers:
+			var local := _walkers.transform.affine_inverse() * at
+			var hit: String = _walkers.strike(local)
+			if hit != "":
+				return hit
+	# A train already inside the block keeps going. Subsequent trains
+	# wait beyond the right edge until the circuit is repaired on retry.
+	var steel := viaduct.strike(at)
+	if steel == "signal" and _pass.has_area():
+		_admitted_until = _clock + (_pass.end.x - Avenue.WEST + 195.) / SPEED
+	if steel != "":
+		return steel
 	var index := _car_at(at)
 	if index >= 0:
 		var car := _train[index]
@@ -212,17 +250,9 @@ func strike(at: Vector2) -> String:
 		return "train"
 	if at.y < 550.:
 		return ""
-	# The taxi can hide part of a pedestrian without shielding the part
-	# above the roof or the gap beside the windscreen.
-	var part := _cab.strike(at, _clock)
-	if part != "":
-		return part
-	if _walkers:
-		var hit: String = _walkers.strike(_walkers.transform.affine_inverse() * at)
-		if hit != "":
-			return hit
 	var rest := unproject(at)
 	if Geometry2D.is_point_in_polygon(rest - STEAM, pts(Avenue.IRON)):
-		_vent = _clock
+		if _vent < 0. or _clock - _vent >= 3.3:
+			_vent = _clock
 		return "steam"
 	return _street.strike(rest)

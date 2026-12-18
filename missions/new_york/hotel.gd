@@ -145,6 +145,11 @@ var _scars := PackedVector2Array()
 var _brass := PackedVector2Array()
 var _footprint := PackedVector2Array()
 var _stone := ShaderMaterial.new()
+var _drive := Vector2.RIGHT
+var _jammed := false
+# Only the front two leaves are exposed. The outer six lights stand still.
+var _front_inverse := P.FRONT.inverse()
+var _drum_inverse := DRUM.affine_inverse()
 
 
 func _init() -> void:
@@ -210,6 +215,7 @@ func contains(at: Vector2) -> bool:
 
 
 func reset() -> void:
+	_jammed = false
 	if _dead or not _mains:
 		_mains = true
 		_dead = 0
@@ -234,6 +240,11 @@ func dark_lamps() -> int:
 func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 	if not powered:
 		cut_power()
+	# Symmetry every quarter turn keeps the two back leaves behind the two
+	# near leaves without sorting or rebuilding the hotel mesh each frame.
+	if _mains and not _jammed:
+		_drive = Vector2.from_angle(fposmod(.11 + t * .406, PI * .5))
+	_stone.set_shader_parameter("rotor", _drive)
 	_stone.set_shader_parameter("mains", float(_mains))
 	_stone.set_shader_parameter("damage", _dead & 0xfffff)
 	_stone.set_shader_parameter("canopy", marquee_power)
@@ -243,7 +254,36 @@ func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 	_stone.set_shader_parameter("lightning", flash)
 
 
+func _moving_brass(at: Vector2) -> bool:
+	var world := _front_inverse * Vector3(at.x, at.y, 1.)
+	var plane := Vector2(world.x, world.y) / world.z
+	var local := _drum_inverse * plane
+	var dx := local.x - 450.
+	if absf(dx) >= 45. or local.y < 529. or local.y > 650.:
+		return false
+	# A shot through a revolving pane trips the motor. Its fracture stays
+	# in the struck pane even when the lights subsequently go out.
+	_jammed = true
+	if absf(dx) <= 5.:
+		return true
+	# Unfold the nearer of the two overlapping vanes using the same
+	# foreshortening as the vertex shader. Test the push handle and frame.
+	var width := _drive.x if dx > 0. else _drive.y
+	var near := _drive.y if dx > 0. else _drive.x
+	var r := absf(dx) / maxf(.001, width)
+	var stretch := 1. + near * DRUM.x.x * r * .00365
+	var y := ((plane.y - 576.) / stretch + 576. - DRUM.origin.y) / DRUM.y.y
+	return (
+		(r >= 42. and r <= 46.1)
+		or (r <= 46. and (absf(y - 519.) < 2.6 or absf(y - 649.) < 2.6))
+		or (absf(r - 35.) < 1.7 and absf(y - 589.) < 12.4)
+		or (r >= 35. and r <= 44. and absf(absf(y - 589.) - 11.) < 1.25)
+	)
+
+
 func strike(at: Vector2) -> String:
+	if Geometry2D.is_point_in_polygon(at, _brass) and _moving_brass(at):
+		return "metal"
 	if at.x > 441. and at.x < 590. and at.y < 675.:
 		for j in range(0, _steel_triangles.size(), 3):
 			var a := _steel[_steel_triangles[j]]
@@ -300,13 +340,18 @@ func _paint_plane() -> void:
 
 
 func _letter(ch: String, x: float, y: float, on: bool) -> void:
-	var hi := "fff3bc" if on else "98704e"
-	var lo := "e0a25f" if on else "533329"
+	var hi := "fffbd5" if on else "806753"
+	var lo := "ffbb5d" if on else "513943"
 	for shape in LETTERS[ch]:
 		var a: Array = []
 		for i in range(0, shape.size(), 2):
 			a.append(x + shape[i])
 			a.append(y + shape[i + 1])
+		var shadow := a.duplicate()
+		for i in range(0, shadow.size(), 2):
+			shadow[i] += 1.45
+			shadow[i + 1] += 1.57
+		g("080721", "74351e", shadow)
 		g(hi, lo, a)
 	for k in FEET[ch]:
 		box(lo, x + k - 3., y + 8., 6., 1.16)
@@ -351,6 +396,18 @@ func _lobby() -> void:
 		box("674152", x - 24, 660, 48, 5)
 		for h in [465., 600., 614., 660.]:
 			box("c28667", x - 22, h, 44, 1.)
+	# The stone piers have a dark fluted recess at the foot of each fan.
+	for x in [178., 742.]:
+		g("170e25", "472739", [x - 15, 463, x + 15, 463, x + 12, 611, x - 12, 611])
+		for j in range(-2, 3):
+			var h := 78. - 9. * absf(j)
+			box("4f2d44", x + j * 5. - 2., 606. - h, 4., h)
+			box("8e5355", x + j * 5. - 2., 606. - h, 1., h)
+			box("be7153", x + j * 5. - 2., 601., 4., 2.)
+		p("803f3d", [x - 4, 510, x, 472, x + 4, 510, x, 524])
+		p("ffad59", [x, 488, x, 520, x - 2., 510])
+		for d in DIRS:
+			l("9c604a", [x + 11 * d, 466, x + 11 * d, 512, x + 4 * d, 527], 1.6)
 	# Edge sconces are set into the masonry outside the canopy.
 	for i in [0, 3]:
 		_lantern(LAMPS[i], i)
@@ -398,101 +455,221 @@ func _lobby() -> void:
 	_layout = Transform2D.IDENTITY
 
 
+# A gramophone silhouetted in the river salon and a reading lamp at the
+# near corner. None of these street-level lights are upstairs clue props.
+func _phonograph(x: float) -> void:
+	# Mahogany cabinet, turntable and a record on the felt.
+	g("3c1227", "210f21", [x - 24, 574, x + 17, 574, x + 17, 596, x - 24, 596])
+	box("792732", x - 21, 578, 34., 11.)
+	for i in 9:
+		box("2a1025", x - 19 + i * 3.7, 578, 2.1, 11.)
+	l("d77a39", [x - 24, 574, x + 19, 574], 1.35)
+	box("240e26", x - 22, 571, 28, 3.)
+	box("ab5636", x - 19, 571, 23, 1.1)
+	box("160f23", x - 9., 569, 2., 3.)
+	l("231028", [x + 14, 573, x + 14, 559, x + 10, 556, x + 10, 551], 3.8)
+	l("c27338", [x + 15.6, 570, x + 15.6, 558, x + 11.6, 554, x + 11.6, 550], .87)
+	l("421428", [x + 14, 564, x + 7, 561, x - 3, 567, x - 3, 570], 1.6)
+	# Flared copper horn and rolled scalloped lip.
+	g("522030", "e26e29", [x - 13, 531, x + 12, 546, x + 13, 558, x - 3, 554, x - 17, 562], 0)
+	p("ffb247", [x - 11, 538, x + 11, 547, x + 11, 549, x - 12, 541])
+	p("872832", [x - 17, 550, x + 10, 552, x + 7, 554, x - 15, 557])
+	p(
+		"532337",
+		[
+			x - 20,
+			530,
+			x - 11,
+			532,
+			x - 7,
+			538,
+			x - 6,
+			548,
+			x - 10,
+			557,
+			x - 16,
+			562,
+			x - 22,
+			558,
+			x - 25,
+			550,
+			x - 25,
+			538
+		]
+	)
+	g(
+		"1e1026",
+		"963029",
+		[
+			x - 20,
+			532,
+			x - 12,
+			534,
+			x - 9,
+			542,
+			x - 9,
+			549,
+			x - 13,
+			556,
+			x - 18,
+			558,
+			x - 23,
+			553,
+			x - 24,
+			540
+		]
+	)
+	p("231026", [x - 14, 539, x - 11, 542, x - 11, 549, x - 15, 554, x - 19, 553, x - 18, 542])
+	l(
+		"ffcc6c",
+		[x - 23, 533, x - 20, 530, x - 11, 532, x - 7, 538, x - 6, 548, x - 10, 557, x - 16, 562],
+		1.24
+	)
+	l("dc8c41", [x - 22, 558, x - 25, 550, x - 25, 538], .82)
+
+
+func _library(x: float) -> void:
+	for shelf in 4:
+		var y := 538. + 13. * shelf
+		box("31132b", x - 28., y - 12., 19., 12.)
+		box("7c3430", x - 27., y - 1., 19., 1.8)
+		for j in 4:
+			var a := x - 26. + j * 4.
+			var h := 7. + 3. * sin(j * 1.82 + shelf * .71)
+			box("65313c" if j % 2 == 1 else "952938", a, y - h, 3., h - .85)
+			box("d97639", a, y - h + 1.6, 3., .7)
+	# A stack of folios by the fluted silk shade.
+	for i in 3:
+		var y := 589. - 3.7 * i
+		var a := x - 26. + i * 2.4
+		box("42102b", a, y, 14., 4.)
+		box("d18a54", a + .4, y + .72, 12., 2.5)
+	box("6a2832", x - 11., 590., 22., 3.)
+	box("270f23", x - 1.9, 553., 3.8, 38.)
+	box("ce6835", x - .8, 557., 1.23, 32.)
+	p("812933", [x, 574, x + 4, 580, x + 3, 588, x, 590, x - 4, 586, x - 5, 579])
+	p("fff1ad", [x - 3, 579, x - 1, 577, x - 1, 582, x - 2, 584])
+	var lit := _active(FIRST_SHADE)
+	g(
+		"fffbc7" if lit else "965249",
+		"ff9b29" if lit else "5c2236",
+		[x - 9, 540, x + 9, 540, x + 17, 561, x - 16, 561]
+	)
+	for i in range(-2, 3):
+		var a := x + i * 5.2
+		p(
+			"fff8bb" if lit else "703741",
+			[x + i * 3.25 - 1., 541, x + i * 3.25 + 1., 541, a + 2., 560, a - 2., 560]
+		)
+		box("6b2631", a + .5, 561., .68, 3.)
+	box("b85433", x - 16, 560.5, 33., 1.5)
+	box("602031", x - 1., 537., 2., 3.)
+	l("6d2735", [x + 9, 561, x + 9, 568], .53)
+	p("6a2232", [x + 9, 567, x + 11, 571, x + 7, 571])
+	if lit:
+		glow(V(x, 552), 49., "ffb53781")
+		g("ffdb7320", "ffe57280", [x - 10, 561, x + 11, 561, x + 23, 592, x - 24, 592])
+	else:
+		box("111139b0", x - 39, 498, 78, 106)
+
+
+func _arrangement(x: float) -> void:
+	# A spray of lilies in a tall cut-glass vase.
+	for i in 8:
+		var a := x + 19. * sin(i * 1.74)
+		var y := 549. + i * 2.8 + 6. * cos(i * 2.71)
+		var stem := V(a - x, y - 581.)
+		var n := stem.orthogonal().normalized()
+		var mid := V(x, 581.) + stem * .53 + n * (i % 2 * 3. - 1.5)
+		l("241634", [x, 581, mid.x, mid.y, a, y], 1.05)
+		for j in DIRS:
+			var leaf := mid + V(j * 8., -6.)
+			var flank := V(1.2, j * 1.6)
+			fill_shape(
+				PackedVector2Array([mid, leaf + flank, leaf + V(j * 4., -4.), leaf - flank]),
+				Color("222138")
+			)
+		var shade := "8c192e" if i % 3 else "d53432"
+		p(
+			shade,
+			[
+				a - 5,
+				y - 3,
+				a - 1,
+				y - 2,
+				a + 3,
+				y - 6,
+				a + 5,
+				y - 4,
+				a + 3,
+				y + 1,
+				a,
+				y + 2,
+				a - 3,
+				y + 1
+			]
+		)
+		p("ffae54", [a - 3, y - 4, a, y - 2, a + 1, y + 1])
+	g(
+		"462535",
+		"171129",
+		[x - 9, 572, x + 8, 572, x + 10, 579, x + 6, 592, x - 6, 592, x - 10, 579],
+		0
+	)
+	p("df7d3a", [x - 5, 574, x - 2, 574, x - 3, 588])
+	l("fdaf54", [x - 9, 573, x + 8, 573], 1.4)
+	l("a4473a", [x - 6, 590, x + 6, 590], 1.8)
+
+
 func _salon(x: float) -> void:
 	_opening(x, 495.)
 	box("140c21", x - 41, 495, 83, 112)
-	g("481a24", "bd5a26", [x - 39, 497, x + 39, 497, x + 39, 605, x - 39, 605])
-	g("eb6e25", "ffc059", [x - 26, 512, x + 23, 508, x + 24, 599, x - 23, 599])
-	p("ff9f54", [x - 37, 501, x - 9, 507, x - 30, 552, x - 38, 588])
+	g("451726", "812431", [x - 39, 497, x + 39, 497, x + 39, 605, x - 39, 605])
+	g("ba4526", "ffbd58", [x - 36, 507, x + 35, 507, x + 35, 598, x - 36, 598])
+	g("ffb14d14", "ffdc6fcf", [x - 14, 519, x + 11, 519, x + 26, 588, x - 23, 588])
+	# Picture frame and oak dado beyond the salon curtains.
 	for d in DIRS:
-		p(
-			"873628",
-			[x + 38 * d, 498, x + d * 18, 498, x + d * 28, 557, x + d * 7, 604, x + d * 39, 604]
-		)
-		p(
-			"4b2130",
-			[
-				x + 37 * d,
-				498,
-				x + d * 28,
-				498,
-				x + d * 32,
-				548,
-				x + d * 17,
-				594,
-				x + d * 24,
-				604,
-				x + d * 39,
-				604
-			]
-		)
-		p("271531", [x + d * 37, 498, x + d * 37, 605, x + d * 32, 605, x + d * 34, 548])
-		l("ffac62", [x + d * 18, 498, x + d * 29, 556, x + d * 8, 604], .83)
-		box("382035", x - 40, 555, 11, 3)
-	box("542536", x - 40, 592, 80, 11)
-	box("ffbd5f", x - 40, 592, 80, 1.)
+		l("ab4926", [x + 15 * d, 531, x + 26 * d, 531, x + 26 * d, 577, x + 13 * d, 577], 1.5)
+		box("ae40274d", x + 14 * d, 531, 2., 46.)
+	box("9f452d", x - 32, 580, 64, 4.)
+	# Portiere with a cinched waist, gold braid and tassel.
+	for d in DIRS:
+		var a: float = x + 38 * d
+		var b: float = x + 17 * d
+		var waist: float = x + 29 * d
+		g("331327", "a32130", [a, 498, b, 498, waist, 559, x + 12 * d, 602, a, 603], 0)
+		p("38122a", [a, 498, b + 9 * d, 498, waist + 4 * d, 559, x + 21 * d, 601, a, 603])
+		p("ce5934", [b, 498, b + 4 * d, 498, waist, 559])
+		p("9c2833", [waist, 559, x + 24 * d, 602, x + 16 * d, 601])
+		l("ffac62", [b, 498, waist, 559, x + 14 * d, 598], 1.1)
+		l("e48642", [a, 555, waist, 558, waist + d * 2, 569], 1.4)
+		p("ffbd55", [waist + d * 2, 567, waist + d * 4, 573, waist, 573])
+		p("180f29ac", [a, 498, a - 5 * d, 499, a - 4 * d, 600, a, 600])
 	if x > 760.:
-		box("4e2831", x - 2, 552, 4, 40)
-		box("7a4538", x - 10, 590, 20, 3)
-		var lit := _active(FIRST_SHADE)
-		p("ffde7e" if lit else "654246", [x - 8, 540, x + 9, 540, x + 17, 561, x - 16, 561])
-		p("ffffc9" if lit else "462339", [x - 4, 540, x + 3, 540, x + 9, 561, x - 7, 561])
-		if lit:
-			glow(V(x, 552), 43., "ffb53767")
-		else:
-			box("11113994", x - 39, 498, 78, 106)
+		_library(x)
+	elif x < 180.:
+		_phonograph(x)
 	else:
-		p(
-			"341a2c",
-			[
-				x - 23,
-				593,
-				x - 30,
-				583,
-				x - 29,
-				579,
-				x - 24,
-				580,
-				x - 23,
-				569,
-				x - 14,
-				566,
-				x + 5,
-				566,
-				x + 8,
-				570,
-				x + 10,
-				584,
-				x + 16,
-				580,
-				x + 18,
-				586,
-				x + 13,
-				593
-			]
-		)
-		p("71313a", [x - 22, 573, x - 13, 567, x + 4, 567, x + 6, 571, x + 5, 582, x - 17, 586])
-	# The river side catches wet blue sky in the blinds and the
-	# upper pane. The two salons open to different depths.
-	if x == 688.:
-		for i in 13:
-			var tip := V(x - 10. + 22. * sin(i * 17.), 542. + 18. * sin(i * 73.))
-			var a := V(x - 22., 579.)
-			var stalk := tip - a
-			var mid := a + .67 * stalk - V(0., 9.)
-			var normal := stalk.orthogonal().normalized() * 2.6
-			for j in 3:
-				var high := a.lerp(mid, j * .33)
-				var low := a.lerp(mid, (j + 1) * .33)
-				fill_shape(PackedVector2Array([high, low, low + normal]), Color("3a1830"))
-			fill_shape(PackedVector2Array([mid + normal, mid - normal, tip]), Color("24172d"))
-		box("2a1226", x - 32, 574, 22, 18)
-		box("bf6331", x - 30, 575, 1., 16)
+		_arrangement(x + 2.)
+	# Fluted transom carries the hotel's fan in each window.
+	box("291429", x - 39, 497, 78, 25.)
+	g("8f3326", "fc9141", [x - 32, 499, x + 32, 499, x + 32, 521, x - 32, 521])
+	for i in range(-3, 4):
+		var a := x + i * 9.
+		box("542032", a - 3.9, 500., 7.6, 20.)
+		box("da7242", a - 3.9, 500., .87, 16.)
+	g("301025", "572538", [x - 17, 500, x + 17, 500, x + 25, 521, x - 25, 521])
+	_shell(x, 521., 1.08, _mains)
 	box("241227", x - 42, 521, 84, 4)
-	box("673131", x - 42, 525, 84, 1.3)
+	box("ad6039", x - 42, 525, 84, 1.3)
+	box("2b1029", x - 39, 592, 78, 10.)
+	box("ffc55d", x - 39, 592, 78, 1.)
 	box("20102a", x - 42, 601, 84, 8)
 	box("ad6962", x - 44, 605, 88, 2)
-	p("fff9b824", [x + 30, 511, x + 36, 501, x + 37, 542, x + 7, 600, x - 14, 600])
+	_flush()
+	p("fff9b81f", [x + 30, 511, x + 36, 501, x + 37, 542, x + 7, 600, x - 14, 600])
+	p("9bd7ff19", [x + 28, 501, x + 34, 501, x - 21, 600, x - 26, 600])
+	_submit(9)
 
 
 func _lantern(x: float, i: int) -> void:
@@ -597,51 +774,119 @@ func _lantern(x: float, i: int) -> void:
 		l("fff9b2", [x - 9 * k, y - 11 * k, x - 6 * k, y - 11 * k], 1.48 * k)
 
 
+# The chandelier hangs in the stairwell beyond the revolving glass. Its
+# deepest tier is longer in the centre. A few bright cuts carry at 1×.
+func _crystal(x: float) -> void:
+	box("281429", x - 1., 510., 2., 22.)
+	for i in 3:
+		var y := 529. + i * 10.4
+		var w := 21. - 6. * i
+		box("632434", x - w - 2., y, w * 2. + 4., 4.)
+		box("f2a955", x - w - 2., y, w * 2. + 4., .84)
+		g("ff9a31", "fff8b0", [x - w, y + 3, x + w, y + 3, x + w - 2, y + 12, x - w + 2, y + 12])
+		for j in range(-4 + i, 5 - i):
+			var a := x + j * w / (4 - i) * .91
+			var foot := y + 9. + absf(cos(float(j) * 1.2)) * 4.
+			p(
+				"f99535",
+				[a - 1.8, y + 3, a + 1.8, y + 3, a + .93, foot, a, foot + 2, a - 1.84, foot - 2]
+			)
+			p(
+				"fffad4",
+				[
+					a - 1.6,
+					y + 3.8,
+					a + 1.1,
+					y + 4,
+					a + .68,
+					foot - .72,
+					a,
+					foot + 1,
+					a - 1.43,
+					foot - 1
+				]
+			)
+	p("fff9be", [x - 4, 562, x + 4, 562, x, 572])
+	if _mains:
+		glow(V(x, 546), 53., "ffab2687")
+		glow(V(x, 550), 19., "fff6b258")
+
+
 func _foyer() -> void:
-	g("bc4c2e", "ffe988", [334, 506, 566, 506, 566, 661, 334, 661])
-	for i in 9:
-		var x := 338. + 25. * i
-		g("8b402d", "feac58", [x, 507, x + 23, 507, x + 23, 641, x, 641], 0)
-		box("ffd68a", x, 508, 2, 120)
-		box("ac5137", x + 3, 557, 19, 3)
-		p("733137", [x, 508, x + 22, 508, x + 22, 516, x, 547])
-		p("e883394e", [x + 3, 592, x + 19, 567, x + 19, 639, x + 3, 639])
-	p("ffcf78", [345, 628, 545, 628, 560, 665, 343, 665])
-	for i in 8:
-		var x := 350. + 26 * i
-		l("a9684294", [x, 627, x - 14, 664], 1.45)
-	# Interior reception desk, turned reading lamp and a wall of
-	# key pigeonholes, only just visible through the revolving glass.
-	g("995337", "e99850", [366, 521, 436, 515, 436, 600, 366, 600], 0)
+	g("452037", "df662f", [334, 506, 566, 506, 566, 661, 334, 661])
+	# Receding ceiling, inner edge of the mezzanine, walnut and lit spandrels.
+	p("4f1c25", [398, 512, 527, 512, 508, 530, 428, 530])
+	for x in [347., 366., 433., 445., 507., 523., 548.]:
+		g("77242b", "fa9738", [x, 521, x + 9, 519, x + 9, 637, x, 637], 0)
+		box("542134", x + 6., 522, 2., 111.)
+		box("e78e3b", x + 7., 524, 1., 106.)
+		box("521425", x - 2., 530, 12., 5.)
+		box("d4914a", x - 1., 530, 10., 1.)
+	p("47162d", [453, 517, 508, 517, 504, 633, 453, 633])
+	g("4f1929", "ffaf49", [457, 526, 501, 526, 501, 620, 457, 620])
+	g("b44425", "ffc351", [504, 538, 549, 525, 549, 627, 504, 627], 0)
+	for i in 7:
+		var x := 502. + i * 7.
+		box("ffc877", x, 538., 2., 79.)
+		box("803433", x + 2., 538., 1.6, 79.)
+	# Broad marble treads rise from right to left. The light that spills
+	# through the stairwell cuts across them and falls into the street.
+	for i in 10:
+		var y := 587. + 4.6 * i
+		var x := 480. - 3.5 * i
+		var w := 57. + i * 4.
+		box("8c3f30", x, y, w, 4.8)
+		box("e88240", x, y + .6, w, 1.3)
+		p("9f2330", [x + 8, y, x + 33, y, x + 30, y + 5., x + 5., y + 5.])
+		box("f68b36", x + 8, y, 25, .82)
+	l("642031", [516, 602, 550, 547], 3.1)
+	l("ffd376", [515, 600, 548, 547], 1.13)
 	for i in 6:
-		box("834027bb", 367. + i * 11., 537, 1.6, 46)
+		box("752631", 520. + i * 5., 596. - i * 8., 2., 37.)
+	g("f4792900", "ffd867c4", [456, 550, 501, 555, 536, 634, 403, 634])
+	g("ffe085", "c64828", [338, 631, 560, 631, 564, 663, 334, 663])
+	# Perspective checkerboard beneath the spindle.
+	for row in 4:
+		var a := float(row) / 4.
+		var b := float(row + 1) / 4.
+		var y := 631. + 31. * a * a
+		var h := 631. + 31. * b * b
+		var old := 15. + a * 8.
+		var end := 15. + b * 8.
+		for j in range(-5 + row % 2, 5, 2):
+			p(
+				"83302dba",
+				[450 + j * old, y, 450 + (j + 1) * old, y, 450 + (j + 1) * end, h, 450 + j * end, h]
+			)
+	p("fff19d74", [473, 630, 499, 630, 458, 661, 383, 661])
+	# Reception desk, reading lamp, service bell and wall of brass keys.
+	g("502035", "af4333", [366, 521, 436, 515, 436, 600, 366, 600], 0)
+	for i in 6:
 		for j in 5:
 			var a := 370. + i * 11.
 			var b := 538. + j * 9.
-			box("a24a2d", a, b, 8., 6.)
-			if (i + j * 7) % 5 == 0:
-				box("efb863", a + 1, b, 2., 5.)
-	p("873321", [349, 583, 441, 580, 441, 632, 349, 637])
-	box("cf6928", 353, 592, 81, 31)
-	box("ffd874", 349, 583, 92, 2.)
-	box("462033", 391, 567, 2., 15)
-	p("ffed99", [386, 557, 397, 557, 404, 569, 380, 569])
-	p("ffe788", [461, 517, 505, 518, 523, 577, 518, 630, 450, 630])
-	p("ed9038", [510, 516, 527, 521, 519, 629, 504, 629])
-	g("fff6a0", "ffe277", [461, 523, 496, 523, 497, 598, 469, 619], 0)
-	p("ff8f395e", [449, 535, 479, 522, 470, 602, 451, 621])
-	p("d5672e94", [486, 518, 492, 518, 493, 633, 486, 633])
-	p("ffbc69", [464, 588, 493, 589, 493, 633, 464, 630])
-	box("eb963e", 464, 590, 29, 2.)
-	box("e588394d", 464, 597, 2., 34)
-	l("fff7b6", [466, 630, 480, 631], 1.2)
-	p("da76275d", [459, 638, 483, 638, 501, 641, 472, 642])
-	for i in 7:
-		var a := 423. + i * 14.
-		p("ad623034", [a, 631, a + 11, 631, a + 2, 643, a - 11, 643])
+			box("461228", a, b, 8., 6.)
+			box("ed9456", a, b + 6., 8., .9)
+			if (i + j * 7) % 5 < 2:
+				box("ffc254", a + 2, b + 1., 2.5, 4.)
+	p("451334", [349, 583, 441, 580, 441, 635, 349, 637])
+	g("9c3731", "4e192a", [353, 592, 436, 590, 436, 627, 353, 629], 0)
+	for x in range(355, 435, 10):
+		box("bc5341", x, 593, 1.3, 30.)
+	for y in [581., 586., 626.]:
+		box("ffc474", 349, y, 92, 1.7)
+	p("af512c", [414, 581, 417, 576, 421, 574, 425, 576, 428, 581])
+	box("ffcc6b", 420, 572, 2., 4.)
+	box("ffc179", 417, 576., 5., 1.6)
+	box("321526", 390, 563, 3., 18)
+	box("f7be6c", 391, 564, 1., 16)
+	p("ffad41", [386, 556, 397, 556, 404, 569, 380, 569])
+	p("fffbd7", [388, 556, 395, 556, 398, 569, 384, 569])
+	box("fff1ac", 380, 568, 24, 1.5)
 	if _mains:
-		glow(V(393, 568), 23., "ffeb9299")
-		glow(V(481, 604), 57., "ffd05589")
+		glow(V(393, 568), 25., "ffae4399")
+		glow(V(480, 604), 48., "ffb32a6a")
+	_crystal(476.)
 	# A short faceted curve carries reflections around the bent glass.
 	for i in 16:
 		var x := 336. + i * 14.25
@@ -672,23 +917,6 @@ func _foyer() -> void:
 			if i < 3:
 				p("ffd7633c", [x, h + 2, x + 19 * d, h + 4, x + 19 * d, h + 25, x, bottom - 28])
 				l("a54a2e", [x, bottom - 12, x + 19 * d, bottom - 14], 4.)
-		# Adjacent wings meet the central post at different angles.
-		var leaf := 419. if d < 0. else 492.
-		var h := 518. if d < 0. else 524.
-		var foot := 640. if d < 0. else 660.
-		p("8e393c70" if d < 0. else "f6893636", [450, 516, leaf, h, leaf, foot, 450, 650])
-		p("ffdc7353", [450, 533, leaf, h + 33, leaf, h + 58, 450, 548])
-		l("1f0d1c", [450, 515, leaf, h, leaf, foot, 450, 650], 5.4)
-		l("ffc168", [450, 517, leaf - d * 2, h + 2, leaf - d * 2, foot], 1.2)
-		p(
-			"fff7d430",
-			[leaf - d * 19, 537, leaf - d * 12, 538, leaf - d * 28, 566, leaf - d * 31, 560]
-		)
-		for j in [581., 604.]:
-			l("59332b", [leaf, j, leaf - d * 7, j], 2.5)
-			l("fcc879", [leaf, j + .68, leaf - d * 7, j + .68], .68)
-		l("48232b", [leaf - d * 7, 581, leaf - d * 7, 604], 3.4)
-		l("ffe78f", [leaf - d * 7 + 1., 581, leaf - d * 7 + 1., 604], 1.2)
 		for i in 3:
 			var mullion: float = 450. + d * (51. + i * 21.)
 			p(
@@ -696,6 +924,10 @@ func _foyer() -> void:
 				[mullion, 579, mullion + 16 * d, 548, mullion + 16 * d, 555, mullion, 593]
 			)
 			box("ffe48f", mullion - 1.5, 586. + 14 * sin(i), 1, 8.)
+	_flush()
+	for wing in 4:
+		_turnstile()
+		_submit(2 + wing)
 	box("11081b", 445, 515, 10, 138)
 	box("dd863f", 447, 516, 2, 137)
 	box("ffc36f", 451, 515, 1.3, 136)
@@ -705,12 +937,43 @@ func _foyer() -> void:
 		box("ffb760", 333 - j, 658 + i * 4, 234 + 2 * j, 1.8)
 		box("ffe8af", 413 - j, 658 + i * 4, 72 + 2 * j, .9)
 	if _mains:
-		glow(V(466, 638), 86., "ffb22b45", .81)
-		glow(V(476, 655), 111., "ffee8257", .26)
+		glow(V(466, 638), 86., "ffb22b35", .81)
+		glow(V(476, 655), 111., "ffee8241", .26)
+	g("f54019", "721429", [402, 658, 498, 658, 520, 670, 380, 670])
+	for d in DIRS:
+		l("f49e38", [450 + d * 45., 658, 450 + d * 65., 670], 2.)
+	for j in 3:
+		var h := 661. + 4. * j
+		var w := 54. + 7. * j
+		box("61192d97", 450. - w, h, w * 2., 1.1)
+
+
+# Paint in a half-open pose. The vertex shader rotates all four leaves
+# around the centre post with the same sine and cosine used for picking.
+func _turnstile() -> void:
+	g("5f30418a", "eeab502d", [450, 519, 494, 519, 494, 650, 450, 650], 0)
+	p("fff3a943", [451, 526, 493, 537, 493, 558, 451, 543])
+	p("e3ecff4a", [453, 570, 485, 522, 490, 522, 453, 603])
+	p("ffe5be84", [455, 610, 492, 549, 492, 556, 455, 616])
+	box("28102a", 492, 518, 4.1, 135.)
+	box("e38f48", 492, 519, 1.7, 130.)
+	box("fff5ac", 492, 526, .78, 48.)
+	for y in [519., 649.]:
+		box("351626", 450, y - 2.4, 46., 5.2)
+		box("ce743c", 450, y - 1.6, 45., 1.45)
+		box("ffef94", 450, y - 2.4, 43., .9)
+	for y in [578., 600.]:
+		box("582734", 485, y - 1.25, 9, 2.5)
+		box("f9ca83", 485, y - 1.25, 9, .86)
+	box("341b26", 483.3, 576.6, 3.4, 24.6)
+	box("fff6ae", 484.7, 577., 1.1, 24.)
+	box("cf8445", 483.6, 590., 2., 8.)
+	p("8e283979", [450, 652, 496, 652, 492, 661, 459, 661])
 
 
 func _palm(x: float, b: float) -> void:
 	p("0d0c21a0", [x - 20, b - 2, x + 15, b - 3, x + 48, b + 4, x - 23, b + 4])
+	_flush()
 	for i in 19:
 		var y := b - 50.
 		var angle := sin(i * 1.61 + x) * 1.42
@@ -737,6 +1000,7 @@ func _palm(x: float, b: float) -> void:
 		l("111528", [x, y, mid.x, mid.y, end.x, end.y], 1.4)
 		if i % 3 == 0:
 			l("ec965f", [mid.x, mid.y - 1, end.x, end.y], .88)
+	_submit(8)
 	p(
 		"0e0b1f",
 		[
@@ -773,6 +1037,7 @@ func _palm(x: float, b: float) -> void:
 	l("fab664", [x + 6, b - 6, x + 12, b - 6], 1.)
 	l("432330", [x - 23, b - 47, x, b - 46, x + 24, b - 47], 2.6)
 	l("ec8d43", [x - 23, b - 47, x, b - 46, x + 24, b - 47], .75)
+	_flush()
 	# Arching fronds are formed from individual curved, tapered blades.
 	for i in 9:
 		var d := -1. if i % 2 else 1.
@@ -793,54 +1058,74 @@ func _palm(x: float, b: float) -> void:
 			if j == 4 or j == 5:
 				l("f9b25a", [spine.x, spine.y - 1.1, pos.x, pos.y - 1.1], .76)
 			spine = pos
+	_submit(8)
+
+
+# Scalloped glass fan in a bronze setting, repeated at the main entrance,
+# the awning and in the smaller salons. Use broad facets at street scale.
+func _shell(x: float, y: float, r: float, on: bool) -> void:
+	for i in range(-3, 4):
+		var a := i * .34
+		var ca := V(sin(a - .157), -cos(a - .157))
+		var cb := V(sin(a + .157), -cos(a + .157))
+		var mid := V(sin(a), -cos(a))
+		var u := V(x, y) + mid * 1.95 * r
+		var rim := 15.9 * r
+		var tip := u + mid * rim
+		var lft := u + ca * rim * .86
+		var rgt := u + cb * rim * .86
+		var tint := Color("ffc668" if on else "92583c")
+		fill_shape(PackedVector2Array([u, lft, tip]), tint)
+		fill_shape(PackedVector2Array([u, rgt, tip]), Color("cd7940" if on else "492437"))
+		if on:
+			fill_shape(PackedVector2Array([tip, lft, tip.lerp(u, .45)]), Color("ffef99"))
+	p("402336", [x - 5 * r, y, x, y - 6 * r, x + 5 * r, y])
+	p("ffe699" if on else "8a453b", [x - 3 * r, y, x, y - 4 * r, x + 3 * r, y])
 
 
 func _marquee() -> void:
 	var on := _active(4)
 	p("070922", SIGN)
-	p("15182d", [205, 452, 257, 435, 257, 469, 205, 480])
-	g("15374a", "060a1e", [257, 435, 594, 435, 594, 469, 257, 469])
-	p("0e1025", [594, 435, 687, 453, 687, 481, 594, 469])
-	for i in 7:
-		var x := 604. + 11 * i
-		l("1a2341", [x, 438. + 2 * i, x, 467. + 1.65 * i], 2.2)
+	p("192438", [205, 452, 257, 435, 257, 469, 205, 480])
+	g("0b2543", "070819", [257, 435, 594, 435, 594, 469, 257, 469])
+	p("0d1128", [594, 435, 687, 453, 687, 481, 594, 469])
+	# Gilded raised ribs on the sloping end pieces of the awning.
+	for d in DIRS:
+		var start := 257. if d < 0. else 594.
+		for i in 6 if d < 0. else 10:
+			var x: float = start + d * i * 9.5
+			var y := i * (2.9 if d < 0. else 1.74)
+			var bottom := 469. + i * (1.92 if d < 0. else 1.28)
+			box("1d3953", x - 2, 436. + y, 4., bottom - y - 436.)
+			box("98604f", x - 1, 436. + y, 1.4, bottom - y - 436.)
+			p("cb7644", [x - 2, 445 + y, x, 441 + y, x + 2, 445 + y, x, 452 + y])
 	for a in [[205, 452, 257, 435, 594, 435, 687, 453], [205, 480, 257, 469, 594, 469, 687, 481]]:
-		l("254558", a, 7.)
-		l("cca45a", a, 1.4)
-	l("ffe899", [243, 439, 265, 435, 350, 435], 1.)
-	for k in 5:
-		var x := 273. + k * 77.
-		box("131930", x, 437, 2.6, 28.)
-		box("174458", x + 1, 437, 1.16, 27.)
-	for y in [438., 465.]:
-		box("19293d", 257., y, 338., 2.)
-		box("85633e", 258., y + 1., 335., .89)
-	l("5e999c", [208, 458, 256, 441, 278, 441], 1.5)
-	l("ffe28c", [209, 455, 252, 441, 266, 440], 1.)
-	l("f68245", [254, 471, 587, 471, 680, 482], .93)
+		l("100f27", a, 8.)
+		l("7d4a32", a, 4.)
+		l("f4c170", a, 1.65)
+	# Reflected blue sky traverses the enamel behind raised gold lettering.
+	p("a5e0ed1e", [258, 437, 304, 437, 265, 467, 258, 467])
+	p("6d97b124", [508, 437, 590, 437, 553, 467, 458, 467])
+	p("abf4f718", [593, 437, 593, 447, 564, 467, 558, 467])
+	for x in [312., 539.]:
+		box("653539", x, 437, 1.6, 29.)
+		box("d9a15f", x, 447, 1., 10.)
+		p("e69b58", [x - 1.8, 452, x + .45, 449, x + 3, 452, x + .45, 455])
+	for y in [439., 465.]:
+		box("764537", 260., y, 330., 1.2)
+	l("fff7ac", [208, 452, 257, 435, 347, 435], 1.42)
+	l("ffcb76", [264, 437, 270, 437, 274, 433, 299, 433, 303, 437, 309, 437], 1.)
+	l("ffcb76", [542, 437, 548, 437, 552, 433, 577, 433, 581, 437, 587, 437], 1.)
+	_flush()
 	for i in 7:
-		_letter("MARLOWE"[i], 425. + (i - 3) * 32., 452., on)
-	for x in [289., 563.]:
-		for i in range(-2, 3):
-			var spread := 7. * i
-			p(
-				"f4b657" if on else "564047",
-				[
-					x + i * 2 - 1,
-					464,
-					x + spread - 2,
-					444 + abs(i) * 2,
-					x + spread + 2,
-					444 + abs(i) * 2,
-					x + i * 2 + 1,
-					464
-				]
-			)
-		box("92694c", x - 9, 464, 18, 1.)
+		_letter("MARLOWE"[i], 425. + (i - 3) * 31., 452., on)
+	for x in [286., 565.]:
+		_shell(x, 462., 1.19, on)
+	_submit(6)
 	if on:
-		glow(V(431, 453), 185., "ff972426", .22)
-		glow(V(450, 512), 256., "ff742453", .45)
-	p("402033", [210, 480, 257, 469, 594, 469, 682, 481, 595, 501, 294, 501])
+		glow(V(431, 453), 185., "ff97241d", .22)
+		glow(V(450, 512), 243., "ff742440", .45)
+	p("33142b", [210, 480, 257, 469, 594, 469, 682, 481, 595, 501, 294, 501])
 	for i in 12:
 		var a := i / 12.
 		var z := (i + 1) / 12.
@@ -852,15 +1137,40 @@ func _marquee() -> void:
 		var c1 := Color("bf5422").lerp(Color("ffbe51"), light) if on else Color("32283b")
 		var c2 := Color("ff8123").lerp(Color("fff9b3"), light) if on else Color("393249")
 		g(c1, c2, [x + 2, y, e - 2, t, 295. + 296. * z - 2, 498, 295. + 296. * a + 2, 498])
-	l("57232b", [243, 486, 648, 486], 2.)
+	# Backlit glazing, radiating brass ribs, and a row of small globes
+	# mounted on a dark lip. They all share the sign's breakable circuit.
+	l("903225", [243, 486, 648, 486], 2.)
 	l("ffcc76" if on else "68465d", [246, 487, 644, 487], 1.)
+	for d in DIRS:
+		for j in 3:
+			var x: float = 444. + d * (62. + j * 13.)
+			l("933723" if on else "150f27", [444., 500., x, 471.], 1.4)
+		if on:
+			l("ffdb84", [444., 499., 444. + d * 91., 471.], .92)
+	box("2a162a", 257., 469., 337., 7.)
+	box("c0542e", 257., 475., 337., 1.)
+	for i in 32:
+		var x := 262.75 + i * 10.5
+		if on:
+			p("f47626", [x - 3, 472, x, 469, x + 3, 472, x, 476])
+			p(
+				"fff7be",
+				[x - 1.8, 471, x + 1.6, 471, x + 2, 473, x + .9, 474.5, x - 1., 474.5, x - 2, 473]
+			)
+		else:
+			box("594153", x - 1.5, 471, 3, 2.8)
 	if on:
-		glow(V(445, 497), 199., "ff96245d", .33)
-		glow(V(444, 501), 134., "ffde7481", .087)
-		for j in 12:
-			var x := 321. + j * 22.
-			box("ffefbf", x, 494., 3.2, 1.8)
-			box("ffde9d", x - 2., 496., 8., .6)
+		_flush()
+		for i in 32:
+			var x := 262.75 + i * 10.5
+			g("fff6aeb2", "ff9d3300", [x - 2, 472, x + 2, 472, x + 6, 485, x - 6, 485])
+			p("fffdec", [x - 3.3, 472.2, x, 471.4, x + 3.3, 472.2, x, 473.6])
+			if i % 5 == 0:
+				p("ffdf92af", [x, 465, x + 1.4, 472, x, 479, x - 1.4, 472])
+				p("fffbc3cc", [x - 17, 472, x, 471., x + 17, 472, x, 473.])
+		_submit(7)
+		glow(V(445, 497), 199., "ff962443", .33)
+		glow(V(444, 501), 134., "ffde7473", .087)
 
 
 func _escape() -> void:
