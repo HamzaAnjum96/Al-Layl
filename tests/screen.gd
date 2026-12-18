@@ -365,8 +365,13 @@ func main() -> void:
 		and is_equal_approx(game.sound._rain_level, rain_level) and game.sound._rain.playing,
 		"Reopening the ferry restores its rain and storm mix"
 	)
-	var strip: SubViewport = game.stage.get_node("Bounce/WetQuay/ReflectedInks")
-	var lit_arch := strip.get_texture().get_image().get_pixelv(strip.size * Vector2i(8, 4) / 10)
+	var quay = game.stage.get_node("Bounce/WetQuay")
+	var strip: SubViewport = quay.get_node("ReflectedInks")
+	# Sample the same paving under the arch even if the reflection strip
+	# grows at either end to cover a wider phone.
+	var gate_uv: Vector2 = (Vector2(1280, 690) - quay.AREA.position) / quay.AREA.size
+	var gate_pixel := Vector2i(gate_uv * Vector2(strip.size))
+	var lit_arch := strip.get_texture().get_image().get_pixelv(gate_pixel)
 	check(lit_arch.r > lit_arch.b + .2, "Wet stone reflects amber at the gate")
 	tick(63)
 	check(game.session.facts.get("passed", false), "Wait for the transfer")
@@ -397,7 +402,7 @@ func main() -> void:
 		"The ferry round continues in the dark"
 	)
 	await snap("dark")
-	var cold_arch := strip.get_texture().get_image().get_pixelv(strip.size * Vector2i(8, 4) / 10)
+	var cold_arch := strip.get_texture().get_image().get_pixelv(gate_pixel)
 	check(cold_arch.r < lit_arch.r - .2, "Turning off the lights removes the arch reflection")
 	tap(ui.PAUSE)
 	tap(ui.LEAVE.get_center())
