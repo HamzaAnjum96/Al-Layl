@@ -1,5 +1,5 @@
 extends SceneTree
-## Run at 780×360 and 1600×900. Take shots through the actual touch paths,
+## Run on phones and 4∶3 tablets. Take shots through the actual touch paths,
 ## then probe the clock boundaries and interactive scenery independently.
 const CABINET := Vector2(567, 424)
 const HUB := Vector2(1415, 605)

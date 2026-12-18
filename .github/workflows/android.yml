@@ -102,13 +102,15 @@ jobs:
             godot --audio-driver Dummy --rendering-method gl_compatibility \
             --resolution 1600x900 --script tests/new_york.gd 2>&1 | tee "$RUNNER_TEMP/new_york.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/new_york.log"; then exit 1; fi
-      - name: Play Tokyo on a phone-sized display
+      - name: Play Tokyo at phone and tablet sizes
         run: |
           set -euo pipefail
-          timeout 180s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 780x360x24" \
-            godot --audio-driver Dummy --rendering-method gl_compatibility \
-            --resolution 780x360 --script tests/tokyo.gd 2>&1 | tee "$RUNNER_TEMP/tokyo.log"
-          if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/tokyo.log"; then exit 1; fi
+          for size in 780x360 1024x768; do
+            timeout 180s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 ${size}x24" \
+              godot --audio-driver Dummy --rendering-method gl_compatibility \
+              --resolution "$size" --script tests/tokyo.gd 2>&1 | tee "$RUNNER_TEMP/tokyo.log"
+            if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/tokyo.log"; then exit 1; fi
+          done
       - name: Restore the existing test identity
         uses: actions/cache/restore@v5
         with:

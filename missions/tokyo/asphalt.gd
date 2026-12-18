@@ -16,7 +16,7 @@ func reset() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(-332, 626, 2272, 307), Color.WHITE)
+	draw_rect(Rect2(-332, 626, 2272, 661), Color.WHITE)
 
 
 func present(t: float, levels: Vector3, train_clock: float) -> void:

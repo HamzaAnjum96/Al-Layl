@@ -76,5 +76,7 @@ void fragment() {
 	vec3 reflected = lamps*(.08+.13*reach + shimmer*(.91-.29*depth));
 	reflected *= (1.-.74*curb-.31*paint);
 	reflected += (lamps+.32)*ring;
-	COLOR = vec4(floor_ink+reflected,1.);
+	float foreground = smoothstep(902.,1210.,y);
+	vec3 road = (floor_ink + reflected) * (1.-.74*foreground);
+	COLOR = vec4(road,1.);
 }

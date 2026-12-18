@@ -11,6 +11,7 @@ uniform vec2 extent = vec2(1600.,900.);
 uniform vec4 ink : source_color = vec4(.65,.83,1.,1.);
 uniform float clock;
 uniform float apron;
+uniform float sky_bleed = 0.;
 uniform vec2 parallax;
 uniform float breeze;
 uniform float strength;
@@ -54,8 +55,8 @@ void vertex() {
 	float fall = VERTEX.y/extent.y + clock*rate;
 	// Keep even the tail of the longest foreground blade outside the
 	// frame at the instant its head wraps back up to the sky.
-	float travel = extent.y + 204.;
-	float flight = fract(fall) * travel - 80.;
+	float travel = extent.y + 204. + sky_bleed;
+	float flight = fract(fall) * travel - 80. - sky_bleed;
 	// Integrating each gust from the moment the drop entered avoids
 	// the whole sheet pivoting about its top edge as the wind changes.
 	float elapsed = fract(fall) / rate;

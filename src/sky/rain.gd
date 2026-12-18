@@ -89,6 +89,8 @@ func neon(levels:Vector3) -> void:
 		_ground.z_index = 0
 	_neon = levels
 	bank.material.set_shader_parameter("signs",levels)
+	var bleed := clampf((get_viewport_rect().size.y - extent.y)*.5,0.,350.)
+	bank.material.set_shader_parameter("sky_bleed",bleed)
 
 
 func _pool_ink(at:Vector2) -> Color:

@@ -46,6 +46,7 @@ Run the following on a display that fits each requested resolution. The test wri
 godot --headless --import
 godot --resolution 780x360 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/tokyo.gd
+godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
 On a physical phone, check whether a new player can trace the wire at 1×, follow the case at 4× and tell a locked arm from a normal train stop. Check rapid zoom changes on headphones and the speaker. Measure frame time and thermal behaviour through repeated rounds.

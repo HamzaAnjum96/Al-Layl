@@ -37,6 +37,8 @@ Use the **Missions** dock in Godot to duplicate a contract and its stage, edit a
 
 ## Landscape framing
 
+On taller tablets, Tokyo extends the skyline and near road vertically to keep the crossing motor within reach at 1×.
+
 All four contracts place their clues and starting marks within 1600×900. A wider phone reveals the rest of the pier, rooftops, avenue and rail line. At 19.5∶9 the camera sees 1950×900, at 21∶9 it sees 2100×900. The aiming surface covers the whole scene. Display cutouts and gesture bars move the HUD and its touch targets together. Recompute the field, scope and safe area whenever the display changes.
 
 ## Test

@@ -185,13 +185,20 @@ func _resize_view() -> void:
 	$Optics.size = view_size
 	film.set_shader_parameter("view_size", view_size)
 	front.position = Vector2(0., view_size.y - SIZE.y)
-	_cover = maxf(1., maxf(view_size.y / SIZE.y, view_size.x / MAX_WIDTH))
-	var span := SIZE.max(view_size / _cover)
-	field = Rect2(MID - span * .5, span)
-	aim = clamp_aim(aim)
+	_fit_plate()
 	_layout_safe_area(DisplayServer.get_display_safe_area())
 	if session:
 		refresh()
+
+
+func _fit_plate() -> void:
+	# Tall displays can reveal the extra roofs and foreground authored for
+	# Tokyo. Keep both ends of its crossing accessible without a pan.
+	var height := 1600. if contract and contract.motif == "tokyo" else SIZE.y
+	_cover = maxf(1., maxf(view_size.y / height, view_size.x / MAX_WIDTH))
+	var span := SIZE.max(view_size / _cover)
+	field = Rect2(MID - span * .5, span)
+	aim = clamp_aim(aim)
 
 
 func _layout_safe_area(pixels: Rect2i) -> void:
@@ -219,6 +226,7 @@ func load_contract(definition: Contract, briefing := true) -> void:
 		$World.remove_child(stage)
 		stage.queue_free()
 	contract = definition
+	_fit_plate()
 	front.tokyo = contract.motif == "tokyo"
 	film.shader = { "city": NIGHT_GLASS, "tokyo": TOKYO_GLASS }.get(contract.motif, GLASS)
 	film.set_shader_parameter("view_size", view_size)

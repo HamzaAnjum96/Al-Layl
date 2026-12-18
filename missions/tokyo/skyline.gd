@@ -26,6 +26,21 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 
 
 func _draw() -> void:
+	# Upper sky revealed above the rooftop rig on tablets and foldables.
+	g("030718", "090e2f", [-380, -401, 1960, -401, 1960, -21, -380, -21])
+	glow(V(1107, -94), 164., "4375cb68", .55)
+	for x in [106, 747, 1302]:
+		p(
+			"2031679b",
+			[x - 425, -36, x - 51, -93, x + 127, -103, x - 66, -73, x + 26, -77]
+		)
+		p("385f993d", [x - 322, -151, x + 375, -205, x - 70, -142, x + 34, -162])
+	for h in [-184, -128, -101]:
+		var line := PackedVector2Array()
+		for j in 53:
+			var f := j / 52.
+			line.append(V(-347 + 2294 * f, h + f * 31. + (76. + h * .34) * sin(f * PI)))
+		draw_polyline(line, Color("05091d"), 3.7 if h == -128 else 1.65, true)
 	g("090e2f", "415aa0", [-380, -22, 1960, -22, 1960, 330, -380, 330])
 	g("415aa0", "c25d87", [-380, 330, 1960, 330, 1960, 656, -380, 656])
 	glow(V(1524, 254), 538., "4487f684", .84)
