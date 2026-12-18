@@ -154,6 +154,8 @@ var _drum_inverse := DRUM.affine_inverse()
 
 func _init() -> void:
 	_stone.shader = Stone
+	_stone.set_shader_parameter("clay", preload("res://missions/new_york/clay.png"))
+	_stone.set_shader_parameter("glowing_bays", GLOWING_BAYS)
 	material = _stone
 	P.bind(_stone)
 	_stone.set_shader_parameter("front_camera", P.FRONT)
@@ -359,27 +361,32 @@ func _letter(ch: String, x: float, y: float, on: bool) -> void:
 		box(hi, x + k - 3., y - 9.1, 6., 1.14)
 
 
+func _lobby_masonry() -> void:
+	var x := 0.
+	var w := P.WIDTH
+	_flush()
+	g("291730", "72404e", [x, 434, x + w, 434, x + w, 670, x, 670])
+	_submit(DRESSED)
+	g("060825c4", "07091c02", [x, 434, x + w, 434, x + w, 491, x, 491])
+	for j in 11:
+		var y := 440. + j * 20.
+		box("190c2297", x, y, w, 1.7)
+		box("ba71634e", x, y + 1.7, w, .75)
+		for i in 18:
+			box("260e264a", x + i * 49.5 + j % 2 * 21, y + 1, 1., 19.)
+	box("271831", x, 614, w, 56)
+	box("60384c", x, 616, w, 3)
+	box("b47274", x, 618, w, 1)
+	box("191429", x, 662, w, 8)
+	box("653b49", x, 661, w, 2)
+	for i in 12:
+		var b := x + i * w / 12.
+		box("0f0922", b + 1., 619, 1., 42)
+		box("57374b", b + 2., 620, .8, 41)
+
+
 func _lobby() -> void:
-	for c in 2:
-		var x := 900. * c
-		var w := 900. if c == 0 else 322.
-		g("291730", "72404e", [x, 434, x + w, 434, x + w, 670, x, 670])
-		g("060825c4", "07091c02", [x, 434, x + w, 434, x + w, 491, x, 491])
-		for j in 11:
-			var y := 440. + j * 20.
-			box("190c2297", x, y, w, 1.7)
-			box("ba71634e", x, y + 1.7, w, .75)
-			for i in 18 if c == 0 else 5:
-				box("260e264a", x + i * 49.5 + j % 2 * 21, y + 1, 1., 19.)
-		box("271831", x, 614, w, 56)
-		box("60384c", x, 616, w, 3)
-		box("b47274", x, 618, w, 1)
-		box("191429", x, 662, w, 8)
-		box("653b49", x, 661, w, 2)
-		for i in 12 if c == 0 else 4:
-			var b := x + i * w / (12. if c == 0 else 4.)
-			box("0f0922", b + 1., 619, 1., 42)
-			box("57374b", b + 2., 620, .8, 41)
+	_lobby_masonry()
 	for x in SALONS:
 		_salon(x)
 	# Heavy stone piers and glazed tiles frame the recessed porte cochere.

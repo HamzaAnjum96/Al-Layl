@@ -17,6 +17,7 @@ varying float inked;
 uniform mat3 front_camera;
 uniform mat3 side_camera;
 uniform float corner;
+#include "res://missions/new_york/masonry.gdshaderinc"
 
 void vertex(){
  // Surface ink carries architectural coordinates in UV. The preprojected
@@ -24,7 +25,7 @@ void vertex(){
  // already use world positions and only take the lateral camera offset.
  inked=step(1.5,UV.x);
  float part = floor((UV.y+64.)/1024.);
- masonry = float(part == 1.);
+ masonry = (part == 1. || part == 10. || part == 11.) ? part : 0.;
  vec2 p = UV-vec2(160.,part*1024.);
  if(part >= 2. && part <= 5.) {
   // The revolving wings project from the centre post of the cylinder.
@@ -47,7 +48,7 @@ void vertex(){
   // The planters shelter the root of each palm from the river wind.
   float flex = clamp((618.-p.y)*.024,0.,1.);
   p.x -= flex*flex*(1.3+1.7*sin(clock*2.4+p.x*.053)+.62*sin(clock*4.75+.04*p.y));
- } else if(part >= 6.) {
+ } else if(part == 6. || part == 7.) {
   // A narrow wave of reflected light rolls down the marquee, with the
   // fringe bulbs sharing the circuit and the phase of the lettering.
   float x = p.x - mod(clock*128.,1060.) + 185.;
@@ -74,7 +75,7 @@ void vertex(){
   }
   float beam=1.-smoothstep(27.,152.,abs(VERTEX.x-hand+.24*(VERTEX.y-450.)));
   ink+=vec3(.43,.56,1.)*(lightning*.79+beam*.24)*(.06+raised*.64);
-  if(p.x>901.)ink*=mix(vec3(.56,.57,.75),vec3(.98,.9,.88),smoothstep(.4,.82,ink.r));
+  if(p.x>901. && masonry<.5)ink*=mix(vec3(.56,.57,.75),vec3(.98,.9,.88),smoothstep(.4,.82,ink.r));
   COLOR.rgb=ink;
  }
 }
@@ -87,25 +88,6 @@ float graze(vec2 p){
 // rather than evaluating all fifteen light cones at every fragment.
 float alive(int i) {
  return ((damage & (1 << i)) == 0) ? mains : 0.;
-}
-
-// Low relief sandstone with alternating bond and a recessed mortar bed.
-// The footprint is measured in facade units, so the far end loses its
-// fine joints before the near corner does, including through the scope.
-vec3 courses(vec2 p, vec3 ink, float footprint) {
- float row = floor(p.y/11.);
- float width = 26.+5.*graze(vec2(row,17.));
- vec2 unit = vec2(width,11.);
- vec2 tile = p/unit + vec2(mod(row,2.)*.5,0.);
- float tone = graze(floor(tile))-.5;
- vec2 edge = (.5-abs(fract(tile)-.5))*unit;
- float dist = min(edge.x,edge.y);
- float aa = max(.14,footprint*.55);
- float joint = 1.-smoothstep(.47-aa,.47+aa,dist);
- float bevel = 1.-smoothstep(.12,.52+aa,abs(fract(tile.y)*11.-.92));
- float contrast = 1.-smoothstep(.35,1.71,footprint);
- ink *= 1.+tone*(.09+.16*contrast);
- return ink*(1.-.39*joint*contrast)+vec3(.047,.023,.02)*bevel*contrast;
 }
 
 // Only the polished inner stop sees the room. Sampling in facade space
@@ -203,7 +185,12 @@ void fragment(){
  if(inked>.5){
   vec2 p=facade.xy/facade.z;
   float footprint = max(fwidth(p.x),fwidth(p.y));
-  if(masonry>.5) c=courses(p,c,footprint);
+  vec2 dx=dFdx(p);
+  vec2 dy=dFdy(p);
+  if(masonry>.5) {
+   vec4 bay = p.x>corner ? side_bay(p) : vec4(0.);
+   c=stone_surface(p,c,masonry,dx,dy,bay);
+  }
   if(p.x>=0. && p.x<=900.) {
    if (p.y<434.) c=ashlar(p,c,footprint);
    else c=vestibule(p,c);
@@ -231,9 +218,9 @@ void fragment(){
    vec2 blade=abs(shadow_x+44.*vec2(rotor.y,-rotor.x));
    vec2 shade=(1.-smoothstep(vec2(.8),vec2(4.),blade))*smoothstep(vec2(0.),vec2(.54),rotor);
    c*=1.-.54*apron*max(shade.x,shade.y)*mains;
-   float dx=p.x+.33*p.y+clock*8.;
+   float streak=p.x+.33*p.y+clock*8.;
    float patina=pow(.5+.5*sin(.108*dx),11.);
-   float gold=1.-smoothstep(.0,57.,abs(mod(dx,130.)-75.));
+   float gold=1.-smoothstep(.0,57.,abs(mod(streak,130.)-75.));
    c+=vec3(.11,.135,.17)*patina*gold*(.2+c.r)*(.18+.82*mains);
    c *= vec3(.99,.9,.77) + .13*smoothstep(.54,.97,c.g);
    c *= mix(vec3(.78,.74,.80),vec3(1.),smoothstep(.14,.54,c.r));

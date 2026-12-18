@@ -51,7 +51,11 @@ Repeated shots near a guest extend the time in cover. A guest still rising turns
 
 The [interior shader](missions/new_york/interior.gdshader) sends a ray from the glass into a box. Which surface it hits depends on the window's position in the viewport. The side walls trade places as a window crosses the lens. More ceiling shows on the upper floors. The guest's shadow and matchlight follow the same moving local coordinates. At 1×, the furniture recedes into the wall colour. At 4×, the five green desk shades and brass cages remain distinct. Changing a room's decoration never changes its address.
 
-The fifteen pier cups have independent flames, damage and light falloff. Sills and the innermost two units of jamb catch room light. Mortar joints soften as their projected size falls below a pixel.
+The fifteen pier cups have independent flames, damage and light falloff. Sills and the innermost two units of jamb catch room light. Rows of brick line up across the Marlowe’s corner. The longer face of each corner stone alternates between the two walls. The twelve side windows are closed. Their stone returns follow the front elevation’s vanishing point. A pane’s original rectangle still determines where it can crack.
+
+The [masonry shader](missions/new_york/masonry.gdshaderinc) samples the wall in local building coordinates. The [packed relief map](missions/new_york/clay.png) carries two slopes, a clay tone with recessed joints and a separate mineral grain for the cut stone. Shallow blue light catches chips on the alley side. Warm reflected light follows the closed curtains and goes out with the mains. Mipmaps soften mortar as it recedes. Regenerate the map with `python3 -m tools.masonry` using NumPy, SciPy and Pillow. Keep the import in data mode with mipmaps enabled.
+
+Run `godot --resolution 1600x900 --script tests/marlowe_relief.gd` to check the contrast between courses at 1× and 4×. It aligns samples on two brick piers under opposing lens offsets to catch a texture sliding across the wall. The separate facade print check limits bright hairlines and measures the size of the flame and green lamp clues.
 
 Both [transformers](missions/new_york/service.gd) and the exposed feed share a mains circuit. Its first trip extinguishes the hotel’s rooms, lobby, sconces and marquee and removes their warm reflections from the avenue. Residents react at staggered intervals. Repeated hits leave marks without restarting the reveal. The train, bridge lights and telephone line run independently. A retry restores the circuit and clears physical damage.
 

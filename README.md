@@ -50,6 +50,7 @@ godot --resolution 1600x900 --script tests/skyline.gd
 godot --resolution 1600x900 --script tests/new_york.gd
 godot --resolution 780x360 --script tests/squint.gd
 godot --resolution 1600x900 --script tests/marlowe_print.gd
+godot --resolution 1600x900 --script tests/marlowe_relief.gd
 for size in 640x360 780x360 800x360 840x360 2340x1080
 do
   godot --resolution "$size" --script tests/phone.gd
