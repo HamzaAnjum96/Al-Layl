@@ -3,6 +3,7 @@ render_mode unshaded;
 uniform float clock;
 uniform float flash;
 uniform int dark_lamps;
+uniform vec4 tug; // waterline centre, roll and lamp damage
 varying vec2 xy;
 
 void vertex() {
@@ -109,6 +110,42 @@ vec3 wake(float x, float dir) {
 	return trace * power_of(car);
 }
 
+// The keel cuts the shore reflections. A short gold smear follows the
+// wheelhouse in the disturbed water. The two Kelvin arms separate slowly
+// toward the stern because the river is seen from just above the surface.
+vec3 prop_wash(vec3 sky, float chop, float crest, float water_x) {
+	vec2 p=xy-tug.xy;
+	if (p.x>136. || p.x< -189. || p.y < -23. || p.y>66.) return sky;
+	float d=p.y-tug.z*clamp(p.x,-39.,40.);
+	float x=water_x-tug.x+(chop-.5)*min(29.,max(.0,d)*.84);
+	float ripple=.33+.67*crest;
+	float hull=1.-smoothstep(31.,43.,abs(x));
+	float gap=smoothstep(-.7,.56,d)*(1.-smoothstep(1.,31.,d));
+	sky=mix(sky,vec3(.054,.078,.213),hull*gap*(.76+.21*chop));
+	vec3 cabin=vec3(.84,.333,.08)*curve((x-17.)*.143);
+	int dark=int(tug.w);
+	if ((dark & 1)==0) {
+		cabin+=vec3(1.,.682,.344)*curve((x-26.)*.36);
+		sky+=vec3(.26,.156,.079)*ripple*curve((x-94.)*.037)*curve(d*.13);
+	}
+	if ((dark & 2)==0) cabin+=vec3(1.,.467,.186)*curve((x+40.)*.32);
+	if ((dark & 4)==0) cabin+=vec3(1.,.103,.06)*curve((x-10.)*.37);
+	sky+=cabin*ripple*smoothstep(1.,9.,d)*(1.-smoothstep(12.,51.,d));
+	float back=47.-p.x;
+	float trailing=max(0.,back-86.);
+	float fade=(1.-smoothstep(76.,223.,back))*smoothstep(-6.,7.,back);
+	float river=d+(chop-.5)*(2.1+.06*trailing);
+	float bow=abs(river)-.048*back;
+	float foam=(1.-smoothstep(.19,2.51+trailing*.012,abs(bow)));
+	float churn=(1.-smoothstep(.0,2.+trailing*.061,abs(river)))*smoothstep(76.,88.,back);
+	float pattern=sin(back*.64+-clock*6.5+river*.73);
+	float froth=.22+.64*chop+.26*crest+.12*pattern;
+	float light=fade*(foam*.95+churn*.87)*froth;
+	float bow_wave=curve((p.x-43.)*.22)*curve((river+.27*(p.x-43.))*.65);
+	sky+=vec3(.537,.756,.996)*(light+1.49*bow_wave*froth);
+	return sky;
+}
+
 vec4 river() {
 	float distance_down=max(0.,xy.y-648.);
 	float depth=clamp(distance_down/107.,0.,1.);
@@ -176,6 +213,7 @@ vec4 river() {
 	sky+=vec3(.321,.529,.82)*silver*(.12+glitter)*(.65+.52*chop);
 	vec3 traces=wake(water_x,1.)+wake(water_x,-1.)*.73;
 	sky+=traces*(.052+.5*glitter)*(1.-.65*occlusion)*(1.-smoothstep(.04,.69,depth));
+	sky=prop_wash(sky,chop,crest,water_x);
 	sky+=vec3(.19,.25,.41)*flash*(.62+.32*crest);
 	return vec4(sky,1.);
 }

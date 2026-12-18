@@ -136,10 +136,6 @@ const HEADS := {"M": [-8, 7], "A": [], "R": [-6], "L": [-6], "W": [-9, -1, 10], 
 var spills := PackedColorArray()
 var blade_power := 1.
 var marquee_power := 1.
-var _steel := PackedVector2Array()
-var _steel_colors := PackedColorArray()
-var _steel_triangles := PackedInt32Array()
-var _steel_uv := PackedVector2Array()
 var _fixtures: Array[PackedVector2Array] = []
 var _scars := PackedVector2Array()
 var _brass := PackedVector2Array()
@@ -202,13 +198,6 @@ func _init() -> void:
 		var y: int = pair[1]
 		_fixtures.append(_project([x, 529, y, 529, y, 650, x, 650], DRUM))
 	_scars.resize(_fixtures.size())
-	# Carry the actual ironwork into picking, including sky through the rails.
-	_escape()
-	_steel_uv = _project_batch()
-	_steel = _xy
-	_steel_colors = _tints
-	_steel_triangles = _tri
-	_clear_batch()
 	present(0., 0., -400., true)
 
 
@@ -286,13 +275,6 @@ func _moving_brass(at: Vector2) -> bool:
 func strike(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, _brass) and _moving_brass(at):
 		return "metal"
-	if absf(at.x - P.RIVER.x) < 90. and at.y < 675.:
-		for j in range(0, _steel_triangles.size(), 3):
-			var a := _steel[_steel_triangles[j]]
-			var b := _steel[_steel_triangles[j + 1]]
-			var c := _steel[_steel_triangles[j + 2]]
-			if Geometry2D.point_is_inside_triangle(at, a, b, c):
-				return "metal"
 	for i in _fixtures.size():
 		if not Geometry2D.is_point_in_polygon(at, _fixtures[i]):
 			continue
@@ -316,9 +298,6 @@ func _paint_plane() -> void:
 	_lobby()
 	_return_wall()
 	_flush()
-	RenderingServer.canvas_item_add_triangle_array(
-		get_canvas_item(), _steel_triangles, _steel, _steel_colors, _steel_uv
-	)
 	for i in _scars.size():
 		if _dead & (1 << i):
 			var pos := _scars[i]
@@ -1178,45 +1157,3 @@ func _marquee() -> void:
 		_submit(7)
 		glow(V(445, 497), 199., "ff962443", .33)
 		glow(V(444, 501), 134., "ffde7473", .087)
-
-
-func _escape() -> void:
-	# Wrought iron catches orange at the windows and a cold rim at the river.
-	for row in 3:
-		var y := 133. + 142. * row
-		if row < 2:
-			for dx in [-15., 16.]:
-				l("04081d", [-30. + dx, y + 142., 43. + dx, y], 6.)
-				l("585580", [-33. + dx, y + 142., 40. + dx, y], 1.)
-				l("050a18", [-30. + dx, y + 117., 43. + dx, y - 25], 2.1)
-			for j in 15:
-				var x := 43. - j * 73. / 15.
-				var z := y + 142. * j / 15.
-				box("09061a", x - 16, z, 32, 4.6)
-				box("805361", x - 15, z, 29, 1.1)
-				if j % 3 == 0:
-					for d in DIRS:
-						box("060a20", x + d * 15, z - 24, 2., 25)
-		else:
-			# The last flight telescopes down beside the utility alley.
-			for dx in [-23., -4.]:
-				box("06091e", dx, y, 3.4, 178.)
-				box("676181", dx, y, 1., 175.)
-				box("94533c", dx + 3., y + 123., 1., 46.)
-			for i in 16:
-				box("06091e", -23, y + i * 11, 22, 2.)
-				box("474265", -23, y + i * 11, 22, .55)
-			l("08061d", [-50, y + 4, 4, y + 52], 4.)
-		p("04061c", [-69, y, -29, y - 4, 60, y, 48, y + 8, -47, y + 10, -69, y + 5])
-		l("685474", [-69, y, -44, y + 3, 54, y - 1], 1.6)
-		l("b17861", [20, y, 52, y - 1], 1.)
-		l("07051b", [-69, y, -69, y - 32, -46, y - 36, 57, y - 35, 57, y], 3.)
-		l("07051b", [-69, y - 32, -44, y - 27, 56, y - 32], 2.8)
-		l("7d6987", [-69, y - 33, -44, y - 28, 56, y - 33], 1.)
-		for i in 16:
-			var x := -68. + 8. * i
-			var q := (-44. - x) / 24. if i < 3 else (x + 44.) / 100.
-			var top := y - 27. - 5. * q
-			box("03061b", x, top, 2., y + 3. - top)
-			box("754345" if x > 25. else "354776", x, top + 1., .62, 22.)
-		l("0a0617", [-39, y + 10, 3, y + 26, 35, y + 7], 4.)

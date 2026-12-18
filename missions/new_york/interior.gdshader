@@ -112,7 +112,23 @@ vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
 	float diagonal = mix(x,108.-x,step(54.,bulb.x))+y*.53;
 	float beam = smoothstep(57.,60.,diagonal)*(1.-smoothstep(83.,87.,diagonal));
 	ink += vec3(.12,.11,.073)*beam*(.45+.55*detail);
-	ink *= 1.-.36*cast_shadow(pane,lamp,shift);
+	// The luminaire throws a pool on the plaster. The lintel cuts the
+	// upper edge. A folding screen or shade interrupts the cone on one
+	// side. Keep the central backlight strong behind a guest at 1x.
+	float flip = sign(54.-bulb.x);
+	vec2 rel = vec2((pane.x-lamp.x)*flip, pane.y-lamp.y);
+	float side_light = smoothstep(-19.,5.,rel.x);
+	float slope = rel.y + rel.x*(.54+.12*wallpaper);
+	float under = smoothstep(-4.,5.,slope);
+	float slit = smoothstep(17.,21.,slope)*(1.-smoothstep(22.,24.,slope));
+	float louvre = smoothstep(24.,27.,slope)*(1.-smoothstep(32.,35.,slope));
+	float low = smoothstep(32.,52.,bulb.y);
+	float shade = mix(.44+.56*under,.53+.47*(1.-under),low);
+	float spill = .38*key+.67*pool((pane-vec2(54.,53.))*vec2(.018,.021));
+	float falloff = max(spill,shade*(.58+.42*side_light));
+	ink *= mix(vec3(.53,.355,.42),vec3(1.),clamp(falloff,0.,1.));
+	ink += tungsten.rgb*(.13*key + .16*side_light*slit + .093*louvre);
+	ink *= 1.-.50*cast_shadow(pane,lamp,shift);
 	ink *= mix(1.,.64+.22*smoothstep(8.,58.,y),cool*(1.-smoothstep(.25,.40,tungsten.r)));
 
 	// A darkened return catches the lighter bevel of the panel moulding.
@@ -209,7 +225,11 @@ void fragment() {
 	}
 	float edge = smoothstep(.28,.57,abs(pane.x/108.-.5));
 	float top = 1.-smoothstep(0.,33.,pane.y);
-	paint *= 1.-.23*edge-.21*top;
+	paint *= 1.-.27*edge-.24*top;
+	// The stone return shades the upper pane, leaving a narrow slice
+	// of gold on the lamp side. Never tint the green shade itself.
+	float cornice = 1.-smoothstep(4.,19.,pane.y-.095*(pane.x-54.)*sign(54.-bulb.x));
+	paint *= 1. - .31*cornice*(1.-enamel);
 	paint += state.x*(1.-enamel)*(1.-edge)*vec3(.11,.044,.012)*warmth;
 	COLOR.rgb = paint;
 }

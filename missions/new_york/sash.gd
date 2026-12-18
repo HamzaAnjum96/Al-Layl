@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## The moving pane, half-closed Venetian blinds and reflected light sit in
 ## front of the tenant. Cracks stay attached to the sash when it moves.
+const Fracture = preload("res://missions/new_york/fracture.gd")
 const LIFT := 72.
 const CORD_X := 91.
 const CLEAT := 69.
@@ -11,6 +12,7 @@ var high_blinds := false
 var illuminance := 1.
 var flame := Vector2.ZERO
 var marks: Array[Vector2] = []
+var _damage: Array[Fracture] = []
 var _released := 0.
 var _sever_y := 0.
 var _age := 0.
@@ -79,7 +81,9 @@ func paint_window(
 
 func crack(at: Vector2) -> void:
 	if marks.size() < 7:
-		marks.append(at + V(0, _rise))
+		var anchored := at + V(0, _rise)
+		marks.append(anchored)
+		_damage.append(Fracture.new(anchored, index))
 	queue_redraw()
 
 
@@ -192,9 +196,17 @@ func _draw() -> void:
 	if _flare > .0:
 		glow(_origin, 53., Color(1., .41, .075, .29 * _flare))
 	if _glint > 0.:
-		p(Color(.67, .82, 1., _glint * .21), [0, 0, 108, 0, 108, 56, 0, 82])
-		glass_glint(V(87, 11), 32., Color(.67, .84, 1., _glint * .4))
+		p(Color(.67, .82, 1., _glint * .21), [0, 0, 108, 0, 108, minf(56., cut), 0, minf(82., cut)])
+		glass_glint(V(87, minf(11., cut - 7.2)), 32., Color(.67, .84, 1., _glint * .4))
 	_blinds(cold)
+	if not marks.is_empty():
+		draw_set_transform(V(0., -_rise))
+		for i in marks.size():
+			var light := illuminance if _lit else 0.
+			var lamp := marks[i] - V(0., _rise) - _origin
+			light += _flare * (1. - smoothstep(0., 46., lamp.length()))
+			_damage[i].paint(get_canvas_item(), minf(1., light), _glint)
+		draw_set_transform(Vector2.ZERO)
 	if index in [1, 5, 8, 11, 12, 17, 18, 20, 21]:
 		# The top sash, like the glass, is raised by the occupant.
 		var h := 28. - _rise
@@ -210,25 +222,6 @@ func _draw() -> void:
 		box("0a091c", 0, cut - 3, 108, 3.2)
 		box("45619e", 0, cut - 3, 108, .65)
 		box("ca9c67", 48, cut - 5, 12, 1.5)
-	for hole in marks:
-		var pt := hole - V(0, _rise)
-		var seed := hole.dot(Vector2(.173, .331))
-		var last := Vector2.ZERO
-		for i in 9:
-			var ray := Vector2.from_angle(i * TAU / 9. + sin(seed + i * 8.) * .20)
-			var b := pt + ray * (6. + 3. * cos(seed + 4.3 * i))
-			var end := b + ray.rotated(sin(i + seed) * .65) * (5. + i * .64)
-			if last != Vector2.ZERO and sin(i + seed) > -.3:
-				draw_line(last, b, Color("c7eaff91"), .3, true)
-			last = b
-			draw_polyline(
-				PackedVector2Array([pt, b, end]),
-				Color("d0ebffd9"),
-				.42,
-				true
-			)
-		draw_circle(pt, 2.3, Color("080620"), true, -1., true)
-		draw_arc(pt, 3.1, .28, 4.11, 17, Color("fffce6"), .6, true)
 	_stops()
 	if _ring >= 0. and _ring < 2.1:
 		var k := fposmod(_ring * 2.4, 1.)

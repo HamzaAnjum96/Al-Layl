@@ -1,6 +1,7 @@
 extends Node2D
 ## Deco district beyond the hotel. Each facade is two triangles, and each
 ## moving depth plane is one mesh. The same ordered rectangles serve picking.
+const Tug := preload("res://missions/new_york/skyline_tug.gd")
 const Windows := preload("res://missions/new_york/skyline.gdshader")
 const Painter := preload("res://missions/new_york/skyline_art.gd")
 # x, y, width, height, columns, floors, architecture. Heights overlap
@@ -12,8 +13,8 @@ const BLOCKS := [
 		[55, 495, 32, 147, 10, 14, 1],
 		[87, 520, 27, 122, 9, 10, 2],
 		[114, 505, 41, 137, 10, 15, 2],
-		[155, 486, 29, 156, 8, 11, 0],
-		[186, 515, 47, 127, 10, 16, 1],
+		[155, 469, 29, 173, 8, 11, 0],
+		[186, 490, 47, 152, 10, 16, 1],
 		[235, 497, 27, 145, 7, 12, 0],
 		[263, 504, 31, 138, 10, 12, 1],
 		[282, 470, 23, 172, 9, 13, 0],
@@ -27,10 +28,10 @@ const BLOCKS := [
 	],
 	[
 		[7, 519, 54, 127, 10, 13, 2],
-		[94, 485, 33, 161, 10, 11, 1],
-		[361, 470, 40, 177, 10, 27, 2],
+		[94, 458, 33, 188, 10, 11, 1],
+		[229, 437, 40, 210, 10, 27, 2],
 		[155, 565, 42, 81, 12, 8, 0],
-		[196, 529, 54, 117, 12, 10, 1],
+		[343, 474, 54, 172, 12, 10, 1],
 		[286, 519, 44, 127, 14, 14, 1],
 		[459, 507, 60, 139, 17, 9, 0],
 		[425, 501, 39, 145, 10, 25, 3],
@@ -68,8 +69,10 @@ var _chimneys: Array[Painter] = []
 var _sky: Painter
 var _clouds: Node2D
 var _storm: Node2D
+var _veil: Painter
 var _water: Node2D
 var _bridge: Painter
+var _tug := Tug.new()
 var _shore_dark := 0
 var _facades: Array[Array] = []
 var _breaks := PackedVector3Array()
@@ -106,9 +109,14 @@ func _ready() -> void:
 		for stack in Painter.STACKS[i]:
 			if stack.w > 0.:
 				_steam(i, Vector2(stack.x, stack.y - stack.z), stack.w)
+		if i == 1:
+			# Wisps pass in front of both landmarks but behind the nearer blocks.
+			_veil = _make_art(Painter.VEIL)
 	_water = _make_art(Painter.WATER)
 	_water.material.set_shader_parameter("dark_cars", _dark_cars)
 	_bridge = _make_art(Painter.BRIDGE)
+	add_child(_tug)
+	_art.append(_tug)
 	present(0., Vector2.ZERO, 0.)
 
 
@@ -175,8 +183,12 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_storm.position = Vector2(-57. * sin(floor((t + 12.) / 27.) * 12.79), 0.)
 	_storm.visible = flash > 0.
 	_storm.modulate.a = clampf(flash, 0., 1.)
+	_veil.position = drift * P.LENS * .87
+	_veil.material.set_shader_parameter("wind", t)
 	_bridge.position = drift * P.LENS * .43
 	_water.position = _bridge.position
+	_tug.sail(t, _water.position, flash)
+	_water.material.set_shader_parameter("tug", _tug.wash(_water.position))
 	_clock = t
 	_water.material.set_shader_parameter("clock", t)
 	_water.material.set_shader_parameter("flash", flash)
@@ -219,6 +231,8 @@ func _publish() -> void:
 
 
 func reset() -> void:
+	_tug.reset()
+	_water.material.set_shader_parameter("tug", _tug.wash(_water.position))
 	if _dents > 0:
 		_dark_cars.fill(NO_CAR)
 		_dents = 0
@@ -258,6 +272,12 @@ func _traffic_hit(point: Vector2) -> float:
 
 
 func strike(at: Vector2) -> String:
+	# The tug crosses in front of the pier lamps and their reflections.
+	var contact := _tug.strike(at)
+	if contact != "":
+		if contact == "lamp":
+			_water.material.set_shader_parameter("tug", _tug.wash(_water.position))
+		return contact
 	# The cables and lamps are nearer than the distant windows. The first
 	# row lines the quay. Each lamp throws a streak across the water.
 	var location := at - _bridge.position
@@ -289,6 +309,9 @@ func strike(at: Vector2) -> String:
 
 
 func _hit_facade(at: Vector2) -> String:
+	# Both landmark crowns sit above the addressable glass grid.
+	if at.y < 462. and _roofs[1].crown_at(at - _roofs[1].position):
+		return "metal"
 	var picked := _pick(at)
 	if picked.is_empty():
 		return ""

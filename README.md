@@ -57,7 +57,7 @@ do
 done
 ```
 
-The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots and obstructions.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output and checks hits on the moving tug and its reflected lights. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots, obstructions and the sliding fire escape.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
@@ -88,6 +88,8 @@ The quay and rooftop stages each share one [64×36 light map](src/lighting/light
 The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
 
 The Marlowe uses a [night lens](missions/new_york/night.gdshader) that scatters light from the current frame. Four layers of towers recede into mist. [Lamp glow](missions/new_york/lamplight.gd) falls behind pedestrians and the train. The [Queens local](missions/new_york/street_train.gd) picks up the changing colours of the windows, marquee and pharmacy sign as it crosses the block. The [cab paint](missions/new_york/taxi_coach.gdshader) reflects light from the canopy, the hanging river lamp, each headlight and the storm. Puncture either tyre to hear the air escape and watch the suspension drop. Each tyre holds its own damage until retry.
+
+Two more details reward a closer look at the river. Shoot the brass catch below the fire escape to drop the ladder and startle the western rooms. Follow the steam tug below the bridge and try hitting its running lights individually.
 
 The brass ring beside the objective counts down the quiet approach. The trigger ring shows when the next shot is ready. A red cross warns when a protected person blocks your shot.
 

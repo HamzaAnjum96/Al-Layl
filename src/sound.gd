@@ -8,6 +8,7 @@ const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const CUES := {
+	"ladder": preload("res://audio/ladder.ogg"),
 	"puncture": preload("res://audio/puncture.ogg"),
 	"rail": preload("res://audio/rail.ogg"),
 	"ring": preload("res://audio/ring.ogg"),

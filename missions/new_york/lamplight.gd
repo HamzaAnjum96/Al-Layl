@@ -28,7 +28,11 @@ func _draw() -> void:
 	_patch(0, V(P.RIVER.x + 10., 684), V(278, 126), Color("767be0", .12))
 	for i in P.COUNT:
 		var mid := P.point(P.opening(i) + P.APERTURE * .5)
-		_patch(1 + i, mid + V(-13., 10.), V(114., 119.), Color("ffa741", .118))
+		_patch(1 + i, mid + V(-13., 10.), V(114., 119.), Color("ffa741", .145))
+		# The projected strip extends into rain on the street side of
+		# the aperture. A dark room contributes no geometry on the GPU.
+		var lean := (mid.x - P.DOOR_X)*.09
+		_patch(30 + i, mid + V(lean, 34.), V(95., 87.), Color("ffad62", .23))
 	# A broad cone with a small source at the sconce and an amber bounce
 	# from the pavement, which stays fixed when people pass in front of it.
 	for i in Hotel.LAMPS.size():

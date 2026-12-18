@@ -1,6 +1,6 @@
 extends RefCounted
 ## Each piece is cut once, in its own bone coordinates. Picking uses
-## these identical triangles after applying the inverse bone transform.
+## these identical triangles in the final animated pose.
 enum { LADY, PORTER, READER }
 enum {
 	FAR_LEG,
@@ -12,9 +12,9 @@ enum {
 	FAR_ARM,
 	FAR_CUFF,
 	HEM,
+	SCARF,
 	TORSO,
 	HEAD,
-	SCARF,
 	ARM,
 	CUFF,
 	OBJECT,
@@ -31,7 +31,8 @@ var vertices: Array[PackedVector2Array] = []
 var tint := PackedColorArray()
 var edges := PackedVector2Array()
 var index := PackedInt32Array()
-var polygons: Array[Array] = []
+var prop_first: int
+var prop_limit: int
 var _slot: int
 var _total := 0
 
@@ -39,10 +40,8 @@ var _total := 0
 func _init(who: int) -> void:
 	person = who
 	vertices.resize(COUNT)
-	polygons.resize(COUNT)
 	for i in COUNT:
 		vertices[i] = PackedVector2Array()
-		polygons[i] = []
 	# Every piece is emitted in painter's order.
 	for piece in COUNT:
 		_slot = piece
@@ -67,16 +66,16 @@ func _init(who: int) -> void:
 				if who == LADY:
 					_ribbon()
 			OBJECT:
+				prop_first = index.size()
 				if who == LADY:
 					_umbrella()
 				elif who == PORTER:
 					_trunk()
 				else:
 					_gazette()
+				prop_limit = index.size()
 			HAND:
-				_p(NAVY, [-2, -2, 1, -3, 4, -2, 4, 1, 1, 3, -3, 2])
-				_p("995455", [-2, -2, 1, -3, 4, -2, 1, -2])
-				_p(GOLD, [3, -2, 4, -2, 4, 1])
+				_glove()
 
 
 func _p(hue: String, points: Array, low: String = "") -> void:
@@ -98,14 +97,49 @@ func _p(hue: String, points: Array, low: String = "") -> void:
 		index.append(i + _total)
 	var first := Color(hue)
 	var last := first if low.is_empty() else Color(low)
+	# The vertex UV carries the finish with the brush gradient. Both
+	# the figure and its reflection can use one draw call each.
+	var finish := 0
+	if _slot == OBJECT:
+		finish = 1 + person
+	elif _slot == HEAD:
+		finish = 4
+	elif _slot == SCARF:
+		finish = 5
 	for pt in poly:
 		var height := (pt.y - top) / maxf(.01, bottom - top)
 		var side := 2. * (pt.x - left) / maxf(.01, right - left) - 1.
-		edges.append(Vector2(side, height))
+		if _slot == SCARF:
+			# Ribbon strips are joined. Only the tapered tip catches an edge light.
+			side = smoothstep(56., 82., -pt.x)
+		edges.append(Vector2(side, height + 2. * finish))
 		tint.append(first.lerp(last, height))
 	vertices[_slot].append_array(poly)
-	polygons[_slot].append(poly)
 	_total += poly.size()
+
+
+func _glove() -> void:
+	# Separate the fingertips from the dark sleeve on the folded paper
+	# and the valise. The umbrella grip is wrapped around the shaft.
+	if person == READER:
+		_p(
+			NAVY,
+			[-5., -1., -2., -2., -4., -3., -1., -3.8, 2., -2., 4., -2., 3.8, 2.2, 0., 3., -4., 2.]
+		)
+		_p("51425b", [-5., -1., -2., -2., .5, 0., -4., 0.])
+		_p("ca8d6b", [-4., -3., -1., -3.8, 1., -2., -2., -3.])
+		_p("725464", [-4., 1., -1., 1., -4., 1.6])
+	elif person == PORTER:
+		_p("100b20", [-4, -2, 1, -3, 4, -1, 4, 2.3, 1, 3.2, -3, 2, -4, .6])
+		_p("69304c", [-3, -2, 1, -3, 4, -1, 0, -1, -3, 1])
+		_p("ffc777", [-2, -2.6, 1, -3, 4, -1.1, 1, -2.2])
+		for x in [-1., 1., 3.]:
+			_p("b66a54", [x, -.2, x + .43, 2.4, x - .31, 2.4])
+	else:
+		_p(NAVY, [-3, -2, -.3, -3, 3, -2.6, 4, -.9, 3, 2, 0, 3, -3, 2])
+		_p("82506a", [-2, -2, .3, -3, 3, -2, 3, -1.2, .4, -1.5, -1, 0])
+		_p(GOLD, [3, -2.4, 4, -1.1, 3.5, .6, 3, -.1])
+		_p("bc6d62", [.6, 1, 3., .3, 2.5, 1.2])
 
 
 func _pin(hue: String, x: float, y: float, r: float) -> void:
@@ -208,6 +242,8 @@ func _hem() -> void:
 			_p("b42637", [-7, -10, 0, -9, -2, 12, -13, 14])
 			_p("c97b41", [-13, 13, 12, 10, 12, 11, -13, 14])
 			_p(NAVY, [2, -1, 6, 12, 4, 12])
+			_p("f37357", [-11, 2, -2, -1, -3, .4, -12, 3.3])
+			_p("56132a", [-11, 3, -2, .2, -4, 3, -10, 5])
 		READER:
 			_p("131631", [-10, -15, 10, -14, 21, 28, -13, 26])
 			_p("233658", [-9, -7, 6, -14, 8, 25, -17, 27], "19203f")
@@ -217,6 +253,12 @@ func _hem() -> void:
 			_p("070c26", [-9, 9, -5, 8, -11, 26, -15, 27])
 			_p("172441", [0, 14, 4, -7, 3, 17, 8, 26, 4, 24])
 			_p("b57660", [-17, 26, 6, 25, -6, 26.8, -17, 27])
+			_p("536d90", [3, -4, 12, 6, 12, 8, 4, 1])
+			_p("15213b", [3, -2, 12, 7, 11, 10, 4, 2])
+			_p("bd7e64", [-9., -8., -5., -1., -7., -1.])
+			_p("131831", [-4., -8., -2., 22., -1., -7.])
+			for y in [8., 15.]:
+				_pin("df9b64", -6., y, .72)
 
 
 func _coat() -> void:
@@ -256,6 +298,13 @@ func _coat() -> void:
 				for x in [1., 7.]:
 					_pin(GOLD, x, -27. + i * 4.8, .83)
 			_p(GOLD, [-12, -30, -5, -35, -2, -33, -6, -30, -12, -28])
+			_p("5c152a", [3., -32., 4.4, -31., 4.2, -11., 3.6, -12.])
+			_p("f8ae66", [3., -32., 3.7, -31., 3.9, -11., 3.4, -12.])
+			_p("77132c", [-6., -19., -1., -31., -4., -11.])
+			_p("fe9460", [-4., -29., 2., -31., 1.5, -29., -4., -28.])
+			for y in [-27., -22.2, -17.4, -12.6]:
+				_p("f5a85a", [1., y, 7., y - .46, 7., y + .23, 1., y + .44])
+			_pin("fff3b5", 9.7, -31., 1.06)
 		READER:
 			_p("2b4161", [-13, -28, -3, -34, 5, -34, 13, -29, 9, -9, -9, -6], "18243e")
 			_p("45618a", [-8, -29, -3, -34, 7, -34, 9, -30, 2, -15, -2, -8, -6, -14])
@@ -294,6 +343,10 @@ func _coat() -> void:
 			for y in [-16., -6., 1.]:
 				_pin("d79767", -7., y, .83)
 			_p("687798", [2, -7, 13, -6, 14, -4, 4, -5])
+			_p("151e3a", [1, -7, 5, -7, 5, -4, 1, -4])
+			_p("d38f59", [1, -7, 5, -7, 5, -6.2, 1, -6.2])
+			_pin("ffb960", 9., -5.2, .78)
+			_p("ebc085", [6, -34, 10, -31, 5, -25, 8, -31])
 
 
 func _profile() -> void:
@@ -337,7 +390,12 @@ func _profile() -> void:
 			_p("ec5738", [-6, -15, 1, -17, 6, -14, 1, -15])
 			_p("44132b", [-15, -4, -9, -14, -6, -9, -6, -2, -14, 1, -19, -1])
 			_p("a9373e", [-16, -3, -13, -9, -8, -11, -14, -4])
+			_p("340d2d", [-16., -3., -19., -5., -18., -9., -15., -10., -11., -7.])
+			_p("cd3a41", [-19., -5., -18., -9., -15., -10., -17., -8.])
+			_p("ac4350", [-12., -5., -10., -10., -4., -13., -8., -9., -9., -4.])
+			_p("fe895f", [-4., -15., 2., -16., 6., -13., 2., -14.7])
 			_pin("ffdb8a", -1., -3., 1.2)
+			_pin("fff3bd", -1.3, -3.4, .52)
 		PORTER:
 			_p("321127", [-10, -16, 6, -18, 7, -10, -8, -8])
 			_p("cd2335", [-10, -16, 6, -18, 7, -13, -8, -10])
@@ -345,7 +403,13 @@ func _profile() -> void:
 			_p(GOLD, [-8, -11, 7, -14, 7, -13, -8, -10])
 			_p("15102c", [-9, -10, 13, -13, 10, -10, 1, -8, -8, -8])
 			_p("e88d42", [4, -12, 13, -13, 10, -12])
-			_pin(GOLD, 1.5, -15., .95)
+			_p("7d1331", [-9., -15., -4., -16., -6., -13., -9., -12.])
+			_p("ff8b55", [-1., -16., 5., -17., 6., -15., 3., -16.])
+			_p("ffd074", [-9, -16, 0, -17, -4, -17.75, -10, -16.2])
+			_pin("602338", 1.5, -15., 1.68)
+			_pin(GOLD, 1.5, -15., 1.29)
+			_pin("9f4b42", 1.5, -15., .64)
+			_pin("ffe19d", 1., -15.25, .44)
 		READER:
 			_p("14243c", [-11, -10, -8, -20, 0, -22, 7, -20, 8, -10])
 			_p("334769", [-9, -17, -8, -20, -2, -19, 4, -20, 7, -17, 7, -12, -1, -12])
@@ -354,19 +418,42 @@ func _profile() -> void:
 			_p("030918", [-17, -10, -8, -12, 8, -13, 17, -11, 19, -9, 9, -9, -5, -8, -15, -8])
 			_p("657495", [-17, -10, -8, -12, 9, -13, 16, -11, 8, -12, -6, -10])
 			_p("ffd298", [5, -13, 12, -13, 19, -10, 13, -11])
+			_p("875754", [-9.5, -14., 7., -15., 4., -14.3, -6., -13.4])
+			_p("647694", [-8., -19., -2., -19., 4., -20., 0., -18., -6., -18.])
+			_p("090e26", [-8., -17., -2., -19., 4., -19., 0., -17.7, -4., -17.])
+			_p("b67b47", [-7., -14., -6., -14., -6., -12., -7., -12.])
 	if mirror < 0.:
 		var flip := Transform2D.FLIP_X
 		vertices[HEAD] = flip * vertices[HEAD]
-		for i in polygons[HEAD].size():
-			polygons[HEAD][i] = flip * polygons[HEAD][i]
 
 
 func _ribbon() -> void:
-	_p("8d1038", [-2, -2, -27, 0, -59, -5, -66, -1, -45, 2, -28, 10, 1, 5])
-	_p("b21035", [-6, 0, -21, -2, -44, 7, -75, 4, -56, 10, -35, 12, -19, 6, 0, 4])
-	_p("ff4141", [-3, -2, -22, -3, -44, 7, -61, 5, -43, 10, -21, 1, -7, 3])
-	_p("ff7554", [-23, -3, -44, 6, -61, 5, -43, 7, -21, -2])
-	_p("6a1339", [-52, 8, -36, 10, -15, 2, -29, 8, -37, 12])
+	# A pair of bias-cut silk streamers. Shared seam points at regular
+	# intervals let the travelling wave bend the hem without tearing.
+	for leaf in 2:
+		var dark := ["52112f", "8b1134"][leaf] as String
+		var red := ["931334", "e21e36"][leaf] as String
+		var rim := ["e12b40", "ff7153"][leaf] as String
+		var tip := 63. if leaf == 0 else 82.
+		for i in 12:
+			var a := i / 12.
+			var b := (i + 1) / 12.
+			var x0 := -tip * a
+			var x1 := -tip * b
+			var y0 := -1. - a * 2. if leaf == 0 else .5 + 2.6 * a
+			var y1 := -1. - b * 2. if leaf == 0 else .5 + 2.6 * b
+			var w0 := (5. if leaf == 0 else 8.) * (1. - .32 * a - .65 * smoothstep(.72, 1., a))
+			var w1 := (5. if leaf == 0 else 8.) * (1. - .32 * b - .65 * smoothstep(.72, 1., b))
+			if leaf == 0:
+				w0 = -w0
+				w1 = -w1
+			var d0 := y0 + w0 * .21
+			var d1 := y1 + w1 * .21
+			var f0 := y0 + w0 * .72
+			var f1 := y1 + w1 * .72
+			_p(rim, [x0, y0, x1, y1, x1, d1, x0, d0])
+			_p(red, [x0, d0, x1, d1, x1, f1, x0, f0])
+			_p(dark, [x0, f0, x1, f1, x1, y1 + w1, x0, y0 + w0])
 
 
 func _umbrella() -> void:
@@ -542,14 +629,61 @@ func _gazette() -> void:
 	_p("ab7555", [-43, -24, -17, -21, -8, -23, 0, -2, -3, 9, -21, 6, -37, 4])
 	_p("ffe7bf", [-41, -25, -24, -21, -17, 6, -33, 2], "c38873")
 	_p("d6935a", [-25, -21, -7, -26, 0, -1, -2, 8, -18, 6], "ffd69e")
-	_p("704548", [-23, -21, -6, -26, -6, -24, -22, -19])
-	_p("a56048", [-39, -23, -24, -20, -24, -18, -39, -21])
-	_p("552e39", [-31, -13, -24, -12, -21, -3, -29, -4])
-	_p("ebc499", [-30, -7, -26, -11, -23, -6])
+	# Folded broadsheet. Both leaves have their own perspective so the
+	# sightline catches an ivory ridge with a thin dark return.
+	_p("3b2530", [-40, -23, -25, -19.8, -24, -15.5, -39, -19.])
+	_p("793c38", [-23, -20, -7, -25, -6, -20, -22, -15.])
 	for k in 6:
-		var x := k * .75
-		var y := k * 2.42
-		_p("945455", [x - 17, y - 14, x - 8, y - 16, x - 8, y - 15, x - 17, y - 13])
-		_p("a06a56", [x - 38, y - 17, x - 33, y - 16, x - 33, y - 15, x - 38, y - 16])
+		var x := -38.6 + 2.15 * k
+		var y := -22. + .46 * k
+		_p("f8d8a1", [x, y, x + 1.69, y + .3, x + 2., y + 2.6, x + .7, y + 2.4])
+	# The evening edition carries the same small diamond as the hotel.
+	_p("fbd298", [-20., -18.8, -15., -20.3, -14.6, -18.8, -19.6, -17.3])
+	_p("fbd298", [-14., -20.7, -12.8, -22.3, -11., -21.3, -12.3, -19.6])
+	_p("e8be86", [-11., -21.9, -8., -23., -7.7, -21.5, -10.7, -20.5])
+	# Silhouette of a distant tower over a dark river.
+	_p("402439", [-21, -13.5, -7, -17.7, -5.9, -8., -18.7, -4.6])
+	_p(
+		"db966d",
+		[
+			-20,
+			-13.,
+			-7.6,
+			-17.,
+			-7.5,
+			-13.,
+			-9.,
+			-11.,
+			-10.,
+			-14.,
+			-11.5,
+			-14.,
+			-13.,
+			-9.,
+			-17.,
+			-11.,
+			-19.,
+			-8.
+		]
+	)
+	_p("eeb489", [-15., -11., -14.5, -16., -13.4, -12.])
+	_p("d7a279", [-17., -6.7, -7.6, -10., -9.1, -8.9, -14.7, -7.4])
+	for k in 8:
+		var x := k * .66
+		var y := k * 2.12
+		_p("7e4a47", [x - 38., y - 17., x - 32., y - 15.4, x - 32., y - 14.7, x - 38., y - 16.22])
+		_p(
+			"994d43",
+			[x - 30.6, y - 15.3, x - 25.8, y - 14.1, x - 25.7, y - 13.3, x - 30.5, y - 14.6]
+		)
+	for k in 4:
+		var x := k * .54
+		var y := k * 2.05
+		_p("754043", [x - 18., y - 3.3, x - 5., y - 6.6, x - 5., y - 5.6, x - 18., y - 2.4])
+	_p("925743", [-25, -21, -23, -21, -16., 6., -18.5, 6.])
 	_p("fff3cc", [-25, -21, -7, -26, -8, -25, -23, -20, -17, 6])
-	_p("ffd698", [-41, -25, -40, -25, -33, 2, -35, 2])
+	_p("fff6ca", [-41, -25, -40, -25, -33, 2, -35, 2])
+	_p("6e3c3e", [-42, -25, -41, -25, -34.8, 2.1, -35.7, 1.6])
+	_p("fff0bd", [-8., -26., -6., -26., 0., -4., -1., -5.])
+	_p("fae5b3", [-15., 5., -3., 4., -2., 8., -8., 7.])
+	_p("99574a", [-7., 4., -3., 3.6, -3., 5.5])

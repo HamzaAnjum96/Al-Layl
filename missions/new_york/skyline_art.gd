@@ -1,17 +1,19 @@
 extends "res://src/batch/plane.gd"
 ## The far bank seen between the girder and the hotel. The linework stays
 ## in retained meshes. The river and chimney steam use the mission clock.
-enum { SKY = 4, CLOUD, MOON, FLASH, WATER, BRIDGE, VAPOUR }
+enum { SKY = 4, CLOUD, MOON, FLASH, WATER, BRIDGE, VAPOUR, VEIL }
 const Street := preload("res://missions/new_york/side_street.gd")
 const SHORE_LIGHTS := 25
 const Air := preload("res://missions/new_york/skyline_air.gdshader")
 const Water := preload("res://missions/new_york/skyline_water.gdshader")
+const STEEL := Vector2(110.5, 458)
+const MAST := Vector2(249, 437)
 const MOON_AT := Vector2(311., 298.)
 # One entry per skyline layer. Each stack stores x, roof height,
 # flue height and plume scale. A cold flue emits no steam.
 const STACKS := [
 	[],
-	[Vector4(202, 529, 13, .86), Vector4(434, 501, 18, .65)],
+	[Vector4(348, 474, 13, .86), Vector4(434, 501, 18, .65)],
 	[Vector4(369, 555, 17, 1.06), Vector4(364, 555, 15, 0.)],
 	[Vector4(237, 584, 14, 1.13)]
 ]
@@ -23,9 +25,11 @@ var dark: Array[int] = []
 
 
 func _ready() -> void:
-	if kind in [SKY, WATER, VAPOUR]:
+	if kind in [SKY, WATER, VAPOUR, VEIL]:
 		var light := ShaderMaterial.new()
 		light.shader = Water if kind == WATER else Air
+		if kind == VEIL:
+			light.set_shader_parameter("veil", true)
 		if kind == VAPOUR:
 			light.set_shader_parameter("stack", true)
 		material = light
@@ -52,6 +56,8 @@ func _paint_plane() -> void:
 			# The two lanes share the river shader. A narrow strip behind
 			# the railings lets the steel mask the headlights as they pass.
 			p("ffffff", [-352, 542, 545, 605, 545, 631, -352, 570])
+		VEIL:
+			box("ffffff", -352, 322, 892, 248)
 		VAPOUR:
 			box("ffffff", -67., -54., 83., 54.)
 		BRIDGE:
@@ -68,6 +74,29 @@ func _paint_plane() -> void:
 				g("6380d900", "857ad622", [-352, 531, 551, 531, 551, 648, -352, 648])
 				glow(V(194., 555.), 242., "6c8cea20", .35)
 				glow(V(404., 532.), 171., "867bd615", .63)
+
+
+func crown_at(at: Vector2) -> bool:
+	var pt := at - STEEL
+	if pt.y < 0. and pt.y >= -71.:
+		var extent := clampf(16. + minf(0., pt.y + 12.) * .39, 1., 16.)
+		if absf(pt.x) <= extent:
+			return true
+	pt = at - MAST
+	if pt.y >= 0. or pt.y < -75.:
+		return false
+	var width := 1.
+	if pt.y >= -5.:
+		width = 20.
+	elif pt.y >= -16.:
+		width = 16.
+	elif pt.y >= -20.:
+		width = 12.
+	elif pt.y >= -25.:
+		width = 9.
+	elif pt.y >= -38.:
+		width = 5.
+	return absf(pt.x) <= width
 
 
 func _lightning() -> void:
@@ -237,7 +266,7 @@ func _roofs() -> void:
 	rng.seed = 1980 + kind * 7733
 	var stone := Color(["5d6dbb", "334586", "223168", "182653"][kind])
 	for spec in blocks:
-		if kind == 1 and spec[0] in [94, 361]:
+		if kind == 1 and spec[0] in [94, 229]:
 			continue
 		var w := float(spec[2])
 		var cornice := w * rng.randf_range(.49, .89)
@@ -330,7 +359,7 @@ func _roofs() -> void:
 # curve up into a narrow needle. Keep its value well below the gold
 # observation deck across the river.
 func _steel() -> void:
-	place(V(110.5, 485))
+	place(STEEL)
 	var ink := "273777"
 	var moon := "a0b1df"
 	g("566dbc", ink, [-16., -11., 5., -11., 5., 0., -16., 0.], 0)
@@ -432,8 +461,8 @@ func _sheds() -> void:
 func _spire() -> void:
 	# Lit piers on the east face reach farther down the tower than the crown.
 	# Each setback has its own balustrade, recessed bays and shadowed return.
-	place(V(381, 470))
-	glow(V(0, -13), 125., "ffa0b938")
+	place(MAST)
+	glow(V(0, -13), 87., "ff908843")
 	var bronze := "ad6080"
 	var dusk := "42427c"
 	var night := "282969"

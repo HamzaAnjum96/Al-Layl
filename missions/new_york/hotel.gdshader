@@ -150,6 +150,18 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
               (1.-smoothstep(2.6,4.5,abs(mod(run,9.5)-5.)));
   shadow = reach*max(deck, max(.53*fence*bar,.83*stair));
  }
+ // A wide diagonal of moonlight crosses several bays. As clouds
+ // pass, its boundary travels over the projecting piers first.
+ float air=sin(clock*.264+.006*p.x)*22.+sin(clock*.56-.006*p.y)*9.;
+ float raked=p.x*.58+p.y-(17.*pier+air);
+ float sunken=smoothstep(40.,49.,edge)*(1.-smoothstep(52.,63.,edge));
+ float beam_band=smoothstep(143.,158.,raked)*(1.-smoothstep(299.,313.,raked));
+ float break_up=smoothstep(214.,218.,raked)*(1.-smoothstep(233.,238.,raked));
+ beam_band*=1.-.83*break_up;
+ float veil=(1.-smoothstep(350.,845.,p.x))*beam_band*(1.-shadow);
+ veil*=1.-.89*pier*smoothstep(42.,71.,h);
+ ink *= mix(vec3(.81,.84,.93),vec3(.95,1.07,1.24),veil);
+ ink += vec3(.045,.104,.179)*veil*(.16+1.31*value+.35*sunken);
  // The east wall catches a deep triangular shadow from across the
  // alley. Light from the rooms falls over it on the inner stone stops.
  float cross_street = smoothstep(829.,859.,p.x+p.y*.53);
@@ -172,7 +184,9 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  ink+=vec3(.129,.296,.61)*sheen;
  // Behind each lamp the bronze backplate is sheltered from the sky.
  float bronze=(1.-smoothstep(6.,14.,web))*smoothstep(41.,73.,h)*(1.-smoothstep(107.,136.,h));
- return ink*(1.-bronze*.39);
+ float base_shadow = smoothstep(14.,18.,web)*(1.-smoothstep(18.,33.,web));
+ float flank = smoothstep(30.,61.,h)*(1.-smoothstep(109.,124.,h));
+ return ink*(1.-bronze*.51)*(1.-.46*base_shadow*flank*step(0.,-bay));
 }
 
 vec3 ashlar(vec2 p, vec3 ink, float footprint) {
@@ -206,6 +220,16 @@ vec3 ashlar(vec2 p, vec3 ink, float footprint) {
   float flicker=.985+.035*sin(7.1*clock+2.73*float(bulb))+.05*sin(4.3*clock+float(bulb));
   float cheek=(1.-smoothstep(1.,5.,abs(dx-11.)))*smoothstep(-41.,-12.,off.y);
   ink+=vec3(1.,.36,.083)*back*drive*(.153+.239*bounce+cheek*.21)*flicker*(1.-ink);
+  // Grazing reflection on the three faces of each flute. The
+  // sheltered side stays in ink. The cutouts between brass ribs cast
+  // tapering shadows into the pool as it climbs through the drizzle.
+  float rise = -off.y;
+  float shaft = smoothstep(-4.,11.,rise)*(1.-smoothstep(18.,89.,rise));
+  float taper = 1.-smoothstep(7.+.07*rise,14.+.18*rise,dx);
+  float flute = smoothstep(.0,2.7,abs(dx-4.-rise*.066));
+  float wet = .67+.21*sin(p.x*2.15)+.12*cos(p.x*.86-p.y*.068);
+  vec3 ember = vec3(1.,.375,.07)*shaft*taper*drive*flicker;
+  ink+=ember*(.118+.167*flute+.14*wet)*(.31+.64*bounce)*(.12+.88*smoothstep(2.,9.,dx))*(1.-ink);
   if (drive>.5 && dx<6. && off.y<0. && off.y>-13.)
    ink=flame(off,float(bulb)*.73,ink,max(.18,.56*footprint));
  }

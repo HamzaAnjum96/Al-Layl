@@ -99,6 +99,7 @@ func _run() -> void:
 	await check_edge(skyline, -1)
 	await check_edge(skyline, 1)
 	await check_traffic(skyline)
+	check_tug(skyline)
 	print(
 		(
 			"Skyline · %d windows · %d addresses · %d buildings · %d errors"
@@ -203,3 +204,33 @@ func _check_glass(lit: Image, cracked: Image, point: Vector2i) -> void:
 		cracked.get_pixelv(point).get_luminance() >= lit.get_pixelv(point).get_luminance() * .85,
 		"Light behind the pane stays on at %s" % point
 	)
+
+
+func check_tug(skyline: Skyline) -> void:
+	# A window hit must not break a lamp. Sail through the same
+	# camera position twice to check the damage survives a pause.
+	var boat := skyline._tug
+	for drift in [Vector2.ONE, -Vector2.ONE, Vector2.ZERO]:
+		for t in [0., 5.1, 32., 54.]:
+			skyline.reset()
+			skyline.present(t, drift, 0.)
+			for pane in boat.GLASS:
+				var pt: Vector2 = boat.transform * pane.get_center()
+				check(skyline.strike(pt) == "glass", "Tug cabin pane")
+			for port in boat.PORTS:
+				var pt := boat.transform * Vector2(port, -15.35)
+				check(skyline.strike(pt) == "glass", "Tug porthole")
+			check(boat._dead == 0, "Cabin damage leaves navigation lights on")
+			for i in boat.LIGHTS.size():
+				var pt: Vector2 = boat.transform * boat.LIGHTS[i]
+				check(skyline.strike(pt) == "lamp", "Tug light on its own circuit")
+				check(skyline.strike(pt) == "metal", "Broken lens stays dark")
+				var wash: Vector4 = skyline._water.material.get_shader_parameter("tug")
+				check(int(wash.w) == (2 << i) - 1, "River loses each lamp's reflection")
+			var rest := boat.transform
+			skyline.present(t, drift, 0.)
+			check(boat.transform == rest and boat._dead == 7, "Still boat on pause")
+			skyline.present(t + .05, drift, 0.)
+			check(boat.position.x > rest.origin.x and boat._dead == 7, "Damage travels with tug")
+	skyline.reset()
+	check(boat._dead == 0 and boat._marks.is_empty(), "Tug restored on retry")

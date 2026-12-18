@@ -174,6 +174,21 @@ def puncture():
     save('puncture',echo(x,.18,.64),-7.8,-22.6)
 
 
+def ladder():
+    """The stop strikes the bracket, then the guides rattle against the wet rail."""
+    x = blank(1.57)
+    for at, strength in [(0.,1.), (.032,.55), (.154,.39), (.207,.21), (.290,.09)]:
+        add(x, at, hiss(250, 2800, .027, .0004), .71*strength)
+        add(x, at, hiss(2800, 8450, .014), .41*strength)
+        add(x, at, ring(202, .079, 84), 1.54*strength)
+        # Irregular, closely spaced pairs suggest two lengths of steel.
+        for f, decay, gain in [(283,.136,.54), (618,.21,.26), (625,.159,.23),
+                               (1382,.12,.21), (2011,.062,.17), (3145,.078,.096)]:
+            add(x, at, ring(f, decay), strength*gain)
+    add(x,.007,hiss(480,3800,.107,.034),.16)
+    save('ladder', echo(x,.38,1.34), -8.2, -24.4)
+
+
 if __name__=='__main__':
     city()
     train()
@@ -181,3 +196,4 @@ if __name__=='__main__':
     match()
     breaker()
     puncture()
+    ladder()

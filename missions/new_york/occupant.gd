@@ -103,6 +103,9 @@ var _camera_lift := 0.
 var _cigarette_angle := .0
 var _ember_trail := .0
 var _rim := Color.WHITE
+var _wash := PackedVector2Array()
+var _wash_colors := PackedColorArray()
+var _wash_indices := PackedInt32Array()
 
 
 func configure(index: int, role: String) -> void:
@@ -1100,14 +1103,14 @@ func _shade_wardrobe(light: Color) -> void:
 	# The pale rolled shirt is a clue on the dossier. Keep a little
 	# reflected colour even when the rest of his wardrobe falls to ink.
 	if _look == SMOKER:
-		var fill := smoothstep(.26, .98, key.r)
-		palette[LINEN] = Color("4e5788").lerp(Color("957976"), fill).lerp(Color("ffc777"), _match)
-		palette[FOLD] = Color("242655").lerp(Color("543744"), fill).lerp(Color("b35032"), _match)
+		var fill := smoothstep(.26, .98, key.r) * (1. - _match)
+		palette[LINEN] = Color("4e5788").lerp(Color("957976"), fill)
+		palette[FOLD] = Color("242655").lerp(Color("543744"), fill)
 		palette[RIM] = Color("889dd3").lerp(Color("ffdd95"), fill)
 		palette[WHITE] = Color("94a7df").lerp(Color("ffdca7"), fill)
 		palette[JEWEL] = Color("952438")
-		palette[SEAM] = midnight.lerp(Color("ff8e45"), .19 + .56 * _match)
-		palette[LIGHT] = midnight.lerp(Color("ffd191"), .35 + .48 * _match)
+		palette[SEAM] = midnight.lerp(Color("ff8e45"), .19)
+		palette[LIGHT] = midnight.lerp(Color("ffd191"), .35)
 	for i in palette.size():
 		palette[i].a = 1.
 	for i in _palette.size():
@@ -1242,6 +1245,7 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	var nod := .052 * sin(phase * 1.5)
 	var shoulder := .0
 	var elapsed := t - _drag_at
+	var take := smoothstep(0., .39, elapsed) if elapsed >= 0. and elapsed < .39 else 1.
 	_puff = 0.
 	if action == "smoke":
 		_drag_cycle = fposmod(phase * .219, 1.)
@@ -1249,9 +1253,10 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 			_drag_cycle = fposmod(.53 + elapsed * .219, 1.)
 		_puff = _draw_in(_drag_cycle)
 		var release := smoothstep(.62, .83, _drag_cycle) * (1. - smoothstep(.88, 1., _drag_cycle))
-		nod += .082 * _puff - .113 * release
-		lean = .032 + .013 * sin(phase * .97) + .027 * _puff - .015 * release
-		rise -= .34 * _puff
+		# Follow the hand through the transfer from match to cigarette.
+		nod = lerpf(.08, nod + .112 * _puff - .184 * release, take)
+		lean = lerpf(.033, .032 + .013 * sin(phase * .97) + .027 * _puff - .015 * release, take)
+		rise -= (.61 * _puff - .33 * release) * take
 	if walk:
 		lean = .145
 		rise = -absf(cos(stride)) * 1.6
@@ -1393,15 +1398,18 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		_puff = _breath
 	elif action == "smoke":
 		var flick := sin(PI * smoothstep(.051, .15, _drag_cycle))
-		var rest := body * V(14.6 + .72 * _accent, -17.08 + rise * 2.61 + 1.42 * flick)
-		wrist_r = rest.lerp(mouth + V(2.58, 3.93), _puff)
-		_cigarette_angle = lerp_angle(-.29 + .21 * _accent + .27 * flick, .18, _puff)
-		if elapsed >= 0. and elapsed < .39:
-			var take := smoothstep(0., .39, elapsed)
-			wrist_r = (body * V(12., -6.)).lerp(wrist_r, take)
+		var rest := (
+			body * V(13.14 + .56 * _accent - 1.16 * flick, -15.8 + rise * 2.61 + 2.12 * flick)
+		)
+		# Arc out from the collar on the way to his lips.
+		var arc := V(1.28, -.71) * sin(PI * _puff)
+		wrist_r = rest.lerp(mouth + V(2.58, 3.93), _puff) + arc
+		_cigarette_angle = lerp_angle(-.37 + .21 * _accent + .53 * flick, .18, _puff)
+		if take < 1.:
+			wrist_r = (body * V(11.1, -11.7) + V(.96, 5.62)).lerp(wrist_r, take)
 			wrist_l = (body * V(2.69, -7.1)).lerp(wrist_l, take)
 		var resting_tip := rest + V(1.63, -3.68) + Vector2.from_angle(_cigarette_angle) * 5.93
-		_tip = resting_tip.lerp(mouth + V(7.2, 1.35), _puff)
+		_tip = resting_tip.lerp(mouth + V(7.2, 1.35), _puff) + arc
 		_ember_trail = smoothstep(.1, .24, _drag_cycle)
 		_breath = 1.
 	elif action in ["walk", "idle"]:
@@ -1551,9 +1559,11 @@ func _draw() -> void:
 	var vertices := PackedVector2Array()
 	for i in JOINTS:
 		vertices.append_array((_reflect * _joint[i]) * _cuts[i])
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, vertices, _shade)
+	var smoking := _action == "smoke" or _action == "match"
+	var colors := _firelight(vertices) if smoking else _shade
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, vertices, colors)
 	draw_set_transform_matrix(_reflect)
-	if _action == "smoke" or _action == "match":
+	if smoking:
 		_cigarette()
 	elif _switch or _action == "phone":
 		_telephone()
@@ -1564,161 +1574,267 @@ func _draw_in(cycle: float) -> float:
 	return smoothstep(.27, .47, cycle) * (1. - smoothstep(.65, .84, cycle))
 
 
+func _heat() -> float:
+	# Hold the brightest coal back until the smoker draws on it.
+	return _breath * (.47 + .46 * _puff + .038 * sin(9.8 * _time) + .028 * cos(19. * _time))
+
+
+func _firelight(vertices: PackedVector2Array) -> PackedColorArray:
+	# Light the posed wardrobe from the match and ember. Keep the ink dark,
+	# skim the seams and turn the near cuff gold as the match moves up.
+	if _match <= 0. and _breath <= 0.:
+		return _shade
+	var shades := _shade.duplicate()
+	var flame := _reflect * (_spark + V(0., -2.8))
+	var ember := _reflect * _tip
+	var heat := _heat()
+	for i in vertices.size():
+		var near := vertices[i].distance_squared_to(ember)
+		var hot := vertices[i].distance_squared_to(flame)
+		var key := _match * maxf(0., 1. - hot / 920.)
+		var coal := heat * maxf(0., 1. - near / 165.)
+		if key + coal < .01:
+			continue
+		var bias := .18
+		var tone := Color("c74c31")
+		match _palette[i]:
+			RIM, WHITE, LIGHT, METAL:
+				bias = 1.22
+				tone = Color("fff6b4")
+			LINEN, SEAM:
+				bias = 1.2
+				tone = Color("ffb152")
+			FOLD, SILK:
+				bias = .91
+				tone = Color("d56538")
+		var reflected := shades[i].lerp(Color("ff481b"), .55 * bias * coal * coal)
+		shades[i] = reflected.lerp(tone, minf(1., bias * key * key))
+	return shades
+
+
 func _cigarette() -> void:
-	var t := _time
-	var mouth := _joint[HEAD] * V(4.15, -2.37)
+	var mouth := _joint[HEAD] * V(4.1, -2.45)
 	var direction := Vector2.from_angle(_cigarette_angle)
 	var foot := mouth if _action == "match" else _tip - direction * lerpf(8., 7.32, _puff)
 	var stem := (_tip - foot).normalized()
-	draw_line(foot, _tip, DARK, 1.57, false)
-	draw_line(foot + stem * .38, _tip, PALE, 1.03, false)
-	draw_line(foot, foot + stem * 1.77, Color("c58543"), .97, false)
+	var shaft := Transform2D(stem.angle(), foot)
+	shaft.x *= foot.distance_to(_tip) / 8.
+	draw_set_transform_matrix(_reflect * shaft)
+	g("fff6cb", "c58a63", [0, -.65, 7.7, -.65, 8, .53, 0, .64])
+	p("ae5629", [0, -.65, 1.74, -.65, 1.74, .64, 0, .64])
+	p("ffd77c", [1.41, -.62, 1.64, -.62, 1.64, .6, 1.41, .6])
+	l("331326", [0, .63, 7.82, .63], .16)
+	draw_set_transform_matrix(_reflect)
 	if _action == "smoke":
 		# Finger shading is painted over the shaft at the actual joint.
 		draw_set_transform_matrix(_reflect * _joint[R_HAND])
 		p(DARK, [-1.24, 1.53, -.11, 1.84, .44, 3.38, .08, 4.12, -.64, 4., -.92, 2.97])
-		l("c26c44", [-.69, 4., -.03, 4.12, .44, 3.38], .22)
+		l("df7954", [-.69, 4., -.03, 4.12, .44, 3.38], .22)
 		draw_set_transform_matrix(_reflect)
-	if _action == "match":
-		var wrist := _joint[R_HAND].origin
-		draw_line(wrist, _spark, Color("9b4d23"), 1.02, true)
-		draw_line(wrist, _spark, PALE, .43, true)
-		if _match > .01:
-			glow(_spark, 30., Color("ff471d9e") * _match)
-			glow(_spark, 16., Color("ff8b22") * _match)
-			glass_glint(_spark, 12., Color("ffda87a6") * _match)
-			var size := _match * (.99 + .08 * sin(47. * t))
-			var st := Transform2D(sin(t * 28.) * .096, _spark)
-			st.x *= _match
-			st.y *= size
-			draw_set_transform_matrix(_reflect * st)
-			p(
-				"ff761a",
-				[
-					-.2,
-					.83,
-					-2.1,
-					-.81,
-					-2.7,
-					-3.7,
-					-1.27,
-					-6.3,
-					-1.38,
-					-9.7,
-					1.5,
-					-6.4,
-					1.74,
-					-4.9,
-					2.9,
-					-5.7,
-					2.4,
-					-1.3,
-					.46,
-					.84
-				]
-			)
-			p(
-				"ffec76",
-				[0, .82, -1.57, -1.04, -2.02, -3.18, .06, -7.4, .33, -4.44, 1.93, -3.61, 1.59, -.7]
-			)
-			p("fffde4", [0, .77, -1.34, -1.74, .2, -4.6, 1.29, -1.74])
-			draw_set_transform_matrix(_reflect)
-			var strike := smoothstep(.2, .3, _progress)
-			if strike < 1.:
-				for i in 5:
-					var v := Vector2.from_angle(-.12 - .72 * i)
-					draw_line(
-						_spark + v * (6. + 7. * strike),
-						_spark + v * (10. + 6. * strike),
-						Color(PALE, 1. - strike),
-						.8,
-						true
-					)
+	else:
+		_light_match()
 	if _breath < .01:
 		return
-	var pulse := _breath * (.65 + .26 * _puff + .073 * sin(10. * t))
-	glow(_tip, 8. + 5. * _puff, Color(1., .16, .01, pulse))
-	dot(Color(1., .17, .018, _breath), _tip.x, _tip.y, 1.35)
-	dot(Color(1., .91, .53, pulse), _tip.x, _tip.y, .74)
 	_plume()
 	if _action == "smoke":
 		_exhale(mouth)
+	RenderingServer.canvas_item_add_triangle_array(
+		get_canvas_item(), _wash_indices, _wash, _wash_colors
+	)
+	var pulse := _heat() * (1. - .66 * _match)
+	glow(_tip, 10. + 5. * pulse, Color(1., .16, .01, pulse * .71))
+	glow(_tip, 3.42 + 1.48 * pulse, Color(1., .23, .02, .88 * _breath))
+	glass_glint(_tip, 7.4, Color(1., .47, .11, pulse * .64))
+	draw_set_transform_matrix(_reflect * shaft)
+	p(Color("bb281c", _breath), [6.48, -.68, 7.83, -.94, 8.37, -.24, 8.12, .65, 6.92, .87])
+	p(
+		Color("ffbb44", _breath),
+		[6.84, -.56, 7.83, -.84, 8.15, -.14, 7.81, .56, 7.22, .63, 7.49, .12]
+	)
+	dot(Color("ffffcf", pulse), 7.86, -.14, .46 + .21 * _puff)
+	draw_set_transform_matrix(_reflect)
+
+
+func _light_match() -> void:
+	var wrist := _joint[R_HAND] * V(0., 2.55)
+	draw_line(wrist, _spark, Color("873718"), .88, true)
+	draw_line(wrist, _spark, PALE, .41, true)
+	dot(Color("6f2732"), _spark.x, _spark.y, .65)
+	if _match < .01:
+		return
+	var catch := 1. - smoothstep(.235, .315, _progress)
+	var t := _time
+	var base := _spark - V(0., 2.4 * _match)
+	glow(base, 29. + 6. * catch, Color("ff491c", .46 * _match))
+	glow(base, 13. + 4. * catch, Color("ff7220", .72 * _match))
+	glass_glint(_spark, 11. + 5. * catch, Color("ffb742", .7 * _match))
+	# A blue root stays on the head of the match. The hotter inner
+	# tongue moves less than the tip pulling in the window draught.
+	var gust := sin(t * 10.) + .46 * cos(t * 17.6)
+	var bend := 1.09 * gust + .68
+	var st := Transform2D(.1 + .096 * gust, _spark)
+	st.x *= sqrt(_match) * (1. + .42 * catch)
+	st.y *= _match * (1. + .35 * catch + .09 * sin(t * 27.))
+	draw_set_transform_matrix(_reflect * st)
+	g(
+		"f84111a1",
+		"ffac26",
+		[
+			0,
+			.61,
+			-1.99,
+			-.35,
+			-2.82,
+			-2.94,
+			-2.28,
+			-4.81,
+			-2.41,
+			-6.76,
+			-1.72,
+			-6.02,
+			-1.43 + bend * .5,
+			-7.76,
+			bend,
+			-11.29,
+			bend * .69 + .54,
+			-8.65,
+			1.77,
+			-6.13,
+			2.11,
+			-4.49,
+			2.91,
+			-5.46,
+			2.79,
+			-2.43,
+			1.99,
+			-.5,
+			.65,
+			.61
+		]
+	)
+	g(
+		"ff9519",
+		"ffff95",
+		[
+			-.15,
+			.43,
+			-1.66,
+			-.79,
+			-2.13,
+			-2.59,
+			-1.03,
+			-5.69,
+			-.52 + bend * .43,
+			-8.84,
+			.43 + bend * .38,
+			-6.51,
+			1.83,
+			-4.04,
+			2.03,
+			-2.41,
+			1.34,
+			-.53
+		]
+	)
+	g(
+		"ffee7a",
+		"fffef3",
+		[-1.36, -1.65, -1.14, -3.55, .31 * gust, -6.48, 1.34, -2.7, .88, -.65, 0, .29]
+	)
+	p("a887ff", [0, .63, -1.15, -.66, -1.37, -1.8, -.59, -.83, .65, -.71, 1.22, -1.71, 1.01, -.36])
+	dot("ffffe4", 0., -.09, .53)
+	draw_set_transform_matrix(_reflect)
+	if catch > 0.:
+		var strike := clampf((_progress - .20) * 8.7, 0., 1.)
+		for i in 6:
+			var v := Vector2.from_angle(.26 - .71 * i)
+			var reach := (10. + (i * 7 % 9)) * strike + 1.
+			var end := _spark + v * reach + V(0., 5.4 * strike * strike)
+			draw_line(end - v * 2.64 * catch, end, Color(PALE, catch * _match), .37, true)
+
+
+# The dense inner edge of an ink wash, one pale ridge and a wide, soft
+# falloff. All sections share one mesh so crossing strands cost one draw.
+func _ribbon(start: bool, center: Vector2, width: Vector2, tint: Color) -> void:
+	var j := _wash.size()
+	_wash.append(center - width)
+	_wash.append(center - width * .34)
+	_wash.append(center - width * .13)
+	_wash.append(center)
+	_wash.append(center + width * .43)
+	_wash.append(center + width)
+	_wash_colors.append(Color(tint, 0.))
+	_wash_colors.append(Color(tint, tint.a * .25))
+	_wash_colors.append(tint)
+	_wash_colors.append(Color(tint, tint.a * .87))
+	_wash_colors.append(Color(tint, tint.a * .38))
+	_wash_colors.append(Color(tint, 0.))
+	if not start:
+		for k in range(j, j + 5):
+			_wash_indices.append(k - 6)
+			_wash_indices.append(k - 5)
+			_wash_indices.append(k)
+			_wash_indices.append(k)
+			_wash_indices.append(k - 5)
+			_wash_indices.append(k + 1)
 
 
 func _exhale(mouth: Vector2) -> void:
-	# The short breath is separate from the fine, continuous plume off
-	# the ash. Move the tail away from the lips as the gesture ends.
+	# The short jet unrolls into a hollow curl. Its tail slips free
+	# of his lips as his shoulders settle after a breath.
 	var phase := fposmod(_drag_cycle + .31, 1.) / .36
 	if phase > 0. and phase < 1.:
-		var points := PackedVector2Array()
-		var colors := PackedColorArray()
-		var indices := PackedInt32Array()
-		var power := sin(PI * phase) * .42
-		for i in 18:
-			var u := i / 17.
-			var f := lerpf(smoothstep(.37, 1., phase), 1., u) * phase
-			var pos := mouth + V(28. * f + 1.42 * sin(13. * f), -19. * f * f - 1.23 * sin(8. * f))
-			var w := (1. + 7. * f) * (.8 + .24 * sin(f * 24.))
-			var tint := Color("cbd9ff", power * (1. - u) * smoothstep(0., .25, u))
-			var j := points.size()
-			points.append(pos - V(0., w))
-			points.append(pos)
-			points.append(pos + V(0., w))
-			colors.append(Color(tint, 0.))
-			colors.append(tint)
-			colors.append(Color(tint, 0.))
-			if i > 0:
-				for k in [j, j + 1]:
-					indices.append_array(PackedInt32Array([k - 3, k - 2, k, k, k - 2, k + 1]))
-		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points, colors)
+		var power := sin(PI * phase)
+		for bank in 2:
+			var side := 1. if bank == 0 else -1.
+			for i in 39:
+				var u := i / 38.
+				var f := lerpf(smoothstep(.42, .95, phase), 1., u) * phase
+				var turn := smoothstep(.14, .74, f)
+				var curl := sin(turn * 5.34)
+				var x := 20. * f + 4.25 * curl
+				var y := -24. * f * f - 1.11 * sin(9. * f) + side * turn * (2.4 + 1.17 * curl)
+				var axis := V(.71 * turn, 1. - .82 * turn)
+				var w := (.57 + 10. * f) * (1. + .33 * sin(13. * f + side))
+				var alpha := power * (1. - smoothstep(.41, 1., u)) * smoothstep(0., .1, u)
+				var tint := (
+					Color("d4e6ff", .56 * alpha) if bank == 0 else Color("f2f9fe", .42 * alpha)
+				)
+				_ribbon(i == 0, mouth + V(x, y), axis * w * side, tint)
 	if _ember_trail > 0. and _ember_trail < 1.:
 		var ash := _tip + V(1.2 + 1.64 * _ember_trail, 18. * _ember_trail * _ember_trail)
 		draw_line(ash - V(.22, 1.3), ash, Color("fd944f", 1. - _ember_trail), .48, true)
 
 
 func _plume() -> void:
-	# Two translucent streams fold over one another. Sample the past
-	# gesture for the high wisps so only the root is pinned to the ember.
-	# Keep the curl between the face and cage as the hand comes down.
-	var vertices := PackedVector2Array()
-	var shades := PackedColorArray()
-	var faces := PackedInt32Array()
-	var lit := Color("e7f4ff").lerp(PALE, _match)
-	var lit_match := _action == "match"
+	_wash.clear()
+	_wash_colors.clear()
+	_wash_indices.clear()
+	# Move the upper stream with the past gesture so the hand leaves a
+	# trail as he lowers it. The breeze curls that trail away from the cage.
 	for bank in 2:
-		var opacity := .96 if bank == 0 else .59
-		var start := _time * (2.57 + bank * .27) + bank * 2.19
-		for i in 33:
-			var u := i / 32.
-			var past := 1. if lit_match else _draw_in(fposmod(_drag_cycle - u * .208, 1.))
-			var curl := sin(start - 9.76 * u) + .24 * cos(start * 1.43 - 13. * u)
-			var side := (4.66 + bank * 1.1) * curl + (-10.1 + bank * 2.4 + 11. * past)
-			var trail := (_puff - past) * smoothstep(0., .66, u)
-			# The open sash draws the smoke away from the birdcage.
-			var draft := smoothstep(.03, .37, u) * (1. - smoothstep(.41, .89, u))
-			var x := side * u + trail * 7.76 - 3.45 * (1. - past) * draft
-			var y := -u * (31. + 4. * bank)
-			var plume := _tip + V(x, y)
-			var width := .79 + (u * 3.86 + bank * 1.22) * (1. + .48 * sin(start - 7. * u))
-			var j := vertices.size()
-			vertices.append(plume - V(width, 0))
-			vertices.append(plume - V(width * .18, 0))
-			vertices.append(plume + V(width * .35, 0))
-			vertices.append(plume + V(width, 0))
-			var alpha := (1. - u) * opacity * _breath
-			shades.append(Color(lit, 0.))
-			shades.append(Color(lit, alpha))
-			shades.append(Color(lit, alpha * .5))
-			shades.append(Color(lit, 0.))
-			if i > 0:
-				for k in range(j, j + 3):
-					faces.append(k - 4)
-					faces.append(k - 3)
-					faces.append(k)
-					faces.append(k)
-					faces.append(k - 3)
-					faces.append(k + 1)
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), faces, vertices, shades)
+		var phase := _time * (2.67 + bank * .26) + bank * 1.83
+		var tint := Color("f0f9ff") if bank == 0 else Color("bddbff")
+		for i in 45:
+			var u := i / 44.
+			var past := 1.
+			if _action == "smoke" and _time - _drag_at > u * 1.07:
+				past = _draw_in(fposmod(_drag_cycle - u * .235, 1.))
+			var angle := phase - 13.6 * u
+			var eddy := sin(angle) + .24 * sin(angle * 2. + phase * .41)
+			var curl := smoothstep(.02, .46, u) * (3.26 + bank * .83)
+			var trail := (_puff - past) * smoothstep(0., .56, u)
+			var x := eddy * curl + trail * 6.4 - (1. - past) * smoothstep(0., .7, u) * 8.24
+			x += past * 1.34 * sin(PI * u)
+			var y := -u * (32. + 3.6 * bank) + 8.6 * trail + curl * .39 * cos(angle)
+			var width := (.63 + 5.4 * u + bank * .57) * (1. + .37 * sin(angle + 1.2))
+			var alpha := (1. - u * u) * _breath * (.76 if bank == 0 else .48)
+			alpha *= smoothstep(.0, .1, u + .03)
+			if _action == "match":
+				alpha *= smoothstep(.0, .33, (_progress - .44) * 2.7 - .62 * u)
+
+			var lit := Color("ffcc8f").lerp(tint, smoothstep(.0, .28 + .13 * _match, u))
+			_ribbon(i == 0, _tip + V(x, y), V(width, .13 * width * cos(angle)), Color(lit, alpha))
 
 
 func _telephone() -> void:

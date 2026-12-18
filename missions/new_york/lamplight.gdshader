@@ -8,6 +8,7 @@ uniform float flash;
 varying vec2 plane;
 varying vec2 street;
 varying float form;
+varying float aim;
 
 #include "res://missions/new_york/depth.gdshaderinc"
 
@@ -17,9 +18,17 @@ void vertex(){
 	street = VERTEX;
 	VERTEX += drift*lens*(depth_at(VERTEX)-.04);
 	form = 0.;
+	aim = 0.;
 	if(id==0){
 		COLOR.rgb *= 1.+.43*flash;
 		form = 1.;
+	} else if(id>=30){
+		int room = id-30;
+		vec3 source = bulbs[room].rgb;
+		if (max(source.r,source.b)<.08) VERTEX=vec2(0.);
+		COLOR.rgb = source*vec3(1.,.77,.67);
+		aim = (float(room%6)-2.5)*.127;
+		form = 3.;
 	} else if(id<=18){
 		vec3 source=bulbs[id-1].rgb;
 		COLOR.rgb = mix(COLOR.rgb,source,.57)*max(source.r, source.b);
@@ -46,7 +55,20 @@ float mist(vec2 p) {
 void fragment() {
 	vec2 p=plane;
 	float amount = 1.;
-	if(form>1.5){
+	if(form>2.5){
+		// A fan of light leans away from the centre line. Its origin
+		// is the lower half of the glass, clear of the guest's face.
+		float z=clamp((p.y+.5)*.664,0.,1.);
+		float across=p.x-aim*(2.*z-1.);
+		float arc=abs(across)/(.348+.42*z);
+		float air=mist(street*vec2(.041,.073)+clock*vec2(.51,-.12));
+		float beam=(1.-smoothstep(.83,1.12,arc));
+		float rib=smoothstep(.06,.16,abs(across+.098-.33*aim*z));
+		float edge=(1.-smoothstep(.02,.14,abs(arc-.76)));
+		float light=smoothstep(.04,.45,z)*(1.-smoothstep(.47,.92,z));
+		amount=beam*(.42+.58*rib+.33*edge)*(.19+air)*light;
+		COLOR.a*=amount;
+	}else if(form>1.5){
 		p.x /= max(.02,(p.y+.66)*.69);
 		amount *= smoothstep(-.66,-.4,p.y);
 	} else if(form>.5){
@@ -55,5 +77,5 @@ void fragment() {
 	}
 	float d=dot(p,p);
 	float fall = max(0.,1.-d);
-	COLOR.a *= amount*fall*fall/(1.+3.9*d);
+	if(form<2.5) COLOR.a *= amount*fall*fall/(1.+3.9*d);
 }

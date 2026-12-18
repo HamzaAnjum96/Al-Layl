@@ -658,6 +658,62 @@ func check_district(s) -> void:
 	game.reset()
 
 
+func check_escape(s) -> void:
+	game.reset()
+	var stair = s.escape
+	var calls: Array[Vector2] = []
+	var listen := func(kind, at):
+		if kind == "ladder":
+			calls.append(at)
+	s.cue.connect(listen)
+	for direction in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2.ZERO]:
+		game.drift = direction
+		game.refresh()
+		var catch_at: Vector2 = stair.transform * stair.CATCH
+		check(s.focus_label(catch_at) == "Ladder latch", "Catch on its own moving plane")
+		check(
+			stair.strike(stair.transform * Vector2(-15., 555.)) == "",
+			"Clear sight through lower rungs"
+		)
+		check(stair.strike(stair.transform * Vector2(-15., 550.)) == "metal", "Hit lower rung")
+		check(not stair.released, "Rung hits leave the latch engaged")
+		stair.reset()
+	game.aim = stair.transform * stair.CATCH
+	game.power = 4
+	game.zoom = 4.
+	game.refresh()
+	await snap("nyc-catch")
+	check(game.fire(stair.transform * stair.CATCH) == "latch", "Release the ladder")
+	# At 4×, 650 ms of wall time advances the stage by about 400 ms.
+	run_for(.65)
+	var drop: float = stair._slide.position.y
+	check(drop > 12. and drop < 74., "Free fall through the guides")
+	game.pause(true)
+	run_for(.5)
+	check(
+		is_equal_approx(stair._slide.position.y, drop) and calls.is_empty(), "Pause before landing"
+	)
+	game.pause(false)
+	check(s._trigger(stair.transform * stair.CATCH) == "metal", "Pin leaves an iron guide")
+	check(is_equal_approx(stair._slide.position.y, drop), "Second hit cannot rewind drop")
+	check(
+		stair.strike(stair.transform * Vector2(-15., 550. + drop)) == "metal",
+		"Moving ladder collision"
+	)
+	run_for(.5)
+	check(s.rooms[0]._startle > .5 and s.rooms[3]._startle < 0., "Impact spooks western rooms")
+	run_for(.6)
+	check(stair.released and stair._slide.position.y == stair.TRAVEL, "Bottomed out on stop")
+	check(calls.size() == 1 and calls[0].y > 740., "One landing cue on the pavement")
+	game.aim = stair.transform * Vector2(-17., 590.)
+	game.refresh()
+	await snap("nyc-ladder")
+	s.cue.disconnect(listen)
+	game.reset()
+	check(not stair.released and stair._lock.visible and stair._slide.position.y == 0., "Re-latch")
+	check(stair._slide.marks.is_empty() and stair._frame.marks.is_empty(), "No old dents")
+
+
 func main() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	game = load("res://main.tscn").instantiate()
@@ -984,6 +1040,7 @@ func main() -> void:
 	Depth.new().verify(self)
 	check_window_hits(s)
 	await check_district(s)
+	await check_escape(s)
 	game.reset(true)
 	game.command("book")
 	run_for(.6)

@@ -2,6 +2,7 @@ extends "res://src/ink.gd"
 ## Three independent figures between the door and the curb. The same
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
 const P = preload("res://missions/new_york/projection.gd")
+const Hotel = preload("res://missions/new_york/hotel.gd")
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
 const Wet = preload("res://missions/new_york/sidewalk.gdshader")
 const BASE := [Vector2(509, 776), Vector2(P.DOOR_X - 83., 765), Vector2(P.DOOR_X + 241., 773)]
@@ -28,6 +29,9 @@ class Person:
 	var stopped := 0.
 	var direction := 1.
 	var drop_pose := Transform2D.IDENTITY
+	var gust := 0.
+	var rustle := 0.
+	var swing := 0.
 
 	func _init(who: int) -> void:
 		art = Cuts.new(who)
@@ -37,6 +41,10 @@ class Person:
 			var mat := ShaderMaterial.new()
 			mat.shader = Wet
 			mat.set_shader_parameter("entry", P.DOOR_X)
+			var lamps := Vector4.ZERO
+			for i in 4:
+				lamps[i] = P.p(Hotel.LAMPS[i], 547.).x
+			mat.set_shader_parameter("lamps", lamps)
 			mat.set_shader_parameter("reflection", layer == glass)
 			mat.set_shader_parameter("floor_y", ground)
 			layer.material = mat
@@ -49,18 +57,46 @@ class Person:
 				layer.get_canvas_item(), art.index, mesh, art.tint, art.edges
 			)
 
-	func billow(x: float) -> float:
-		# Crests move from the knot toward the trailing end.
-		var along := clampf(-x / 72., 0., 1.)
-		return along * (sin(time * 5.2 + x * .126) * 3.5 + 1.7 * sin(time * 8.1 + x * .24))
+	# The ink, its reflection and the shot outline share the same cloth
+	# deformation. The scarf knot, coat waist and newspaper spine stay put.
+	func flexible(piece: int) -> bool:
+		return (
+			piece == Cuts.SCARF
+			or piece == Cuts.HEM
+			or (piece == Cuts.OBJECT and art.person == Cuts.READER)
+		)
+
+	func fold_point(piece: int, point: Vector2) -> Vector2:
+		var x := point.x
+		var y := point.y
+		if piece == Cuts.SCARF:
+			var u := clampf(-x / 82., 0., 1.)
+			var lag := time * 5.7 - u * 7.8
+			var crest := sin(lag) + .44 * sin(lag * 1.67 + 1.48)
+			var wake := 4.2 * sin(lag + .6) if y < 0. else -1.7 * cos(lag * .74)
+			point.y += u * (crest * (4.2 + gust * 2.5) + wake + 3.5 - 8. * gust)
+			point.x += u * u * (2.4 * crest - 5. * gust)
+		elif piece == Cuts.HEM:
+			var weight := smoothstep(-3., 23., y)
+			var bell := smoothstep(2., 30., -x)
+			var roll := sin(time * 5.7 + x * .108 - y * .115)
+			var hem := weight * (.32 + .68 * bell)
+			point.x -= hem * (2.4 * gust + 1.69 * roll + swing)
+			point.y += hem * (-4.8 * gust + 1.7 * roll - 1.25 * swing)
+		elif piece == Cuts.OBJECT:
+			var fold := smoothstep(0., 20., -x - 21.)
+			var lip := 1. - smoothstep(-25., -6., y)
+			point.x += fold * rustle * (2.5 + lip * 2.6)
+			point.y -= fold * (rustle * (1.8 + lip * 2.) + lip * .86 * sin(9. * time + x * .16))
+		return point
 
 	func show_pose(t: float, power: bool, flash: float) -> void:
 		time = t
 		mesh.clear()
 		for piece in Cuts.COUNT:
-			if piece == Cuts.SCARF and art.person == Cuts.LADY:
+			if flexible(piece):
 				for point in art.vertices[piece]:
-					mesh.append(bones[piece] * (point + Vector2(0., billow(point.x))))
+					mesh.append(bones[piece] * fold_point(piece, point))
 			else:
 				mesh.append_array(bones[piece] * art.vertices[piece])
 		for layer in [glass, paper]:
@@ -69,20 +105,17 @@ class Person:
 			layer.material.set_shader_parameter("flash", flash)
 			layer.queue_redraw()
 
-	func covers(at: Vector2, object: bool) -> bool:
-		for i in Cuts.COUNT:
-			if object != (i == Cuts.OBJECT) or art.polygons[i].is_empty():
-				continue
-			var p := bones[i].affine_inverse() * at
-			for outline in art.polygons[i]:
-				# Pick the exact wind-blown shape, including pointed tips.
-				if i == Cuts.SCARF:
-					outline = outline.duplicate()
-					for j in outline.size():
-						outline[j].y += billow(outline[j].x)
-				if Geometry2D.is_point_in_polygon(p, outline):
-					return true
-		return false
+	# Pick in reverse paint order. The page can cover his coat while
+	# his gloved hand remains visible in front of the page. Use the
+	# already warped triangles, including both tips of the wet scarf.
+	func pick(at: Vector2) -> int:
+		for i in range(art.index.size() - 3, -1, -3):
+			var a := mesh[art.index[i]]
+			var b := mesh[art.index[i + 1]]
+			var c := mesh[art.index[i + 2]]
+			if Geometry2D.point_is_inside_triangle(at, a, b, c):
+				return int(i >= art.prop_first and i < art.prop_limit)
+		return -1
 
 	func detach(now: float) -> void:
 		if released == NEXT:
@@ -109,9 +142,9 @@ class Person:
 			Cuts.PORTER:
 				# Pivot over the lower right brass corner.
 				var hinge := Vector2(14, 35)
-				var angle := 1.57 * smoothstep(.02, .54, elapsed)
+				var angle := lerpf(initial, PI * .5, smoothstep(.02, .54, elapsed))
 				angle -= .14 * sin(PI * smoothstep(.54, .83, elapsed))
-				bones[Cuts.OBJECT] = Transform2D(angle, point + hinge - hinge.rotated(angle))
+				bones[Cuts.OBJECT] = Transform2D(angle, drop_pose * hinge - hinge.rotated(angle))
 			Cuts.READER:
 				var u := clampf(elapsed / 1.53, 0., 1.)
 				point += Vector2(-102. * u + 15. * sin(u * TAU * 1.5), -16. * sin(u * PI))
@@ -127,6 +160,8 @@ class Person:
 var people: Array[Person] = []
 var _clock := 0.
 var _lights := true
+var _canopy := 1.
+var _dark_lamps := 0
 
 
 func _init() -> void:
@@ -159,35 +194,35 @@ func down(i: int) -> bool:
 	return people[i].hit_at < NEXT
 
 
+func _pick(at: Vector2) -> Vector2i:
+	if at.y >= 550. and at.y <= 800.:
+		for j in range(ORDER.size() - 1, -1, -1):
+			var id: int = ORDER[j]
+			var hit := people[id].pick(at)
+			if hit >= 0:
+				return Vector2i(id, hit)
+	return Vector2i(-1, -1)
+
+
 func visible_at(at: Vector2) -> int:
-	if at.y < 550. or at.y > 800.:
-		return -1
-	for i in range(ORDER.size() - 1, -1, -1):
-		var id: int = ORDER[i]
-		if people[id].covers(at, false):
-			return id
-	return -1
+	var contact := _pick(at)
+	return contact.x if contact.y == 0 else -1
 
 
 func strike(at: Vector2) -> String:
-	if at.y < 550. or at.y > 800.:
+	var contact := _pick(at)
+	var id := contact.x
+	if id < 0:
 		return ""
-	var id := visible_at(at)
-	if id >= 0:
-		var p := people[id]
-		if not down(id):
-			p.hit_at = _clock
-			p.stopped = p.anchor.x
-		p.detach(_clock)
-		scare(at)
-		return "body"
-	for j in range(ORDER.size() - 1, -1, -1):
-		var i: int = ORDER[j]
-		if people[i].covers(at, true):
-			people[i].detach(_clock)
-			scare(at)
-			return "metal" if i == Cuts.LADY else "wood"
-	return ""
+	var p := people[id]
+	if contact.y == 0 and not down(id):
+		p.hit_at = _clock
+		p.stopped = p.anchor.x
+	p.detach(_clock)
+	scare(at)
+	if contact.y == 1:
+		return "metal" if id == Cuts.LADY else "wood"
+	return "body"
 
 
 func scare(at: Vector2) -> void:
@@ -201,6 +236,17 @@ func scare(at: Vector2) -> void:
 		p.direction = 1. if p.anchor.x > at.x else -1.
 
 
+func set_lighting(canopy: float, dark_lamps: int) -> void:
+	if _canopy == canopy and _dark_lamps == dark_lamps:
+		return
+	_canopy = canopy
+	_dark_lamps = dark_lamps
+	for p in people:
+		for layer in [p.glass, p.paper]:
+			layer.material.set_shader_parameter("canopy", canopy)
+			layer.material.set_shader_parameter("dark_lamps", dark_lamps)
+
+
 func present(t: float, powered: bool, flash: float) -> void:
 	_clock = t
 	_lights = powered
@@ -211,14 +257,35 @@ func present(t: float, powered: bool, flash: float) -> void:
 	queue_redraw()
 
 
+# A nearer wall lamp can turn the cast shadow as a runner leaves
+# the lobby. Fade through the centre while the sources overlap.
+func _shadow_x(x: float) -> float:
+	if not _lights:
+		return 14.
+	var reach := 14.
+	var weight := 1.
+	var near := x - P.DOOR_X
+	var foyer := _canopy * 11. * (1. - smoothstep(65., 285., absf(near)))
+	reach += near * .32 * foyer
+	weight += foyer
+	for i in 4:
+		if (_dark_lamps & (1 << i)) != 0:
+			continue
+		var dx := x - P.p(Hotel.LAMPS[i], 547.).x
+		var influence := 6. * (1. - smoothstep(19., 128., absf(dx)))
+		reach += dx * .94 * influence
+		weight += influence
+	return reach / weight
+
+
 func _draw() -> void:
 	for p in people:
 		var x := p.anchor.x
 		var y := p.anchor.y
-		var offset := clampf((x - P.DOOR_X) * .19, -66., 76.)
+		var offset := _shadow_x(x)
 		var fall := smoothstep(.08, .76, _clock - p.hit_at)
 		var space := clampf(781. + x * .004 - y, 2., 21.)
-		var reach := (offset if _lights else 14.) * (1. - fall) * space / 21.
+		var reach := offset * (1. - fall) * space / 21.
 		if fall > 0.:
 			glow(V(x, y), 71., Color("030417ee") * Color(1., 1., 1., fall), .157)
 		p_shadow(V(x, y), reach, space)
@@ -230,6 +297,8 @@ func _draw() -> void:
 		if p.art.person == Cuts.PORTER:
 			var base := p.bones[Cuts.OBJECT] * V(0., 17.)
 			glow(V(base.x, y), 36., Color("030417e3"), .164)
+			var corner := p.bones[Cuts.OBJECT] * V(-11., 35.)
+			glow(V(corner.x, y), 16., Color("030417d3"), .23)
 		elif p.art.person == Cuts.LADY:
 			_runoff(p)
 
@@ -336,14 +405,13 @@ func _pose(p: Person, i: int, now: float) -> void:
 		step += dash * TAU / 85.
 	if down(i):
 		x = p.stopped
-	var facing := p.direction if alert >= .15 else 1.
-	var right := V(facing, 0.)
-	# As a runner looks back and pivots, show the narrower profile
-	# instead of snapping the full width of the hat and coat across.
-	var pivot := .0
-	if p.direction < 0.:
-		pivot = 1. - smoothstep(0., .16, absf(alert - .15))
-	var mirror := Transform2D(right * (1. - .54 * pivot), Vector2.DOWN, Vector2.ZERO)
+	# The hips and shoulders turn through edge-on. Hold a sliver of
+	# width so every intermediate pose still has an invertible pick mask.
+	var turn := smoothstep(.025, .305, alert)
+	var yaw := lerpf(1., p.direction, turn)
+	var facing := -1. if yaw < 0. else 1.
+	var side_x := facing * maxf(.18, absf(yaw))
+	var mirror := Transform2D(V(side_x, 0.), Vector2.DOWN, Vector2.ZERO)
 	var at := V(x, BASE[i].y)
 	p.stride_speed = (.42 + .58 * run) * pace * (1. - fall)
 	p.anchor = at
@@ -351,13 +419,36 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var knees := smoothstep(.0, .65, fall)
 	var settle := smoothstep(.30, 1., fall)
 	var waver := sin(phi * 1.3)
+	var idle := 1. - maxf(fall, smoothstep(0., .27, alert))
+	var gust := smoothstep(.14, .95, .67 * sin(now * 2.18 - .86) + .41 * sin(now * 4.45))
+	p.gust = gust * (1. - fall)
+	p.swing = (1. - fall) * (pace * (1.4 + run * .85) + 1.4 * run)
+	# The porter tests the weight against one brass foot. His knees
+	# bend before the pull, with a second shorter dip as the case lands.
+	var port := fposmod(t + 1.1, 6.45)
+	var heave := smoothstep(1.6, 2.28, port) * (1. - smoothstep(3.2, 3.77, port)) * idle
+	var dip := smoothstep(1., 1.59, port) * (1. - smoothstep(1.59, 2.18, port))
+	dip += .68 * smoothstep(3.46, 3.83, port) * (1. - smoothstep(3.83, 4.46, port))
+	dip *= idle
+	# A passing glance over the masthead, followed by a quick shake
+	# of the damp fold. His eyeline leads the movement of the paper.
+	var read := fposmod(t + .65, 7.2)
+	var glance := smoothstep(2.41, 2.94, read) * (1. - smoothstep(4.68, 5.25, read)) * idle
+	var lower := smoothstep(2.57, 3.15, read) * (1. - smoothstep(4.45, 5.05, read)) * idle
+	var flick := smoothstep(4.89, 5.25, read) * (1. - smoothstep(5.25, 5.72, read)) * idle
+	p.rustle = 1.32 * flick + .44 * gust + .13 * sin(5. * t)
+
 	var offset_y := sin(phi * 2.) * .38 + 2.7 * pace * pow(sin(step), 2) + run * 3. + fear * 5.
 	var waist := at + V(facing * (2. * walk - 3. * recoil + 7. * settle), -52. + offset_y)
+	if i == Cuts.PORTER:
+		waist += V(-1.6 * heave + 2.2 * dip, 3.75 * dip - 1.45 * heave)
+	elif i == Cuts.READER:
+		waist += V(2.5 * lower - 1.7 * flick, .57 * sin(phi)) * idle
 	waist.y = lerpf(waist.y, at.y - 12., knees)
 	for n in 2:
 		var side := -1. if n == 0 else 1.
 		var base := 0 if n == 0 else 3
-		var hip := waist + V(side * facing * 3., 0.)
+		var hip := waist + V(side * yaw * 3., 0.)
 		var spread := 8. if i != Cuts.LADY else 10.
 		# A planted shoe travels backwards at exactly the body's forward
 		# speed. Ease into the passing step, then roll forward onto the toe.
@@ -369,7 +460,7 @@ func _pose(p: Person, i: int, now: float) -> void:
 		var stride := length * (stance * .5 - phase + smoothstep(0., 1., swing))
 		var lift_max := sin(PI * swing)
 		var lift := (7. + run * 10.) * pace * lift_max
-		var foot := at + V(facing * lerpf(side * spread, stride, pace), -3. - lift)
+		var foot := at + V(yaw * lerpf(side * spread, stride, pace), -3. - lift)
 		foot = foot.lerp(at + V(-facing * (29. + side * 7.), -3. - n * 3.), knees)
 		var knee := _bend(hip, foot, facing, 25.1)
 		knee = knee.lerp(at + V(facing * (-11. + side * 3.), -5. - n * 4.), settle)
@@ -379,9 +470,9 @@ func _pose(p: Person, i: int, now: float) -> void:
 		p.bones[base + 2] = Transform2D(0., foot) * mirror * Transform2D(angle, Vector2.ZERO)
 	var lean := .045 + .028 * sin(phi)
 	if i == Cuts.PORTER:
-		lean = .36 + .20 * (.5 + .5 * sin(phi * .86))
+		lean = .46 + .042 * sin(phi) + .105 * dip - .21 * heave
 	elif i == Cuts.READER:
-		lean = -.054 + .028 * sin(phi)
+		lean = -.04 + .022 * sin(phi) + .085 * lower - .09 * flick
 	lean = lerpf(lean, .31, run) - .17 * fear - .25 * recoil
 	lean = lerpf(lean, 1.585, settle)
 	var body := Transform2D(0., waist) * mirror * Transform2D(lean, Vector2.ZERO)
@@ -393,30 +484,44 @@ func _pose(p: Person, i: int, now: float) -> void:
 	p.bones[Cuts.HEM] = body * fold * Transform2D(sway, V(0., -9.)) * Transform2D(0., V(0., 9.))
 	var nod := .037 * waver - .12 * fear
 	if i == Cuts.PORTER:
-		nod += .19 + .13 * sin(phi * .86)
+		nod += (.082 + .084 * sin(phi) - .41 * heave + .12 * dip) * idle
 	if i == Cuts.READER:
-		nod -= .20 + .19 * sin(phi * .72)
+		nod += (-.23 - .054 * sin(phi * 1.95) + .38 * glance - .087 * flick) * idle
 	nod = lerpf(nod, .2 if i != Cuts.READER else -.17, settle)
 	p.bones[Cuts.HEAD] = body * Transform2D(nod, V(0., -37.))
-	if i == Cuts.READER and alert >= .15:
-		p.bones[Cuts.HEAD] *= Transform2D.FLIP_X
-	p.bones[Cuts.SCARF] = (
-		body * Transform2D(-lean + .061 * sin(phi * 2.3) - .24 * run, V(-4., -32.))
-	)
+	if i == Cuts.READER:
+		# Start facing the fold, turn toward the escape if it is on his right.
+		var look := lerpf(-1., p.direction, smoothstep(.0, .23, alert))
+		var head_x := -1. if look >= 0. else 1.
+		p.bones[Cuts.HEAD] = (
+			Transform2D(0., body * V(0., -37.))
+			* Transform2D(V(head_x * maxf(.23, absf(look)), 0.), Vector2.DOWN, Vector2.ZERO)
+			* Transform2D(nod - lean, Vector2.ZERO)
+		)
+	if i == Cuts.LADY:
+		# The crosswind continues east to west even while she turns.
+		var length := lerpf(1., .61, run if facing < 0. else 0.)
+		p.bones[Cuts.SCARF] = (
+			Transform2D(.045 * sin(phi * 2.3) + .16 * run - .14 * fall, body * V(-4., -32.))
+			* Transform2D(V(length, 0.), Vector2.DOWN, Vector2.ZERO)
+		)
 	var front := body * V(14., -21.)
 	var rear := body * V(6., -6.)
 	var prop_pose := Transform2D.IDENTITY
 	if i == Cuts.LADY:
-		prop_pose = Transform2D(-.228 + .043 * waver, front)
+		front += V(-1.27 * gust, -2.42 * gust)
+		prop_pose = Transform2D(-.213 + .044 * waver - .059 * gust, front)
 		rear = body * V(-11. - 7. * walk, -6.)
 	elif i == Cuts.PORTER:
-		prop_pose = Transform2D(.0, at + V(38., -37.))
-		front = prop_pose * V(1., -7. - 2. * waver)
-		rear = body * V(0., -3.)
+		var foot := V(-13., 35.)
+		var angle := -.235 * heave
+		prop_pose = Transform2D(angle, at + V(38., -37.) + foot - foot.rotated(angle))
+		front = prop_pose * V(1., -7.)
+		rear = body * V(-9., -7.)
 	else:
-		front = body * V(5., -14. + sin(phi) * 2.6)
-		prop_pose = Transform2D(.08 + .06 * sin(phi * 1.4), front)
-		rear = prop_pose * V(-33., -8.)
+		front = body * V(-2.8 - 2.3 * lower, -13. + sin(phi) * 1.17 + 8.4 * lower - 3.54 * flick)
+		prop_pose = Transform2D(.027 + .049 * sin(phi * 1.4) - .27 * lower + .154 * flick, front)
+		rear = prop_pose * V(-30., -6.)
 	if p.released >= NEXT:
 		p.bones[Cuts.OBJECT] = prop_pose
 	else:
@@ -437,4 +542,5 @@ func _pose(p: Person, i: int, now: float) -> void:
 		_limb(p, start, shoulder, elbow, 17.)
 		_limb(p, start + 1, elbow, wrist, 15.)
 		if not far:
-			p.bones[Cuts.HAND] = Transform2D(.0, wrist)
+			var grip := prop_pose.get_rotation() if p.released >= NEXT else .0
+			p.bones[Cuts.HAND] = Transform2D(grip, wrist)

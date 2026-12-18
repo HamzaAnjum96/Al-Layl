@@ -12,6 +12,7 @@ const SIZE = MID * 2.
 const MAX_WIDTH := 2200.
 const RESULTS_AT := 1.12
 const MATERIALS := {
+	"latch": "metal",
 	"curtain": "glass",
 	"mark": "body",
 	"decoy": "body",
@@ -32,6 +33,7 @@ const MATERIALS := {
 	"lamp": "glass"
 }
 const FEEDBACK := {
+	"latch": "Ladder released",
 	"curtain": "Curtain torn",
 	"train": "Train in the way",
 	"signal": "Next train held",

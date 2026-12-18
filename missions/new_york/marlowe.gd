@@ -11,6 +11,7 @@ var skyline = preload("res://missions/new_york/skyline.gd").new()
 var alley = preload("res://missions/new_york/passage.gd").new()
 var neighbour = preload("res://missions/new_york/neighbour.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
+var escape := preload("res://missions/new_york/fire_escape.gd").new()
 var lamplight = preload("res://missions/new_york/lamplight.gd").new()
 var service = preload("res://missions/new_york/service.gd").new()
 var street = preload("res://missions/new_york/street.gd").new()
@@ -47,6 +48,7 @@ func _ready() -> void:
 		alley,
 		hotel,
 		suites,
+		escape,
 		lamplight,
 		neighbour,
 		alley.fixture,
@@ -96,7 +98,7 @@ func start() -> void:
 		rooms.append(r)
 		suites.get_child(i).add_child(r)
 		shades.append(r.drape)
-	for layer in [skyline, alley, neighbour, hotel, service, street, sidewalk, bridge, fx]:
+	for layer in [skyline, alley, neighbour, hotel, escape, service, street, sidewalk, bridge, fx]:
 		layer.reset()
 
 
@@ -140,6 +142,8 @@ func focus_label(at: Vector2) -> String:
 		return "River lamp"
 	if alley.lamp_at(at):
 		return "Alley lamp"
+	if escape.at_catch(at):
+		return "Ladder latch"
 	if at.x >= 1490.:
 		return "Pharmacy"
 	var bank := P.project(P.p(0., 570.), drift)
@@ -169,6 +173,9 @@ func _trigger(at: Vector2) -> String:
 	if material != "":
 		return material
 	material = neighbour.strike(at)
+	if material != "":
+		return material
+	material = escape.strike(at)
 	if material != "":
 		return material
 	var room := room_at(at)
@@ -229,6 +236,14 @@ func idle(dt: float, at: float) -> void:
 	fx.update_scene(dt, at)
 	service.reduced = reduced
 	service.present(at, dt)
+	if escape.advance(dt):
+		# The stop rings through the three landings. Nearby walkers
+		# already running keep their original direction and timing.
+		var foot := escape.transform * Vector2(-16.5, 668.)
+		cue.emit("ladder", foot)
+		sidewalk.scare(foot - sidewalk.position)
+		for floor_index in P.FLOORS:
+			rooms[floor_index * P.COLUMNS].react(clock, false)
 	if bridge.advance(dt):
 		var landing: Vector2 = bridge.lamp_at()
 		impact.emit(landing, "lamp")
@@ -302,12 +317,14 @@ func present(lens_drift: Vector2) -> void:
 	street.district(service.powered, hotel.spills, sweep, alley.lit, neighbour.sign_lit, shops)
 	street.present(t, drift, flash)
 	var train: Rect2 = street.train_rect()
+	escape.present(t, drift, hotel, flash, train if street.headlight_on() else Rect2())
 	neighbour.present(t, drift, flash, train)
 	alley.present(t, drift, flash, train)
 	hotel.material.set_shader_parameter(
 		"express",
 		Vector4(train.position.x, train.end.x, float(street.headlight_on()), float(alley.lit))
 	)
+	sidewalk.set_lighting(hotel.marquee_power, hotel.dark_lamps())
 	sidewalk.present(t, service.powered, flash)
 	bridge.present(t, drift)
 	var at: Vector2 = bridge.lamp_at()
