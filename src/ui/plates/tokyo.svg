@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="896" height="470" viewBox="0 0 448 235">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#101233"/><stop offset=".43" stop-color="#3b3999"/>
+      <stop offset="1" stop-color="#d683c0"/>
+    </linearGradient>
+    <linearGradient id="shoji" x2=".1" y2="1">
+      <stop stop-color="#b73249"/><stop offset=".62" stop-color="#ff9059"/><stop offset="1" stop-color="#fbc99c"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".9" y2=".5">
+      <stop stop-color="#15122d"/><stop offset=".45" stop-color="#451839"/><stop offset="1" stop-color="#13132d"/>
+    </linearGradient>
+    <linearGradient id="water" x2=".2" y2="1">
+      <stop stop-color="#0c0e25"/><stop offset=".43" stop-color="#30173c"/><stop offset="1" stop-color="#08091e"/>
+    </linearGradient>
+    <radialGradient id="neon">
+      <stop stop-color="#ff6796"/><stop offset=".52" stop-color="#f81665" stop-opacity=".43"/>
+      <stop offset="1" stop-color="#ff236f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blue">
+      <stop stop-color="#98fdff"/><stop offset=".28" stop-color="#15c7fb" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#3676ec" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="parasol" x2=".38" y2="1">
+      <stop stop-color="#fff2bf"/><stop offset=".45" stop-color="#ff8663"/><stop offset="1" stop-color="#aa0c52"/>
+    </linearGradient>
+    <g id="carp" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M160 94Q146 64 109 62Q84 60 75 28C118 49 132 12 154 78M150 86C127 68 93 84 85 118C116 100 124 132 168 93M164 67Q180 26 224 39L211 54M179 94L162 120Q184 119 205 96"/>
+      <path d="M149 89C182 63 206 38 264 48Q287 51 286 57L279 61L285 65Q259 91 231 91M207 96Q186 101 157 90M238 80Q205 79 185 125Q225 119 238 80ZM252 49Q225 60 250 78"/>
+      <path d="M100 42C126 51 131 42 145 68M95 106Q117 87 139 94M227 92L201 114M167 82Q191 60 222 55M233 64Q232 74 240 77"/>
+      <circle cx="264" cy="61" r="6.5"/>
+    </g>
+    <g id="lamp">
+      <path d="M-6-12H6V12H-6Z" fill="#180a29"/>
+      <rect x="-8" y="-10" width="16" height="20" rx="6" fill="url(#shoji)"/>
+      <path stroke="#b82946" d="M-8-3H8M-8 3H8M0-10V10"/>
+    </g>
+    <g id="tower" fill="#f7b4ac">
+      <path d="M0 0H8V2H0ZM14 0H20V2H14ZM0 6H4V8H0ZM8 6H20V8H8Z"/>
+      <path fill="#8ee3ff" d="M0 12H11V15H0ZM15 12H20V15H15Z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H448V196H0Z"/>
+  <path fill="#292661" d="M0 38H31V16H56V78H87V168H0ZM362 73H393V43H406V31H416V43H431V28H448V173H362Z"/>
+  <use xlink:href="#tower" x="34" y="20"/><use xlink:href="#tower" x="34" y="44"/>
+  <use xlink:href="#tower" x="396" y="48"/><use xlink:href="#tower" x="398" y="78"/>
+  <path fill="#121330" d="M0 66H13V43H27V142H61V187H0ZM405 144H421V92H448V191H394Z"/>
+  <path d="M0 33Q129 58 194 0M0 20Q117 51 140 0M370 35L448 15M375 20L448 10M0 111Q53 167 106 98" fill="none" stroke="#100f24" stroke-width="2"/>
+  <path fill="url(#ink)" d="M60 17H379V193H60Z"/>
+  <path fill="#141025" d="M49 10H390V18H49ZM76 3H102V10H76ZM264 0H268V10H264ZM276 0H280V10H276Z"/>
+  <path stroke="#94608b" d="M49 10H390M60 18H379"/>
+  <path stroke="#070e25" opacity=".52" d="M66 37H356M66 59H356M66 82H356M66 103H356M66 123H356"/>
+  <ellipse fill="url(#neon)" cx="197" cy="76" rx="167" ry="130"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M137 41A65 65 0 0 1 220 23M246 94A64 64 0 0 1 221 120M151 116L162 123" stroke="#fd8945" stroke-width="3"/>
+    <use xlink:href="#carp" stroke="#f90845" stroke-width="8" opacity=".54"/>
+    <use xlink:href="#carp" stroke="#ff4870" stroke-width="5"/>
+    <use xlink:href="#carp" stroke="#fff0ae" stroke-width="2.2"/>
+    <path d="M278 58C303 51 302 76 291 72M280 62Q298 80 280 90M287 37L287 29M283 33H291M105 79H78M236 103H282M245 110H268M118 126H150" stroke="#ffc766" stroke-width="2.2"/>
+    <path stroke="#ffb8af" stroke-width="2.2" d="M201 74Q211 76 206 84M215 66Q225 68 220 77M186 82Q194 83 190 91"/>
+    <circle cx="305" cy="39" r="5" stroke="#ffecaf" stroke-width="2"/>
+    <circle cx="314" cy="23" r="2" stroke="#ffecaf" stroke-width="2"/>
+  </g>
+  <!-- Vertical parlour blade, contrasting cool glass and hot paper lanterns. -->
+  <ellipse cx="349" cy="73" rx="76" ry="133" fill="url(#blue)"/>
+  <rect x="324" y="9" width="55" height="132" rx="7" fill="#06224b" stroke="#171738" stroke-width="5"/>
+  <rect x="325" y="10" width="53" height="130" rx="6" fill="none" stroke="#63faff" stroke-width="2"/>
+  <path d="M347 23L338 41M355 22L364 41M341 54L359 52M337 62H365M352 56Q353 73 345 75M340 83L348 88M341 103Q357 103 363 84M340 113H362V130H339" stroke="#6bf9ff" fill="none" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="362" cy="21" r="3.5" fill="none" stroke="#6bf9ff" stroke-width="2"/>
+  <path fill="url(#shoji)" d="M65 145H310V191H65Z"/>
+  <path fill="#22244c" d="M323 149H385V191H323Z"/>
+  <path fill="#80ecff" d="M326 153H382V168H326ZM326 172H352V175H326Z"/>
+  <path stroke="#273050" stroke-width="3" d="M335 157V168M345 157V168M355 157V168M365 157V168M375 157V168"/>
+  <path fill="#160e25" d="M56 133H323L331 146H51ZM82 144H88V191H82ZM126 144H133V191H126ZM177 144H184V191H177ZM234 144H241V191H234ZM274 144H281V191H274ZM60 187H388V196H60Z"/>
+  <path d="M67 134H314M51 145H332M65 159H309M65 180H309M111 148V190M162 148V190M215 148V190M263 148V190" stroke="#782244" stroke-width="2"/>
+  <use xlink:href="#lamp" x="64" y="156"/><use xlink:href="#lamp" x="307" y="156"/>
+  <path fill="url(#water)" d="M0 192H448V235H0Z"/>
+  <ellipse cx="191" cy="205" rx="162" ry="28" fill="url(#neon)"/>
+  <ellipse cx="354" cy="213" rx="63" ry="55" fill="url(#blue)"/>
+  <path fill="#ef699c" d="M56 193H305L111 195ZM106 202H236L185 205ZM32 211L202 207L105 212ZM80 216L295 214L182 218ZM82 229L195 225H237ZM228 200L300 198L268 201Z"/>
+  <path fill="#7df5ff" d="M322 195H403L314 198ZM294 205L410 202L341 206ZM344 214H432L327 216ZM327 224L398 222L342 226Z"/>
+  <path stroke="#0d0b27" stroke-width="3" d="M0 219L448 211M0 229L448 221"/>
+  <!-- A figure walking beneath a lacquer-red umbrella. -->
+  <path fill="#0d0b23" d="M115 164L120 161L125 164L124 173L128 178L130 201L124 202L132 216H126L118 204L112 215H104L114 202H107L111 177L116 172Z"/>
+  <path d="M120 182L104 164L129 127" fill="none" stroke="#170d22" stroke-width="2.2"/>
+  <path fill="url(#parasol)" d="M76 143Q122 109 151 167L135 156L118 154L101 146Z"/>
+  <path fill="#d11a59" d="M76 143Q106 123 126 132Q109 131 101 146ZM126 132Q147 142 151 167L135 156Q138 143 126 132Z"/>
+  <path fill="#ffeaaf" d="M75 143Q122 108 151 167Q120 112 75 143ZM112 178L107 201L109 189Z"/>
+  <path fill="#10102b" d="M6 214L14 0H25L20 214ZM0 50H52V55H0ZM0 61H46V64H0ZM409 11H418V225H408ZM388 104H441V110H388Z"/>
+  <path stroke="#cff5ff" opacity=".32" d="M30 68L19 94M60 58L42 101M104 0L91 31M236 0L221 35M320 69L308 97M427 44L406 87M271 149L242 214M385 133L360 188M82 169L62 216M160 131L150 153"/>
+</svg>

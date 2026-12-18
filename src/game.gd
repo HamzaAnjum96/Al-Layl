@@ -4,6 +4,7 @@ extends Node2D
 const Contract = preload("res://src/runtime/contract.gd")
 const RoundSession = preload("res://src/runtime/round.gd")
 const Controls = preload("res://src/runtime/controls.gd")
+const TOKYO_GLASS = preload("res://missions/tokyo/night.gdshader")
 const GLASS = preload("res://src/film.gdshader")
 const NIGHT_GLASS = preload("res://missions/new_york/night.gdshader")
 # Stage coordinates never move. Wide phones see extra scenery to either side.
@@ -12,6 +13,12 @@ const SIZE = MID * 2.
 const MAX_WIDTH := 2200.
 const RESULTS_AT := 1.12
 const MATERIALS := {
+	"cabinet": "metal",
+	"tank": "water",
+	"gate": "metal",
+	"tyre": "metal",
+	"tube": "glass",
+	"cloth": "rope",
 	"curtain": "glass",
 	"mark": "body",
 	"decoy": "body",
@@ -32,6 +39,12 @@ const MATERIALS := {
 	"lamp": "glass"
 }
 const FEEDBACK := {
+	"cabinet": "Circuit cut",
+	"tank": "Tank breached",
+	"gate": "Crossing jammed",
+	"tyre": "Tyre hit",
+	"tube": "Tube broken",
+	"cloth": "Umbrella loose",
 	"curtain": "Curtain torn",
 	"train": "Train in the way",
 	"signal": "Next train held",
@@ -98,6 +111,7 @@ var _lens_velocity := 0.
 var _pan := Vector2.ZERO
 var _pan_age := 0.
 var _pan_duration := 0.
+var cycle_age := INF
 var shake := 0.
 var message := ""
 var message_time := 0.
@@ -205,7 +219,8 @@ func load_contract(definition: Contract, briefing := true) -> void:
 		$World.remove_child(stage)
 		stage.queue_free()
 	contract = definition
-	film.shader = NIGHT_GLASS if contract.motif == "city" else GLASS
+	front.tokyo = contract.motif == "tokyo"
+	film.shader = { "city": NIGHT_GLASS, "tokyo": TOKYO_GLASS }.get(contract.motif, GLASS)
 	film.set_shader_parameter("view_size", view_size)
 	stage = contract.stage.instantiate()
 	$World.add_child(stage)
@@ -254,6 +269,7 @@ func reset(briefing := false) -> void:
 	aim = MID
 	drift = Vector2.ZERO
 	shake = 0.
+	cycle_age = INF
 	last_kind = ""
 	message_time = 0.
 	controls.clear()
@@ -264,8 +280,8 @@ func reset(briefing := false) -> void:
 	)
 	sound.set_rain(stage.rain, _rain_strength)
 	film.set_shader_parameter("wet", _rain_strength)
-	sound.set_rooftop(contract.motif == "watch", contract.motif == "city")
-	film.set_shader_parameter("optic_scale", 1.20 if contract.motif == "city" else 1.)
+	sound.set_rooftop(contract.motif == "watch", contract.motif == "city", contract.motif == "tokyo")
+	film.set_shader_parameter("optic_scale", 1.20 if contract.motif in ["city","tokyo"] else 1.)
 	if contract.motif == "city":
 		stage.reserve(_rooms_left, profile.last_room)
 	stage.start()
@@ -309,7 +325,7 @@ func _cue(kind: String, at: Vector2) -> void:
 func _land(at: Vector2, kind: String) -> void:
 	_landing = at
 	stage.burst(at, kind)
-	var cue := "crate" if kind == "crate" else "glass" if kind == "lamp" else "wood"
+	var cue: String = {"crate":"crate", "lamp":"glass", "water":"water"}.get(kind, "wood")
 	_cue(cue, at)
 	if kind == "crate":
 		shake = maxf(shake, .44)
@@ -359,6 +375,7 @@ func fire(at: Vector2) -> String:
 			hud.queue_redraw()
 		return ""
 	_impact_flash = false
+	cycle_age = 0.
 	flash_left = .32
 	shake = 1.
 	sound.play("shot")
@@ -370,7 +387,9 @@ func fire(at: Vector2) -> String:
 	last_kind = kind
 	session.register(at, kind)
 	var surface: String = MATERIALS.get(kind, kind)
-	if kind == "wheel" and contract.motif == "city":
+	if kind == "cabinet":
+		_cue("breaker",at)
+	elif kind == "tyre" or (kind == "wheel" and contract.motif == "city"):
 		_cue("puncture", at)
 	else:
 		_cue("wood" if surface == "fruit" else surface, at)
@@ -453,6 +472,10 @@ func _process(delta: float) -> void:
 		if not arrows.is_zero_approx():
 			drag_aim(arrows * frame * 451.)
 	time += dt
+	if cycle_age < contract.recovery:
+		cycle_age += dt
+		if cycle_age >= contract.recovery:
+			cycle_age = INF
 	resisted = maxf(0., resisted - frame)
 	highlight = maxf(0., highlight - frame)
 	flash_left = maxf(0., flash_left - frame)
@@ -520,13 +543,17 @@ func tap_aim(pixel: Vector2) -> void:
 
 
 func refresh() -> void:
-	if contract.motif == "city":
+	if contract.motif in ["city","tokyo"]:
 		stage.reduced = impact.reduced
 	$World.scale = Vector2.ONE * zoom * _cover
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake
 	$World.position = view_mid - _centre() * $World.scale + recoil
 	stage.present(drift)
 	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
+	sound.focus(zoom)
+	if contract.motif == "tokyo":
+		sound.neon(stage.levels.y)
+	front.cycle(cycle_age, contract.recovery, zoom, field)
 	front.update_scene(time, drift, shake, zoom)
 	front.raise = smoothstep(0., 1., lead) * (1. - smoothstep(.44, 1.24, finish))
 	hud.modulate.a = 1. if readying or paused else smoothstep(0., .75, lead)
@@ -683,7 +710,7 @@ func command(cmd: String) -> void:
 			if not readying:
 				reset(true)
 			ledger_open = not ledger_open
-			page = floori(selection / 3.)
+			page = floori(selection / float(hud.BOOK_SIZE))
 			controls.clear()
 			sound.play("click")
 			hud.queue_redraw()
@@ -701,11 +728,11 @@ func command(cmd: String) -> void:
 		"brief":
 			reset(true)
 			ledger_open = not preview
-			page = floori(selection / 3.)
+			page = floori(selection / float(hud.BOOK_SIZE))
 		"next", "prev":
 			if ledger_open:
 				book_age = 0.
-				page = posmod(page + (1 if cmd == "next" else -1), ceili(catalog.size() / 3.))
+				page = posmod(page + (1 if cmd == "next" else -1), ceili(catalog.size() / float(hud.BOOK_SIZE)))
 				hud.queue_redraw()
 			elif not preview:
 				selection = posmod(selection + (1 if cmd == "next" else -1), catalog.size())

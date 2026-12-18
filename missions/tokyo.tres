@@ -1,0 +1,74 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
+[ext_resource type="PackedScene" path="res://missions/tokyo/stage.tscn" id="3"]
+
+[sub_resource type="Resource" id="blood"]
+script = ExtResource("2")
+id = "blood"
+requires = PackedStringArray("shot.body")
+title = "Blood on the pavement"
+description = "Everyone walks away tonight. Aim for the street hardware."
+
+[sub_resource type="Resource" id="dark"]
+script = ExtResource("2")
+id = "dark"
+clue = "Follow the wires down from the koi."
+requires = PackedStringArray("route.dark")
+title = "Lights out"
+description = "The koi went dark before the signal. The courier kept the case."
+success = true
+
+[sub_resource type="Resource" id="gate"]
+script = ExtResource("2")
+id = "gate"
+clue = "Leave the crossing arm down."
+requires = PackedStringArray("route.gate")
+title = "No way out"
+description = "The getaway car is stranded. The driver called off the deal."
+success = true
+
+[sub_resource type="Resource" id="tank"]
+script = ExtResource("2")
+id = "tank"
+clue = "Look above the pink awning."
+requires = PackedStringArray("route.tank")
+title = "Cloudburst"
+description = "The awning gave way under the deluge. They left the case behind."
+success = true
+
+[sub_resource type="Resource" id="spent"]
+script = ExtResource("2")
+id = "spent"
+requires = PackedStringArray("spent")
+title = "Out of rounds"
+description = "Breaking a tube leaves the sign lit. Trace the supply cable."
+
+[sub_resource type="Resource" id="timeout"]
+script = ExtResource("2")
+id = "timeout"
+requires = PackedStringArray("timeout")
+title = "Too late"
+description = "The case is gone. The car only has one way out."
+
+[sub_resource type="Resource" id="chase"]
+script = ExtResource("2")
+id = "chase"
+requires = PackedStringArray("passed")
+title = "Stop the car"
+
+[resource]
+script = ExtResource("1")
+id = "tokyo"
+motif = "tokyo"
+title = "Neon Rain"
+objective = "Stop the deal"
+brief = "Tokyo   ·   Stop the exchange under the pink koi. Spare everyone."
+stage = ExtResource("3")
+max_power = 8
+rounds = 5
+recovery = 0.66
+deadline = 15.0
+endings = Array[ExtResource("2")]([SubResource("blood"), SubResource("dark"), SubResource("tank"), SubResource("gate"), SubResource("spent"), SubResource("timeout")])
+hints = Array[ExtResource("2")]([SubResource("chase")])

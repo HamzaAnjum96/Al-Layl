@@ -17,6 +17,8 @@ uniform float strength;
 // The city has a much deeper field. Attenuate rain across the narrow
 // guest windows. Keep the streaks bright on the open streets and sky.
 uniform bool avenue = false;
+// One local material per scene. Negative red keeps the other skylines.
+uniform vec3 signs = vec3(-1.,0.,0.);
 uniform float speed;
 uniform vec4 pools[4];
 uniform vec3 headlights;
@@ -67,6 +69,11 @@ void vertex() {
 	// plane and just a few soft, longer strokes close to the scope.
 	float span = (mix(18.,57.,depth*depth) + near_field*35.) * (.84+.35*phase);
 	float width = mix(6.5,11.5,depth) + near_field*10.;
+	float focus = smoothstep(1.,4.,length(MODEL_MATRIX[0].xy));
+	if (signs.x >= 0.) {
+		span *= mix(.91,.57,focus);
+		width *= mix(.79,.51,focus);
+	}
 	if (avenue) {
 		span *= .86;
 		width *= .63;
@@ -98,10 +105,26 @@ void vertex() {
 	blur = near_field + .24 * (1.-smoothstep(.06,.38,depth));
 	float opacity = mix(.32,.65,depth) * (.53+.57*phase+.38*flare) * (1.-.69*near_field);
 	// On a long lens foreground streaks soften, keeping the letter legible.
-	float focus = smoothstep(1.,4.,length(MODEL_MATRIX[0].xy));
 	opacity *= mix(1.,.72-.34*near_field,focus);
 	if (avenue) opacity *= mix(.8,.39,focus);
-	COLOR = vec4(ink.rgb,ink.a*visible*(opacity*1.19+heat*.29)*strength);
+	vec3 dye = ink.rgb;
+	if (signs.x >= 0.) {
+		// Tint in the vertex stage. A tube outage immediately removes
+		// its colour, without a light map or another screen sample.
+		vec3 tint = signs * vec3(
+			catch_light(head, vec4(319.,381.,1./313.,1.)),
+			catch_light(head, vec4(808.,312.,1./362.,1.)),
+			catch_light(head, vec4(1115.,356.,1./243.,1.)));
+		float sky = 1.-smoothstep(130.,405.,head.y);
+		float city = smoothstep(1140.,1280.,head.x);
+		float key = max(tint.x,max(tint.y,tint.z));
+		heat = .65*tint.x;
+		dye = mix(vec3(.44,.62,.99),vec3(1.,.25,.65),tint.y);
+		dye = mix(dye,vec3(.19,.89,1.),tint.z);
+		visible = (.35+.31*key+.33*max(sky,city)+.12*depth)*(1.-smoothstep(680.,823.,head.y));
+		opacity *= mix(.98,.43,focus);
+	}
+	COLOR = vec4(dye,ink.a*visible*(opacity*1.19+heat*.29)*strength);
 }
 
 void fragment() {

@@ -79,6 +79,27 @@ var _clock := 0.
 var _moon := Vector2(420.,177.)
 var _light_map
 var _drift := Vector2.ZERO
+var _neon := Vector3(-1.,0.,0.)
+
+
+func neon(levels:Vector3) -> void:
+	# The road in Tokyo sits over the backdrop. Let the rings draw over
+	# that plane, then keep them below the lowest tyre contact.
+	if _neon.x < 0.:
+		_ground.z_index = 0
+	_neon = levels
+	bank.material.set_shader_parameter("signs",levels)
+
+
+func _pool_ink(at:Vector2) -> Color:
+	var color := Color("7292e2")
+	var warmth := 1.-smoothstep(60.,246.,absf(at.x-321.))
+	var pink := 1.-smoothstep(68.,256.,absf(at.x-819.))
+	var blue := 1.-smoothstep(59.,188.,absf(at.x-1113.))
+	color = color.lerp(Color("ffb171"),_neon.x*warmth)
+	color = color.lerp(Color("ff76b7"),_neon.y*pink)
+	return color.lerp(Color("59dbff"),_neon.z*blue)
+
 
 func _ready() -> void:
 	_ground.draw.connect(_impacts)
@@ -228,8 +249,11 @@ func _impacts() -> void:
 		var wave := floorf(phase+.29)
 		var u := fposmod(float(i)*.61803+wave*.2437,1.)
 		var site := wet_edge.lerp(far_edge,u)
-		site.y += depth*sin(i*2.7+wave*19.15)
-		site.y = minf(site.y,776.-site.x*.053)
+		if _neon.x >= 0.:
+			site.y = 844. + 46.*sin(i*2.7+wave*19.15)
+		else:
+			site.y += depth*sin(i*2.7+wave*19.15)
+			site.y = minf(site.y,776.-site.x*.053)
 		_splash(site,age,.79+.22*sin(i*2.34))
 
 func _haze() -> void:
@@ -237,6 +261,11 @@ func _haze() -> void:
 		var phase := _clock*.39 + i*4.7
 		var at := mist_centers[i] + V(sin(phase*.87)*91., cos(phase)*9.) + _drift*V(14,4)
 		var density := (.068+.026*sin(phase))*intensity
+		if _neon.x >= 0.:
+			at.y = 838. + sin(phase)*15.
+			draw_set_transform(at,0.)
+			glow(Vector2.ZERO,345.,Color(_pool_ink(at),density*1.4),.095)
+			continue
 		draw_set_transform(at,-.049-.016*sin(phase))
 		glow(Vector2.ZERO,372.,Color(tint,density),.12)
 		glow(V(91.,-14.),281.,Color(tint,density*.54),.078)
@@ -347,6 +376,12 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 	# a more diffuse patch on the street than the lantern beside the gate.
 	var lead := at+V(wind,1.)*minf(age,0.)*902.
 	var spray := _spray_color(lead)
+	if _neon.x >= 0.:
+		# The main drops already cover the street. Avoid a second
+		# foreground pass over the buyer, car and reflected lamps.
+		if age < 0.:return
+		spray = _pool_ink(at)
+		strength *= .77
 	if age<0.:
 		# Drops near the ground and their expanding wavelets share a landing point.
 		var visible_amount := smoothstep(-.29,-.17,age)*_drop_light(lead)

@@ -542,8 +542,8 @@ func test_missions() -> void:
 	check(game.contract.id == "crossing" and game.readying, "Next opens The Crossing")
 	tick(144)
 	check(game.stage.clock == 0. and game.session.elapsed == 0., "Ambient clock is independent")
-	var ids := ["last_ferry", "crossing", "new_york"]
-	check(game.catalog.size() == ids.size(), "Three missions in the ledger")
+	var ids := ["last_ferry", "crossing", "new_york", "tokyo"]
+	check(game.catalog.size() == ids.size(), "Four missions in the ledger")
 	for i in mini(game.catalog.size(), ids.size()):
 		var mission = game.catalog[i]
 		check(mission.id == ids[i] and mission.solution_count() == 3, ids[i] + " has three routes")

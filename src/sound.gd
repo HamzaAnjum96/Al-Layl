@@ -7,7 +7,22 @@ const HARBOR := preload("res://audio/harbor.ogg")
 const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
+const TOKYO := preload("res://audio/tokyo.ogg")
+const NEON := preload("res://audio/neon.ogg")
+const BREATH := preload("res://audio/breath.ogg")
+const CRACKS := [
+	preload("res://audio/report_a.ogg"),
+	preload("res://audio/report_b.ogg"),
+	preload("res://audio/report_c.ogg")
+]
+const TAILS := {
+	HARBOR: preload("res://audio/report_port.ogg"),
+	WIND: preload("res://audio/report_roof.ogg"),
+	CITY: preload("res://audio/report_city.ogg"),
+	TOKYO: preload("res://audio/report_tokyo.ogg"),
+}
 const CUES := {
+	"crossing": preload("res://audio/crossing.ogg"),
 	"hounds": preload("res://audio/hounds.ogg"),
 	"pigeons": preload("res://audio/pigeons.ogg"),
 	"ladder": preload("res://audio/ladder.ogg"),
@@ -25,7 +40,7 @@ const CUES := {
 	"spill": preload("res://audio/spill.ogg"),
 	"cloth": preload("res://audio/cloth.ogg"),
 	"fade": preload("res://audio/fade.ogg"),
-	"shot": preload("res://audio/shot.ogg"),
+	"shot": CRACKS[0],
 	"bolt": preload("res://audio/bolt.ogg"),
 	"scope": preload("res://audio/scope.ogg"),
 	"metal": preload("res://audio/metal.ogg"),
@@ -50,8 +65,11 @@ const FOOT_VOICES := 3
 const RESULT_VOICE := VOICES + FOOT_VOICES
 # A passing train takes five seconds. Keep the wheel rhythm under ricochets.
 const RAIL_VOICE := RESULT_VOICE + 1
+# Keep overlapping initial cracks and their tails away from the impact pool.
+const SHOT_VOICE := RAIL_VOICE + 1
+const SHOT_VOICES := 4
 const FIXED_PITCH := [
-	"win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring"
+	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring"
 ]
 const LEVELS := {
 	"hounds": -1.5,
@@ -75,6 +93,18 @@ const LEVELS := {
 }
 
 var _bus: StringName
+var _weather: StringName
+var _shelf := AudioEffectHighShelfFilter.new()
+var _breath: AudioStreamPlayer
+var _hum: AudioStreamPlayer
+var _neon := 1.
+var _glow := 1.
+var _focus := 0.
+var _distance := 0.
+var _rate := 1.
+var _shots: Array[AudioStreamSynchronized] = []
+var _last_crack := -1
+var _shot_voice := 0
 var _music: AudioStreamPlayer
 var _location: AudioStreamPlayer
 var _drums: AudioStreamPlayer
@@ -109,12 +139,25 @@ func _ready() -> void:
 	limiter.ceiling_db = -1.25
 	AudioServer.add_bus_effect(index, limiter)
 	AudioServer.set_bus_mute(index, _muted)
+	# Only ambience passes through the lens. The master, musical score,
+	# impact sounds and clues never touch this filter.
+	_weather = "Weather %d" % get_instance_id()
+	index = AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(index, _weather)
+	AudioServer.set_bus_send(index, _bus)
+	_shelf.cutoff_hz = 1380.
+	_shelf.gain = 1.
+	AudioServer.add_bus_effect(index, _shelf)
 	_music = _bed(OUD)
-	_location = _bed(HARBOR)
+	_location = _bed(HARBOR, true)
 	_drums = _bed(PURSUIT)
-	_rain = _bed(RAIN)
+	_rain = _bed(RAIN, true)
+	_hum = _bed(NEON, true)
+	_breath = _bed(BREATH)
+	_load_reports(HARBOR)
 	# Frequent footsteps must never replace a shot tail or a result cue.
-	for i in RAIL_VOICE + 1:
+	for i in SHOT_VOICE + SHOT_VOICES:
 		var player := AudioStreamPlayer2D.new()
 		player.attenuation = 0.
 		player.max_distance = 32768.
@@ -125,12 +168,24 @@ func _ready() -> void:
 	set_process(false)
 
 
-func _bed(track: AudioStream) -> AudioStreamPlayer:
+# The two layers start on the same audio frame, even when the next
+# rendered frame is late. Every location keeps its own early reflections.
+func _load_reports(track: AudioStream) -> void:
+	_shots.clear()
+	for crack in CRACKS:
+		var pair := AudioStreamSynchronized.new()
+		pair.stream_count = 2
+		pair.set_sync_stream(0, crack)
+		pair.set_sync_stream(1, TAILS[track])
+		_shots.append(pair)
+
+
+func _bed(track: AudioStream, outside := false) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = track
 	player.volume_db = -80.
 	player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-	player.bus = _bus
+	player.bus = _weather if outside else _bus
 	add_child(player)
 	return player
 
@@ -152,16 +207,25 @@ func _open_beds() -> void:
 	if _wet:
 		_rain.play()
 		_rain.stream_paused = _paused or _muted
+	if _location.stream == TOKYO:
+		_hum.play()
+		_hum.stream_paused = _paused or _muted
 
 
 ## A location change reuses the same ambient voice and never starts the score twice.
-func set_rooftop(active: bool, city := false) -> void:
-	var track := CITY if city else (WIND if active else HARBOR)
+func set_rooftop(active: bool, city := false, tokyo := false) -> void:
+	var track := TOKYO if tokyo else (CITY if city else (WIND if active else HARBOR))
 	if _location.stream == track:
 		return
 	_location.stop()
 	_location.volume_db = -80.
 	_location.stream = track
+	_load_reports(track)
+	_hum.stop()
+	_hum.volume_db = -80.
+	if track == TOKYO and _started:
+		_hum.play()
+		_hum.stream_paused = _paused or _muted
 	_entry = 0.
 	if _started:
 		_location.play()
@@ -187,9 +251,39 @@ func set_rain(enabled: bool, strength := 1.) -> void:
 		_rain.volume_db = -80.
 
 
+func neon(level: float) -> void:
+	_neon = clampf(level, 0., 1.)
+
+
+func focus(zoom: float) -> void:
+	# Equal changes per octave, driven by the moving lens, not the zoom button.
+	_distance = log(clampf(zoom, 1., 12.)) / log(12.)
+	_rate = lerpf(1., .62, clampf((zoom - 1.) / 3., 0., 1.))
+
+
+func _listen(delta: float) -> void:
+	# Gain is unity at 1x. Keep the filter fitted while its response glides
+	# to avoid bus routing changes or a discontinuity on rapid zoom reversals.
+	var target := 0. if _ended else _distance
+	if target == _focus:
+		return
+	var quiet := _focus == 0.
+	_focus = move_toward(_focus, target, minf(delta, .05) * 4.5)
+	_shelf.gain = db_to_linear(-14. * _focus)
+	if _focus == 0.:
+		_breath.volume_db = -80.
+		_breath.stream_paused = true
+	elif quiet:
+		if _breath.stream_paused:
+			_breath.stream_paused = false
+		else:
+			_breath.play()
+
+
 func _process(delta: float) -> void:
 	if _paused or _muted:
 		return
+	_listen(delta)
 	_fade = move_toward(_fade, 1., delta * 2.8)
 	_entry = move_toward(_entry, 1., delta * 2.3)
 	_resolve = move_toward(_resolve, 1. if _ended else 0., delta * 4.7)
@@ -209,6 +303,12 @@ func _process(delta: float) -> void:
 	if _location.stream == CITY:
 		_music.volume_db -= 4.
 	var ambient := linear_to_db(maxf(_entry, .0001)) - 2. * _tension - 4. * _duck - 3. * _resolve
+	ambient -= 6. * _focus
+	if _focus > 0.:
+		_breath.volume_db = linear_to_db(maxf(.0001, _focus * _fade)) + 1.5 - 6. * _duck
+	if _location.stream == TOKYO:
+		_glow = move_toward(_glow, _neon, delta * 6.)
+		_hum.volume_db = ambient + linear_to_db(maxf(_glow, .0001))
 	_location.volume_db = ambient - (4. if _wet else 1.)
 	if _wet:
 		_rain.volume_db = ambient + .6 + _rain_level
@@ -231,7 +331,12 @@ func play(cue: String, pan := 0.) -> void:
 		return
 	var voice := _next
 	var sample: AudioStream = CUES[cue]
-	if cue in ["win", "lose"]:
+	if cue == "shot":
+		voice = SHOT_VOICE + _shot_voice
+		_shot_voice = (_shot_voice + 1) % SHOT_VOICES
+		_last_crack = (_last_crack + _rng.randi_range(1, CRACKS.size() - 1)) % CRACKS.size()
+		sample = _shots[_last_crack]
+	elif cue in ["win", "lose"]:
 		voice = RESULT_VOICE
 	elif cue == "rail":
 		voice = RAIL_VOICE
@@ -255,6 +360,8 @@ func play(cue: String, pan := 0.) -> void:
 	if cue == "step":
 		player.volume_db = _rng.randf_range(4.2, 6.5)
 	player.pitch_scale = 1. if cue in FIXED_PITCH else _rng.randf_range(.96, 1.045)
+	if cue == "bolt":
+		player.pitch_scale = _rate
 	player.stream_paused = false
 	player.play()
 
@@ -278,8 +385,10 @@ func mute(active: bool) -> void:
 func _hold() -> void:
 	if not _started:
 		return
-	for bed in [_music, _location, _drums, _rain]:
+	for bed in [_music, _location, _drums, _rain, _hum]:
 		bed.stream_paused = _paused or _muted
+	if _focus > 0.:
+		_breath.stream_paused = _paused or _muted
 	for player in _effects:
 		if _muted:
 			player.stop()
@@ -289,7 +398,7 @@ func _hold() -> void:
 
 
 func _stop_tracks(keep_score := false) -> void:
-	for bed in [_music, _location, _drums, _rain]:
+	for bed in [_music, _location, _drums, _rain, _hum, _breath]:
 		if keep_score and bed == _music:
 			continue
 		bed.stop()
@@ -305,6 +414,13 @@ func reset() -> void:
 	# Replays continue through the score instead of repeating its first phrase.
 	_stop_tracks(true)
 	_location.stream = HARBOR
+	_load_reports(HARBOR)
+	_neon = 1.
+	_glow = 1.
+	_shelf.gain = 1.
+	_focus = 0.
+	_distance = 0.
+	_rate = 1.
 	_entry = 0.
 	_wet = false
 	_paused = false
@@ -320,6 +436,9 @@ func reset() -> void:
 
 func _exit_tree() -> void:
 	_stop_tracks()
+	var outside := AudioServer.get_bus_index(_weather)
+	if outside > 0:
+		AudioServer.remove_bus(outside)
 	var bus_id := AudioServer.get_bus_index(_bus)
 	if bus_id > 0:
 		AudioServer.remove_bus(bus_id)

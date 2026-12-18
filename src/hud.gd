@@ -1,5 +1,8 @@
 extends "res://src/ui/case_file.gd"
 ## The dial and buttons stay outside the magnified world.
+const BOOK_SIZE := 4
+const CARD := Vector2(352, 590)
+const PRINT := Vector2(352, 185)
 const FIRE := Vector2(1512, 813)
 const SCOPE := Vector2(1369, 825)
 const PAUSE := Vector2(1541, 54)
@@ -50,18 +53,18 @@ func layout(canvas: Vector2, safe: Rect2) -> void:
 
 
 func tile_rect(i: int) -> Rect2:
-	return Rect2(middle + V(84 + 492 * i, 191), V(448, 590))
+	return Rect2(middle + V(42 + 388 * i, 191), CARD)
 
 
 func _brief_action(at: Vector2) -> String:
 	if game.ledger_open:
 		if RETURN.has_point(at):
 			return "book"
-		for i in 3:
-			var index: int = game.page * 3 + i
+		for i in BOOK_SIZE:
+			var index: int = game.page * BOOK_SIZE + i
 			if index < game.catalog.size() and tile_rect(i).has_point(at):
 				return "pick_%d" % index
-		if game.catalog.size() <= 3:
+		if game.catalog.size() <= BOOK_SIZE:
 			return ""
 	else:
 		if RESUME.has_point(at - bottom_right):
@@ -154,6 +157,10 @@ func reticle() -> void:
 	draw_set_transform_matrix(transform.affine_inverse())
 	var at: Vector2 = game.screen(game.aim)
 	var z: float = smoothstep(1.05, 1.58, game.zoom)
+	# A short kick opens the sight. The marks ease home on the same
+	# clock as the physical bolt, leaving the true aim point stationary.
+	var cycle := minf(1., game.cycle_age / maxf(.001, game.contract.recovery))
+	var spread := smoothstep(0., .09, cycle) * (1. - smoothstep(.12, 1., cycle))
 	var blocked: bool = game.sight == "body"
 	var operator: bool = game.sight == "operator"
 	var bright: bool = operator or game.sight in ["paper", "lens"]
@@ -199,15 +206,16 @@ func reticle() -> void:
 	if z > .001:
 		var ink := Color(.018, .018, .061, .94 * z)
 		var hint := Color(.91, .82, .61, .53 * z)
-		var radius := 1.20 if game.contract.motif == "city" else 1.
-		var inner: float = 15. + game.shake * 12.
+		var radius := 1.20 if game.contract.motif in ["city", "tokyo"] else 1.
+		var inner: float = 15. + spread * 22.
 		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var n: Vector2 = dir.orthogonal()
 			var tip: Vector2 = at + dir * inner
 			draw_line(tip + n * 1.22, at + dir * radius * 516. + n * 1.2, hint, 1., true)
 			draw_line(tip, at + dir * radius * 530., ink, 2., true)
 			for i in range(1, 10):
-				var mark: Vector2 = at + dir * radius * 52. * i
+				var shift := 16. * spread * (1. - smoothstep(0., 5., i))
+				var mark: Vector2 = at + dir * (radius * 52. * i + shift)
 				var span := 9. if i % 2 == 0 else 5.
 				draw_line(mark + n * span, mark - n * span, ink, 2., true)
 			var bar: Vector2 = at + dir * radius * 508.
@@ -221,7 +229,7 @@ func reticle() -> void:
 		draw_circle(at - V(.8, 1.), 1.55, Color(1., .87, .48, z), true, -1, true)
 	if z < 1.:
 		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			var a: Vector2 = at + dir * (9. + game.shake * 16.)
+			var a: Vector2 = at + dir * (9. + spread * 15.)
 			var b: Vector2 = a + dir * 14.
 			draw_line(a, b, Color(.12, .033, .091, .53 * (1 - z)), 5.1, true)
 			draw_line(a, b, Color(line_color, 1. - z), 2.6, true)
@@ -386,64 +394,91 @@ func _caption(mission, found: Dictionary) -> String:
 # Tiny weather loops over each print are tied to book time only.
 func _print_weather(top: Vector2, motif: String) -> void:
 	var t: float = game.book_age
+	_pose(top, 0., PRINT / V(448, 235))
 	if motif in ["watch", "city"]:
 		for i in 11:
-			var at := top + V(73 + posmod(i * 131, 315), 18 + posmod(i * 97, 67))
+			var at := V(73 + posmod(i * 131, 315), 18 + posmod(i * 97, 67))
 			var value := .5 + .5 * sin(2.6 * t + i * 1.7)
 			star(Color(CREAM, .25 + value * .62), at.x, at.y, 1.3 + value * 4.2)
 	else:
 		for i in 26:
 			var f := fposmod(t * 1.17 * (1. + i % 4 * .19) + i * .756, 1.)
-			var start := (
-				top + V(14. + fposmod(415. * i * .618 - 212. * f * .26, 415.), 4. + f * 205.)
-			)
+			var start := V(14. + fposmod(415. * i * .618 - 212. * f * .26, 415.), 4. + f * 205.)
 			var a := (.21 + .28 * (i % 3) * .5) * sin(PI * f)
 			draw_line(start, start + V(-4., 16.), Color(.76, .9, 1., a), 1.55, true)
+	if motif == "tokyo":
+		var glow_t := .5 + .5 * sin(2.8 * t)
+		glow(V(212, 71), 98., Color(1., .32, .49, .18 * glow_t), .61)
+		star(Color(1., .95, .76, .68), 287., 33., 4. + 5. * glow_t)
+		glow(V(354, 209), 69., Color(.45, .98, 1., .3 - .18 * glow_t), .19)
+	_pose()
 
 
 func _book_entry(index: int, found: Dictionary) -> void:
-	var bounds := tile_rect(index % 3)
-	var delay: float = (index % 3) * .04
+	var bounds := tile_rect(index % BOOK_SIZE)
+	var delay: float = (index % BOOK_SIZE) * .04
 	bounds.position.y += 34. * (1. - smoothstep(delay, delay + .29, game.book_age))
 	var top := bounds.position
 	var mission = game.catalog[index]
 	var chosen: bool = game.held == "pick_%d" % index
 	var border := GOLD if chosen or index == game.selection else Color("9c896b")
-	var center := top + V(224., 0.)
+	var center := top + V(CARD.x * .5, 0.)
 	if index == game.selection:
-		glow(center + V(0, 200), 441., "5573ea5a")
+		glow(center + V(0, 200), 359., "5573ea5a")
 	plate(bounds.grow(6.), 14., border, Color("24204b") if chosen else Color("090c26"), false)
 	g(
 		"232851",
 		"14103200",
-		[top.x, top.y + 235, top.x + 448, top.y + 235, top.x + 448, top.y + 570, top.x, top.y + 570]
+		[
+			top.x,
+			top.y + PRINT.y,
+			bounds.end.x,
+			top.y + PRINT.y,
+			bounds.end.x,
+			top.y + 570,
+			top.x,
+			top.y + 570
+		]
 	)
-	filigree(top.x + 194, top.y + 565, -121., Color(border, .7))
-	filigree(top.x + 254, top.y + 565, 121., Color(border, .7))
+	filigree(center.x - 30., top.y + 565, -102., Color(border, .7))
+	filigree(center.x + 30., top.y + 565, 102., Color(border, .7))
 	star(border, center.x, top.y + 565, 9.)
-	panorama(top, mission.motif)
+	panorama(Rect2(top, PRINT), mission.motif)
 	_print_weather(top, mission.motif)
-	glow(center + V(0, 233), 144., "ff872830")
-	box(border, top.x, top.y + 233, 448, 2)
-	insignia(top + V(224, 233), .71, mission.motif, game.brief_time)
+	glow(center + V(0, PRINT.y), 144., "ff872830")
+	box(border, top.x, top.y + PRINT.y - 2., CARD.x, 2)
+	insignia(center + V(0, PRINT.y), .71, mission.motif, game.book_age)
 
 	var state := (
 		"MASTERED"
 		if found.size() == mission.solution_count()
 		else "CLEARED" if not found.is_empty() else "CONTRACT"
 	)
-	label("%s   %02d" % [state, index + 1], center + V(0, 333), 25, ACCENT, FONT)
-	var w := HEAD.get_string_size(mission.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 49).x
-	label(mission.title, center + V(0, 396), mini(49, floori(410. * 49. / maxf(w, 1.))))
+	label("%s   %02d" % [state, index + 1], center + V(0, 280), 25, ACCENT, FONT)
+	var width := CARD.x - 26.
+	var w := HEAD.get_string_size(mission.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 43).x
+	if w <= width:
+		label(mission.title, center + V(0, 357), 43)
+	else:
+		draw_multiline_string(
+			HEAD, top + V(13., 333), mission.title, HORIZONTAL_ALIGNMENT_CENTER, width, 40, 2, PALE
+		)
 	var n: int = mission.solution_count()
 	if n <= 8:
 		for j in n:
-			tick_mark(center + V((j - (n - 1) * .5) * 47., 443), j < found.size(), 1.19)
+			tick_mark(center + V((j - (n - 1) * .5) * 42., 423), j < found.size(), 1.19)
 	else:
-		label("%d / %d" % [found.size(), n], center + V(0, 462), 26, GOLD, FONT)
+		label("%d / %d" % [found.size(), n], center + V(0, 437), 26, GOLD, FONT)
 	var caption := _caption(mission, found)
 	draw_multiline_string(
-		FONT, top + V(27, 504), caption, HORIZONTAL_ALIGNMENT_CENTER, 394., 26, 2, Color("e1d9cf")
+		FONT,
+		top + V(15, 483),
+		caption,
+		HORIZONTAL_ALIGNMENT_CENTER,
+		CARD.x - 30.,
+		25,
+		2,
+		Color("e1d9cf")
 	)
 
 
@@ -468,10 +503,10 @@ func ledger() -> void:
 		discoveries += found.size()
 		if not found.is_empty():
 			cleared += 1
-		if i >= 3 * game.page and i < 3 * (game.page + 1):
+		if i >= BOOK_SIZE * game.page and i < BOOK_SIZE * (game.page + 1):
 			_book_entry(i, found)
-	if game.catalog.size() > 3:
-		_arrows(game.page + 1, ceili(game.catalog.size() / 3.))
+	if game.catalog.size() > BOOK_SIZE:
+		_arrows(game.page + 1, ceili(game.catalog.size() / float(BOOK_SIZE)))
 	_anchor(bottom_center)
 	var tally := (
 		"%d / %d contracts cleared       ·       %d / %d solutions found"
@@ -549,7 +584,7 @@ func _limit() -> float:
 
 
 func _timer_visible() -> bool:
-	if game.contract.motif == "city":
+	if game.contract.motif in ["city","tokyo"]:
 		return true
 	if game.exposure() > .001:
 		return false
@@ -641,6 +676,8 @@ func status() -> void:
 		)
 		if game.contract.motif == "city":
 			guide = "Green lamp    ·    Brass cage    ·    Look for smoke"
+		elif game.contract.motif == "tokyo":
+			guide = "The koi is their signal. Nobody dies."
 		var alpha := (
 			smoothstep(.55, .92, game.session.elapsed)
 			* (1. - smoothstep(4., 4.6, game.session.elapsed))

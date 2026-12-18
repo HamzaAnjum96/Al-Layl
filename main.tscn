@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/game.gd" id="1"]
 [ext_resource type="Script" path="res://src/runtime/contract.gd" id="2"]
@@ -10,13 +10,15 @@
 [ext_resource type="Script" path="res://src/hud.gd" id="7"]
 [ext_resource type="Shader" path="res://src/film.gdshader" id="8"]
 
+[ext_resource type="Resource" path="res://missions/tokyo.tres" id="10"]
+
 [sub_resource type="ShaderMaterial" id="Grade"]
 shader = ExtResource("8")
 resource_local_to_scene = true
 
 [node name="AlLayl" type="Node2D"]
 script = ExtResource("1")
-catalog = Array[ExtResource("2")]([ExtResource("3"), ExtResource("9"), ExtResource("4")])
+catalog = Array[ExtResource("2")]([ExtResource("3"), ExtResource("9"), ExtResource("4"), ExtResource("10")])
 
 [node name="World" type="Node2D" parent="."]
 

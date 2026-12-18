@@ -1,23 +1,24 @@
 # Al Layl
 
-Three fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier past rooftop searchlights and identify a smoker across a New York avenue.
+Four fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier past rooftop searchlights, identify a smoker across a New York avenue and interrupt a deal in Tokyo.
 
 ## Play
 
 A decisive shot briefly turns the scene into black silhouettes on white, then monochrome with red accents. Choose **Reduce flashes** on the briefing or pause screen to disable the white frames and the full-screen muzzle flash. The setting carries across sessions. Tap the scene to dismiss the effect. The pause button still freezes it.
 
-Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the three illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are nine to discover.
+Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the four illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are twelve to discover.
 
 | Contract | Objective |
 | --- | --- |
 | The Last Ferry | Prevent the sealed letter from leaving the quay. Everyone must survive. |
 | The Crossing | Cover the courier at night. Take out the watchmen, break the searchlights or distract the guards with shattering clay. Keep the courier alive. |
 | [Five Thousand Windows](NEW_YORK.md) | At the Marlowe in New York, find and kill the smoker. Spare the other guests. |
+| [Neon Rain](TOKYO.md) | Stop the exchange beneath the neon koi in Tokyo. Everyone must survive. |
 
 | Control | Touch | Desktop |
 | --- | --- | --- |
 | Aim | Tap the scene or drag | Click, drag or use arrow keys |
-| Zoom | Pinch or tap the dial for 1×, 2× and 4×. New York also has 8× and 12× | Z, right click or wheel |
+| Zoom | Pinch or tap the dial for 1×, 2× and 4×. Tokyo adds 8×. New York adds 8× and 12× | Z, right click or wheel |
 | Shoot | Large crosshair, also usable with a second finger | Space or Enter |
 | New York | Case file to pause, room grid to jump while zoomed | Click the same controls |
 | Pause | Objective, pause icon or Android Back | P or Escape |
@@ -28,7 +29,7 @@ Zoom slows the action for precision. Pause holds the current shot, aim, magnific
 
 A red cross warns of a protected person at the harbor or on the rooftops. In New York the reticle stays neutral. Use the case file, observe the guests and check the cigarette. Visible people can be hit, including the deckhands and passengers behind glass. A wrong shot shows the reaction before the failure screen. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
 
-After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions, preferences and Grey’s last room locally. Each replay puts him at a different window. On the next launch it opens the first uncleared contract, or the book if all three are clear. No account or network connection is needed.
+After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions, preferences and Grey’s last room locally. Each replay puts him at a different window. On the next launch it opens the first uncleared contract, or the book if all four are clear. No account or network connection is needed.
 
 ## Make a mission
 
@@ -36,7 +37,7 @@ Use the **Missions** dock in Godot to duplicate a contract and its stage, edit a
 
 ## Landscape framing
 
-All three contracts place their clues and starting marks within 1600×900. A wider phone reveals the rest of the pier, rooftops and avenue. At 19.5∶9 the camera sees 1950×900, at 21∶9 it sees 2100×900. The aiming surface covers the whole scene. Display cutouts and gesture bars move the HUD and its touch targets together. Recompute the field, scope and safe area whenever the display changes.
+All four contracts place their clues and starting marks within 1600×900. A wider phone reveals the rest of the pier, rooftops, avenue and rail line. At 19.5∶9 the camera sees 1950×900, at 21∶9 it sees 2100×900. The aiming surface covers the whole scene. Display cutouts and gesture bars move the HUD and its touch targets together. Recompute the field, scope and safe area whenever the display changes.
 
 ## Test
 
@@ -50,6 +51,8 @@ godot --resolution 1600x900 --script tests/planes.gd
 godot --resolution 1600x900 --script tests/skyline.gd
 godot --resolution 1600x900 --script tests/new_york.gd
 godot --resolution 780x360 --script tests/squint.gd
+godot --resolution 780x360 --script tests/tokyo.gd
+godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/marlowe_print.gd
 godot --resolution 1600x900 --script tests/marlowe_relief.gd
 for size in 640x360 780x360 800x360 840x360 2340x1080
@@ -62,9 +65,9 @@ The simulation suite checks rules, targeting, reset and props. It also measures 
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
-The squint test renders all three contracts across the full 780×360 display. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
+The squint test renders the first three contracts across the full 780×360 display. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
 
-The phone suite simulates an asymmetric cutout and gesture bar, checks the outer edges for letterboxing, exercises touch and zoom and wins all three contracts. The Marlowe print test measures pier flames, wall highlights and desk-lamp colour. See [camera review](NEW_YORK.md#camera-review) for repeatable motion captures.
+The phone suite simulates an asymmetric cutout and gesture bar, checks the outer edges for letterboxing, exercises touch and zoom and wins the first three contracts. The Tokyo suite uses touch to play the fourth contract, tests both ways to stop the car and checks the exchange on either side of the time limit. The Marlowe print test measures pier flames, wall highlights and desk-lamp colour. See [camera review](NEW_YORK.md#camera-review) for repeatable motion captures.
 
 For rendered tests on a headless Linux runner, prefix the Godot command with `env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 2400x1080x24"`. All suites disable writes to player progress.
 
@@ -84,13 +87,15 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 **The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The service wall carries a fire escape and three closed landing doors. Steam drifts from the kitchen vent beside a steel exit. Its caged bulb shares the hotel supply. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
 
+**Neon Rain** uses three live sign colours to light the wet street. The train runs behind the shopfront, the pedestrians cross in front and the car keeps to its own lane. See the [Tokyo guide](TOKYO.md) for the timeline, solutions and lighting references.
+
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 
 The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
 
 The Marlowe uses a [night lens](missions/new_york/night.gdshader) that scatters light from the current frame. Four layers of towers recede into mist. [Lamp glow](missions/new_york/lamplight.gd) falls behind pedestrians and the train. The [Queens local](missions/new_york/street_train.gd) picks up the changing colours of the windows, marquee and pharmacy sign as it crosses the block. The [cab paint](missions/new_york/taxi_coach.gdshader) reflects light from the canopy, the hanging river lamp, each headlight and the storm. Puncture either tyre to hear the air escape and watch the suspension drop. Each tyre holds its own damage until retry.
 
-The first shot disturbs the neighbourhood. On the quay and rooftops, watch for birds scattering and shutters opening across the water or behind the bridge. In New York, pigeons leave the elevated line, lights come on across the river and someone pulls back a curtain above the pharmacy. A dog answers from offscreen. These details leave all nine solutions intact.
+The first shot disturbs the neighbourhood. On the quay and rooftops, watch for birds scattering and shutters opening across the water or behind the bridge. In New York, pigeons leave the elevated line, lights come on across the river and someone pulls back a curtain above the pharmacy. A dog answers from offscreen. These details preserve the nine solutions across those three contracts.
 
 Watch the alley as the ladder drops. A hit on a stair, rail or rung releases it once. The ring carries to rooms 206, 306 and 406 and the pedestrians below. At the river, follow the steam tug below the bridge and try hitting its running lights individually.
 
@@ -112,6 +117,6 @@ godot --headless --script tests/check.gd
 godot --headless --script tests/aftershot.gd
 ```
 
-The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py`, `python3 tools/foley.py`, `python3 tools/echoes.py` and `python3 -m tools.synth_city` with NumPy, SciPy and FFmpeg to regenerate them.
+The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py`, `python3 tools/foley.py`, `python3 tools/echoes.py`, `python3 -m tools.synth_city`, `python3 tools/scope_sound.py` and `python3 tools/shot_sound.py` with NumPy, SciPy and FFmpeg to regenerate them.
 
 The Noto fonts use the [SIL Open Font License](art/OFL.txt). See [Godot's license](art/GODOT-LICENSE.txt) and [third-party notices](art/GODOT-COPYRIGHT.txt). The APK includes these notices.

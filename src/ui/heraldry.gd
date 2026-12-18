@@ -5,7 +5,9 @@ const CREAM := Color("fff0bd")
 const INK := Color("080a26")
 
 # Paint the contract plates once at import. Reopening the book only draws
-# one texture per card, without booting three more stage simulations.
+# one texture per card, without booting any stage simulations.
+const KOI := preload("res://src/ui/plates/koi.svg")
+const TOKYO := preload("res://src/ui/plates/tokyo.svg")
 const FERRY := preload("res://src/ui/plates/ferry.svg")
 const CITY := preload("res://src/ui/plates/city.svg")
 const CROSSING := preload("res://src/ui/plates/crossing.svg")
@@ -44,6 +46,8 @@ func _octagon(r: float, c: Color, solid := false) -> void:
 
 func _emblem(id: String) -> void:
 	match id:
+		"tokyo":
+			draw_texture_rect(KOI, Rect2(-49, -49, 98, 98), false)
 		"letter":
 			g("fffcdf", "e7a654", [-42, -23, 42, -23, 42, 24, -42, 24])
 			l("9c4724", [-42, 23, -7, -1, 7, -1, 42, 23], 1.5)
@@ -125,11 +129,13 @@ func tick_mark(at: Vector2, found: bool, size := 1.) -> void:
 	_pose(Vector2.ZERO)
 
 
-func panorama(origin: Vector2, id: String) -> void:
+func panorama(bounds: Rect2, id: String) -> void:
 	var scene: Texture2D = FERRY
 	match id:
 		"watch":
 			scene = CROSSING
 		"city":
 			scene = CITY
-	draw_texture_rect(scene, Rect2(origin, Vector2(448, 235)), false)
+		"tokyo":
+			scene = TOKYO
+	draw_texture_rect(scene, bounds, false)
