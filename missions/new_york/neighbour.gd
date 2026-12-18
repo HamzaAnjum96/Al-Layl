@@ -106,7 +106,7 @@ func _refresh() -> void:
 
 
 func present(t: float, drift: Vector2, flash: float, train: Rect2) -> void:
-	position = ORIGIN + drift * P.LENS * .03
+	position = ORIGIN + drift * P.LENS * P.SHOP_DEPTH
 	_finish.set_shader_parameter("clock", t)
 	_finish.set_shader_parameter("flash", flash)
 	_finish.set_shader_parameter("alley", float(alley_lit))

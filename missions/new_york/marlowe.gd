@@ -1,5 +1,5 @@
 extends "res://src/runtime/stage.gd"
-## All playable rooms face the street. Side sashes have closed drapes or blinds.
+## All playable rooms face the street. The service stairs face the alley.
 const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
@@ -10,6 +10,8 @@ var skyline = preload("res://missions/new_york/skyline.gd").new()
 var alley = preload("res://missions/new_york/passage.gd").new()
 var neighbour = preload("res://missions/new_york/neighbour.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
+var exhaust := Polygon2D.new()
+var vapor := ShaderMaterial.new()
 var escape := preload("res://missions/new_york/fire_escape.gd").new()
 var lamplight = preload("res://missions/new_york/lamplight.gd").new()
 var service = preload("res://missions/new_york/service.gd").new()
@@ -43,10 +45,20 @@ func _ready() -> void:
 	shower.mist_centers = PackedVector2Array(
 		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(P.CORNER.x, 758)]
 	)
+	# A small intermittent breath from the louvers, behind the stairs.
+	# Share the avenue steam shader, but give the kitchen its own clock
+	# and a narrow profile turning into the crosswind from the river.
+	exhaust.polygon = PackedVector2Array(
+		[Vector2(-115, -162), Vector2(62, -162), Vector2(62, 4), Vector2(-115, 4)]
+	)
+	exhaust.scale = Vector2(-.35, .54)
+	vapor.shader = street.PLUME
+	exhaust.material = vapor
 	for layer in [
 		skyline,
 		alley,
 		hotel,
+		exhaust,
 		suites,
 		escape,
 		lamplight,
@@ -253,11 +265,11 @@ func idle(dt: float, at: float) -> void:
 	if escape.advance(dt):
 		# The stop rings through the three landings. Nearby walkers
 		# already running keep their original direction and timing.
-		var foot := escape.transform * Vector2(-16.5, 668.)
+		var foot := escape.foot()
 		cue.emit("ladder", foot)
 		sidewalk.scare(foot - sidewalk.position)
 		for floor_index in P.FLOORS:
-			rooms[floor_index * P.COLUMNS].react(clock, false)
+			rooms[(floor_index + 1) * P.COLUMNS - 1].react(clock, false)
 	if bridge.advance(dt):
 		var landing: Vector2 = bridge.lamp_at()
 		impact.emit(landing, "lamp")
@@ -285,7 +297,7 @@ func _stage_camera() -> void:
 	var slope := (P.depth(right) - P.depth(left)) / (right.x - left.x)
 	var axis := Vector2.RIGHT + drift * P.LENS * slope
 	service.transform = Transform2D(axis, Vector2.DOWN, a - left.x * axis - left.y * Vector2.DOWN)
-	sidewalk.position = drift * P.LENS * -.22
+	sidewalk.position = drift * P.LENS * P.WALK_DEPTH
 
 
 func _pool(x: float, y: float, radius: float, strength: float) -> Vector4:
@@ -318,6 +330,11 @@ func present(lens_drift: Vector2) -> void:
 			r.interior.spill * r.level if r.lit else Color(1., .35, .08) * r._flare * .64
 		)
 	hotel.present(t, flash, sweep, service.powered)
+	exhaust.position = P.project(P.point(hotel.VENT), drift)
+	exhaust.modulate.a = .43 + .13 * sin(t * 1.73) + .08 * sin(t * 3.41)
+	vapor.set_shader_parameter("clock", t * .83 + 6.4)
+	vapor.set_shader_parameter("flash", flash)
+	vapor.set_shader_parameter("lamp", float(hotel.exit_lit()) * .52 + float(alley.lit) * .17)
 	lamplight.illuminate(t, hotel, flash)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.river_lamp = bridge.lit
@@ -332,6 +349,7 @@ func present(lens_drift: Vector2) -> void:
 	street.district(service.powered, hotel.spills, sweep, alley.lit, neighbour.sign_lit, shops)
 	street.present(t, drift, flash)
 	var train: Rect2 = street.train_rect()
+	escape.alley_lit = alley.lit
 	escape.present(t, drift, hotel, flash, train if street.headlight_on() else Rect2())
 	neighbour.present(t, drift, flash, train)
 	alley.present(t, drift, flash, train)

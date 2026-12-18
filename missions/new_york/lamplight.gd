@@ -23,7 +23,7 @@ func illuminate(t: float, building: Hotel, flash: float) -> void:
 
 
 func _draw() -> void:
-	# Cold spray under the fire escape, flowing in from the river.
+	# Cold spray blowing in from the river.
 	_patch(0, V(P.RIVER.x - 60., 516), V(244, 412), Color("477ed5", .19))
 	_patch(0, V(P.RIVER.x + 10., 684), V(278, 126), Color("767be0", .12))
 	for i in P.COUNT:

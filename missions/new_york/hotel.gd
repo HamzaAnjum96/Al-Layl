@@ -11,7 +11,7 @@ const HOOD := Transform2D(Vector2(1.015, 0.), Vector2(0., .965), Vector2(-4., 33
 const SALONS := [102., 688., 795.]
 const FIRST_SHADE := 20
 const FIRST_PANE := FIRST_SHADE + 1
-const FIRST_SIDE := FIRST_PANE + 3  # Ground floor salon windows
+const WALL_PAINT := 12
 const LETTERS := {
 	"M":
 	[[-9, 9, -9, -9, -6, -9, 0, 3, 6, -9, 9, -9, 9, 9, 6, 9, 6, -5, 0, 8, -1, 8, -7, -5, -7, 9]],
@@ -145,13 +145,15 @@ var _drive := Vector2.RIGHT
 var _jammed := false
 # Only the front two leaves are exposed. The outer six lights stand still.
 var _front_inverse := P.FRONT.inverse()
+var _alley_inverse := P.SIDE.inverse()
+var _cage_profile := pts(EXIT_CAGE)
 var _drum_inverse := DRUM.affine_inverse()
 
 
 func _init() -> void:
 	_stone.shader = Stone
 	_stone.set_shader_parameter("clay", preload("res://missions/new_york/clay.png"))
-	_stone.set_shader_parameter("glowing_bays", GLOWING_BAYS)
+	_stone.set_shader_parameter("exit_bulb", EXIT_BULB)
 	material = _stone
 	P.bind(_stone)
 	_stone.set_shader_parameter("front_camera", P.FRONT)
@@ -177,11 +179,6 @@ func _init() -> void:
 		_fixtures.append(_project([x - 16, 539, x + 16, 539, x + 16, 563, x - 16, 563]))
 	for x in SALONS:
 		_fixtures.append(_project([x - 39, 497, x + 39, 497, x + 39, 601, x - 39, 601]))
-	for i in 12:
-		var glass := side_glass(i)
-		var a := glass.position
-		var b := glass.end
-		_fixtures.append(_project([a.x, a.y, b.x, a.y, b.x, b.y, a.x, b.y]))
 	# Cracks accumulate on separate panels. Mullions leave a metal impact
 	# and shield the glass. Include the pressure plates on both side lights.
 	for pair in [
@@ -207,7 +204,9 @@ func contains(at: Vector2) -> bool:
 
 func reset() -> void:
 	_jammed = false
-	if _dead or not _mains:
+	if _dead or not _mains or _exit_broken or not exit_marks.is_empty():
+		_exit_broken = false
+		exit_marks.clear()
 		_mains = true
 		_dead = 0
 		blade_power = 1.
@@ -237,6 +236,7 @@ func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 		_drive = Vector2.from_angle(fposmod(.11 + t * .406, PI * .5))
 	_stone.set_shader_parameter("rotor", _drive)
 	_stone.set_shader_parameter("mains", float(_mains))
+	_stone.set_shader_parameter("exit_light", float(exit_lit()))
 	_stone.set_shader_parameter("damage", _dead & 0xfffff)
 	_stone.set_shader_parameter("canopy", marquee_power)
 	_stone.set_shader_parameter("lamps", spills)
@@ -272,7 +272,29 @@ func _moving_brass(at: Vector2) -> bool:
 	)
 
 
+func _alley_hit(at: Vector2) -> String:
+	# Use the same perspective divide as the brick. A strike on the
+	# painted steel can never switch off the caged light above it.
+	var h := _alley_inverse * Vector3(at.x, at.y, 1.)
+	var wall := Vector2(h.x / h.z + P.WIDTH, h.y / h.z)
+	if Geometry2D.is_point_in_polygon(wall - EXIT_BULB, _cage_profile):
+		if _exit_broken:
+			return "metal"
+		_exit_broken = true
+		queue_redraw()
+		return "lamp"
+	if EXIT_DOOR.has_point(wall):
+		exit_marks.append(wall)
+		queue_redraw()
+		return "metal"
+	if LOUVRE.has_point(wall - VENT):
+		return "metal"
+	return ""
+
+
 func strike(at: Vector2) -> String:
+	if at.x > P.CORNER.x:
+		return _alley_hit(at) if at.x <= P.END.x else ""
 	if Geometry2D.is_point_in_polygon(at, _brass) and _moving_brass(at):
 		return "metal"
 	for i in _fixtures.size():
@@ -298,6 +320,7 @@ func _paint_plane() -> void:
 	_lobby()
 	_return_wall()
 	_flush()
+	_painted_name()
 	for i in _scars.size():
 		if _dead & (1 << i):
 			var pos := _scars[i]
@@ -318,6 +341,39 @@ func _paint_plane() -> void:
 				draw_line(pos, pos + v * 6., Color("130f1f"), 1.3, true)
 				draw_line(pos + v * 4., pos + v * 7., Color("ffcc9a77"), .58, true)
 			draw_circle(pos, 2.85, Color("090919"), true, -1, true)
+
+
+func _painted_name() -> void:
+	# An old wall advertisement, laid out in masonry space. Its original
+	# signwriter reused the lettering on the Marlowe’s brass entrance.
+	var ochre := "efd2a1"
+	box(ochre, 951, 14, 256, 1.25)
+	box(ochre, 951, 49, 256, 1.25)
+	# THE in condensed capitals with a split rule above and below.
+	box(ochre, 953, 22, 42, 1.)
+	box(ochre, 953, 41, 42, 1.)
+	l(ochre, [953, 26, 965, 26], 2.)
+	l(ochre, [959, 26, 959, 38], 3.)
+	box(ochre, 968, 25, 2.5, 13)
+	box(ochre, 977, 25, 2.5, 13)
+	box(ochre, 970, 31, 8, 1.75)
+	box(ochre, 983, 25, 3, 13)
+	for y in [25., 30.8, 36.3]:
+		box(ochre, 985, y, 9., 1.7)
+	for i in 7:
+		var x := 1012. + i * 30.
+		var ch := "MARLOWE"[i]
+		for shape in LETTERS[ch]:
+			var path: Array = []
+			for j in range(0, shape.size(), 2):
+				path.append(x + shape[j] * 1.32)
+				path.append(32. + shape[j + 1] * 1.48)
+			p(ochre, path)
+		for serif in FEET[ch]:
+			box(ochre, x + (serif - 3.) * 1.32, 43.84, 7.92, 1.48)
+		for serif in HEADS[ch]:
+			box(ochre, x + (serif - 3.) * 1.32, 18.68, 7.92, 1.48)
+	_submit(WALL_PAINT)
 
 
 func _letter(ch: String, x: float, y: float, on: bool) -> void:

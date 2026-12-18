@@ -9,11 +9,21 @@ const IVORY := "fff4cb"
 const BRICK := 1
 const DRESSED := 10
 const RUSTICATED := 11
-const GLOWING_BAYS := 0b011101010101
+const EXIT_DOOR := Rect2(947., 501., 63., 146.)
+const EXIT_BULB := Vector2(978.5, 477.)
+const VENT := Vector2(1046., 536.)
+const EXIT_CAGE := [-9, -18, 8, -18, 12, -12, 12, 9, 7, 15, -8, 15, -12, 9, -12, -12]
+const LOUVRE := Rect2(-25., -21., 51., 42.)
 const DIRS := [-1., 1.]
 var _layout := Transform2D.IDENTITY
 var _mains := true
 var _dead := 0
+var _exit_broken := false
+var exit_marks := PackedVector2Array()
+
+
+func exit_lit() -> bool:
+	return _mains and not _exit_broken
 
 
 func _project(a: Array, layout := Transform2D.IDENTITY) -> PackedVector2Array:
@@ -255,14 +265,6 @@ static func _rise_at(y: float) -> float:
 	return clampf((P.p(919., y) - P.p(900., y)).y * .84, 3., 13.)
 
 
-static func side_glass(index: int) -> Rect2:
-	var x := 983. + (index % 3) * 101.
-	var row := index / 3
-	var y := 86. + row * 142. if row < 3 else 549.
-	var h := 42. if row < 3 else 52.
-	return Rect2(x - 29., y - h, 58., h * 2.)
-
-
 func _return_wall() -> void:
 	_flush()
 	# The side is the shaded face of the corner. Its piers stay brick all
@@ -271,14 +273,6 @@ func _return_wall() -> void:
 		var y := row * 142.
 		g("0b0921b8", "0d0b2400", [900, y + 2, 1222, y + 2, 1222, y + 26, 900, y + 26])
 	_flush()
-	# All reveals lie strictly outside the glass. Submit the cut stone
-	# and the twelve sealed lights as two batches in painter's order.
-	for i in 12:
-		_side_stone(i)
-	_submit(DRESSED)
-	for i in 12:
-		_side_casement(side_glass(i), i, _bay_lit(i))
-	_flush()
 	_foundation()
 	_bonded_corner()
 	_submit(RUSTICATED)
@@ -286,6 +280,7 @@ func _return_wall() -> void:
 		_string_course(row * 142., row)
 	_submit(DRESSED)
 	_downspout()
+	_service_entry()
 
 
 func _foundation() -> void:
@@ -427,278 +422,98 @@ func _downspout() -> void:
 	l("755464", [916, 657, 931, 661], 2.2)
 
 
-func _bay_lit(i: int) -> bool:
-	return _mains and (GLOWING_BAYS & (1 << i)) != 0
+func _service_entry() -> void:
+	# All faces lie on the same receding plane as the hit polygons.
+	# The lintel and jamb return into a narrow, permanently closed door.
+	var a := EXIT_DOOR.position
+	var b := EXIT_DOOR.end
+	g("16112d45", "050615cf", [941, 493, 1017, 493, 1017, 653, 941, 653])
+	box("0a0818", a.x - 3, a.y - 5, EXIT_DOOR.size.x + 6, EXIT_DOOR.size.y + 6)
+	g("5a5065", "241832", [940, 494, 1017, 494, 1017, 500, 940, 500])
+	box("a38778", 941, 493, 76, 1.3)
+	g("21152b", "523a43", [944, 500, a.x, 505, a.x, b.y, 944, b.y])
+	box("483750", b.x, a.y, 2.5, EXIT_DOOR.size.y)
+	# Pressed blued steel with a burnished brass kick plate and handle.
+	g("4c5166", "151531", [a.x, a.y, b.x, a.y, b.x, b.y, a.x, b.y])
+	box("161029", a.x, a.y, EXIT_DOOR.size.x, 4.)
+	p("100e229c", [a.x, a.y, b.x, a.y, b.x, 510, 949, 539])
+	box("736987", a.x, 505, 1.5, 141.)
+	for pair in [Vector2(514, 565), Vector2(586, 622)]:
+		var y: float = pair.x
+		var end: float = pair.y
+		box("100e26", 955, y, 47, end - y)
+		g("25223d", "454360", [957, y + 2, 1000, y + 2, 1000, end - 2, 957, end - 2])
+		p("211d36", [955, y, 1002, y, 997, y + 5, 959, y + 5, 955, end])
+		box("655a70", 955, end, 47, 1.2)
+	for y in [514., 570., 622.]:
+		box("0a091b", 1005, y, 6., 12.)
+		box("836059", 1007, y, 2., 10.)
+		box("cca578", 1007, y, 2., 1.)
+	box("211329", 951, 567, 9, 18)
+	g("937050", "392139", [952, 567, 959, 567, 959, 583, 952, 583], 0)
+	box("18112a", 954, 573, 14, 3.7)
+	box("da9257", 953, 571, 14, 2.7)
+	box("ffdda2", 953, 571, 13, .84)
+	box("110e21", 953, 578, 3., 2.6)
+	g("695555", "242039", [949, 629, 1008, 629, 1008, 642, 949, 642])
+	box("887067", 949, 629, 59, .92)
+	for x in [951., 1005.]:
+		box("322133", x, 631, 1.4, 1.4)
+		box("322133", x, 639, 1.4, 1.4)
+	# The worn stone tread catches the narrow light reflected off the door.
+	g("76616b", "3f324f", [943, 647, 1014, 647, 1022, 654, 951, 654])
+	g("362745", "181229", [951, 654, 1022, 654, 1022, 666, 951, 666])
+	p("1c1428", [943, 647, 951, 654, 951, 666, 943, 658])
+	box("97828e", 951, 654, 71, 1.4)
+	box("0d0a1b", 950, 666, 75, 3)
+	for mark in exit_marks:
+		dot("b68c72", mark.x, mark.y + .55, 2.41)
+		dot("060613", mark.x, mark.y, 2.28)
+		l("95817d", [mark.x, mark.y + 2, mark.x - 2, mark.y + 5], .65)
+	_flush()
+	_cage()
+	_kitchen()
 
 
-func _side_stone(i: int) -> void:
-	var r := side_glass(i)
-	var lamp := _bay_lit(i)
-	# The outer wall is closer than the glass. On this elevation we see the
-	# opposite cheek to the one in the street-facing rooms. Shorten the run
-	# at the far corner, where the outer jamb butts into the next wall.
-	var depth := minf(12., P.WIDTH + P.RETURN - r.end.x - 3.)
-	_side_reveal(r, depth, lamp)
-	_side_hood(r, depth)
-	_side_sill(r, depth, lamp)
+func _cage() -> void:
+	# A porcelain socket under a rolled metal hood. The cage survives
+	# a hit and the exposed filament goes dark with the hotel's circuit.
+	var on := exit_lit()
+	_layout = Transform2D(0., EXIT_BULB)
+	box("0e0b20", -4., -27, 7., 21)
+	box("79617a", -3., -27, 1.6, 20)
+	g("452944", "130f22", EXIT_CAGE)
+	g("877169", "262033", [-13, -7, -7, -13, 7, -13, 13, -7])
+	box("e9ad6e" if on else "746070", -13, -7, 26, 1.4)
+	p("ff9637" if on else "261b30", [-9, -6, 9, -6, 9, 6, 5, 11, -5, 11, -9, 6])
+	if on:
+		g("ffd784", "ff963c", [-7, -6, 7, -6, 7, 6, 4, 9, -4, 9, -7, 6])
+		dot("fff7c6", 0., 1., 5.45)
+		box("fff7d9", -2.6, -6, 5.2, 7.)
+	elif _exit_broken:
+		p("ad9284", [-7, -6, 5, -6, 1, -2, -3, -4, -6, -1])
+	for sign_x in DIRS:
+		l("291525", [sign_x * 5., -6, sign_x * 5., 6, sign_x * 2., 11], 1.6)
+	box("382032", -10, 5, 20, 1.55)
+	box("1c1228", -6, 10.2, 12, 1.7)
+	_flush()
+	_layout = Transform2D.IDENTITY
 
 
-func _side_lift(at: Vector2, run: float) -> float:
-	# A line normal to the alley wall lies parallel to the camera.
-	# Preserve its screen height even on a foreshortened side reveal.
-	var back := P.point(at)
-	var lip := P.p(at.x + run, at.y)
-	var scale_y := P.p(at.x + run, at.y + 1.).y - lip.y
-	return (lip.y - back.y) / scale_y
-
-
-func _side_reveal(r: Rect2, depth: float, lamp: bool) -> void:
-	var x := r.position.x
-	var y := r.position.y
-	var b := r.end.y
-	var back := r.end.x
-	var lip := back + depth
-	var rise := _side_lift(r.end - V(0, r.size.y), depth)
-	var fall := _side_lift(r.end, depth)
-	# Deep unlit pocket and shadow against the masonry under the hood.
-	box("090820", x - 2.6, y - rise, lip - x + 4.2, r.size.y + rise)
-	g("070624", "1d102900", [x - 8, y - rise, lip + 2, y - rise, lip + 2, y + 13, x - 6, y + 19])
-	g("120d24", "321934", [x - 2, y - rise, lip, y - rise, back, y, x, y])
-	g("28152c", "140e26", [back, y, lip, y - rise, lip, b - fall, back, b], 0)
-	if lamp:
-		g("9b3e3230", "e6783ba4", [back, y + 7, lip, y - rise + 19, lip, b - fall, back, b])
-		g("f9884b98", "6a253900", [back, y + 12, lip, y - rise + 14, lip, b - fall, back, b], 0)
-	else:
-		g("5f74af5a", "1f183b4d", [back, y + 7, lip, y - rise + 13, lip, b - fall, back, b], 0)
-	g("060621ee", "0e0e2a00", [back, y, lip, y - rise, lip, y - rise + 22, back, y + 14])
-	# The joints turn into the opening. A few of their lower edges catch
-	# reflected light, increasingly warm near the foot of a lit curtain.
-	var count := 6 if r.size.y > 90. else 5
-	for j in range(1, count):
-		var z := y + j * r.size.y / count
-		var height := _side_lift(V(back, z), depth)
-		l("10091dba", [back, z, lip, z - height], 1.45)
-		l("ffa9757a" if lamp else "919bd75e", [back, z + .85, lip, z - height + .85], .52)
-	g(
-		"4a3557",
-		"795068" if lamp else "596193",
-		[lip, y - rise, lip + 2, y - rise, lip + 2, b, lip, b]
-	)
-	box("b4b6de6e", lip, y - rise + 3., .65, r.size.y + rise - 5.)
-	box("60476f", x - 3., y - rise + 1.7, 1.5, r.size.y + rise - 2.)
-	g("0f0b23", "3a1e37", [x - 2, y - rise, x, y - rise, x, b, x - 2, b], 0)
-	# Lacquered inner stop, entirely outside the shootable pane.
-	box("080719", back, y - 1., 2., r.size.y + 1.)
-	g("71495c", "faa05e" if lamp else "57618f", [back, y, back + .8, y, back + .8, b, back, b])
-
-
-func _side_hood(r: Rect2, depth: float) -> void:
-	var lift := _side_lift(r.position + V(r.size.x, 0), depth)
-	var edge := r.position.y - lift
-	var top := edge - 10.
-	var x := r.position.x - 4.
-	var end := r.end.x + depth + 2.6
-	var k := (x + end) * .5
-	var run := minf(6., depth)
-	var dy := _side_lift(V(x, edge), run)
-	# Shadowed soffit, left end face and two sloping sandstone wings.
-	p("110b23", [x - run, edge + dy, end - run, edge + dy, end, edge, x, edge])
-	g("422443", "8c586a", [x - run, top + dy, x, top, x, edge, x - run, edge + dy], 0)
-	g("875b76", "3e233f", [x, top, end, top, end - 1, edge, x + 1, edge])
-	g("8872929c", "5b374a00", [x, top, end, top, end, edge - 1, x, edge - 3], 0)
-	box("cec7f0a8", x, top, end - x, 1.2)
-	l("c7b5d2bc", [x - run, top + dy, x, top], 1.25)
-	box("382039", x + 1., edge - 2., end - x - 2., 1.9)
-	box("b8858e85", x + 2., edge - 3., end - x - 4., .8)
-	for side in DIRS:
-		var outer: float = k + side * 22.
-		var inner: float = k + side * 11.
-		p(
-			"31152f",
-			[inner, edge, inner + side * 4, top, outer + side * 3, top, outer - side * 2, edge]
-		)
-		g(
-			"bc8392",
-			"694256",
-			[
-				inner + side,
-				edge - 1,
-				inner + side * 5,
-				top - 1,
-				outer + side * 2,
-				top - 1,
-				outer - side * 2,
-				edge - 1
-			]
-		)
-		l("e4bbbe92", [inner + side * 5, top - 1, outer + side * 2, top - 1], .86)
-	# Project the centre key one further step, picking out its worn ridge.
-	p("180e28", [k - 9, edge + 4, k + 4, edge + 4, k + 7, edge + 1, k - 6, edge + 1])
-	p("45283e", [k - 14, top - 1, k - 10, top - 5, k - 6, edge + 1, k - 9, edge + 4])
-	g("bd8190", "70384d", [k - 10, top - 5, k + 11, top - 5, k + 7, edge + 1, k - 6, edge + 1])
-	p("dbabadb3", [k - 10, top - 5, k - 7, top - 3, k - 5, edge, k - 6, edge + 1])
-	p("5e334a", [k + 8, top - 3, k + 11, top - 5, k + 7, edge + 1, k + 5, edge])
-	box("ffe4bf97", k - 10., top - 5., 21., 1.25)
-	# A shallow sunburst cut into the key, echoing the entrance canopy.
-	for groove in [-1., 0., 1.]:
-		var start: float = k + groove * 5.
-		var tip: float = k + groove * 1.8
-		p("41162d99", [start - 1.55, top - 2, start + 1.4, top - 2, tip, edge - 1.3])
-		l("f6b39d72", [start + 1.35, top - 2, tip, edge - 1.3], .69)
-
-
-func _side_sill(r: Rect2, depth: float, lamp: bool) -> void:
-	var y := r.end.y
-	var x := r.position.x - 4.
-	var end := r.end.x + depth + 2.9
-	var run := minf(5.85, depth)
-	var dy := _side_lift(V(x, y), run)
-	var shine := "ffb16b" if lamp else "8a90b9"
-	var gold := "ffe4ab" if lamp else "c4dafe"
-	# Undercut drip edge and a tapered shadow below the projecting slab.
-	p("090821aa", [x - run - 2, y + 1, end - 4, y + 1, end - 9, y + 11, x - run - 2, y + 11])
-	p("0a0920", [x, y + 5, end, y + 5, end - run, y + 6 + dy, x - run, y + 6 + dy])
-	g("402644", "815061", [x - run, y + dy, x, y, x, y + 6, x - run, y + 6 + dy], 0)
-	g("96576b" if lamp else "5e587e", "342139", [x, y, end, y, end - 1, y + 6, x + 1, y + 6])
-	box("22142d", x + 1., y + 3.7, end - x - 2., 1.)
-	box("9382a880", x + 2., y + 4.7, end - x - 4., .59)
-	box(shine, x, y, end - x, 1.45)
-	l(shine, [x - run, y + dy, x, y], 1.5)
-	p(gold, [x + 6, y, x + 35, y, x + 39, y + .64, x + 12, y + 1.1])
-	box(gold, end - 16., y, 7., .77)
-
-
-func _side_casement(r: Rect2, i: int, lamp: bool) -> void:
-	var x := r.position.x
-	var y := r.position.y
-	var w := r.size.x
-	var h := r.size.y
-	var k := r.get_center().x
-	var b := r.end.y
-	var end := r.end.x
-	var rail := y + .39 * h
-	# The cloth stays gathered and fully closed when power is cut.
-	if (GLOWING_BAYS & (1 << i)) != 0:
-		_side_drape(r, i, lamp)
-	else:
-		_side_blind(r)
-	# A large trapezoid of the river sky and a thin broken reflection.
-	# Keep these between the rebate and the exterior sash rail.
-	var shift := fposmod(i * 13.94, 11.) + 4.
-	g("6295f875", "878ded00", [x + shift, y, x + shift + 20, y, end, b - 22, end - 13, b])
-	g(
-		"b1baff52",
-		"a1a7ed00",
-		[x + shift + 24, y, x + shift + 26, y, end, y + h * .48, end, y + h * .58]
-	)
-	g("12112ce2", "13081a00", [x, y, end, y, end, y + 23, x, y + 16])
-	g("0f0a2297", "0e0c2000", [x, y, x + 10, y, x + 6, b, x, b], 0)
-	g("170a2300", "0c091ec7", [end - 6, y, end, y, end, b, end - 10, b], 0)
-	g("170a2300", "10091fd6", [x, b - 6, end, b - 11, end, b, x, b])
-	box("10112ab9", x, y, 1.9, h)
-	box("0e081dcf", end - 2.7, y, 2.7, h)
-	box("ffb570" if lamp else "55598b", end - 2.9, y + h * .46, .8, h * .5)
-	box("1b0a20aa", x, rail + 2., w, 4.)
-	g("3d2440", "0b0b1f", [x, rail, end, rail, end, rail + 3.7, x, rail + 3.7])
-	box("ffbe74a8" if lamp else "8892ba9b", x, rail, w, .86)
-	box("090719", x, rail + 3., w, 1.8)
-	box("cb7557" if lamp else "39365f", x + 2., rail + 4.8, w - 5., .62)
-	# A handful of stationary beads on the exterior of the sealed sash.
-	for n in 5:
-		var px := x + 4. + fposmod(11.719 * n + 8.419 * i, w - 8.)
-		var py := y + 10. + fposmod(37.297 * n + 21.316 * i, h - 15.)
-		var wide := .58 + .36 * sin(n * 1.9 + i)
-		var high := .7 + .29 * cos(n * 4. + i)
-		p("120f2a78", [px - wide, py, px, py - high * 2., px + wide, py, px, py + high])
-		l("ffeed48c" if lamp else "aacfff9b", [px - wide, py, px, py + high, px + wide, py], .34)
-	# Bronze crescent catch on the meeting rail.
-	box("141127", k - 6., rail - .3, 12., 1.8)
-	p("0c0b1f", [k - 4, rail, k - 2, rail - 3, k + 2, rail - 3, k + 4, rail, k + 2, rail + 1])
-	l("f6b57c" if lamp else "7476a4", [k - 4, rail - .6, k - 2, rail - 3, k + 4, rail - 3], .71)
-
-
-func _side_blind(r: Rect2) -> void:
-	var x := r.position.x
-	var y := r.position.y
-	var end := r.end.x
-	var w := r.size.x
-	var n := 19 if r.size.y > 90. else 16
-	var step := r.size.y / n
-	g("090922", "1e2347", [x, y, end, y, end, r.end.y, x, r.end.y])
-	for j in n:
-		var a := y + j * step
-		var tip := a + step * .73
-		g("505285", "161a39", [x, a, end, a, end, tip, x, tip])
-		box("9dabda95", x + 1., a, w - 2., .65)
-		if j % 3 == 0:
-			box("5e72aaab", x + w * .39, a, w * .46, 1.1)
-	for col in [x + 10., end - 10.]:
-		box("05061fb0", col, y, 1.8, r.size.y)
-		box("656596a0", col, y, .66, r.size.y)
-
-
-func _side_drape(r: Rect2, i: int, lamp: bool) -> void:
-	var x := r.position.x
-	var y := r.position.y
-	var w := r.size.x
-	var h := r.size.y
-	var b := r.end.y
-	var end := r.end.x
-	var shift := 7. * sin(4.47 * i + .52)
-	var seam := r.get_center().x + shift
-	var red := "5b1c37" if lamp else "121129"
-	var amber := "ffba55" if lamp else "444974"
-	g(red, amber, [x, y, end, y, end, b, x, b])
-	# Fold crests curve as they descend. Skew the centre seam to keep
-	# adjacent rooms from becoming copies of the same lit rectangle.
-	for j in 9:
-		var u := x + j * w / 9.
-		var a := .18 + .35 * absf((u - seam) / w) + .095 * sin(i + j * 4.87)
-		var v := u + w / 9.
-		var bend := 1.78 * sin(i + j * 1.14)
-		var fold := (u + v) * .5 + bend
-		var shade := Color("340e23" if lamp else "08091c", a + .24)
-		var rim := Color("ffbf5b" if lamp else "7b80a6", a + .16)
-		g(shade, Color(shade, 0.), [u, y, fold, y, fold - .4, b, u, b], 0)
-		g(rim, Color(rim, 0.), [fold, y, v, y, v, b, fold - .4, b], 0)
-	# A woven border runs through the folds of the lower drape.
-	if i in [0, 4, 8, 10]:
-		var border := y + h * .77
-		for col in 8:
-			var cx := x + (col + .5) * w / 8.
-			var cy := border + sin(col * 3.8 + i) * .89
-			p(
-				"3f112845" if lamp else "11152d63",
-				[cx - 2.4, cy, cx, cy - 3.54, cx + 2.4, cy, cx, cy + 3.54]
-			)
-			p(
-				"ffcd7772" if lamp else "8190b844",
-				[cx - 1.26, cy, cx, cy - 1.91, cx + 1.26, cy, cx, cy + 1.91]
-			)
-		for d in [-5., 5.]:
-			box("3e122946", x, border + d, w, .89)
-	# Heavier velvet pelmet above the sill-height glow.
-	g("0f0c23a1", "28133400", [x, y, end, y, end, y + h * .46, x, y + h * .54])
-	for side in DIRS:
-		var top: float = seam + side * (4. + 3. * (i % 3))
-		var outer := x if side < 0 else end
-		var pleat: float = outer - side * (6. + 3. * (i % 2))
-		g("180a258c", "41203741", [outer, y, top, y, pleat, y + h * .47, outer, y + h * .73], 0)
-		l("bb6b5984" if lamp else "6863839e", [top, y, pleat, y + h * .47, outer, y + h * .73], 1.3)
-	if lamp:
-		g("ff9c4400", "fff1abac", [seam - 1, y + 15, seam + 1, y + 15, seam + 3, b, seam - 4, b])
-		g(
-			"ff994500",
-			"ffe28791",
-			[seam - 6, y + h * .48, seam + 5, y + h * .48, end - 4, b, x + 4, b]
-		)
-		var hotspot := seam - 7. if i % 2 == 0 else seam + 12.
-		var low := y + h * (.74 if i % 3 else .56)
-		g(
-			"ffcb7100",
-			"ffc664ac",
-			[hotspot - 1, low, hotspot + 1, low, hotspot + 11, b, hotspot - 14, b]
-		)
+func _kitchen() -> void:
+	# A deep louvred vent. Keep the flue dark behind its wet blades.
+	_layout = Transform2D(0., VENT)
+	box("0a081bf2", LOUVRE.position.x, LOUVRE.position.y, LOUVRE.size.x, LOUVRE.size.y)
+	box("55465e", -24, -21, 48, 1.95)
+	box("67576a", 22, -20, 2, 39)
+	for i in 5:
+		var y := -18. + 7.35 * i
+		g("383246", "6f606e", [-22, y, 21, y, 18, y + 4, -22, y + 4])
+		box("947984", -22, y + 4, 40, .82)
+	box("1c132e", -24, 18, 49, 3)
+	box("766880", -24, 18, 47, 1.4)
+	_flush()
+	_layout = Transform2D.IDENTITY
 
 
 func _west_corner(x: float, b: float) -> void:

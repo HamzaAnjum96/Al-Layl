@@ -35,7 +35,7 @@ func reset() -> void:
 
 func present(t: float, drift: Vector2, flash: float, train: Rect2) -> void:
 	position = drift * P.LENS * .44
-	fixture.position = drift * P.LENS * .03
+	fixture.position = drift * P.LENS * P.SHOP_DEPTH
 	var crossing := train.has_point(V(LAMP.x, 431))
 	_vapor.set_shader_parameter("clock", t * .61 + 30.)
 	_vapor.set_shader_parameter("flash", flash)

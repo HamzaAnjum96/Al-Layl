@@ -29,7 +29,15 @@ const SIDE := Basis(
 const LENS := Vector2(7., 2.)
 const RECESS := .06
 const BUILDING_LINE := 752.
-const GROUND_STEP := 72.
+# The wall ends in a shallow strip of flags behind the walkers. Keep the
+# feet and the cab on rigid surfaces, with a short ramp between the two.
+const WALK_BACK := 765.
+const WALK_EDGE := 777.
+const TYRE_LINE := 813.
+const WALK_DEPTH := -.22
+const ROAD_DEPTH := -.74
+const TRACK_DEPTH := -.48
+const SHOP_DEPTH := .03
 # Parallax is constant along the front. On the return it follows
 # reciprocal distance, which is linear in projected x.
 const SLOPES := Vector2(0., .25 / (END.x - CORNER.x))
@@ -43,14 +51,26 @@ static func bind(surface: ShaderMaterial) -> void:
 	surface.set_shader_parameter("lens", LENS)
 	surface.set_shader_parameter("elevation", Vector4(RIVER.x, CORNER.x, END.x, PIVOT))
 	surface.set_shader_parameter(
-		"gradient", Vector4(SLOPES.x, SLOPES.y, BUILDING_LINE, GROUND_STEP)
+		"gradient", Vector4(SLOPES.x, SLOPES.y, BUILDING_LINE, WALK_BACK)
+	)
+	surface.set_shader_parameter(
+		"pavement", Vector4(WALK_EDGE, TYRE_LINE, WALK_DEPTH, ROAD_DEPTH)
 	)
 
 
 static func depth(at: Vector2) -> float:
 	var x := clampf(at.x, RIVER.x, END.x) - CORNER.x
 	var z := PIVOT + x * (SLOPES.x if x < 0. else SLOPES.y)
-	return z - maxf(at.y - BUILDING_LINE, 0.) / GROUND_STEP
+	if at.y <= BUILDING_LINE:
+		return z
+	if at.y < WALK_BACK:
+		# Clip the receding alley to a diagonal across the back flags.
+		# By the first row of feet no trace of the alley slope remains.
+		var t := (at.y - BUILDING_LINE) / (WALK_BACK - BUILDING_LINE)
+		var rise := (END.x - CORNER.x) * SLOPES.y
+		return minf(z - PIVOT, rise * (1. - t)) + lerpf(PIVOT, WALK_DEPTH, t)
+	var lane := clampf((at.y - WALK_EDGE) / (TYRE_LINE - WALK_EDGE), 0., 1.)
+	return lerpf(WALK_DEPTH, ROAD_DEPTH, lane)
 
 
 static func project(world: Vector2, drift: Vector2) -> Vector2:
@@ -59,7 +79,7 @@ static func project(world: Vector2, drift: Vector2) -> Vector2:
 
 static func unproject(at: Vector2, drift: Vector2) -> Vector2:
 	# Undo the offset even when a shot straddles the fold or the kerb.
-	# The largest derivative along the lens is below .038, so four
+	# The largest derivative along the lens is below .064, so four
 	# iterations resolve even the foreground to sub-pixel precision.
 	var ray := drift * LENS
 	var world := at

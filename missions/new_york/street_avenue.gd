@@ -71,8 +71,9 @@ func _ready() -> void:
 
 
 func _place_reflections() -> void:
-	# Adjoining light pools, palms and mullion streaks follow the projected
-	# sources at rest. The vertex pass then carries them with the wet street.
+	# Projected sources at rest. Their mirror images follow the source
+	# during lens motion while the ripples stay on the asphalt.
+	_wet.set_shader_parameter("source_depth", Vector2(P.TRACK_DEPTH, P.SHOP_DEPTH))
 	for i in 4:
 		_lamp_x[i] = P.p(Hotel.LAMPS[i], 547.).x
 	var panes := Vector3.ZERO
@@ -140,7 +141,27 @@ func _slab(a: Vector2, b: Vector2) -> void:
 			edge.append(c)
 			edge_uv.append(a)
 		_pavement.draw_colored_polygon(edge, Color.WHITE, edge_uv)
-	var slab := PackedVector2Array([c, d, V(b.x, SOUTH), V(a.x, SOUTH)])
+	# Each strip is affine. Split along the exact diagonal where the wall
+	# slope meets the flags, so the two triangles agree with shot picking.
+	var lower_a := V(a.x, P.WALK_BACK)
+	var lower_b := V(b.x, P.WALK_BACK)
+	if a.x == P.CORNER.x and b.x == P.END.x:
+		_pavement.draw_colored_polygon(
+			PackedVector2Array([c, d, lower_a]), Color.WHITE, PackedVector2Array([a, b, a])
+		)
+		_pavement.draw_colored_polygon(
+			PackedVector2Array([lower_a, d, lower_b]), Color.WHITE, PackedVector2Array([a, b, b])
+		)
+	else:
+		_strip(a, b, c, d, P.WALK_BACK)
+	for y in [P.WALK_EDGE, P.TYRE_LINE, SOUTH]:
+		_strip(a, b, lower_a, lower_b, y)
+		lower_a.y = y
+		lower_b.y = y
+
+
+func _strip(a: Vector2, b: Vector2, c: Vector2, d: Vector2, y: float) -> void:
+	var slab := PackedVector2Array([c, d, V(b.x, y), V(a.x, y)])
 	_pavement.draw_colored_polygon(slab, Color.WHITE, PackedVector2Array([a, b, b, a]))
 
 

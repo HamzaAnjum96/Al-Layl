@@ -15,6 +15,7 @@ uniform vec3 pane_x;
 uniform vec3 entry;
 uniform vec4 uprights;
 uniform vec4 piers;
+uniform vec2 source_depth; // elevated line, pharmacy and alley lamp
 // Independent lamp, red sign and mains indicators, then each storefront.
 // Express is the moving interval on the track and the two car lenses.
 uniform vec3 district;
@@ -22,12 +23,14 @@ uniform vec4 shops;
 uniform vec4 express;
 varying float foot;
 varying vec2 world;
+varying vec2 travel;
 
 #include "res://missions/new_york/depth.gdshaderinc"
 void vertex(){
 	world=VERTEX;
 	foot=UV.y+1.;
-	VERTEX += depth_offset(world);
+	travel = depth_offset(world);
+	VERTEX += travel;
 }
 
 float hash(vec2 p){
@@ -170,10 +173,11 @@ void fragment(){
 		col+=vec3(.13,.23,.59)*glimmer*(.27+.43*west);
 		// The trestle bears on the flagstones. Its iron shoes cut
 		// the light from the shopfront and the river behind them.
-		vec4 px = abs(x-drift.x*lens.x*.5-piers);
+		vec2 track = p + travel - drift*lens*source_depth.x;
+		vec4 px = abs(track.x-piers);
 		float pier = min(min(px.x,px.y),min(px.z,px.w));
-		float shoe = strip(p.y-760.,6.)*strip(pier,24.);
-		float cast_iron = strip(pier,13.)*strip(p.y-769.,15.);
+		float shoe = strip(track.y-760.,6.)*strip(pier,24.);
+		float cast_iron = strip(pier,13.)*strip(track.y-769.,15.);
 		col*=1.-max(.72*shoe,.51*cast_iron);
 		col*=1.-line*.51;
 		col+=glint*(.43+.33*tile)*mix(vec3(.086,.102,.19),vec3(.45,.35,.19),min(light,1.));
@@ -238,7 +242,10 @@ void fragment(){
 		bend *= .29+.83*(1.-wet)+.46*facet;
 		bend += (mortar.gb-.5)*vec2(33.,4.)*nick;
 		bend += (ring*delta + .77*wake)*vec2(41.,11.);
-		float u = x + bend.x - .028*d*(x-entry.x);
+		// Sample the reflected image in the source's plane. Water,
+		// aggregate, trampling and impacts still use the road coordinates.
+		float ray_x = x + travel.x + bend.x - .028*d*(x-entry.x);
+		float u = ray_x - drift.x*lens.x*elevation.w;
 		float v = y + bend.y - 792.;
 		float sky = .88*pool(u,220.,399.) + .45*pool(u,1490.,316.)
 			+ .64*pool(u,-214.,243.) + .38*pool(u,1868.,203.);
@@ -300,6 +307,7 @@ void fragment(){
 		// opening stays cold when the mains, shop or alley lamp goes out.
 		float film = (.51+.32*sliver.r+.56*nick+.34*edge)*(1.-.49*facet);
 		if (x>1190.) {
+			u = ray_x - drift.x*lens.x*source_depth.y;
 			float mirror = (.074+1.09*wet)*film;
 			float lamp_dx = u-1455.;
 			float sign_dx = u-1532.;
@@ -320,7 +328,7 @@ void fragment(){
 		}
 		// Unlike the fixed hotel far beyond the street, the elevated
 		// line is nearly overhead. Use the screen-aligned track centre.
-		float rail_x = x + depth_offset(p).x + bend.x;
+		float rail_x = x + travel.x + bend.x;
 		vec4 trail = rail_glow(rail_x,v,wet,film);
 		col*=1.-trail.a;
 		col+=trail.rgb*(1.-.49*min(col,vec3(1.)));

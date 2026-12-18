@@ -81,7 +81,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. Every side window stays closed behind blinds or curtains. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The service wall carries a fire escape and three closed landing doors. Steam drifts from the kitchen vent beside a steel exit. Its caged bulb shares the hotel supply. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 
@@ -89,7 +89,7 @@ The rain is a single mesh of streaks. Its shader samples each working lamp and t
 
 The Marlowe uses a [night lens](missions/new_york/night.gdshader) that scatters light from the current frame. Four layers of towers recede into mist. [Lamp glow](missions/new_york/lamplight.gd) falls behind pedestrians and the train. The [Queens local](missions/new_york/street_train.gd) picks up the changing colours of the windows, marquee and pharmacy sign as it crosses the block. The [cab paint](missions/new_york/taxi_coach.gdshader) reflects light from the canopy, the hanging river lamp, each headlight and the storm. Puncture either tyre to hear the air escape and watch the suspension drop. Each tyre holds its own damage until retry.
 
-Two more details reward a closer look at the river. Hit the steel of the fire escape to drop the ladder and startle the western rooms. Follow the steam tug below the bridge and try hitting its running lights individually.
+Watch the alley as the ladder drops. A hit on a stair, rail or rung releases it once. The ring carries to rooms 206, 306 and 406 and the pedestrians below. At the river, follow the steam tug below the bridge and try hitting its running lights individually.
 
 The brass ring beside the objective counts down the quiet approach. The trigger ring shows when the next shot is ready. A red cross warns when a protected person blocks your shot.
 

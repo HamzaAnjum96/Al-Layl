@@ -1,22 +1,10 @@
 // Packed, tileable slope and albedo data in building units. One packed field
 // for relief. The courses align across the corner.
 uniform sampler2D clay : repeat_enable, filter_linear_mipmap;
-uniform int glowing_bays;
 const vec2 COURSE_SCALE = vec2(1./240.,14./2840.);
 const vec3 SKY_KEY = vec3(.55,.72,1.);
-const vec3 TUNGSTEN = vec3(1.,.435,.19);
 
-// Coordinates relative to the nearest closed side window. Zero Z
-// means its curtains are unlit. Glass and spill use the same circuit.
-vec4 side_bay(vec2 p) {
- vec2 id = clamp(floor(vec2((p.x-932.5)/101.,p.y/142.)),vec2(0.),vec2(2.,3.));
- vec2 d = p-vec2(983.+id.x*101.,id.y==3.?549.:86.+142.*id.y);
- int bit = 1 << (int(id.x) + 3*int(id.y));
- float power = (bit & glowing_bays) == 0 ? 0. : mains;
- return vec4(d,power,id.y==3.?52.:42.);
-}
-
-vec3 stone_surface(vec2 p, vec3 ink, float material_id, vec2 dx, vec2 dy, vec4 bay) {
+vec3 stone_surface(vec2 p, vec3 ink, float material_id, vec2 dx, vec2 dy) {
  bool bricks = material_id == 1.;
  bool trim = material_id == 10.;
  bool side = p.x>corner;
@@ -64,7 +52,7 @@ vec3 stone_surface(vec2 p, vec3 ink, float material_id, vec2 dx, vec2 dy, vec4 b
  }
  if (side) {
   // Low, raking blue light from the cross street. The higher cornice
-  // shields the top of each storey. A broad cast shadow cuts the bays.
+  // shields the top of each storey. A broad cast shadow cuts the brick.
   float height = mod(p.y,142.);
   float skyline = smoothstep(42.,85.,p.y-.74*(p.x-corner));
   float low = smoothstep(365.,668.,p.y);
@@ -73,15 +61,6 @@ vec3 stone_surface(vec2 p, vec3 ink, float material_id, vec2 dx, vec2 dy, vec4 b
   vec3 reflected = vec3(.048,.081,.183)*(.26+.74*skyline)*(1.-.68*low);
   ink += reflected*(.33+.55*value+grit*.24);
   ink *= (.69+.31*occlusion)*(.86+.14*skyline);
-  // Light leaks from the warm edge of a closed bay onto its reveal,
-  // neighboring brick ends and projecting sill. Cut off by the header.
-  vec2 to_glass = vec2(abs(bay.x)-29.,bay.y-bay.w*.49);
-  float along = 1.-smoothstep(8.,bay.w*.96,abs(to_glass.y));
-  float cheek = (1.-smoothstep(1.,26.,abs(to_glass.x)))*along;
-  float sill = (1.-smoothstep(24.,44.,abs(bay.x))) *
-               (1.-smoothstep(.4,10.,abs(bay.y-bay.w)));
-  float face = bricks ? 1.-.74*n.x*sign(bay.x) : .35+.68*value;
-  ink += TUNGSTEN*(.275*cheek+.29*sill)*face*bay.z;
   ink += vec3(.055,.047,.138)*low*(.32+.68*value);
  }
  return ink;

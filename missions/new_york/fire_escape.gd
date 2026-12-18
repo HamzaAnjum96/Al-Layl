@@ -1,8 +1,12 @@
 extends "res://src/batch/plane.gd"
-## The recessed stairs, stationary guide and sliding ladder share one set
-## of pressed-steel profiles. Test the same triangles sent to the canvas.
+## Project once in the hotel's side elevation. The same steel triangles
+## handle drawing, picking and the attachment of dents to the moving slide.
 const P = preload("res://missions/new_york/projection.gd")
-const SLIDE_X := Vector2(-27., -6.)
+const SLIDE_X := Vector2(1100., 1164.)
+const NOSE := 26.
+const GUIDE := 15.
+const GUIDE_X := Vector2(1080., 1184.)
+const FACE := 19.
 const SLIDE_TOP := 443.
 const SLIDE_ROWS := 12
 const SOLE := SLIDE_TOP + SLIDE_ROWS * 10. + 5.
@@ -11,9 +15,12 @@ const TRAVEL := 100.
 const STOP := .61
 const INK := "06091e"
 const DIRS := [-1., 1.]
+var alley_lit := true
 var released := false
+var drop := 0.
 var elapsed := 0.
 var _iron := ShaderMaterial.new()
+var _doors := Section.new()
 var _frame := Section.new()
 var _slide := Section.new()
 var _spray := preload("res://src/ink.gd").new()
@@ -52,22 +59,34 @@ class Section:
 func _ready() -> void:
 	_iron.shader = preload("res://missions/new_york/fire_escape.gdshader")
 	material = _iron
-	for row in 3:
-		var y := 133. + 142. * row
-		if row < 2:
-			_flight(y)
-		_landing(y)
-	_ladder(-32., -1., 418., 12)
-	for y in [453., 502., 539.]:
-		l(INK, [-34, y, 1, y], 5.)
-		l("515577", [-34, y - 2, 1, y - 2], 1.15)
-		for x in [-31., -1.]:
-			_bolt(x, y)
+	_door(953., 133.)
+	_door(1054., 275.)
+	_door(953., 417.)
+	_freeze(_doors)
+	_landing(1050., 1205., 275.)
+	_flight(1004., 1144., 133.)
+	_flight(1144., 1004., 275.)
+	_landing(948., 1018., 133.)
+	_landing(948., 1205., 417.)
+	_ladder(GUIDE_X.x, GUIDE_X.y, 421., GUIDE)
+	for y in [438., 488., 528.]:
+		_beam(_at(1078, y, GUIDE), _at(1186, y, GUIDE), 3.9)
+		for x in [GUIDE_X.x, GUIDE_X.y]:
+			_bolt(_at(x, y, GUIDE))
+	# Two steel shoes on the stationary guide catch the inner rails at full extension.
+	for i in 2:
+		var upper := _at(GUIDE_X[i], 538., GUIDE)
+		var lower := _at(SLIDE_X[i], SLIDE_TOP + TRAVEL + 6., FACE)
+		_beam(upper, lower, 4.12, "746178")
+		_bolt(upper)
+		box("110d24", lower.x - 2.65, lower.y - 4.5, 5.3, 8.)
+		box("926e62", lower.x - 2.65, lower.y - 4.5, 5.3, .78)
 	_freeze(_frame)
-	_ladder(SLIDE_X.x, SLIDE_X.y, SLIDE_TOP, SLIDE_ROWS)
+	_ladder(SLIDE_X.x, SLIDE_X.y, SLIDE_TOP, FACE)
 	for x in [SLIDE_X.x, SLIDE_X.y]:
-		box("0c0b20", x - 3, SOLE - 7., 6., 7.)
-		box("976357", x - 3, SOLE - 7., 6., 1.5)
+		var shoe := _at(x, SOLE, FACE)
+		box("0c0b20", shoe.x - 2.1, shoe.y - 5., 4.2, 5.)
+		box("976357", shoe.x - 2.1, shoe.y - 5., 4.2, 1.)
 	_freeze(_slide)
 	add_child(_spray)
 	_spray.draw.connect(_water)
@@ -90,8 +109,8 @@ func _freeze(steel: Section) -> void:
 func reset() -> void:
 	released = false
 	elapsed = 0.
-	_slide.position = Vector2.ZERO
-	for layer in [_frame, _slide]:
+	_move_slide(0.)
+	for layer in [_frame, _slide, _doors]:
 		layer.marks.clear()
 		layer.queue_redraw()
 	_spray.queue_redraw()
@@ -99,14 +118,14 @@ func reset() -> void:
 
 func strike(at: Vector2) -> String:
 	var q := transform.affine_inverse() * at
-	if q.x < -76. or q.x > 61. or q.y < 86. or q.y > 671.:
+	if q.x < 1298. or q.x > 1408. or q.y < 152. or q.y > 744.:
 		return ""
 	# Every connected piece of steel can shake the ladder loose.
 	# Air between the slats passes the shot to the next plane.
-	for layer in [_slide, _frame]:
-		var local: Vector2 = q - layer.position
+	for layer in [_slide, _frame, _doors]:
+		var local: Vector2 = layer.transform.affine_inverse() * q
 		if layer.contains(local):
-			released = true
+			released = released or layer != _doors
 			layer.marks.append(local)
 			layer.queue_redraw()
 			return "metal"
@@ -126,23 +145,44 @@ func advance(dt: float) -> bool:
 	# small bounce settles back into the guide without a second bang.
 	var fall := _fall(elapsed)
 	var bounce := clampf((elapsed - STOP) / .17, 0., 1.)
-	_slide.position.y = TRAVEL * fall * fall - 12. * bounce * (1. - bounce)
+	_move_slide(TRAVEL * fall * fall - 12. * bounce * (1. - bounce))
 	_spray.queue_redraw()
 	return before < STOP and elapsed >= STOP
 
 
-func present(t: float, drift: Vector2, hotel, flash: float, train: Rect2) -> void:
-	var base := P.RIVER + P.LENS * drift * (P.PIVOT - .18)
-	transform = Transform2D(P.p(1, 0) - P.RIVER, P.p(0, 1) - P.RIVER, base)
-	_iron.set_shader_parameter("time_s", t)
-	_iron.set_shader_parameter("drop", _slide.position.y)
-	_iron.set_shader_parameter(
-		"windows", PackedColorArray([hotel.spills[0], hotel.spills[6], hotel.spills[12]])
+func _at(x: float, y: float, outset := 0.) -> Vector2:
+	var h := P.SIDE * Vector3(x - P.WIDTH, y, 1.)
+	return V(h.x + outset, h.y) / h.z
+
+
+func _move_slide(distance: float) -> void:
+	# At a fixed distance from the wall, a vertical drop on the side
+	# projects as a shear. Both shoes meet the pavement on the same tick.
+	drop = distance
+	var a := _at(SLIDE_X.x, 0., FACE)
+	var b := _at(SLIDE_X.y, 0., FACE)
+	var near := _at(SLIDE_X.x, drop, FACE).y - a.y
+	var far := _at(SLIDE_X.y, drop, FACE).y - b.y
+	var slope := (far - near) / (b.x - a.x)
+	_slide.transform = Transform2D(V(1., slope), Vector2.DOWN, V(0., near - a.x * slope))
+
+
+func foot() -> Vector2:
+	return transform * _at((SLIDE_X.x + SLIDE_X.y) * .5, SOLE + TRAVEL, FACE)
+
+
+func present(t: float, drift: Vector2, _hotel, flash: float, train: Rect2) -> void:
+	# P.depth is linear in x along the alley. This keeps wall anchors
+	# flush with the brick and the stroke widths tied to the lens.
+	var shear := P.LENS * drift * P.SLOPES.y
+	transform = Transform2D(
+		Vector2.RIGHT + shear, Vector2.DOWN, drift * P.LENS * P.PIVOT - shear * P.CORNER.x
 	)
-	_iron.set_shader_parameter("sconce", float((hotel.dark_lamps() & 1) == 0))
+	_iron.set_shader_parameter("time_s", t)
+	_iron.set_shader_parameter("slide", Vector2(_slide.transform.x.y, _slide.position.y))
+	_iron.set_shader_parameter("alley_lit", float(alley_lit))
 	_iron.set_shader_parameter("flash", flash)
-	var distance := train.position.x - base.x
-	var lead := 1. - smoothstep(0., 197., absf(distance - 61.))
+	var lead := 1. - smoothstep(0., 190., absf(train.position.x - 1360.))
 	_iron.set_shader_parameter("beam", lead if train.has_area() else 0.)
 
 
@@ -164,99 +204,124 @@ func _water() -> void:
 		var dir := V(side * (8. + 3.2 * (i % 10)), -19. - 12. * (i % 7))
 		if not land:
 			var fall := _fall(shed)
-			pos.y = SLIDE_TOP + 6. + i * 10. + TRAVEL * fall * fall
+			pos.y = SLIDE_TOP + 7. + i * 10. + TRAVEL * fall * fall
 			dir.y += 2. * TRAVEL * fall / (STOP - DELAY)
 		pos += age * dir + V(0., 207. * age * age)
 		if pos.y > ground:
 			continue
-		var tint := Color("fce1a8" if side > 0 else "b7deff", 1. - smoothstep(.23, .52, age))
-		_spray.draw_line(pos, pos - (dir + V(0., 414. * age)) * .028, tint, .8, true)
-
-
-func l(c: Variant, a: Array, w := 1.5) -> void:
-	# Opaque edges only. Transparent antialiasing skirts would count
-	# as shootable metal when aiming through a gap between pickets.
-	for i in range(0, a.size() - 2, 2):
-		var start := V(a[i], a[i + 1])
-		var end := V(a[i + 2], a[i + 3])
-		var d := (end - start).orthogonal().normalized() * w * .5
-		_add_indices(PackedInt32Array([0, 1, 2, 2, 1, 3]))
-		_xy.append_array(PackedVector2Array([start - d, start + d, end - d, end + d]))
-		for j in 4:
-			_tints.append(paint(c))
-
-
-func _bolt(x: float, y: float) -> void:
-	box("18142b", x - 1.34, y - 1.4, 2.68, 2.8)
-	box("ad8792", x - 1.3, y - 1.34, 1.7, 1.03)
-
-
-func _flight(y: float) -> void:
-	# Open risers with a thin wet nosing, far stringer behind the steps.
-	for dx in [-14., 14.]:
-		l(INK, [-30 + dx, y + 142, 43 + dx, y], 5.8)
-		l("454b72", [-32 + dx, y + 141, 41 + dx, y], 1.12)
-		l(INK, [-30 + dx, y + 117, 43 + dx, y - 25], 2.72)
-		l("655e8a", [-31 + dx, y + 116, 42 + dx, y - 26], .85)
-	for j in 15:
-		var x := 43. - j * 73. / 15.
-		var h := y + 142. * j / 15.
-		g("262647", "09091c", [x - 17, h, x + 14, h - 1, x + 18, h + 3, x - 13, h + 4])
-		box(INK, x - 14, h + 3, 32, 2.27)
-		l("726482", [x - 14, h + 3, x + 18, h + 2], 1.27)
-		l("262049", [x - 15, h + 3, x - 18, h], 2.5)
-		if j % 3 == 0:
-			for d in DIRS:
-				box(INK, x + d * 14 - 1, h - 25, 2.4, 28)
-				_bolt(x + d * 14, h + 1)
-		_bolt(x - 15, h + 1)
-
-
-func _landing(y: float) -> void:
-	# Triangulated brackets under each landing and two depths of rail.
-	l(INK, [-60, y + 2, -6, y + 31, 36, y + 5], 4.)
-	l("484266", [-53, y + 4, -5, y + 29, 30, y + 6], .99)
-	l(INK, [-7, y + 8, -7, y + 30], 3.2)
-	p("100b21", [-18, y + 20, 4, y + 21, -6, y + 33])
-	_bolt(-7, y + 25)
-	l(INK, [-68, y, -68, y - 32, -46, y - 37, 56, y - 36, 56, y], 3.)
-	l("645373", [-68, y - 34, -46, y - 38, 56, y - 37], .84)
-	for i in 15:
-		var x := -67. + (8.7 * i)
-		var q := (-44. - x) / 24. if i < 3 else (x + 44.) / 100.
-		var top := y - 27. - 5. * q
-		box(INK, x - 1, top, 2.36, y + 4. - top)
-		box("465581", x - 1, top, .62, 20.)
-		if i % 4 == 2:
-			box(INK, x - 2.2, top - 2, 4.8, 33.)
-			box("34354b", x - 1.6, top - 2, 1., 29.)
-			for at in [top + 4., top + 22.]:
-				box("150d24", x - 3, at, 6., 4.)
-				box("9c7679", x - 3, at, 6., 1.07)
-	p("08071e", [-70, y, -29, y - 4, 58, y, 48, y + 8, -47, y + 10, -70, y + 5])
-	g("232145", "0c0e22", [-46, y + 2, 56, y - 1, 56, y + 6, -46, y + 10])
-	for i in 13:
-		_bolt(-64 + i * 9.65, y + 3)
-	for h in [y, y - 27., y - 7.]:
-		l(INK, [-69, h - 4, -45, h + 1, 56, h - 3], 3.4)
-		l("81749b", [-69, h - 6, -45, h - .6, 56, h - 4.7], 1.32)
-	l(INK, [-68, y - 32, -68, y, -46, y + 6, -46, y - 28], 3.4)
-	l("767599", [-70, y - 32, -70, y], .97)
-
-
-func _ladder(a: float, b: float, top: float, n: int) -> void:
-	for x in [a, b]:
-		g(
-			"1a1a32",
-			"05081b",
-			[x - 2, top, x + 2, top, x + 2, top + 10 * n + 2, x - 2, top + 10 * n + 2],
-			0
+		var tint := Color(
+			"fce1a8" if side > 0 and alley_lit else "b7deff", 1. - smoothstep(.23, .52, age)
 		)
-		box("505478", x - 2, top, 1., 10 * n)
-		box("34233b", x + .69, top, 1.34, 10 * n)
-	for j in n:
-		var y := top + j * 10. + 6.
-		box(INK, a, y, b - a, 3.14)
-		box("595471", a, y, b - a, 1.12)
-		_bolt(a, y + 1)
-		_bolt(b, y + 1)
+		var end := pos - (dir + V(0., 414. * age)) * .032
+		_spray.draw_line(_at(pos.x, pos.y, FACE), _at(end.x, end.y, FACE), tint, .78, true)
+
+
+# Opaque steel only. Antialiasing skirts must not plug the gaps.
+func _bar(c: String, a: Vector2, b: Vector2, w: float) -> void:
+	var d := (b - a).orthogonal().normalized() * w * .5
+	_add_indices(PackedInt32Array([0, 1, 2, 2, 1, 3]))
+	_xy.append_array(PackedVector2Array([a - d, a + d, b - d, b + d]))
+	var tint := paint(c)
+	for j in 4:
+		_tints.append(tint)
+
+
+func _beam(a: Vector2, b: Vector2, w: float, rim := "6c718e") -> void:
+	var d := (b - a).orthogonal().normalized()
+	if d.y > 0. or (d.y == 0. and d.x > 0.):
+		d = -d
+	d *= w * .32
+	_bar(INK, a, b, w)
+	_bar(rim, a + d, b + d, w * .19)
+
+
+func _bolt(q: Vector2) -> void:
+	box("151431", q.x - 1., q.y - 1., 2., 2.)
+	box("a79b9f", q.x - .9, q.y - 1., 1.2, .8)
+
+
+func _panel(x: float, y: float, w: float, h: float, top: String, bottom: String) -> void:
+	var quad := PackedVector2Array([_at(x, y), _at(x + w, y), _at(x + w, y + h), _at(x, y + h)])
+	shade_shape(quad, PackedColorArray([Color(top), Color(top), Color(bottom), Color(bottom)]))
+
+
+func _door(x: float, y: float) -> void:
+	# Recess, folded frame, two pressed panels, strap hinges and a lever.
+	_panel(x, y - 75., 54., 75., INK, "111128")
+	_panel(x + 4., y - 70., 46., 70., "252448", "43435c")
+	_panel(x + 8., y - 65., 37., 30., "11132c", "283256")
+	_panel(x + 8., y - 29., 37., 24., "26243d", "393653")
+	_beam(_at(x, y - 75.), _at(x + 54., y - 75.), 3.3, "676283")
+	_bar("534e69", _at(x + 4., y - 70.), _at(x + 4., y), .95)
+	_bar("16112b", _at(x + 6., y - 68.), _at(x + 47., y - 68.), 1.4)
+	_bar("5a5274", _at(x + 45., y - 65.), _at(x + 45., y - 35.), .64)
+	for h in [y - 58., y - 13.]:
+		_panel(x + 47., h, 6., 8., "777087", "181834")
+		_panel(x + 47., h + 2., 6., 1.6, "9c8e87", "524958")
+	for u in [y - 35., y - 5.]:
+		_bar("5a5c76", _at(x + 8., u), _at(x + 45., u), .7)
+	_panel(x + 7., y - 36., 7., 10., INK, "282036")
+	_panel(x + 9., y - 36., 4., 7., "dca363", "644043")
+	_bar("271624", _at(x + 11., y - 31.), _at(x + 22., y - 31.), 2.2)
+	_bar("cca275", _at(x + 11., y - 32.), _at(x + 22., y - 32.), 1.05)
+
+
+func _flight(a: float, b: float, y: float) -> void:
+	var run := b - a
+	var start := _at(a, y, 7.)
+	var end := _at(b, y + 142., 7.)
+	_beam(start, end, 3.7, "353856")
+	# Treads bridge the two stringers. Give every step a wet nosing.
+	for j in range(1, 15):
+		var x := a + j * run / 15.
+		var h := y + j * 142. / 15.
+		_beam(_at(x, h, 7.), _at(x, h, NOSE), 3.15, "787490")
+	_beam(_at(a, y, NOSE), _at(b, y + 142., NOSE), 4.8)
+	for j in 6:
+		var x := a + j * run / 5.
+		var h := y + j * 142. / 5.
+		var base := _at(x, h, NOSE)
+		_beam(base, _at(x, h - 32., NOSE), 1.85)
+		_bolt(base)
+	_beam(_at(a, y - 32., NOSE), _at(b, y + 110., NOSE), 2.65, "8587ad")
+
+
+func _landing(a: float, b: float, y: float) -> void:
+	# Cantilevered platform and knee braces under the grating.
+	for x in [a, b]:
+		_beam(_at(x, y + 29.), _at(x, y + 3., NOSE), 3.1, "4d5169")
+		_beam(_at(x, y + 29.), _at(x, y), 2.6, "424055")
+		_beam(_at(x, y), _at(x, y, NOSE), 5.8)
+		_beam(_at(x, y - 32.), _at(x, y - 32., NOSE), 2.6)
+		for d in [0., 13., NOSE]:
+			_beam(_at(x, y, d), _at(x, y - 32., d), 1.85)
+	# The underside is open mesh rather than a solid slab.
+	var count := ceili((b - a) / 22.)
+	for j in range(1, count):
+		var x := lerpf(a, b, float(j) / count)
+		_bar("09091f", _at(x, y), _at(x, y, NOSE), 1.44)
+	_beam(_at(a, y), _at(b, y), 4.)
+	_beam(_at(a, y, NOSE), _at(b, y, NOSE), 5.7)
+	for j in count + 1:
+		var x := lerpf(a, b, float(j) / count)
+		var post := _at(x, y, NOSE)
+		_beam(post, _at(x, y - 32., NOSE), 2.64 if j % 4 == 0 else 1.47)
+		_bolt(post)
+		if j % 4 == 0:
+			var collar := _at(x, y - 27., NOSE)
+			box("191632", collar.x - 1.7, collar.y, 3.4, 3.)
+			box("85727f", collar.x - 1.7, collar.y, 3.4, .65)
+	_beam(_at(a, y - 32., NOSE), _at(b, y - 32., NOSE), 2.72, "9193b4")
+
+
+func _ladder(a: float, b: float, top: float, depth: float) -> void:
+	for x in [a, b]:
+		_beam(_at(x, top, depth), _at(x, top + 122., depth), 2.88)
+	for j in SLIDE_ROWS:
+		var y := top + j * 10. + 7.
+		if depth == GUIDE:
+			_beam(_at(a, y, depth), _at(b, y, depth), 2.03, "42445b")
+		else:
+			_beam(_at(a, y, depth), _at(b, y, depth), 2.45, "797587")
+			_bolt(_at(a, y, depth))
+			_bolt(_at(b, y, depth))

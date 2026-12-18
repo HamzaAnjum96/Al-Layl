@@ -8,6 +8,8 @@ uniform float hand;
 uniform float lightning;
 uniform float clock;
 uniform float mains = 1.;
+uniform float exit_light = 1.;
+uniform vec2 exit_bulb;
 uniform vec2 rotor;
 // Front axle, tail, headlamp circuit, service alley light.
 uniform vec4 express;
@@ -28,7 +30,7 @@ void vertex(){
  // already use world positions and only take the lateral camera offset.
  inked=step(1.5,UV.x);
  float part = floor((UV.y+64.)/1024.);
- masonry = (part == 1. || part == 10. || part == 11.) ? part : 0.;
+ masonry = (part == 1. || part >= 10.) ? part : 0.;
  vec2 p = UV-vec2(160.,part*1024.);
  if(part >= 2. && part <= 5.) {
   // The revolving wings project from the centre post of the cylinder.
@@ -134,22 +136,6 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  float web = 70.-edge;
  float moon = 1.-smoothstep(76.,843.,p.x);
  float pier = 1.-smoothstep(14.,19.,web);
- // Project the escape onto the masonry, including the shadow of each
- // railing upright. The steps stop at the landing on the lowest floor.
- float shadow = 0.;
- if (p.x<186. && p.y>8.) {
-  float bend = 2.1*pier;
-  vec2 iron=vec2(p.x+12.-(449.-p.y)*.078-bend,p.y+9.-p.x*.19-bend);
-  float run=mod(iron.y,142.);
-  float reach=1.-smoothstep(112.,149.,iron.x);
-  float step_x=iron.x+run*.512;
-  float bar=1.-smoothstep(1.6,3.6,abs(mod(iron.x,9.)-4.5));
-  float fence=smoothstep(99.,103.,run)*(1.-smoothstep(126.,134.,run));
-  float deck=smoothstep(125.,130.,run)*(1.-smoothstep(137.,141.,run));
-  float stair=(1.-smoothstep(16.,20.,abs(step_x-96.)))*
-              (1.-smoothstep(2.6,4.5,abs(mod(run,9.5)-5.)));
-  shadow = reach*max(deck, max(.53*fence*bar,.83*stair));
- }
  // A wide diagonal of moonlight crosses several bays. As clouds
  // pass, its boundary travels over the projecting piers first.
  float air=sin(clock*.264+.006*p.x)*22.+sin(clock*.56-.006*p.y)*9.;
@@ -158,7 +144,7 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  float beam_band=smoothstep(143.,158.,raked)*(1.-smoothstep(299.,313.,raked));
  float break_up=smoothstep(214.,218.,raked)*(1.-smoothstep(233.,238.,raked));
  beam_band*=1.-.83*break_up;
- float veil=(1.-smoothstep(350.,845.,p.x))*beam_band*(1.-shadow);
+ float veil=(1.-smoothstep(350.,845.,p.x))*beam_band;
  veil*=1.-.89*pier*smoothstep(42.,71.,h);
  ink *= mix(vec3(.81,.84,.93),vec3(.95,1.07,1.24),veil);
  ink += vec3(.045,.104,.179)*veil*(.16+1.31*value+.35*sunken);
@@ -168,7 +154,7 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  float ledge = (1.-smoothstep(5.,26.,h))*(.29+.71*(1.-pier));
  float jamb = smoothstep(46.,49.,bay)*(1.-smoothstep(53.,62.,bay));
  float pocket = (1.-smoothstep(38.,48.,edge))*smoothstep(24.,30.,h)*(1.-smoothstep(38.,53.,h));
- float cast = max(pocket*.68,max(.53*ledge,.72*shadow));
+ float cast = max(pocket*.68,.53*ledge);
  ink *= 1.-vec3(.74,.71,.54)*cast;
  ink *= mix(vec3(1.),vec3(.56,.66,.91),cross_street);
  ink *= 1.-.48*jamb*smoothstep(40.,66.,h);
@@ -263,6 +249,49 @@ vec3 vestibule(vec2 p, vec3 ink) {
  ink += vec3(.026,.038,.09)*wall*(.72+floor_light);
  return ink;
 }
+// The alley lamp projects the two flights upward and toward the corner.
+// Recover the stair coordinates before cutting the treads out of the light.
+float escape_shadow(vec2 p) {
+ vec2 q=vec2(p.x+50.-p.y*.04,(p.y+26.)/1.045);
+ float rise=abs(q.y-275.);
+ float flight=1144.-rise*(140./142.);
+ float width=abs(q.x-flight);
+ float tread=abs(mod(q.y-133.+71./15.,142./15.)-71./15.);
+ float rail=abs(q.x-1144.+abs(q.y-243.)*(140./142.));
+ float slope=(1.-smoothstep(141.,145.,rise))*(1.-smoothstep(8.,16.,width));
+ float iron=(1.-smoothstep(2.,5.,rail))*(1.-smoothstep(136.,147.,abs(q.y-243.)));
+ float edge=abs(mod(q.y+80.,142.)-71.);
+ float end=q.y<204.?1.-smoothstep(1016.,1021.,q.x):q.y<346.?smoothstep(1048.,1052.,q.x):1.;
+ float landing=(1.-smoothstep(3.,9.,edge))*end;
+ float deck=landing*smoothstep(943.,950.,q.x)*(1.-smoothstep(1204.,1212.,q.x));
+ return max(deck,max(.73*iron,slope*(1.-.59*smoothstep(1.9,4.8,tread))));
+}
+
+vec3 alley_light(vec2 p, vec3 ink) {
+ // A soft, amber rake over blue stone, occluded by the projected ironwork.
+ if(express.w>.0){
+  float blocked=p.y<431.?escape_shadow(p):0.;
+  vec2 d=(p-vec2(1120.,536.))/vec2(244.,413.);
+  float pool=max(0.,1.-dot(d,d)*.62);
+  float light=(.12+.88*pool*pool)*(1.-blocked);
+  ink+=vec3(.52,.235,.088)*light*(.135+ink.r);
+  ink*=1.-vec3(.54,.46,.28)*blocked;
+ }
+ // The local bulb grazes only the exit. No pass on the transformers.
+ if(exit_light>0. && p.y>415. && p.x<1094.) {
+  vec2 q=p-exit_bulb;
+  float cone=smoothstep(0.,24.,q.y)*(1.-smoothstep(35.,162.,q.y));
+  float drop=max(0.,q.y);
+  float edge=1.-smoothstep(22.+drop*.17,27.+drop*.31,abs(q.x));
+  float fall=1.-smoothstep(31.,59.,max(abs(q.x),-q.y));
+  vec2 d=q*vec2(.029,.038);
+  float pool=fall/(1.+dot(d,d));
+  float intensity=(.75*pool+.38*cone*edge)*(.2+ink.r);
+  ink+=vec3(1.,.419,.098)*intensity;
+ }
+ return ink;
+}
+
 void fragment(){
  vec3 c=COLOR.rgb;
  if(inked>.5){
@@ -270,9 +299,14 @@ void fragment(){
   float footprint = max(fwidth(p.x),fwidth(p.y));
   vec2 dx=dFdx(p);
   vec2 dy=dFdy(p);
-  if(masonry>.5) {
-   vec4 bay = p.x>corner ? side_bay(p) : vec4(0.);
-   c=stone_surface(p,c,masonry,dx,dy,bay);
+  if(masonry>11.5) {
+   // Old cream paint breaks where mortar has flaked beneath it.
+   vec2 uv=(p-vec2(corner,0.))*COURSE_SCALE;
+   vec4 clay_ink=textureGrad(clay,uv,dx*COURSE_SCALE,dy*COURSE_SCALE);
+   float polish=.62*clay_ink.a+.38*clay_ink.b;
+   COLOR.a*=.54*smoothstep(.21,.63,polish);
+  }else if(masonry>.5) {
+   c=stone_surface(p,c,masonry,dx,dy);
   }
   if(p.x>=0. && p.x<=900.) {
    if (p.y<434.) c=ashlar(p,c,footprint);
@@ -292,18 +326,14 @@ void fragment(){
    ribbon*=.62+.38*cos(lead*.143);
    c+=vec3(1.,.62,.27)*(beam*falloff*.65+ribbon*.136*falloff)*(.17+c.r*1.4);
   }
-  if(p.x>corner && avenue.y>443.) {
-   vec2 delta=(avenue-vec2(1455.,583.))/vec2(199.,182.);
-   float pool=max(0.,1.-dot(delta,delta));
-   c+=vec3(.55,.246,.052)*pool*pool*express.w*(.12+1.28*c.r);
-  }
+  if(p.x>corner) c=alley_light(p,c);
   // A wash of cool air over the river end of the facade.
   float mist=1.-smoothstep(0.,320.,p.x);
   c+=vec3(.055,.078,.17)*mist*.63;
   // Gloss on the upper courses catches the train of low clouds.
   float rooftop=1.-smoothstep(2.,390.,p.y+p.x*.12);
   c+=vec3(.034,.054,.128)*rooftop*(.2+1.8*c.r);
-  // Wrought iron outside the western rooms sinks into the bridge shadow.
+  // The river corner sinks into the shadow of the bridge.
   float shadow=1.-smoothstep(80.,97.,p.x+.39*p.y);
   c*=1.-vec3(.43,.32,.16)*shadow;
   // A reflected band sweeps slowly across the curved doors.

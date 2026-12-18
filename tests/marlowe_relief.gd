@@ -1,5 +1,5 @@
 extends SceneTree
-## Side wall material test. Run in a rendered 1600×900 viewport.
+## Side wall material and road registration tests. Run in a rendered 1600×900 viewport.
 const P = preload("res://missions/new_york/projection.gd")
 const Hotel = preload("res://missions/new_york/hotel.gd")
 var wall := Hotel.new()
@@ -43,6 +43,8 @@ func run() -> void:
 			failed = true
 	wall.queue_free()
 	await process_frame
+	await road_motion()
+	await process_frame
 	quit(int(failed))
 
 
@@ -74,3 +76,35 @@ func sample_at(frame: Image, at: Vector2) -> float:
 	base.y += 1
 	var b := frame.get_pixelv(base).lerp(frame.get_pixelv(base + Vector2i.RIGHT), f.x)
 	return a.lerp(b, f.y).get_luminance()
+
+
+func road_motion() -> void:
+	# Move the camera by exactly ten pixels on the tyre plane. Keep time
+	# fixed and shut off the lamps so the reflected hotel cannot mask slip.
+	var road := preload("res://missions/new_york/street_avenue.gd").new()
+	root.add_child(road)
+	road.light(0., 0., 15)
+	var drift := Vector2(5. / (P.LENS.x * absf(P.ROAD_DEPTH)), 0.)
+	for zoom: int in [1, 4]:
+		road.scale = Vector2.ONE * zoom
+		road.position = Vector2(800., 450.) - road.STEAM * zoom
+		road.present(5.1, 0., -drift)
+		await RenderingServer.frame_post_draw
+		var a := root.get_texture().get_image()
+		road.present(5.1, 0., drift)
+		await RenderingServer.frame_post_draw
+		var b := root.get_texture().get_image()
+		for area in [Rect2i(-30, -6, 60, 12), Rect2i(46, 22, 130, 31)]:
+			var score := Vector2.ZERO
+			for y in range(area.position.y, area.end.y):
+				for x in range(area.position.x, area.end.x):
+					var at := Vector2i(800, 450) + Vector2i(x, y) * zoom
+					var luma := a.get_pixelv(at).get_luminance()
+					var aligned := at - Vector2i(10 * zoom, 0)
+					score.x += absf(luma - b.get_pixelv(aligned).get_luminance())
+					score.y += absf(luma - b.get_pixelv(at).get_luminance())
+			print("Road ", zoom, "× ", area.position, " aligned / fixed error ", score)
+			if score.y < .5 or score.x > .5 * score.y:
+				push_error("Road slipped at %s at %d×" % [area.position, zoom])
+				failed = true
+	road.queue_free()

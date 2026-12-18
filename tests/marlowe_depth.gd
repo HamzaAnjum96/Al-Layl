@@ -44,10 +44,16 @@ func _elevations() -> void:
 	suite.check(absf(P.depth(P.p(0, 450)) + .2) < .01, "River end depth")
 	suite.check(absf(P.depth(P.p(900, 450)) + .2) < .01, "Corner depth")
 	suite.check(absf(P.depth(P.p(1222, 450)) - .05) < .01, "Return depth")
-	suite.check(
-		absf(P.depth(Vector2(900, 752)) - P.depth(Vector2(900, 824)) - 1.) < .01,
-		"Ground gains one depth unit per 72 px"
-	)
+	# Neither the alley slope nor an unconstrained foreground ramp should
+	# make a foot, wheel or the near edge of the road slip during a pan.
+	for x in [0., P.RIVER.x, 900., P.CORNER.x, 1332., P.END.x, 1650.]:
+		for y in [P.WALK_BACK, P.WALK_EDGE, P.TYRE_LINE, 862., 900.]:
+			var at := Vector2(x, y)
+			var depth := -.22 if y <= P.WALK_EDGE else -.74
+			suite.check(is_equal_approx(P.depth(at), depth), "Street contact at %s" % at)
+			for d in [Vector2.ONE, -Vector2.ONE]:
+				var back := P.unproject(P.project(at, d), d)
+				suite.check(back.distance_to(at) < .001, "Pick through kerb at %s" % at)
 	for row in P.FLOORS:
 		var origin := P.point(P.opening(row * P.COLUMNS))
 		for col in P.COLUMNS:
@@ -126,6 +132,10 @@ func _street() -> void:
 		suite.check(P.unproject(projected, d).distance_to(rest) < .01, "Invert depth %s" % rest)
 	var expected := Vector2(173, 813) - d * Vector2(5.2, 1.5)
 	suite.check(taxi.position.distance_to(expected) < .1, "Cab depth %s" % d)
+	for axle in taxi.WHEELS:
+		var base := Vector2(axle, 0.)
+		var patch: Vector2 = street.ground(taxi.PARKED + base)
+		suite.check(patch.distance_to(taxi.transform * base) < .01, "Tyre on road at %s" % d)
 	var vent: Vector2 = street._plume.position
 	suite.check(vent.distance_to(P.project(street.STEAM, d)) < .01, "Grate depth %s" % d)
 	if d.x != 0.:
@@ -139,6 +149,9 @@ func _street() -> void:
 		"Hit tail lamp %s" % d
 	)
 	var walk = stage.sidewalk
+	for walker in walk.people:
+		var patch: Vector2 = street.ground(walker.anchor)
+		suite.check(patch.distance_to(walk.transform * walker.anchor) < .01, "Feet on paving %s" % d)
 	var chest: Vector2 = walk.transform * walk.chest(2)
 	suite.check(walk.position.distance_to(d * P.LENS * -.22) < .08, "Sidewalk depth %s" % d)
 	suite.check(stage._trigger(chest) == "body" and walk.down(2), "Hit pedestrian %s" % d)
@@ -168,24 +181,20 @@ func _impacts() -> void:
 			var at := P.project(edge, stage.drift)
 			suite.check(stage._trigger(at) == "neon", "Lit pier at %s" % at)
 			suite.check(stage._trigger(at) == "metal", "Burnt pier at %s" % at)
-	for pane in 12:
-		var glass: Rect2 = stage.hotel.side_glass(pane)
-		var edge := P.point(glass.get_center().lerp(glass.end, .995))
-		if pane == 6:
-			# Check the rail crossing independently of the clear glass above it.
-			var rail: Vector2 = stage.street.viaduct.position + Vector2(edge.x, 499.)
-			suite.check(stage._trigger(rail) == "metal", "Steel over return")
-		if pane in [10, 11]:
-			var contact: Vector2 = P.project(edge, stage.drift)
-			var grid = stage.service
-			suite.check(
-				grid.lookup(grid.transform.affine_inverse() * contact) == pane - 10,
-				"Alley tanks cover the bottom of each rear sash"
-			)
-		if pane in [6, 10, 11]:
-			edge = P.point(glass.get_center().lerp(Vector2(glass.end.x, glass.position.y), .995))
-		var hit: String = stage._trigger(P.project(edge, stage.drift))
-		suite.check(hit == "glass", "Return glass %s at %s" % [pane, stage.drift])
+	var rail: Vector2 = stage.street.viaduct.position + Vector2(1324., 499.)
+	suite.check(stage._trigger(rail) == "metal", "Steel over return")
+	var wall = stage.hotel
+	var door := P.project(P.point(wall.EXIT_DOOR.get_center()), stage.drift)
+	suite.check(stage._trigger(door) == "metal" and wall.exit_marks.size() == 1, "Steel exit")
+	if not wall.exit_marks.is_empty():
+		var dent := P.project(P.point(wall.exit_marks[-1]), stage.drift)
+		suite.check(dent.distance_to(door) < .01, "Exit dent under reticle")
+	var grille := P.project(P.point(wall.VENT), stage.drift)
+	suite.check(stage.exhaust.position.distance_to(grille) < .01, "Steam at kitchen vent")
+	suite.check(stage._trigger(grille) == "metal", "Kitchen grille %s" % stage.drift)
+	var bulb := P.project(P.point(wall.EXIT_BULB), stage.drift)
+	suite.check(stage._trigger(bulb) == "lamp" and not wall.exit_lit(), "Exit bulb")
+	suite.check(stage._trigger(bulb) == "metal", "Empty wire cage")
 	for entry in [[0, "fixture", "lamp"], [0, "poster", "wood"], [6, "cage", "metal"]]:
 		var room = stage.rooms[entry[0]]
 		var radius: float = {"fixture": 6.6, "poster": 9.8, "cage": 10.8}[entry[1]]

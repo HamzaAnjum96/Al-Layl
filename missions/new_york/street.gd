@@ -13,7 +13,7 @@ const INTERVAL := 26.
 const SPEED := 768.
 # The elevated track crosses the middle lane between the hotel and cab.
 # Enter the extended view early while keeping the original crossing time.
-const TRACK_DEPTH := -.48
+const TRACK_DEPTH := P.TRACK_DEPTH
 const LEAD := (Avenue.EAST - 1600. + 220.) / SPEED
 const CAR := 440.
 const CARS := 6
