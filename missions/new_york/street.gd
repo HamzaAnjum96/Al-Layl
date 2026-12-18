@@ -11,10 +11,11 @@ const PLUME := preload("res://missions/new_york/street_steam.gdshader")
 const START := 14.
 const INTERVAL := 26.
 const SPEED := 768.
+const ENTRY := 1600.
 # The elevated track crosses the middle lane between the hotel and cab.
 # Enter the extended view early while keeping the original crossing time.
 const TRACK_DEPTH := P.TRACK_DEPTH
-const LEAD := (Avenue.EAST - 1600. + 220.) / SPEED
+const LEAD := (Avenue.EAST - ENTRY + 220.) / SPEED
 const CAR := 440.
 const CARS := 6
 const LENGTH := CARS * CAR
@@ -131,6 +132,12 @@ func unproject(at: Vector2) -> Vector2:
 	return P.unproject(at, _drift)
 
 
+# A bird on the river side of the track hears the first train before
+# its headlamp reaches the signal. Later trains find the perch empty.
+func first_arrival(x: float) -> float:
+	return START + (ENTRY - x) / SPEED
+
+
 func train_rect() -> Rect2:
 	return _pass
 
@@ -178,7 +185,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_drift = drift
 	var phase := fposmod(t - START + LEAD, INTERVAL) - LEAD
 	var offset := drift * P.LENS * TRACK_DEPTH
-	var nose := 1600. - SPEED * phase + offset.x
+	var nose := ENTRY - SPEED * phase + offset.x
 	var rolling := nose + LENGTH > Avenue.WEST - 180. and t >= START - LEAD
 	rolling = rolling and (not viaduct.cut or t <= _admitted_until)
 	_pass = Rect2(nose, TOP + offset.y, LENGTH, HIGH) if rolling else Rect2()

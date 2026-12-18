@@ -32,9 +32,12 @@ var _city: Plate
 var _loess: Dust
 var _sparks: Dust
 var _clock := 0.
+const Shutters := preload("res://src/air/shutters.gd")
+var shutters: Shutters
 
 
 func _ready() -> void:
+	shutters = Shutters.new()
 	_sky = _sheet(Night)
 	_stars = _plate(Plate.STARS)
 	_ridges = _plate(Plate.RIDGES)
@@ -43,6 +46,24 @@ func _ready() -> void:
 	_district = _plate(Plate.TOWERS)
 	_loess = _air(Dust.WIND)
 	_city = _plate(Plate.ROOFS)
+	# Unlit arched openings from citadel._terraces, behind the bridge.
+	_city.add_child(shutters)
+	shutters.setup(
+		[
+			Vector2(314.85, 539.),
+			Vector2(342.85, 539.),
+			Vector2(489.85, 586.),
+			Vector2(631.85, 570.),
+			Vector2(645.85, 570.),
+			Vector2(759.85, 601.),
+			Vector2(849.85, 592.),
+			Vector2(929.85, 552.),
+			Vector2(943.85, 552.),
+			Vector2(1076.85, 549.),
+			Vector2(1118.85, 549.)
+		],
+		Vector2(5.4, 13.)
+	)
 	_plate(Plate.BRIDGE)
 	_sparks = _air(Dust.MOTES)
 	_sheet(Paper)
@@ -87,6 +108,7 @@ func _air(band: int) -> Dust:
 
 
 func begin_round() -> void:
+	shutters.reset()
 	_wind.fright = -1000.
 	_sparks.fright = -1000.
 	render_world(0., Vector2.ZERO)
@@ -95,8 +117,10 @@ func begin_round() -> void:
 func on_report(at: Vector2, _kind: String) -> void:
 	if _wind.fright < 0.:
 		_wind.fright = _clock
-	_sparks.fright = _clock
-	_sparks.origin = at
+	shutters.startle(_clock, at - _city.position)
+	if _clock - _sparks.fright >= 2.:
+		_sparks.fright = _clock
+		_sparks.origin = at
 
 
 func render_world(clock: float, drift: Vector2) -> void:
@@ -107,6 +131,7 @@ func render_world(clock: float, drift: Vector2) -> void:
 	_horizon.position = drift * Vector2(22., 8.)
 	_district.position = drift * Vector2(16., 6.)
 	_city.position = drift * Vector2(9., 3.)
+	shutters.present(clock)
 	_wind.position = _horizon.position
 	_loess.position = _district.position
 	for band in [_wind, _loess, _sparks]:

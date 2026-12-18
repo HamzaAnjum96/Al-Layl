@@ -8,6 +8,8 @@ const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const CUES := {
+	"hounds": preload("res://audio/hounds.ogg"),
+	"pigeons": preload("res://audio/pigeons.ogg"),
 	"ladder": preload("res://audio/ladder.ogg"),
 	"puncture": preload("res://audio/puncture.ogg"),
 	"rail": preload("res://audio/rail.ogg"),
@@ -52,6 +54,8 @@ const FIXED_PITCH := [
 	"win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring"
 ]
 const LEVELS := {
+	"hounds": -1.5,
+	"pigeons": 1.,
 	"puncture": 2.,
 	"rail": 2.,
 	"ring": 1.,
@@ -213,6 +217,8 @@ func _process(delta: float) -> void:
 
 func play(cue: String, pan := 0.) -> void:
 	if not _started or not CUES.has(cue):
+		return
+	if _ended and cue in ["hounds", "pigeons"]:
 		return
 	if cue == "shot":
 		_duck = 1.

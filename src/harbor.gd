@@ -49,6 +49,8 @@ const BOW := Ship.BOW
 @onready var birds: Node2D = $Gulls
 @onready var dhow: Ship = $Dhow
 @onready var sky:ShaderMaterial = $SkyAndWater.material
+const Shutters := preload("res://src/air/shutters.gd")
+var shutters: Shutters
 var clock := 0.
 var startled := -1000.
 var holes:PackedVector2Array:
@@ -63,8 +65,17 @@ var lantern_on:bool:
 	get:return dhow.lantern_on
 
 func _ready() -> void:
+	shutters = Shutters.new()
 	stream.draw.connect(_background)
 	birds.draw.connect(_gulls)
+	# These arches are part of the waterfront arcade, in front of the
+	# hill and behind the dhow. Keep the neighbouring lit stall untouched.
+	shore.add_child(shutters)
+	var arches := PackedVector2Array()
+	for i in [1, 3, 5]:
+		arches.append(Vector2(558. + i * 40., 443. - i * 40. * .084))
+	shutters.setup(arches, Vector2(23., 46.))
+	shutters.modulate = Color(.95, .85, .97, .78)
 	_preview()
 
 func _background() -> void:
@@ -101,6 +112,7 @@ func update_scene(time:float, drift:Vector2) -> void:
 	mist.position = drift*Vector2(21.,0.)
 	district.position = drift*Vector2(15.,0.)
 	shore.position = drift*Vector2(9.,0.)
+	shutters.present(time)
 	# Pitch around the waterline so the hull doesn't skate across its
 	# reflection. The rigging and both crew inherit this same transform.
 	var keel := Vector2(345.,534.)
@@ -115,11 +127,13 @@ func update_scene(time:float, drift:Vector2) -> void:
 	dhow.update_scene(time)
 	if startled < 0. or clock - startled < 3.:birds.queue_redraw()
 
-func alarm() -> void:
+func alarm(at: Vector2) -> void:
+	shutters.startle(clock, at - shore.position)
 	if startled < 0.:startled=clock
 	dhow.alarm()
 
 func reset() -> void:
+	shutters.reset()
 	startled = -1000.
 	sky.set_shader_parameter("deck_light",true)
 	dhow.reset()

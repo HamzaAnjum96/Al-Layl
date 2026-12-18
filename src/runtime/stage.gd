@@ -12,6 +12,10 @@ var _targets: Array[Node] = []
 var _systems: Array[Node] = []
 var _ambient: Array[Node] = []
 var _responses: Array[Node] = []
+# Optional offstage yard. The dog's answer travels on simulation time,
+# after the first report has cleared, and only once per round.
+var yard := Vector2.INF
+var _answer := INF
 
 
 func _ready() -> void:
@@ -28,6 +32,7 @@ func _ready() -> void:
 
 func start() -> void:
 	offset = 0.
+	_answer = INF
 	pending = false
 	clock = 0.
 	for child in get_children():
@@ -49,13 +54,24 @@ func shoot(at: Vector2) -> String:
 		if hit != "":
 			kind = hit
 			break
+	return report(at, kind)
+
+
+# Custom pickers also dispatch here, including the crossing's pot and
+# courier hits. Scenery only observes an already resolved shot.
+func report(at: Vector2, kind: String) -> String:
+	if _answer == INF and yard.is_finite():
+		_answer = clock + 1.13
 	for component in _responses:
 		component.on_report(at, kind)
 	return kind
 
 
 func advance(dt: float) -> void:
+	var before := clock
 	clock += dt
+	if before < _answer and clock >= _answer:
+		cue.emit("hounds", yard)
 	for system in _systems:
 		system.simulate(dt, clock + offset)
 

@@ -100,6 +100,7 @@ func _run() -> void:
 	await check_edge(skyline, 1)
 	await check_traffic(skyline)
 	check_tug(skyline)
+	await check_residents(skyline)
 	print(
 		(
 			"Skyline · %d windows · %d addresses · %d buildings · %d errors"
@@ -234,3 +235,54 @@ func check_tug(skyline: Skyline) -> void:
 			check(boat.position.x > rest.origin.x and boat._dead == 7, "Damage travels with tug")
 	skyline.reset()
 	check(boat._dead == 0 and boat._marks.is_empty(), "Tug restored on retry")
+
+
+func check_residents(skyline: Skyline) -> void:
+	# Compare identical weather and camera positions. Select the brightest
+	# response on the GPU so the test need not encode a specific apartment.
+	skyline.reset()
+	var drift := Vector2(.57, -.66)
+	var at := Vector2(870., 567.)
+	skyline.present(7., drift, 0.)
+	var base := await capture()
+	skyline.startle(5., at)
+	var awake := await capture()
+	var touched := 0
+	var brightest := Vector2i.ZERO
+	var peak := 0
+	for x in range(70, 390):
+		for y in range(430, 640):
+			var delta := awake.get_pixel(x, y).r8 - base.get_pixel(x, y).r8
+			if delta > 30:
+				touched += 1
+			if delta > peak:
+				peak = delta
+				brightest = Vector2i(x, y)
+	check(touched > 20 and peak > 80, "Several apartments answer the first shot")
+	for i in 4:
+		skyline.startle(5.1 + .07 * i, at)
+	var busy := await capture()
+	check(
+		busy.get_pixelv(brightest) == awake.get_pixelv(brightest),
+		"Subsequent reports preserve the first window's light"
+	)
+	skyline.reset()
+	var hit := Vector2(brightest) + Vector2(.5, .5)
+	check(skyline.strike(hit) == "glass", "The bright apartment uses its real glass")
+	var damaged := await capture()
+	skyline.startle(5., at)
+	var again := await capture()
+	check(
+		damaged.get_pixelv(brightest) == again.get_pixelv(brightest),
+		"A cracked dark pane stays out of the response"
+	)
+	skyline.present(11., drift, 0.)
+	var settled := await capture()
+	skyline.reset()
+	skyline.present(11., drift, 0.)
+	var bank := Rect2i(70, 430, 320, 210)
+	# Reapply the same crack on the quiet frame before comparing.
+	check(skyline.strike(hit) == "glass", "Same pane on replay")
+	var clear := await capture()
+	check(settled.get_region(bank).get_data() == clear.get_region(bank).get_data(), "City settles")
+	skyline.reset()

@@ -108,6 +108,8 @@ A new location can extend `src/runtime/stage.gd`. Direct children opt into the f
 | `simulate(dt, clock)` | Advance behavior and physics using the supplied simulation step. |
 | `render_world(clock, drift)` | Update time-based visual motion and depth. This can run multiple times per simulation step. |
 
+A custom shot picker that bypasses the default picker should return `report(point, kind)` once it has resolved the hit. The default `super(point)` already calls it. This keeps scenery listening on early returns such as the rooftop jars. Set the optional `yard` position for a distant reply to the first report. Use the stage clock for delays so pause holds them and retry clears them.
+
 Use `get_parent().publish("switch.open")` from a direct component to add a condition. See [the pennants](src/props/festoon.gd) for a self-contained example using the same links for drawing, picking and falling. Actors and props remain independent of the UI.
 
 For regression tests, instantiate the main scene, set `persistent = false`, add it to the tree, disable automatic processing and call `_process(1.0 / 60.0)` for each simulated frame. Check both intended and unintended shots. Use [the touch harness](tests/screen.gd) for magnification, simultaneous input and replay.

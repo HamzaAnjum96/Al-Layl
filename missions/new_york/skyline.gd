@@ -62,6 +62,9 @@ const P = preload("res://missions/new_york/projection.gd")
 const DISTANCES := [1.28, 1., .72, .57]
 const NO_CAR := -999999.
 const CAPACITY := 5
+const LISTEN_TIME := 4.8
+var _calls := PackedFloat32Array()
+var _reports := 0
 var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
@@ -83,6 +86,8 @@ var _dents := 0
 
 
 func _ready() -> void:
+	_calls.resize(CAPACITY)
+	_calls.fill(-LISTEN_TIME)
 	_breaks.resize(CAPACITY)
 	_sky = _make_art(Painter.SKY)
 	_clouds = _make_art(Painter.CLOUD)
@@ -230,7 +235,28 @@ func _publish() -> void:
 		layer.material.set_shader_parameter("fracture_count", mini(_broken, CAPACITY))
 
 
+# Five independent sets of residents, one per round in the magazine.
+# Pass only their start times. The facade shader already knows every
+# address, curtain and broken pane and uses the same clock as the stage.
+func startle(t: float, at: Vector2) -> void:
+	var first := posmod(floori(at.x / 143.) + floori(at.y / 97.) + _reports, CAPACITY)
+	for step in CAPACITY:
+		var group := (first + step) % CAPACITY
+		if t < _calls[group] + LISTEN_TIME:
+			continue
+		_calls[group] = t
+		_reports += 1
+		for layer in _plates:
+			layer.material.set_shader_parameter("calls", _calls)
+			layer.material.set_shader_parameter("listening_until", t + LISTEN_TIME)
+		return
+
+
 func reset() -> void:
+	_calls.fill(-LISTEN_TIME)
+	_reports = 0
+	for layer in _plates:
+		layer.material.set_shader_parameter("listening_until", -1.)
 	_tug.reset()
 	_water.material.set_shader_parameter("tug", _tug.wash(_water.position))
 	if _dents > 0:

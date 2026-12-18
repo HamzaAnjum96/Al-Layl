@@ -43,6 +43,12 @@ Hit a tread, railing or rung of the alley [fire escape](missions/new_york/fire_e
 
 A faded hotel sign sits high above the downspout. A kitchen vent breathes steam behind the stairs. Shots dent the steel exit door or break the bulb in its wire cage. The bulb shares the hotel mains. Damage to the exit leaves the stairs, power and telephone alone.
 
+**After a shot** — Six [pigeons](src/air/roost.gd) perch on the river span. A shot or the first approaching train sends them above the frame in a single flight. Each bird stays on the track plane. The train runs while the case file is open, so the perch can already be empty when play starts.
+
+A few dark apartments beyond the bridge light up at different times. Subsequent shots can wake other households while the first lights go out. A cracked dark pane stays dark. Upstairs at the pharmacy, a lamp comes on behind the grille and a curtain pulls back, then falls into place. Wide phones reveal the same reaction behind the front blinds. A dog answers once from the alley. These responses are independent of the guest list, hotel mains and telephone.
+
+A hit inside a guest window knocks rain off that sill. The [droplets](missions/new_york/gutters.gd) follow the window plane, pick up the room's colour and pass behind the elevated train. A carriage that takes the shot protects the sill as well as the person behind it.
+
 The [steam tug](missions/new_york/skyline_tug.gd) holds one course below the bridge. Cabin glass and portholes crack independently of its three navigation lamps. Watch the wake at 4× as the bow light passes under the towers. A lamp hit changes the reflection at the same point on the moving hull. Pause freezes the boat, its wake and its plume together.
 
 The [avenue](missions/new_york/street_avenue.gd) separates the river rail, walkway, raised curb and wet road. The [taxi](missions/new_york/street_taxi.gd) sits in front of pedestrians. The cab blocks a shot only where its body covers a person. Exposed parts of a pedestrian still take a hit. Shots can nick the railing or pass between the bars. Hits on the pavement leave chips or disturb a puddle. On retry the rail and paving are clean again.

@@ -10,6 +10,7 @@ uniform float alley;
 uniform float neon;
 uniform vec2 carriage;
 uniform vec4 shop;
+uniform vec2 reaction; // Lamp intensity and the pull on the loose edge.
 varying vec3 facade;
 varying float band;
 varying vec2 local;
@@ -22,11 +23,35 @@ void vertex(){
  facade=vec3(xy,1.)/w;
 }
 
+// In architectural space the two screens share a vertical and a lamp.
+// The pleats gather under the hand, leaving the top of the cloth pinned.
+vec3 behind_blind(vec2 p) {
+ vec2 uv = p.x<0. ? (p-vec2(-35.,148.))/vec2(15.,72.) :
+                     (p-vec2(96.,140.))/vec2(57.,86.);
+ float y = uv.y;
+ float fall = smoothstep(.0,.53,y)*(1.-.8*smoothstep(.6,1.,y));
+ float pull = reaction.y*(.1*min(y,1.)+.9*fall);
+ float seam = .37-.045*y*y;
+ float left = seam-.09*pull;
+ float hem = seam+.46*pull;
+ float fold = uv.x<left ? (left-uv.x)/left : (uv.x-hem)/(1.-hem);
+ float roll = abs(fract(3.4*fold)-.41);
+ vec3 silk = mix(vec3(.39,.13,.22),vec3(.84,.38,.21),smoothstep(.1,.49,roll));
+ float edge = 1.-smoothstep(.01,.046,min(abs(uv.x-hem),abs(uv.x-left)));
+ float gap = smoothstep(left-.01,left+.024,uv.x)*(1.-smoothstep(hem-.024,hem+.01,uv.x));
+ vec2 d = (uv-vec2(.47,.68))*vec2(1.2,1.);
+ vec3 light = mix(vec3(1.,.79,.43),vec3(.79,.25,.105),smoothstep(.14,.91,length(d)));
+ return mix(silk*(.49+.51*uv.y),light,gap)+vec3(.27,.124,.04)*edge;
+}
+
 void fragment(){
  vec2 p=facade.xy/facade.z;
  vec2 u=p*vec2(.00418,.0049);
  vec2 du=dFdx(u),dv=dFdy(u);
  vec3 c=COLOR.rgb;
+ if (band>1.5 && band<2.5 && reaction.x>0.) {
+  c=mix(c,behind_blind(p),reaction.x);
+ }
  float side=step(p.x,-.05);
  float shine=clamp(dot(c,vec3(1.1,1.3,.8)),.12,1.);
  vec2 normal=vec2(0.);

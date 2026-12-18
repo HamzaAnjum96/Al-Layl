@@ -12,8 +12,8 @@ func resolve_shot(at: Vector2) -> String:
 	return art.strike(at)
 
 
-func on_report(_at: Vector2, _kind: String) -> void:
-	art.alarm()
+func on_report(at: Vector2, _kind: String) -> void:
+	art.alarm(at)
 
 
 func render_world(clock: float, drift: Vector2) -> void:

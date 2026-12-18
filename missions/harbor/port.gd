@@ -14,6 +14,7 @@ var _engine := false
 
 
 func _ready() -> void:
+	yard = Vector2(1152., 408.)
 	var lights := Lighting.new()
 	lights.name = "Bounce"
 	add_child(lights)

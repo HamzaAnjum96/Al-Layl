@@ -44,6 +44,7 @@ All three contracts place their clues and starting marks within 1600×900. A wid
 mkdir -p build
 godot --headless --import
 godot --headless --script tests/check.gd
+godot --headless --script tests/aftershot.gd
 godot --resolution 1600x900 --script tests/screen.gd
 godot --resolution 1600x900 --script tests/planes.gd
 godot --resolution 1600x900 --script tests/skyline.gd
@@ -57,7 +58,7 @@ do
 done
 ```
 
-The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output and checks hits on the moving tug and its reflected lights. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots, obstructions and the sliding fire escape.
+The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The aftershot suite follows the birds, lights, disturbed water and delayed sound across shots, pause and retry. The screen suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output and checks hits on the moving tug and its reflected lights. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots, obstructions and the sliding fire escape.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
@@ -89,6 +90,8 @@ The rain is a single mesh of streaks. Its shader samples each working lamp and t
 
 The Marlowe uses a [night lens](missions/new_york/night.gdshader) that scatters light from the current frame. Four layers of towers recede into mist. [Lamp glow](missions/new_york/lamplight.gd) falls behind pedestrians and the train. The [Queens local](missions/new_york/street_train.gd) picks up the changing colours of the windows, marquee and pharmacy sign as it crosses the block. The [cab paint](missions/new_york/taxi_coach.gdshader) reflects light from the canopy, the hanging river lamp, each headlight and the storm. Puncture either tyre to hear the air escape and watch the suspension drop. Each tyre holds its own damage until retry.
 
+The first shot disturbs the neighbourhood. On the quay and rooftops, watch for birds scattering and shutters opening across the water or behind the bridge. In New York, pigeons leave the elevated line, lights come on across the river and someone pulls back a curtain above the pharmacy. A dog answers from offscreen. These details leave all nine solutions intact.
+
 Watch the alley as the ladder drops. A hit on a stair, rail or rung releases it once. The ring carries to rooms 206, 306 and 406 and the pedestrians below. At the river, follow the steam tug below the bridge and try hitting its running lights individually.
 
 The brass ring beside the objective counts down the quiet approach. The trigger ring shows when the next shot is ready. A red cross warns when a protected person blocks your shot.
@@ -106,8 +109,9 @@ python3 src/rig/source/tailor.py
 godot --headless --script src/rig/source/mask.gd
 godot --headless --import
 godot --headless --script tests/check.gd
+godot --headless --script tests/aftershot.gd
 ```
 
-The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py`, `python3 tools/foley.py` and `python3 -m tools.synth_city` with NumPy, SciPy and FFmpeg to regenerate them.
+The music and effects are original syntheses. The Ogg files are included. Use `python3 tools/score.py`, `python3 tools/foley.py`, `python3 tools/echoes.py` and `python3 -m tools.synth_city` with NumPy, SciPy and FFmpeg to regenerate them.
 
 The Noto fonts use the [SIL Open Font License](art/OFL.txt). See [Godot's license](art/GODOT-LICENSE.txt) and [third-party notices](art/GODOT-COPYRIGHT.txt). The APK includes these notices.

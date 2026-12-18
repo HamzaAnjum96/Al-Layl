@@ -5,11 +5,13 @@ const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
 const REGISTER := [15, 8, 3, 12]
 const COLUMNS := P.COLUMNS
+const PERCH := Vector2(226., 495.)
 const CABIN := Rect2(Vector2.ZERO, Room.SIZE)
 var skyline = preload("res://missions/new_york/skyline.gd").new()
 var alley = preload("res://missions/new_york/passage.gd").new()
 var neighbour = preload("res://missions/new_york/neighbour.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
+var pigeons := preload("res://src/air/roost.gd").new()
 var exhaust := Polygon2D.new()
 var vapor := ShaderMaterial.new()
 var escape := preload("res://missions/new_york/fire_escape.gd").new()
@@ -60,6 +62,7 @@ func _ready() -> void:
 		hotel,
 		exhaust,
 		suites,
+		gutters.spray,
 		escape,
 		lamplight,
 		neighbour,
@@ -72,6 +75,9 @@ func _ready() -> void:
 	]:
 		add_child(layer)
 	street.place_sidewalk(sidewalk, service)
+	yard = Vector2(1414., 574.)
+	street.viaduct.add_child(pigeons)
+	pigeons.setup(PERCH, 6, 1.28, -1.)
 	shower.bank.material.set_shader_parameter("avenue", true)
 	for i in P.COUNT:
 		# A Node2D parent retains both axes of the projected window, including
@@ -104,6 +110,8 @@ func reserve(remaining: Array[int], previous: int) -> void:
 
 func start() -> void:
 	super()
+	pigeons.reset()
+	gutters.reset()
 	for r in rooms:
 		r.get_parent().remove_child(r)
 		r.queue_free()
@@ -206,7 +214,9 @@ func _trigger(at: Vector2) -> String:
 		return material
 	var room := room_at(at)
 	if room:
-		material = room.strike(inverses[room.index] * at)
+		var contact := inverses[room.index] * at
+		material = room.strike(contact)
+		gutters.jar_sill(room.index, contact.x, clock + offset)
 		if material == "mark":
 			publish("route." + target.route)
 		return material
@@ -231,13 +241,17 @@ func _background_hit(at: Vector2) -> String:
 
 func shoot(at: Vector2) -> String:
 	var kind := _trigger(at)
+	var t := clock + offset
+	pigeons.startle(t)
+	skyline.startle(t, at)
+	neighbour.startle(t)
 	if at.y > 490. or kind in ["fuse", "rope", "body"]:
 		sidewalk.scare(at - sidewalk.position)
 	if kind not in ["train", "air", "window", "mark", "decoy", "body", "phone", "fuse"]:
 		for r in rooms:
 			if center(r.index).distance_squared_to(at) < 158. * 158.:
 				r.react(clock, r == room_at(at))
-	return kind
+	return report(at, kind)
 
 
 func burst(at: Vector2, kind: String) -> void:
@@ -259,6 +273,14 @@ func advance(dt: float) -> void:
 
 
 func idle(dt: float, at: float) -> void:
+	# The train runs through the briefing as well as the playable round.
+	# Never leave birds on the line if the player studies the case first.
+	var flush_at: float = street.first_arrival(PERCH.x) - .89
+	if not street.viaduct.cut and at >= flush_at:
+		pigeons.startle(flush_at)
+	var sound_at := pigeons.launched + .165
+	if at - dt < sound_at and at >= sound_at:
+		cue.emit("pigeons", street.viaduct.position + PERCH)
 	fx.update_scene(dt, at)
 	service.reduced = reduced
 	service.present(at, dt)
@@ -348,6 +370,7 @@ func present(lens_drift: Vector2) -> void:
 			shops |= 1 << i
 	street.district(service.powered, hotel.spills, sweep, alley.lit, neighbour.sign_lit, shops)
 	street.present(t, drift, flash)
+	pigeons.present(t)
 	var train: Rect2 = street.train_rect()
 	escape.alley_lit = alley.lit
 	escape.present(t, drift, hotel, flash, train if street.headlight_on() else Rect2())

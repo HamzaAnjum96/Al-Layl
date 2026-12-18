@@ -7,6 +7,8 @@ uniform vec4 shade : source_color;
 uniform float depth_wash;
 uniform float flash = 0.;
 uniform float clock = 0.;
+uniform float calls[5];
+uniform float listening_until = -1.;
 uniform vec3 fractures[5];
 uniform int fracture_count = 0;
 uniform bool ids = false;
@@ -60,7 +62,8 @@ void fragment() {
 		vec2 d = abs(q-.5);
 		vec2 window_mask = 1.-smoothstep(frame-aa,frame+aa,d);
 		float inside = window_mask.x*window_mask.y;
-		float blind = .21+.5*permute(seed+64.);
+		float tenant = permute(seed+64.);
+		float blind = .21+.5*tenant;
 		float floor_light = smoothstep(blind-.02,blind+.028,q.y);
 		float curtain = smoothstep(.1,.33,d.x+(.3*pulse-.15));
 		float slat = smoothstep(.19,.24,abs(fract(q.y*6.)-.5));
@@ -115,6 +118,18 @@ void fragment() {
 		}
 		float fall = .06+.23*side+.19*smoothstep(.15,1.,UV.y);
 		float power = light*flicker*(1.-fall)*(1.-.29*depth_wash)*(.68+.76*pulse);
+		// Only permanently dark flats on the far side of the bridge.
+		// Add source light before the existing pane, air and halo passes.
+		if(clock < listening_until && block <= 37. && pick < .20 && pulse > .48) {
+			float age = clock-calls[int(tenant*5.)];
+			float wait = .39+.91*family+.48*band;
+			float wake = smoothstep(wait,wait+.24,age)*(1.-smoothstep(2.13+pulse,3.8+band,age));
+			for (int i=0; i<fracture_count; i++) {
+				if(fractures[i].x == code) wake = 0.;
+			}
+			source = mix(vec3(1.,.51,.24),vec3(1.,.84,.52),band);
+			power = wake*(1.-fall)*(1.-.24*depth_wash)*(.83+.64*pulse);
+		}
 		vec3 glass = mix(body*.87,source,min(1.,power*panes*1.3));
 		vec3 building = mix(body,glass,inside);
 		vec2 lens = (q-.5)*vec2(.93,1.23);

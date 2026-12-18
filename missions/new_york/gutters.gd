@@ -9,6 +9,58 @@ var _entry_x := P.p(450., 658.).x
 var _clock := 0.
 var _rooms: Array
 var _light := 1.
+# Window glass sits behind the elevated line, unlike the near rain.
+# Keep the hit spray in a separate paint pass at the window depth.
+var spray := preload("res://src/ink.gd").new()
+var _shocks := PackedVector3Array()
+const RELEASE := .86
+
+
+func _init() -> void:
+	spray.draw.connect(_drain)
+
+
+func reset() -> void:
+	_shocks.clear()
+	spray.hide()
+
+
+func jar_sill(index: int, local_x: float, t: float) -> void:
+	_shocks.append(Vector3(index, clampf(local_x, 4., 104.), t))
+
+
+func _drain() -> void:
+	for hit in _shocks:
+		var room = _rooms[int(hit.x)]
+		var frame: Transform2D = room.get_parent().transform
+		var color := Color("91b2dc")
+		if room.lit:
+			color = color.lerp(room.interior.spill, .27).lerp(Color("ffedcb"), .25)
+		# The jolt travels along the ledge. Full beads leave the lip
+		# early. Fine spray follows more slowly and catches the wind.
+		for i in 21:
+			var phase := fposmod(i * .618 + hit.y * .031, 1.)
+			var x := lerpf(3., 105., phase)
+			var t := _clock - hit.z - .0014 * absf(x - hit.y) - .024 * (i % 4)
+			if t < 0. or t > .62:
+				continue
+			var force := 1. - .54 * smoothstep(0., 82., absf(x - hit.y))
+			var speed := force * (9. + 31. * sin(4.62 * i))
+			var drift := (x - hit.y) * t * .24 - t * t * 38.
+			var edge := frame * V(x, 91.5)
+			var drop := edge + V(drift, 245. * t * t - speed * t)
+			# Long cool tails with just a pin of reflected colour at the tip.
+			var trail := V(-t * 3., 13. * t - speed * .023)
+			var tail := drop - trail
+			var alpha := force * (1. - smoothstep(.24, .60, t))
+			var side := trail.orthogonal().normalized() * (.14 + .09 * sin(i * 5.4))
+			spray.draw_polygon(
+				[drop + side, tail, drop - side],
+				[Color(color, .76 * alpha), Color(color, 0.), Color(color, .76 * alpha)]
+			)
+			if i % 3 == 1:
+				spray.draw_circle(drop, .26, Color(color, alpha * .79), true, -1, true)
+				spray.glass_glint(drop, 3.1, Color(color, alpha * .21))
 
 
 func present(t: float, rooms: Array, light: float, drift: Vector2) -> void:
@@ -16,6 +68,11 @@ func present(t: float, rooms: Array, light: float, drift: Vector2) -> void:
 	_clock = t
 	_rooms = rooms
 	_light = light
+	while not _shocks.is_empty() and t - _shocks[0].z > RELEASE:
+		_shocks.remove_at(0)
+	spray.visible = not _shocks.is_empty()
+	if spray.visible:
+		spray.queue_redraw()
 	queue_redraw()
 
 

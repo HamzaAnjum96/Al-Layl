@@ -6,6 +6,8 @@ const WALL := preload("res://missions/new_york/neighbour.gdshader")
 const CLAY := preload("res://missions/new_york/clay.png")
 const ORIGIN := Vector2(1490., 0.)
 const CORNER := 635.
+const CURTAIN := 2  # Material band behind the upper shutters.
+const SETTLE := 2.85
 const SIDE := -.005
 const FRONT := 13. / 107. / 470.
 const NEON := [
@@ -64,6 +66,8 @@ const GILT := "ffca7d"
 var sign_lit := true
 var alley_lit := true
 var _cut_shops := 0
+var _startled_at := -INF
+var _reaction := Vector2.ZERO
 var _hits := PackedVector2Array()
 var _finish := ShaderMaterial.new()
 var _panes: Array[Rect2] = []
@@ -83,6 +87,8 @@ func _init() -> void:
 
 
 func reset() -> void:
+	_startled_at = -INF
+	_curtain(0.)
 	sign_lit = true
 	alley_lit = true
 	_cut_shops = 0
@@ -105,7 +111,28 @@ func _refresh() -> void:
 	)
 
 
+# The upstairs tenant switches on a lamp, peeks through the drapes,
+# then lets go. Neither the lamp nor the cloth belongs to the shop circuit.
+func startle(t: float) -> void:
+	if t - _startled_at >= SETTLE:
+		_startled_at = t
+
+
+func _curtain(t: float) -> void:
+	var age := t - _startled_at
+	var pose := Vector2.ZERO
+	if age > .16 and age < SETTLE:
+		pose.x = smoothstep(.16, .58, age) * (1. - smoothstep(2.31, SETTLE, age))
+		var pull := smoothstep(.48, .97, age) - smoothstep(1.53, 2.07, age)
+		var rebound := smoothstep(2.07, 2.23, age) - smoothstep(2.23, 2.53, age)
+		pose.y = pull * (1. - .1 * smoothstep(.97, 1.24, age)) + .13 * rebound
+	if pose != _reaction:
+		_reaction = pose
+		_finish.set_shader_parameter("reaction", pose)
+
+
 func present(t: float, drift: Vector2, flash: float, train: Rect2) -> void:
+	_curtain(t)
 	position = ORIGIN + drift * P.LENS * P.SHOP_DEPTH
 	_finish.set_shader_parameter("clock", t)
 	_finish.set_shader_parameter("flash", flash)
@@ -288,7 +315,12 @@ func _service_wall() -> void:
 	for row in 4:
 		var y := row * 143.
 		box("090a21", -38, y, 22, 81)
+		# In the narrow view the corner room is seen through its alley grille.
+		if row == 1:
+			_flush()
 		box("1c1c39", -35, y + 5, 15, 72)
+		if row == 1:
+			_submit(CURTAIN)
 		for i in 11:
 			box("0f1024", -35, y + 7 + i * 6, 15, 3.9)
 			box("535476", -35, y + 7 + i * 6, 15, .82)
@@ -355,7 +387,13 @@ func _upper(i: int) -> void:
 		g("ffc47100", "ffdb7689", [x + 14, y + 36, x + 32, y + 34, x + 48, bottom, x + 7, bottom])
 		box("ee9d56", x + 24, y, 1.6, 86)
 	else:
+		# The same room faces the avenue. Keep the cords, sash, blind and
+		# fractures in the foreground, exactly where a shot would hit them.
+		if i == 8:
+			_flush()
 		g("0b112c", "313560", [x, y, x + w, y, x + w, bottom, x, bottom])
+		if i == 8:
+			_submit(CURTAIN)
 		for j in 13:
 			box("0a10289d", x, y + 6.5 * j, w, 3.55)
 			box("6272a363", x, y + 6.5 * j, w, .91)

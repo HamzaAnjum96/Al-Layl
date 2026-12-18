@@ -32,6 +32,7 @@ var _pick_up := false
 
 
 func _ready() -> void:
+	yard = Vector2(245., 434.)
 	fx.light_map = light_map
 	_receivers.append(runner.rig.material)
 	for lamp in lamps:
@@ -121,7 +122,7 @@ func sight(at: Vector2) -> String:
 func shoot(at: Vector2) -> String:
 	if sight(at) == "body":
 		_wound = 0.
-		return "body"
+		return report(at, "body")
 	for pot in pots:
 		if pot.strike(at) != "":
 			# The closer sentry investigates. The second keeps watch.
@@ -136,7 +137,7 @@ func shoot(at: Vector2) -> String:
 				listener.distract(pot.at)
 				publish("diversion")
 			_observe()
-			return "pot"
+			return report(at, "pot")
 	var kind := super(at)
 	if kind in ["lamp", "operator"]:
 		_relight()
