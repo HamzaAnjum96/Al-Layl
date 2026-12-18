@@ -4,7 +4,6 @@ const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
 const REGISTER := [15, 8, 3, 12]
-const VISITORS := [8, 3, 12, 15]
 const COLUMNS := P.COLUMNS
 const CABIN := Rect2(Vector2.ZERO, Room.SIZE)
 var skyline = preload("res://missions/new_york/skyline.gd").new()
@@ -26,7 +25,8 @@ var shades: Array[Drape] = []
 var planes: Array[Transform2D] = []
 var inverses: Array[Transform2D] = []
 var target: Room
-var variant := 0
+var grey_room: int = REGISTER[0]
+var visitor_room: int = REGISTER[1]
 var reduced := false
 var drift := Vector2.ZERO
 
@@ -72,6 +72,24 @@ func _ready() -> void:
 	super()
 
 
+# Peek at the next booking. Browsing briefings can build several stages
+# before Begin, so only the controller consumes a booking when play starts.
+func reserve(remaining: Array[int], previous: int) -> void:
+	if remaining.is_empty():
+		remaining.assign(REGISTER)
+		remaining.shuffle()
+		if remaining.back() == previous:
+			var other := randi_range(0, remaining.size() - 2)
+			remaining[-1] = remaining[other]
+			remaining[other] = previous
+	grey_room = remaining.back()
+	# Any other suite can have the same lamp and cage. A fixed pairing
+	# would let the two windows alone identify the smoker.
+	var choices := REGISTER.duplicate()
+	choices.erase(grey_room)
+	visitor_room = choices.pick_random()
+
+
 func start() -> void:
 	super()
 	for r in rooms:
@@ -83,11 +101,11 @@ func start() -> void:
 		var r := Room.new()
 		var style := ""
 		var who := "guest"
-		if i == REGISTER[variant % 4]:
+		if i == grey_room:
 			target = r
 			who = "target"
 			style = "suite"
-		elif i == VISITORS[variant % 4]:
+		elif i == visitor_room:
 			who = "guard"
 			style = "suite"
 		elif i in [5, 10, 14]:
@@ -131,9 +149,7 @@ func focus_label(at: Vector2) -> String:
 	if street.train_at(at):
 		return "Local train"
 	var key: int = service.lookup(service.transform.affine_inverse() * at)
-	if key == service.LINE:
-		return "Switchboard" if service.connected else "Line cut"
-	if key >= 0:
+	if key >= 0 and key != service.LINE:
 		return "Transformer" if service.powered else "Power out"
 	var r = room_at(at)
 	if r:
@@ -142,8 +158,6 @@ func focus_label(at: Vector2) -> String:
 		return "River lamp"
 	if alley.lamp_at(at):
 		return "Alley lamp"
-	if escape.at_catch(at):
-		return "Ladder latch"
 	if at.x >= 1490.:
 		return "Pharmacy"
 	var bank := P.project(P.p(0., 570.), drift)
@@ -309,6 +323,7 @@ func present(lens_drift: Vector2) -> void:
 	street.river_lamp = bridge.lit
 	street.reduced = reduced
 	service.alley_lit = alley.lit
+	service.wall_lit = (hotel.dark_lamps() & 8) == 0
 	neighbour.alley_lit = alley.lit
 	var shops := 0
 	for i in 4:

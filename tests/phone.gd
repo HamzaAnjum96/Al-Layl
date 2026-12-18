@@ -175,6 +175,7 @@ func main() -> void:
 	check(game.aim.distance_to(stage.center(n)) < .01, "Directory focuses correct room")
 	tick(318)
 	await snap("suite", false)
+	tap(stage.target.mark.to_global(Vector2(0., -48.)))
 	tap(ui.transform * (ui.bottom_right + ui.FIRE))
 	finish("phone")
 	game.sound.mute(true)

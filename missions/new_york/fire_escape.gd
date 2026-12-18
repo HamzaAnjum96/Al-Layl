@@ -2,7 +2,11 @@ extends "res://src/batch/plane.gd"
 ## The recessed stairs, stationary guide and sliding ladder share one set
 ## of pressed-steel profiles. Test the same triangles sent to the canvas.
 const P = preload("res://missions/new_york/projection.gd")
-const CATCH := Vector2(-29., 501.)
+const SLIDE_X := Vector2(-27., -6.)
+const SLIDE_TOP := 443.
+const SLIDE_ROWS := 12
+const SOLE := SLIDE_TOP + SLIDE_ROWS * 10. + 5.
+const DELAY := .084
 const TRAVEL := 100.
 const STOP := .61
 const INK := "06091e"
@@ -12,7 +16,6 @@ var elapsed := 0.
 var _iron := ShaderMaterial.new()
 var _frame := Section.new()
 var _slide := Section.new()
-var _lock := Section.new()
 var _spray := preload("res://src/ink.gd").new()
 
 
@@ -61,23 +64,11 @@ func _ready() -> void:
 		for x in [-31., -1.]:
 			_bolt(x, y)
 	_freeze(_frame)
-	_ladder(-27., -6., 443., 12)
-	for x in [-27., -6.]:
-		box("0c0b20", x - 3, 561., 6., 7.)
-		box("976357", x - 3, 561., 6., 1.5)
+	_ladder(SLIDE_X.x, SLIDE_X.y, SLIDE_TOP, SLIDE_ROWS)
+	for x in [SLIDE_X.x, SLIDE_X.y]:
+		box("0c0b20", x - 3, SOLE - 7., 6., 7.)
+		box("976357", x - 3, SOLE - 7., 6., 1.5)
 	_freeze(_slide)
-	# The enamelled pin holds the lower section. The gap between the
-	# two guides stays open above and below this actual catch.
-	p("110a20", [-38, 493, -33, 489, -21, 489, -18, 495, -18, 510, -35, 510, -38, 506])
-	g("f04a26", "590b28", [-36, 493, -21, 493, -21, 507, -36, 507])
-	l("ffd17d", [-36, 493, -23, 493, -21, 495], 1.5)
-	box("170b21", -32, 494, 6, 8)
-	_bolt(-34., 496.)
-	_bolt(-23., 503.)
-	l("d07b38", [-29, 495, -31, 502], 2.7)
-	l("feb968", [-28.2, 495, -30.2, 502], .82)
-	_ring(CATCH + V(-2., 4.), 4.11, 1.48)
-	_freeze(_lock)
 	add_child(_spray)
 	_spray.draw.connect(_water)
 	reset()
@@ -100,33 +91,30 @@ func reset() -> void:
 	released = false
 	elapsed = 0.
 	_slide.position = Vector2.ZERO
-	_lock.visible = true
-	for layer in [_frame, _slide, _lock]:
+	for layer in [_frame, _slide]:
 		layer.marks.clear()
 		layer.queue_redraw()
 	_spray.queue_redraw()
 
 
-func at_catch(at: Vector2) -> bool:
-	var q := transform.affine_inverse() * at
-	return not released and q.distance_squared_to(CATCH) < 280. and _lock.contains(q)
-
-
 func strike(at: Vector2) -> String:
 	var q := transform.affine_inverse() * at
-	if q.x < -76. or q.x > 60. or q.y < 86. or q.y > 671.:
+	if q.x < -76. or q.x > 61. or q.y < 86. or q.y > 671.:
 		return ""
-	if not released and _lock.contains(q):
-		released = true
-		_lock.hide()
-		return "latch"
+	# Every connected piece of steel can shake the ladder loose.
+	# Air between the slats passes the shot to the next plane.
 	for layer in [_slide, _frame]:
 		var local: Vector2 = q - layer.position
 		if layer.contains(local):
+			released = true
 			layer.marks.append(local)
 			layer.queue_redraw()
 			return "metal"
 	return ""
+
+
+func _fall(t: float) -> float:
+	return clampf((t - DELAY) / (STOP - DELAY), 0., 1.)
 
 
 func advance(dt: float) -> bool:
@@ -136,7 +124,7 @@ func advance(dt: float) -> bool:
 	elapsed += dt
 	# Release, accelerate under gravity, bottom out on the stop. One
 	# small bounce settles back into the guide without a second bang.
-	var fall := clampf((elapsed - .084) / (STOP - .084), 0., 1.)
+	var fall := _fall(elapsed)
 	var bounce := clampf((elapsed - STOP) / .17, 0., 1.)
 	_slide.position.y = TRAVEL * fall * fall - 12. * bounce * (1. - bounce)
 	_spray.queue_redraw()
@@ -161,17 +149,25 @@ func present(t: float, drift: Vector2, hotel, flash: float, train: Rect2) -> voi
 func _water() -> void:
 	if not released:
 		return
-	# Water shed by the moving rails leaves their plane at the stop.
+	# Each bead leaves a wet rung at the position and speed it had
+	# at separation. The second spray comes from the shoes on impact.
+	var ground := SOLE + TRAVEL
 	for i in 30:
 		var side: float = DIRS[i % 2]
-		var hit := i >= 12
-		var age := elapsed - (STOP if hit else 0.) - .089 * fposmod(i * .61, 1.)
+		var land := i >= SLIDE_ROWS
+		var phase := fposmod(i * .61, 1.)
+		var shed := STOP + .089 * phase if land else DELAY + .31 * phase
+		var age := elapsed - shed
 		if age < 0. or age > .52:
 			continue
-		var pos := V(-16.5 + side * 11., 660. if hit else CATCH.y)
+		var pos := V(SLIDE_X[i % 2], ground - 3.)
 		var dir := V(side * (8. + 3.2 * (i % 10)), -19. - 12. * (i % 7))
+		if not land:
+			var fall := _fall(shed)
+			pos.y = SLIDE_TOP + 6. + i * 10. + TRAVEL * fall * fall
+			dir.y += 2. * TRAVEL * fall / (STOP - DELAY)
 		pos += age * dir + V(0., 207. * age * age)
-		if hit and pos.y > 668.:
+		if pos.y > ground:
 			continue
 		var tint := Color("fce1a8" if side > 0 else "b7deff", 1. - smoothstep(.23, .52, age))
 		_spray.draw_line(pos, pos - (dir + V(0., 414. * age)) * .028, tint, .8, true)
@@ -193,13 +189,6 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 func _bolt(x: float, y: float) -> void:
 	box("18142b", x - 1.34, y - 1.4, 2.68, 2.8)
 	box("ad8792", x - 1.3, y - 1.34, 1.7, 1.03)
-
-
-func _ring(c: Vector2, r: float, w: float) -> void:
-	for i in 12:
-		var a := c + r * Vector2.from_angle(i * TAU / 12.)
-		var b := c + r * Vector2.from_angle((i + 1) * TAU / 12.)
-		l("ffc362" if i in [0, 1, 5, 6, 7, 8, 9] else "bf6b39", [a.x, a.y, b.x, b.y], w)
 
 
 func _flight(y: float) -> void:

@@ -12,7 +12,6 @@ const SIZE = MID * 2.
 const MAX_WIDTH := 2200.
 const RESULTS_AT := 1.12
 const MATERIALS := {
-	"latch": "metal",
 	"curtain": "glass",
 	"mark": "body",
 	"decoy": "body",
@@ -33,7 +32,6 @@ const MATERIALS := {
 	"lamp": "glass"
 }
 const FEEDBACK := {
-	"latch": "Ladder released",
 	"curtain": "Curtain torn",
 	"train": "Train in the way",
 	"signal": "Next train held",
@@ -66,6 +64,7 @@ var _impact_flash := false
 var persistent := true
 var lead := 0.
 var solutions: Dictionary = {}
+var _rooms_left: Array[int] = []
 var record: Dictionary = {}
 var selection := 0
 var preview := false
@@ -268,15 +267,25 @@ func reset(briefing := false) -> void:
 	sound.set_rooftop(contract.motif == "watch", contract.motif == "city")
 	film.set_shader_parameter("optic_scale", 1.20 if contract.motif == "city" else 1.)
 	if contract.motif == "city":
-		stage.variant = solutions.size()
+		stage.reserve(_rooms_left, profile.last_room)
 	stage.start()
+	if not briefing:
+		_begin_attempt()
 	_process(0.)
+
+
+func _begin_attempt() -> void:
+	if contract.motif == "city":
+		profile.last_room = _rooms_left.pop_back()
+		if persistent:
+			profile.save(muted, record, impact.reduced)
 
 
 func start() -> void:
 	if not readying or ledger_open:
 		return
 	readying = false
+	_begin_attempt()
 	controls.clear()
 	sound.unseal()
 	sound.play("fade")

@@ -21,7 +21,6 @@ var _rise := 0.
 var _lit := false
 var _glint := 0.
 var _flare := 0.
-var _ring := 10.
 var _rain := ShaderMaterial.new()
 
 
@@ -48,7 +47,7 @@ func cut_cord(point: Vector2, now: float) -> bool:
 
 
 func paint_window(
-	opening: float, lit: bool, sweep: float, flash: float, flare: float, bell: float, now: float
+	opening: float, lit: bool, sweep: float, flash: float, flare: float, now: float
 ) -> void:
 	if cord_cut and _age < .92:
 		_age = now - _released
@@ -68,7 +67,6 @@ func paint_window(
 		or sh != _glint
 		or value != _flare
 		or (value > 0. and _origin.distance_squared_to(flame) > .09)
-		or (minf(bell, _ring) < 2.12 and _ring != bell)
 	):
 		_rise = rise
 		_lit = lit
@@ -76,7 +74,6 @@ func paint_window(
 		_flare = value
 		_origin = flame
 		queue_redraw()
-	_ring = bell
 
 
 func crack(at: Vector2) -> void:
@@ -223,18 +220,3 @@ func _draw() -> void:
 		box("45619e", 0, cut - 3, 108, .65)
 		box("ca9c67", 48, cut - 5, 12, 1.5)
 	_stops()
-	if _ring >= 0. and _ring < 2.1:
-		var k := fposmod(_ring * 2.4, 1.)
-		var pt := V(77, 64)
-		glow(pt, 40., Color(.23, 1., .95, .69 * (1. - k)))
-		for i in [-1., 1.]:
-			draw_arc(
-				pt,
-				14. + k * 9.,
-				i * 1.58 - .78,
-				i * 1.58 + .78,
-				18,
-				Color(.51, 1., .97, 1. - k),
-				2.,
-				true
-			)

@@ -30,7 +30,7 @@ success = true
 [sub_resource type="Resource" id="phone"]
 script = ExtResource("2")
 id = "phone"
-clue = "Ring his room from the switchboard."
+clue = "Trace the telephone line by the lobby."
 requires = PackedStringArray("shot.mark","route.phone")
 title = "A call for Mr. Grey"
 description = "He came to the window for the call. Nobody else was hurt."
@@ -50,7 +50,7 @@ script = ExtResource("2")
 id = "timeout"
 requires = PackedStringArray("timeout")
 title = "Checked out"
-description = "Grey left the Marlowe. Try the blue box by the lobby."
+description = "Grey left the Marlowe. A call might bring him to the window sooner."
 
 [sub_resource type="Resource" id="spent"]
 script = ExtResource("2")

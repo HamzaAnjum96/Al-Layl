@@ -1,13 +1,16 @@
 extends RefCounted
-## Only completed paths and player preferences persist. Draft runs and automated
-## tests never write over a player's discoveries.
+## Completed paths, preferences and the last occupied hotel room persist.
+## Draft runs and automated tests never write over a player's discoveries.
 const FILE := "user://layl_progress.cfg"
 var settings := ConfigFile.new()
+var last_room := -1
 
 
 func restore(contracts: Array, history: Dictionary) -> bool:
 	if settings.load(FILE) != OK:
 		return false
+	var room = settings.get_value("marlowe", "last_room", -1)
+	last_room = room if room is int else -1
 	for contract in contracts:
 		var cleared := {}
 		for rule in contract.endings:
@@ -23,6 +26,7 @@ func reduced_flashes() -> bool:
 
 func save(muted: bool, history: Dictionary, reduced := false) -> void:
 	settings.set_value("accessibility", "reduce_flashes", reduced)
+	settings.set_value("marlowe", "last_room", last_room)
 	settings.set_value("sound", "muted", muted)
 	for key in history:
 		for won in history[key]:

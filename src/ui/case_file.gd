@@ -147,21 +147,24 @@ func _transformers(powered: bool) -> void:
 	l("746586", [-37, 22, 37, 22], 2.7)
 
 
-func _exchange(connected: bool) -> void:
-	var paint_color := Color("77d6fa") if connected else STEEL
-	glow(Vector2.ZERO, 51., Color(paint_color, .2))
-	panel(Rect2(-22, -21, 44, 42), 4., Color("184c72"), paint_color, 2.)
-	p(CREAM, [-17, -3, -15, -10, -9, -13, 9, -13, 15, -10, 17, -3, 10, -3, 8, -7, -8, -7, -10, -3])
+# A sketch of Grey's desk set, drawn in the same ink as the witness notes.
+func _desk_phone(connected: bool) -> void:
+	var ink := BRASS if connected else STEEL
+	p(ink, [-24, 15, -22, 8, -14, 1, -10, -6, 10, -6, 14, 1, 22, 8, 24, 15])
+	box(ink, -26, 15, 52, 3)
+	p(LACQUER, [-19, 14, -8, 2, -9, 14])
+	dot(LACQUER, 0, 6, 10)
+	dot(ink, 0, 6, 8)
+	dot(LACQUER, 0, 6, 4)
+	for i in 10:
+		var point := Vector2.from_angle(i * .56 + 1.25) * 6.
+		dot(LACQUER, point.x, 6. + point.y, 1.17)
 	p(
-		paint_color,
-		[-13, 13, -13, 8, -7, 0, -7, -4, -4, -4, -4, 0, 4, 0, 4, -4, 7, -4, 7, 0, 13, 8, 13, 13]
+		ink,
+		[-28, -5, -26, -13, -15, -18, 15, -18, 26, -13, 28, -5, 16, -4, 13, -10, -13, -10, -16, -4]
 	)
-	dot("123253", 0, 7, 4.8)
-	dot(CREAM, 0, 7, 2.)
-	if connected:
-		for j in [0., PI]:
-			draw_arc(Vector2.ZERO, 31, j - .39, j + .39, 8, paint_color, 1.9)
-			draw_arc(Vector2.ZERO, 38, j - .28, j + .28, 8, paint_color, 2.7)
+	l(CREAM, [-24, -13, -15, -17, 14, -17], 1.7)
+	l(ink, [24, -5, 30, 0, 30, 12, 26, 12], 2.)
 
 
 func _captions() -> void:
@@ -214,17 +217,17 @@ func case_notes(stage) -> void:
 	_pose(V(753, 445))
 	_transformers(powered)
 	_pose(V(753, 510))
-	_exchange(connected)
+	_desk_phone(connected)
 	_pose()
-	var power := "Hit a transformer in the right alley."
-	var phone := "The blue box by the lobby rings his room."
+	var power := "Grey keeps matches for power cuts."
+	var phone := "He always answers his room phone."
 	if not powered:
 		power = "Lights out. Watch for a match."
 	if not connected:
 		phone = "The phone line is down."
 	_fitted("Look for a green lamp and a brass cage.", 826, 390, 31, PALE, FONT, 657.)
 	_fitted(power, 826, 455, 31, GOLD if powered else SKY, FONT, 657.)
-	_fitted(phone, 826, 520, 31, Color("a1e0f4") if connected else SKY, FONT, 657.)
+	_fitted(phone, 826, 520, 31, PALE if connected else SKY, FONT, 657.)
 	l("634851", [708, 545, 1480, 545], 1.5)
 	for i in 6:
 		box(BRASS, 725 + (i % 3) * 11, 557 + floori(i / 3.) * 11, 8, 8)

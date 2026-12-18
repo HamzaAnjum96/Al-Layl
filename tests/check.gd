@@ -46,6 +46,7 @@ func run() -> void:
 	test_cutoff()
 	test_impact()
 	test_scene_lights()
+	test_register()
 	test_repeat_fire()
 	test_rail_signal()
 	test_reaction_hits()
@@ -1056,6 +1057,66 @@ func test_scene_lights() -> void:
 		watch.light_map.sample(chest).r < before.r - .25,
 		"A broken searchlight releases the courier immediately"
 	)
+
+
+func test_register() -> void:
+	# Simulate a profile from the previous session. A briefing has to
+	# reserve a different room without consuming the next attempt.
+	game.profile.last_room = 15
+	var previous := 15
+	game.load_contract(game.catalog[2])
+	var pending: int = game.stage.target.index
+	game.command("book")
+	game.command("pick_2")
+	check(
+		(
+			not game.ledger_open
+			and game.profile.last_room == previous
+			and game.stage.target.index == pending
+		),
+		"Browsing the contract book keeps the reservation"
+	)
+	game.start()
+	var city = game.stage
+	var seen := []
+	for i in 12:
+		if i > 0:
+			game.command("replay")
+		var n: int = city.target.index
+		check(n != previous and game.profile.last_room == n, "New address on replay %d" % i)
+		check(n in city.REGISTER and n not in seen, "Each room once per shuffle")
+		seen.append(n)
+		if seen.size() == city.REGISTER.size():
+			seen.clear()
+		check(city.rooms[n].mark != null and city.rooms[n].motif == "suite", "Grey has both clues")
+		var other = city.rooms[city.visitor_room]
+		check(
+			other.role == "guard" and other.motif == "suite" and other.mark == null,
+			"Another room fits the same description"
+		)
+		if i == 0:
+			game.pause(true)
+			game.command("replay")
+			game.command("cancel")
+			game.pause(false)
+			check(city.target.index == n, "Cancelled replay leaves the room untouched")
+		# Check the independent line at every address with the receiver
+		# still on the desk. Firing again cannot reset the ring or reveal.
+		var line: Vector2 = city.service.transform * city.service.BELL
+		check(city.shoot(line) == "phone" and city.target.route == "phone", "Ring the booked room")
+		city.advance(.3)
+		game.refresh()
+		check(
+			city.target.interior._rattle != 0. and other.interior._rattle == 0.,
+			"Only the target handset moves"
+		)
+		var reveal: float = city.target.reveal_at
+		check(city.shoot(line) == "metal" and city.target.reveal_at == reveal, "No second call")
+		previous = n
+	check(game.solutions.is_empty(), "No seal for changing rooms")
+	game.command("briefing")
+	game.start()
+	check(game.stage.target.index != previous, "A briefing retry also changes rooms")
 
 
 func test_repeat_fire() -> void:

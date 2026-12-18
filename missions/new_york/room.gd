@@ -386,7 +386,7 @@ func present(
 	if actor.visible:
 		anchor = actor.shadow_anchor() + _cast_layer.position
 	interior.depth(view, anchor)
-	interior.off_hook(guest.on_call() or (mark != null and mark.on_call()))
+	interior.handset(guest.on_call() or (mark != null and mark.on_call()), _now - _bell)
 	# Carry the light from the striking hand to the cigarette. Use the
 	# same local coordinates for the wall bounce and the rain on the sash.
 	if _flare > 0.:
@@ -395,7 +395,7 @@ func present(
 		glass.flame = flame
 	interior.present(t, mains, not broken, flash, sweep, _flare, level)
 	drape.present(t, self, flash, sweep)
-	glass.paint_window(open, lit, sweep, flash, _flare, _now - _bell, _now)
+	glass.paint_window(open, lit, sweep, flash, _flare, _now)
 
 
 func is_visible_at(actor: Node2D, point: Vector2) -> bool:

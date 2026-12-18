@@ -666,24 +666,35 @@ func check_escape(s) -> void:
 		if kind == "ladder":
 			calls.append(at)
 	s.cue.connect(listen)
+	# A step in each flight, a landing, a fixed guide rail and the
+	# sliding section all belong to the same piece of ironwork.
+	var tread := Vector2(9., 201.)
+	var rung := Vector2(-15., 550.)
 	for direction in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2.ZERO]:
 		game.drift = direction
 		game.refresh()
-		var catch_at: Vector2 = stair.transform * stair.CATCH
-		check(s.focus_label(catch_at) == "Ladder latch", "Catch on its own moving plane")
-		check(
-			stair.strike(stair.transform * Vector2(-15., 555.)) == "",
-			"Clear sight through lower rungs"
-		)
-		check(stair.strike(stair.transform * Vector2(-15., 550.)) == "metal", "Hit lower rung")
-		check(not stair.released, "Rung hits leave the latch engaged")
-		stair.reset()
-	game.aim = stair.transform * stair.CATCH
+		for gap in [Vector2(-15., 555.), Vector2(-36., 498.), Vector2(9., 206.)]:
+			check(
+				stair.strike(stair.transform * gap) == "" and not stair.released,
+				"Clear sight through ironwork at %s" % gap
+			)
+		for pos in [
+			tread, tread + Vector2(0., 142.), Vector2(-20., 134.), Vector2(-32., 525.), rung
+		]:
+			var hit: Vector2 = stair.transform * pos
+			check(s.focus_label(hit) in ["The Marlowe", "East River"], "Unmarked steel")
+			check(s._trigger(hit) == "metal" and stair.released, "Release on steel at %s" % pos)
+			stair.reset()
+	game.aim = stair.transform * rung
 	game.power = 4
 	game.zoom = 4.
 	game.refresh()
-	await snap("nyc-catch")
-	check(game.fire(stair.transform * stair.CATCH) == "latch", "Release the ladder")
+	await snap("nyc-stairs")
+	check(game.fire(game.aim) == "metal" and stair.released, "Release the ladder")
+	check(
+		stair._slide.marks.size() == 1 and stair._slide.marks[0].distance_to(rung) < .01,
+		"Dent belongs to sliding rung"
+	)
 	# At 4×, 650 ms of wall time advances the stage by about 400 ms.
 	run_for(.65)
 	var drop: float = stair._slide.position.y
@@ -694,7 +705,7 @@ func check_escape(s) -> void:
 		is_equal_approx(stair._slide.position.y, drop) and calls.is_empty(), "Pause before landing"
 	)
 	game.pause(false)
-	check(s._trigger(stair.transform * stair.CATCH) == "metal", "Pin leaves an iron guide")
+	check(s._trigger(stair.transform * tread) == "metal", "Second shot on upper stairs")
 	check(is_equal_approx(stair._slide.position.y, drop), "Second hit cannot rewind drop")
 	check(
 		stair.strike(stair.transform * Vector2(-15., 550. + drop)) == "metal",
@@ -705,12 +716,21 @@ func check_escape(s) -> void:
 	run_for(.6)
 	check(stair.released and stair._slide.position.y == stair.TRAVEL, "Bottomed out on stop")
 	check(calls.size() == 1 and calls[0].y > 740., "One landing cue on the pavement")
+	check(
+		stair.strike(stair.transform * (rung + Vector2(0, stair.TRAVEL))) == "metal",
+		"Hit the deployed step"
+	)
+	run_for(.8)
+	check(
+		calls.size() == 1 and stair._slide.position.y == stair.TRAVEL,
+		"Deployed ladder cannot fall twice"
+	)
 	game.aim = stair.transform * Vector2(-17., 590.)
 	game.refresh()
 	await snap("nyc-ladder")
 	s.cue.disconnect(listen)
 	game.reset()
-	check(not stair.released and stair._lock.visible and stair._slide.position.y == 0., "Re-latch")
+	check(not stair.released and stair._slide.position.y == 0., "Ladder stowed on retry")
 	check(stair._slide.marks.is_empty() and stair._frame.marks.is_empty(), "No old dents")
 
 
@@ -775,6 +795,9 @@ func main() -> void:
 			await snap("nyc-4x")
 	check(t.guest.visible and not t.mark.visible, "Fedora in the right room")
 	await snap("nyc-visitor")
+	# A room jump centres the window. The hat can be either side of
+	# the crosshair after parallax, so tap the visible visitor himself.
+	tap(t.guest.to_global(Vector2(0., -48.)))
 	tap(game.hud.FIRE)
 	check(
 		t._dead == t.guest and game.last_kind == "decoy" and game.result == "wrong",
@@ -782,8 +805,9 @@ func main() -> void:
 	)
 	run_for(1.6)
 	tap(game.hud.RESUME.get_center())
-	check(game.result == "" and s.target.index == a, "Retries keep the original room")
+	check(game.result == "" and s.target.index != a, "A loss moves Grey on retry")
 	t = s.target
+	a = t.index
 	for i in 100:
 		game._process(.05)
 		check(not t.mark.visible, "No premature appearance")
@@ -847,7 +871,7 @@ func main() -> void:
 	winner("match")
 	await snap("nyc-win")
 	tap(game.hud.AGAIN.get_center())
-	check(game.result == "" and s.target.index != a, "New solution changes address")
+	check(game.result == "" and s.target.index != a, "A win moves Grey on replay")
 	check_repair(s)
 	t = s.target
 	run_for(1.)
@@ -950,7 +974,8 @@ func main() -> void:
 		)
 		run_for(.85)
 	game.reset()
-	var annex: Vector2 = s.annex_at(s.target.index)
+	var torn_room: int = s.target.index
+	var annex: Vector2 = s.annex_at(torn_room)
 	check(
 		(
 			game.fire(annex) == "curtain"
@@ -963,7 +988,7 @@ func main() -> void:
 	for i in P.COUNT:
 		check(s.shades[i].torn == (i == s.target.index), "Curtain damage stays local")
 	game.reset()
-	check(not s.shades[s.target.index].torn, "Retry repairs the curtains")
+	check(not s.shades[torn_room].torn, "Retry repairs the curtains in the previous room")
 	# Inspect the pair at 4×, then hit the second transformer through the lens.
 	var bank: Vector2 = s.service.box_at(0).lerp(s.service.box_at(1), .5)
 	tap(s.service.transform * (bank - Vector2(8, 17)))

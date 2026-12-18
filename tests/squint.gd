@@ -69,7 +69,6 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var street := capture("city")
 	var hotel = game.stage
-	var room = hotel.target
 	var bank: Vector2 = hotel.service.box_at(0).lerp(hotel.service.box_at(1), .5)
 	if street:
 		for i in 2:
@@ -80,7 +79,20 @@ func run() -> void:
 				3,
 				40
 			)
-		probe(street, "Switchboard", hotel.service.transform * hotel.service.BELL, 5, 35)
+		# The enamel door should sit in the wall's shadow. A bright badge
+		# in the centre would betray the solution in the wide view.
+		var cabinet: Vector2 = hotel.service.transform * hotel.service.BELL
+		probe(street, "Recessed junction at 1×", cabinet, 5, 9, true)
+		var at := Vector2i((game.screen(cabinet) * Vector2(PHONE) / game.view_size).round())
+		var bright := 0
+		for y in range(-5, 6):
+			for x in range(-4, 5):
+				if street.get_pixelv(at + Vector2i(x, y)).r > .48:
+					bright += 1
+		count += 1
+		if bright > 5:
+			failed += 1
+			push_error("Junction reads as a beacon at 1×")
 		probe(street, "Taxi roof sign", Vector2(286, 726), 4, 40)
 		# At this scale the whitewall is six pixels from the axle. Compare
 		# it to the dark outer tyre on each side, away from the wing above.
@@ -102,6 +114,8 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var utility := capture("utility")
 	if utility:
+		var hood: Vector2 = hotel.service.transform * (hotel.service.BELL + Vector2(0, -20))
+		probe(utility, "Cabinet lid at 4×", hood, 5, 30)
 		for i in 2:
 			probe(
 				utility,
@@ -110,38 +124,50 @@ func run() -> void:
 				10,
 				65
 			)
-	game.aim = hotel.center(room.index)
-	for i in 30:
-		game._process(.05)
-	for i in 2:
-		await RenderingServer.frame_post_draw
-	var suite := capture("hotel")
-	if suite:
-		var lamp: Vector2 = hotel.room_point(
-			room.index, room.interior.fixture + room.interior.offset
-		)
-		var bird: Vector2 = hotel.room_point(
-			room.index, room.interior.cage + room.interior.offset + Vector2(0, 2)
-		)
-		probe(suite, "Green lamp", lamp, 6, 42)
-		probe_color("Green lamp", lamp, true)
-		# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
-		probe(suite, "Bird silhouette", bird, 3, 42, true, 9)
-		# The stone lip should separate from the shadow under it, even on
-		# a phone. Sample away from the vertical hairline of the reticle.
-		var lip: Vector2 = hotel.room_point(room.index, Vector2(79, 89))
-		probe(suite, "Wet sill at 4×", lip, 4, 40)
-	game.fire(hotel.service.transform * hotel.service.box_at(0))
-	for i in 170:
-		game._process(.05)
-	for i in 2:
-		await RenderingServer.frame_post_draw
-	var flame := capture("match")
-	if flame:
-		var flame_at: Vector2 = room.mark.ignition_point() + room._cast_layer.position
-		var spark: Vector2 = hotel.room_point(room.index, flame_at)
-		probe(flame, "Match", spark, 7, 40)
-		probe_color("Match", spark, false)
+	# Cover every playable address, including the top row where the
+	# camera limit moves the crosshair away from the centre of the lens.
+	for attempt in hotel.REGISTER.size():
+		if attempt > 0:
+			game.reset()
+			game.power = 4
+			game.zoom = 4.
+			for frame in 8:
+				game._process(.05)
+		var room = hotel.target
+		var suffix := "" if attempt == 0 else "-%s" % room.index
+		print("Suite ", room.index)
+		game.aim = hotel.center(room.index)
+		for i in 30:
+			game._process(.05)
+		for i in 2:
+			await RenderingServer.frame_post_draw
+		var suite := capture("hotel" + suffix)
+		if suite:
+			var lamp: Vector2 = hotel.room_point(
+				room.index, room.interior.fixture + room.interior.offset
+			)
+			var bird: Vector2 = hotel.room_point(
+				room.index, room.interior.cage + room.interior.offset + Vector2(0, 2)
+			)
+			probe(suite, "Green lamp", lamp, 6, 42)
+			probe_color("Green lamp", lamp, true)
+			# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
+			probe(suite, "Bird silhouette", bird, 3, 42, true, 9)
+			# The stone lip should separate from the shadow under it, even on
+			# a phone. Sample away from the vertical hairline of the reticle.
+			var lip: Vector2 = hotel.room_point(room.index, Vector2(79, 89))
+			probe(suite, "Wet sill at 4×", lip, 4, 40)
+		game.fire(hotel.service.transform * hotel.service.box_at(0))
+		for i in 170:
+			game._process(.05)
+		for i in 2:
+			await RenderingServer.frame_post_draw
+		var flame := capture("match" + suffix)
+		if flame:
+			var flame_at: Vector2 = room.mark.ignition_point() + room._cast_layer.position
+			var spark: Vector2 = hotel.room_point(room.index, flame_at)
+			probe(flame, "Match", spark, 7, 40)
+			probe_color("Match", spark, false)
 	# Check that the curb separates the lit pavement from the wet road.
 	game.reset()
 	game.power = 4

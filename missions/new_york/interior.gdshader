@@ -12,6 +12,7 @@ uniform vec4 phase; // flicker, picture roll, air current, birdsong
 uniform vec4 view; // position in lens (xy), guest head in aperture space (zw)
 uniform float dado;
 uniform float wallpaper;
+uniform float rattle = 0.;
 varying float layer;
 
 void vertex() {
@@ -24,9 +25,13 @@ void vertex() {
 			VERTEX.x += phase.z * max(0., VERTEX.y)*.08;
 		} else if (UV.y < 4.5) {
 			VERTEX.x += phase.z * max(0., -VERTEX.y)*.06;
-		} else {
+		} else if (UV.y < 5.5) {
 			float curl = smoothstep(4.,16.,-VERTEX.x);
 			VERTEX += vec2(-.65,1.8)*phase.z*curl;
+		} else {
+			// The brass cradle holds one end down as the other end lifts.
+			VERTEX.x += .35 * rattle;
+			VERTEX.y -= .05 * (abs(rattle) * 11. + VERTEX.x * rattle);
 		}
 	}
 	pane = local_point(MODEL_MATRIX * vec4(VERTEX,0.,1.));

@@ -145,9 +145,15 @@ func _street() -> void:
 	var grid = stage.service
 	var box: Vector2 = grid.transform * (grid.box_at(0) + Vector2(-14.95, -26.95))
 	suite.check(stage.focus_label(box) == "Transformer", "Transformer label %s" % d)
-	var line: Vector2 = grid.transform * (grid.BELL + Vector2(20.95, 20.95))
-	suite.check(stage.focus_label(line) == "Switchboard", "Line label %s" % d)
-	suite.check(stage._trigger(line) == "phone" and not grid.connected, "Hit line %s" % d)
+	var line: Vector2 = grid.transform * (grid.BELL + grid.CABINET.end - Vector2(.05, .05))
+	var stone: Vector2 = grid.transform * (grid.BELL + Vector2(15.1, 0.))
+	var pipe: Vector2 = grid.transform * (grid.BELL + Vector2(-6., -31.))
+	suite.check(stage.focus_label(line) == "The Marlowe", "Unmarked cabinet %s" % d)
+	suite.check(stage._trigger(stone) == "stone" and grid.connected, "Clear the box %s" % d)
+	suite.check(stage._trigger(pipe) == "metal" and grid.connected, "Only the conduit %s" % d)
+	suite.check(
+		stage._trigger(line) == "phone" and not grid.connected and grid.powered, "Hit line %s" % d
+	)
 	suite.check(stage._trigger(box) == "fuse" and not grid.powered, "Hit transformer %s" % d)
 
 

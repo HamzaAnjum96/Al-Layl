@@ -1,8 +1,11 @@
 extends "res://src/ink.gd"
 ## The power bank is mounted in the right-hand alley. Its two tanks
 ## share one circuit. The switchboard remains on a separate line.
+const TEXT = preload("res://art/Text.ttf")
 const BOX := Vector2(1360, 704)
 const BELL := Vector2(1239, 700)
+const CABINET := Rect2(-15, -21, 30, 42)
+const CONDUITS := [-6., 2.]
 const LINE := 2
 # The cables, link and sill all use the first tank's local coordinates.
 const LINK := Rect2(13, -14, 11, 32)
@@ -10,7 +13,11 @@ const PLINTH := Rect2(-24, 20, 88, 21)
 const BACK := Rect2(-23, -33, 84, 53)
 const IRON := "090b1b"
 const COPPER := "a76440"
-const JADE := Color("8ccdd3")
+var wall_lit := true:
+	set(value):
+		if wall_lit != value:
+			wall_lit = value
+			queue_redraw()
 var alley_lit := true:
 	set(value):
 		if alley_lit != value:
@@ -29,6 +36,7 @@ var _age := 8.
 
 
 func reset() -> void:
+	wall_lit = true
 	alley_lit = true
 	powered = true
 	connected = true
@@ -60,8 +68,7 @@ func lookup(point: Vector2) -> int:
 			var contact := Geometry2D.get_closest_point_to_segment(local, path[k - 1], path[k])
 			if contact.distance_squared_to(local) <= 4.:
 				return 0
-	var jack := (point - BELL).abs()
-	if (jack.x <= 21. and jack.y <= 21.) or (jack.x <= 7. and jack.y <= 49.):
+	if CABINET.has_point(point - BELL):
 		return LINE
 	return -1
 
@@ -69,6 +76,10 @@ func lookup(point: Vector2) -> int:
 func strike(point: Vector2) -> String:
 	var id := lookup(point)
 	if id < 0:
+		var wall := point - BELL
+		for x in CONDUITS:
+			if absf(wall.x - x) <= 1.5 and wall.y >= -42. and wall.y < 38.:
+				return "metal"
 		if PLINTH.has_point(point - BOX):
 			return "stone"
 		if BACK.has_point(point - BOX):
@@ -241,48 +252,100 @@ func _transformer(index: int, hot: String) -> void:
 
 
 func _exchange() -> void:
-	# A wall-mounted call box. A separately fed ivory handset and rotary
-	# dial read through the rain even when the hotel's circuit is down.
 	draw_set_transform(BELL)
-	var blue := JADE if connected else Color("554562")
-	var metal := "cb8557" if powered else "635372"
-	if not powered:
-		blue = blue.lerp(Color("31385b"), .42)
-	glow(Vector2.ZERO, 44, Color("060919bd"))
-	for x in [-5., 3.]:
-		box(IRON, x, -53, 4., 101.)
-		box(metal, x + .3, -53, .92, 101.)
-		for y in [-36., 33.]:
-			box("211a31", x - .5, y, 5., 3.)
-			box("8d7280", x - .5, y, 5., .87)
-	p(IRON, [-22, -22, -16, -26, 16, -26, 22, -22, 22, 21, -22, 21])
-	g(metal, "2c213a", [-21, -21, 21, -21, 21, 20, -21, 20])
-	g("244057", "0c142e", [-18, -18, 18, -18, 18, 18, -18, 18])
-	l(Color(blue, .51), [-15, 15, -15, -15, 15, -15, 15, 15, -15, 15], .78)
-	p("170f24", [-21, -20, 21, -20, 18, -13, -18, -16])
-	g("4c3150", metal, [-24, -21, -15, -27, 14, -27, 24, -21])
-	l("ffd188" if powered else "706b94", [-24, -21, 24, -21], 1.)
-	for x in [-19., 19.]:
-		for y in [-18., 17.]:
-			dot("cdb4ac", x, y, 1.)
-	if connected:
-		glow(V(0, 1), 27., Color("68c7df67" if powered else "598ad63c"))
-	else:
-		l("070a19", [-15, -9, -2, -2, -6, 4, 6, 15], 1.6)
-		l("8d8fa3", [-14, -9, -1, -2, -5, 4], .44)
-	draw_arc(V(.3, 3.8), 6.4, 0., TAU, 32, Color("080a1e"), 3.75, true)
-	draw_arc(V(0, 3.2), 6., 0., TAU, 32, blue, 2.54, true)
-	for i in 9:
-		var pt := V(0, 3.2) + Vector2.from_angle(1.2 + i * .603) * 6.
-		dot(IRON, pt.x, pt.y, .64)
-	dot(metal, 0, 3.2, 2.65)
-	dot("171225", 0, 3.2, 1.36)
-	l("070b1e", [-10, -3, -8, -6, -3, -7, 3, -7, 8, -6, 10, -3], 5.)
-	l(blue, [-10, -4, -8, -7, -3, -8, 3, -8, 8, -7, 10, -4], 3.65)
-	for i in [-1, 1]:
-		box(blue, 9.6 * i - 3, -5.25, 6, 4.83)
-		box(metal, 9.6 * i - 3, -1.28, 6, 1.1)
+	var lit := powered and wall_lit
+	var edge := "dc986b" if lit else "666898"
+	var metal := "85535a" if lit else "303055"
+	var base := "36263d" if lit else "18172f"
+	# Two iron conduits disappear into the stone through collars. The
+	# sconce directly above throws the cabinet's shadow down the plinth.
+	for x in CONDUITS:
+		box("110c206e", x - .8, -40, 3.4, 79)
+		for y in [-40., 35.]:
+			var lip := [x - 2.5, y - 1, x - 1.3, y - 2.3, x + 1.3, y - 2.3, x + 2.5, y - 1]
+			g(
+				metal,
+				base,
+				lip + [x + 2.5, y + 1, x + 1.3, y + 2.3, x - 1.3, y + 2.3, x - 2.5, y + 1]
+			)
+			l(edge, lip, .45)
+			dot(IRON, x, y, 1.66)
+		box(IRON, x - 1.5, -40, 3., 76.)
+		box(base, x - 1.31, -40, 2.2, 76.)
+		box(metal, x - .92, -40, .63, 76.)
+		for y in [-33., 27.]:
+			box(IRON, x - 2., y, 4., 3.3)
+			g(metal, base, [x - 2, y, x + 2, y, x + 2, y + 2.3, x - 2, y + 2.3], 0)
+			box(edge, x - 1.54, y, 2.05, .49)
+	g("100a1c9a", "100a1c42", [-15, -15, 15, -15, 18, 30, -17, 30])
+	p("130d22aa", [-15, -17, 15, -17, 16, 24, -16, 24])
+	draw_rect(CABINET, Color(IRON))
+	g(metal, base, [-14.5, -20, 14.5, -20, 14.5, 20, -14.5, 20])
+	box(IRON, -13.35, -18, 26.7, 37.)
+	# A folded drip edge and the top-lit shoulder of the enamel door.
+	g(metal, edge, [-15, -21, 15, -21, 14, -19, -14, -19], 0)
+	box(edge, -15, -19.9, 29.5, .59)
+	l("a6afd0a8", [-14.65, -20.67, -9.5, -20.67, -8.6, -20.34], .47)
+	if not connected:
+		_terminals(lit)
+	var fold := .7 if connected else 10.
+	var end := 12.5 - fold
+	g(metal, base, [-12.5, -17, 12.5, -17, 12.5, 18 - fold, end, 18, -12.5, 18])
+	p("22133138", [-12.5, -1, 12.5, -13, 12.5, -8, -12.5, 7])
+	l(edge, [-12.2, -13, -12.2, -16.7, 12.5, -16.7], .52)
+	l(metal, [-12.2, -13, -12.2, 17.6, end, 17.6], .62)
+	if not connected:
+		g(base, edge, [2.5, 18, 12.5, 8, 8, 8.6, 4.7, 12])
+		l(edge, [2.5, 18, 4.7, 12, 8, 8.6, 12.5, 8], .49)
+	# Stamped louvres, hinge pins and inset screws.
+	for i in 4:
+		var y := -12.7 + 2.53 * i
+		p(base, [-8, y, 8, y, 7, y + 1.4, -7, y + 1.4])
+		l(IRON, [-7.3, y + .77, 7.3, y + .77], .65)
+		l(edge, [-8, y + .47, -7.4, y, 7.1, y, 8, y + .47], .53)
+	for y in [-12., 7.]:
+		box(IRON, -14.72, y, 3.6, 6.)
+		g(metal, base, [-14.45, y, -11.5, y, -11.5, y + 5.7, -14.45, y + 5.7], 0)
+		box(edge, -14.45, y, 2.64, .74)
+		box(IRON, -14.45, y + 3, 2.96, .57)
+	for y in [-14., 5.5]:
+		dot(edge, 10., y + .34, .95)
+		dot(base, 10., y, .95)
+		l(IRON, [9.5, y + .38, 10.5, y - .38], .47)
+	for i in 6:
+		var x := fposmod(i * 6.22, 14.) - 10.
+		var y := 15.5 - fposmod(i * 3.92, 6.)
+		var trail := .3 + fposmod(i * 2.38, 4.)
+		l("120b2c48", [x, y - trail, x + .26, y], .33)
+		dot(Color(metal, .6), x + .16, y + .15, .19)
+	l(base, [-9.3, 16.4, -7.6, 16.7, -7, 15.8, -5.5, 16.5], .5)
+	l(metal, [-11, 16.5, -9.2, 17.1, -7.1, 16.9], .52)
+	# Cast maker's mark just visible under high magnification.
+	for i in 2:
+		draw_set_transform(BELL + V(-.75, 3.85 - i * .27), 0., Vector2.ONE * .074)
+		draw_string(
+			TEXT,
+			V(-100, 0),
+			"N.Y. TEL.",
+			HORIZONTAL_ALIGNMENT_CENTER,
+			200,
+			36,
+			Color(metal if i == 0 else "201629")
+		)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _terminals(lit: bool) -> void:
+	# The lower corner peels back from the seam. The line is independent
+	# of the hotel circuit, so the exchange can still ring during an outage.
+	var wire := "ac6550" if lit else "544261"
+	box("23162d", 6., 11., 6., 6.)
+	for x in [8., 11.]:
+		var lead := [8., 14, 6.5, 17, 7.3, 21, 7, 24] if x == 8. else [11., 14, 11.8, 18, 10.3, 22]
+		l(IRON, lead, 1.25)
+		l(wire, lead, .58)
+		dot(wire, x, 14., 1.32)
+		dot(IRON, x, 14., .59)
 
 
 func _short() -> void:

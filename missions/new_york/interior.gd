@@ -30,7 +30,7 @@ enum {
 }
 enum { BANK, STANDARD, SHADE, DROP, ORB, SCREEN, DRESSING, SCONCE }
 # UV.y 0–1 belongs to glow sprites. Higher tags identify articulated ink.
-enum Motion { REST, BIRD = 2, PRINT, STEM, TAIL }
+enum Motion { REST, BIRD = 2, PRINT, STEM, TAIL, HANDSET }
 const LIGHT = preload("res://missions/new_york/interior.gdshader")
 # Tungsten, candle and occasional reflected blue from the street sign.
 const COLORS := [
@@ -86,6 +86,7 @@ var _halo := BONE
 var _panel := INK
 var _broken := false
 var _off_hook := false
+var _rattle := 0.
 var _nail := Vector2.INF
 var _fallen := false
 var _light := ShaderMaterial.new()
@@ -1003,10 +1004,19 @@ func _shelves() -> void:
 		box(spill, 77, y + 16, 31, .69)
 
 
-func off_hook(value: bool) -> void:
-	if _off_hook != value:
-		_off_hook = value
+func handset(lifted: bool, elapsed: float) -> void:
+	if _off_hook != lifted:
+		_off_hook = lifted
 		queue_redraw()
+	# Two alternating bells rock the receiver in its cradle. Let the last
+	# vibration settle before the guest picks it up. Use the room clock.
+	var t := elapsed - .125
+	var kick := 0.
+	if not lifted and t >= 0. and t < 1.58:
+		kick = sin(t * TAU * 7.8125) * smoothstep(0., .12, t) * (1. - smoothstep(1.28, 1.58, t))
+	if kick != _rattle:
+		_rattle = kick
+		_light.set_shader_parameter("rattle", kick)
 
 
 # A lacquered folding screen with the Marlowe's stepped skyline and rays.
@@ -1216,6 +1226,7 @@ func _phone(x: float, y: float) -> void:
 	box(DARK, -10, -1, 20, 1)
 	box(KEY, -5, -10, 9, .72)
 	if not _off_hook:
+		_hinge_at(Motion.HANDSET)
 		p(
 			INK,
 			[-11, -8, -10, -12, -5, -14, 5, -14, 10, -12, 11, -8, 6, -8, 5, -11, -5, -11, -6, -8]
@@ -1224,6 +1235,7 @@ func _phone(x: float, y: float) -> void:
 		l(_halo, [-5, -14, 4, -14], .48)
 		box("b76e3b", -11, -8.6, 5, .5)
 		box("b76e3b", 6, -8.6, 5, .5)
+		_hinge_at(Motion.REST)
 	dot(_shade, 0, -5, 4.)
 	dot("d29040", 0, -5, 3.5)
 	dot(INK, 0, -5, 1.84)

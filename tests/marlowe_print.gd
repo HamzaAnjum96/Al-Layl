@@ -36,10 +36,11 @@ func run() -> void:
 	game.aim = Vector2(270, 450)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build"))
 	for i in game.stage.REGISTER.size():
-		if i > 0:
-			game.stage.variant = i
-			game.stage.start()
-			game.stage.clock = 6.
+		var rooms = game.stage.REGISTER
+		game.stage.grey_room = rooms[i]
+		game.stage.visitor_room = rooms[(i + 1) % rooms.size()]
+		game.stage.start()
+		game.stage.clock = 6.
 		game.refresh()
 		for frame in 2:
 			await RenderingServer.frame_post_draw
