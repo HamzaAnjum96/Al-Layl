@@ -2,8 +2,8 @@ extends Node2D
 ## A shallow strip of reflected colour for this particular stretch of paving.
 ## No camera, physics, second cast or copy of the main framebuffer.
 const Ink = preload("res://src/ink.gd")
-const AREA := Rect2(0.,610.,1600.,200.)
-const RASTER := Vector2i(1024,128)
+const AREA := Rect2(-352.,610.,2304.,216.)
+const RASTER := Vector2i(1472,138)
 var _crowd
 var _wharf
 var _car
@@ -56,6 +56,7 @@ func setup(crowd, wharf, sedan) -> void:
 	for y in 64:
 		for x in 64:
 			data.set_pixel(x,y,Color(rng.randf(),rng.randf(),rng.randf()))
+	surface.set_shader_parameter("extent",AREA.size)
 	surface.set_shader_parameter("grain", ImageTexture.create_from_image(data))
 	material = surface
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -182,8 +183,8 @@ func _load_reflection(prop) -> void:
 func _paint() -> void:
 	# The distant sky, moon path and arcade are broad paint shapes. Only
 	# the parts that can move or go out need their live silhouette.
-	_wash.box("101738",-10,608,1620,210)
-	_wash.g("101839",_sky,[0,625,800,613,878,800,0,811])
+	_wash.box("101738",-352,608,2304,222)
+	_wash.g("101839",_sky,[-352,625,800,613,878,800,-352,824])
 	_wash.g("131c49",_silver,[229,636,376,635,359,802,168,812])
 	_wash.glow(Vector2(_moon_x,776),288.,_silver,.75)
 	_wash.glow(Vector2(_moon_x,777),123.,"bdedff",1.3)
@@ -191,7 +192,7 @@ func _paint() -> void:
 	_wash.p("131a3cb8",[522,618,702,618,670,824,504,825])
 	_wash.p(_sky.darkened(.21),[709,617,788,613,832,809,690,805])
 	_wash.g("182249","343461",[816,616,1130,624,1084,805,779,809])
-	_wash.g("120f31","574974",[1394,622,1604,605,1604,756,1351,790])
+	_wash.g("120f31","574974",[1394,622,1952,605,1952,756,1351,790])
 	_wash.glow(Vector2(1235,697),234., Color(1.,.35,.15,_arch),.74)
 	_wash.g(Color("ffcb66",_arch),Color("a93431",_arch),
 		[1161,635,1344,635,1361,757,1104,773])

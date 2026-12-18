@@ -1,17 +1,27 @@
 extends "res://src/batch/plane.gd"
 ## Street level from the East River railing to the near traffic lane.
 ## Fixed world coordinates keep the flags and aggregate stable under zoom.
+const P := preload("res://missions/new_york/projection.gd")
+const Hotel := preload("res://missions/new_york/hotel.gd")
+const DETAIL := preload("res://missions/new_york/street_detail.gdshader")
 const PAVING := preload("res://missions/new_york/street_avenue.gdshader")
+# Includes the extra view at 21:9 and an allowance for drift and recoil.
+const WEST := -320.
+const EAST := 1920.
+const SOUTH := 930.
 const BANK_END := 431.
-const POSTS := [41., 135., 228., 321., 415.]
+const POSTS := [-239., -146., -53., 41., 135., 228., 321., 415.]
 const STEAM := Vector2(1000., 844.)
-const LAMPS := [555., 806., 1118., 1385.]
 const IRON := [-27., -6., 34., -6., 28., 6., -35., 6.]
 var marquee := 1.
 var blade := 1.
 var dark_lamps := -1
 var _wet := ShaderMaterial.new()
-var _pavement := Polygon2D.new()
+var _detail := ShaderMaterial.new()
+var _pavement := Node2D.new()
+var _outline := PackedVector2Array()
+var _lamp_x := Vector4.ZERO
+var _entry_x := 0.
 
 var _scuffs := PackedVector2Array()
 var _chips := PackedVector2Array()
@@ -27,11 +37,79 @@ func reset() -> void:
 
 func _ready() -> void:
 	_wet.shader = PAVING
+	_detail.shader = DETAIL
+	P.bind(_wet)
+	P.bind(_detail)
+	material = _detail
 	_pavement.material = _wet
-	_pavement.polygon = pts([0, 746, 530, 747, 1434, 756, 1600, 754, 1600, 901, 0, 901])
+	_place_reflections()
+	_pavement.draw.connect(_paint_surface)
 	_pavement.show_behind_parent = true
 	add_child(_pavement)
 	light(1., 1., 0)
+
+
+func _place_reflections() -> void:
+	# Adjoining light pools, palms and mullion streaks follow the projected
+	# sources at rest. The vertex pass then carries them with the wet street.
+	for i in 4:
+		_lamp_x[i] = P.p(Hotel.LAMPS[i], 547.).x
+	var panes := Vector3.ZERO
+	for i in 3:
+		panes[i] = P.p(Hotel.SALONS[i], 551.).x
+	_entry_x = P.point(Hotel.DRUM * V(450., 658.)).x
+	var entry := Vector3(_entry_x, P.p(276., 666.).x, P.p(624., 666.).x)
+	var uprights := Vector4.ZERO
+	for i in 4:
+		uprights[i] = P.point(Hotel.DRUM * V([381., 419., 492., 540.][i], 658.)).x
+	_wet.set_shader_parameter("lamp_x", _lamp_x)
+	_wet.set_shader_parameter("pane_x", panes)
+	_wet.set_shader_parameter("entry", entry)
+	_wet.set_shader_parameter("uprights", uprights)
+	var river := P.p(0., 670.)
+	var corner := P.p(P.WIDTH, 670.)
+	var rear := P.p(P.WIDTH + P.RETURN, 670.)
+	_wet.set_shader_parameter("foot", Vector4(river.x, river.y, corner.x, corner.y))
+	_outline = PackedVector2Array(
+		[
+			V(WEST, 745.),
+			river + Vector2.UP,
+			corner + Vector2.UP,
+			rear + Vector2.UP,
+			V(EAST, rear.y - 1.),
+			V(EAST, SOUTH),
+			V(WEST, SOUTH)
+		]
+	)
+
+
+func _paint_surface() -> void:
+	# Subdivide once at each change in slope of the camera depth function.
+	# A single quad would slide the gutter off the grate across the diagonals.
+	for i in _outline.size() - 3:
+		var a := _outline[i]
+		var b := _outline[i + 1]
+		var line := P.BUILDING_LINE
+		if (a.y - line) * (b.y - line) < 0.:
+			var mid := V(remap(line, a.y, b.y, a.x, b.x), line)
+			_slab(a, mid)
+			_slab(mid, b)
+		else:
+			_slab(a, b)
+
+
+func _slab(a: Vector2, b: Vector2) -> void:
+	var c := V(a.x, maxf(a.y, P.BUILDING_LINE))
+	var d := V(b.x, maxf(b.y, P.BUILDING_LINE))
+	if a.y < c.y or b.y < d.y:
+		var edge := PackedVector2Array([a, b])
+		if b.y < d.y:
+			edge.append(d)
+		if a.y < c.y:
+			edge.append(c)
+		_pavement.draw_colored_polygon(edge, Color.WHITE)
+	var slab := PackedVector2Array([c, d, V(b.x, SOUTH), V(a.x, SOUTH)])
+	_pavement.draw_colored_polygon(slab, Color.WHITE)
 
 
 func light(b: float, m: float, mask: int) -> void:
@@ -47,28 +125,32 @@ func light(b: float, m: float, mask: int) -> void:
 	queue_redraw()
 
 
-func present(t: float, flash: float) -> void:
+func present(t: float, flash: float, drift: Vector2) -> void:
 	_time = t
+	var view := global_transform
+	_detail.set_shader_parameter("view", Vector3(view.origin.x, view.origin.y, 1. / view.x.x))
+	_detail.set_shader_parameter("drift", drift)
+	_wet.set_shader_parameter("drift", drift)
 	_wet.set_shader_parameter("clock", t)
 	_wet.set_shader_parameter("lightning", flash)
 
 
 func spill(x: float) -> float:
-	var power := marquee * (1. - smoothstep(16., 191., absf(x - 963.)))
+	var power := marquee * (1. - smoothstep(16., 191., absf(x - _entry_x)))
 	for i in 4:
 		if dark_lamps < 0 or not dark_lamps & (1 << i):
-			power = maxf(power, .8 * (1. - smoothstep(2., 37., absf(x - LAMPS[i]))))
+			power = maxf(power, .8 * (1. - smoothstep(2., 37., absf(x - _lamp_x[i]))))
 	return power
 
 
 func strike(at: Vector2) -> String:
-	if Geometry2D.is_point_in_polygon(at, _pavement.polygon):
+	if Geometry2D.is_point_in_polygon(at, _outline):
 		_chips.append(at)
 		if at.y > 792. + .004 * at.x:
 			_wet.set_shader_parameter("impact", Vector3(at.x, at.y, _time))
 		queue_redraw()
 		return "stone"
-	if at.x >= 0. and at.x < BANK_END:
+	if at.x >= WEST and at.x < BANK_END:
 		var y := at.y - at.x * .004
 		if y >= 730. and y < 747.:
 			return "stone"
@@ -92,17 +174,17 @@ func _embankment() -> void:
 	# A cool strip of coping and an iron guard rail separate the avenue
 	# from the river. Keep the openings clear between the actual bars.
 	var end := BANK_END
-	g("343558", "151027", [0, 730, end, 730 + end * .004, end, 747, 0, 746])
-	l("0a081e", [0, 732, end, 732 + end * .004], 2.2)
-	l("7c88ab", [0, 730, end, 730 + end * .004], 1.37)
-	for i in range(6):
+	g("343558", "151027", [WEST, 730 + WEST * .004, end, 730 + end * .004, end, 747, WEST, 746])
+	l("0a081e", [WEST, 732 + WEST * .004, end, 732 + end * .004], 2.2)
+	l("7c88ab", [WEST, 730 + WEST * .004, end, 730 + end * .004], 1.37)
+	for i in range(-4, 6):
 		var x := 18. + 78. * i
 		l("110d20", [x, 732 + x * .004, x, 746], 1.2)
 		l("5c5473", [x + 1.2, 732 + x * .004, x + 1.2, 745], .67)
 	for y in [690., 714.]:
 		var w := 4.8 if y < 700. else 3.6
-		l("080922", [0, y, end, y + end * .004], w)
-		l("616b99", [0, y - w * .39, end, y + end * .004 - w * .39], .85)
+		l("080922", [WEST, y + WEST * .004, end, y + end * .004], w)
+		l("616b99", [WEST, y - w * .39 + WEST * .004, end, y + end * .004 - w * .39], .85)
 		for x in [86., 174., 309., 391.]:
 			l("aaa7b0", [x - 8, y + x * .004 - w * .39, x + 8, y + x * .004 - w * .39], .68)
 	for x in POSTS:
@@ -125,8 +207,8 @@ func _paint_plane() -> void:
 	_embankment()
 	# A small number of low-contrast edge marks, concentrated in the
 	# gutter. The light pools in the shader carry most of the reflection.
-	for i in 97:
-		var x := fposmod(i * 1301.293 + sin(i * 3.2) * 37., 1600.)
+	for i in 135:
+		var x := fposmod(i * 1301.293 + sin(i * 3.2) * 37., EAST - WEST) + WEST
 		var y := (
 			798.
 			+ x * .004

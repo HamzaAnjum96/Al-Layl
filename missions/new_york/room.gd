@@ -1,5 +1,5 @@
 extends Control
-## One shallow playing plane per suite. Clip shoulders at the actual jambs.
+## Guests move laterally on a fixed plane inside their suite. Clip shoulders at the actual jambs.
 ## A guest has to clear a side of the window before the next one can enter.
 const P = preload("res://missions/new_york/projection.gd")
 const Interior = preload("res://missions/new_york/interior.gd")
@@ -21,12 +21,9 @@ var interior = Interior.new()
 var glass = Glass.new()
 var drape := Drape.new()
 var level := 1.
-var _mask := ShaderMaterial.new()
-var _previous := Transform2D.IDENTITY
 var guest = Actor.new()
 var mark
 var index: int
-var _set_id: int
 var motif: String
 var role: String
 var broken := false
@@ -35,6 +32,10 @@ var lit := true
 var open := 0.
 var reveal_at := SHUT
 var route := ""
+var _cast_layer := Node2D.new()
+var _mask := ShaderMaterial.new()
+var _previous := Transform2D.IDENTITY
+var _set_id: int
 var _moved := false
 var _now := 0.
 var _last := -100.
@@ -89,15 +90,16 @@ func furnish(address: int, style: String, who: String) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	interior.configure(n, style)
 	add_child(interior)
+	add_child(_cast_layer)
 	# A visitor in the correct room is still not proof of identity.
 	guest.configure(n, "guard" if who in ["target", "guard"] else "guest")
 	_place_actor(guest)
-	add_child(guest)
+	_cast_layer.add_child(guest)
 	if who == "target":
 		mark = Actor.new()
 		mark.configure(n, "smoker")
 		_place_actor(mark)
-		add_child(mark)
+		_cast_layer.add_child(mark)
 		mark.hide()
 	drape.configure(n, interior.spill)
 	drape.material = _mask
@@ -307,7 +309,7 @@ func _tenant(t: float) -> void:
 
 
 func present(
-	now: float, t: float, power: bool, flash: float, sweep: float, drift := Vector2.ZERO
+	now: float, t: float, power: bool, flash: float, sweep: float, view := Vector2.ZERO
 ) -> void:
 	if get_global_transform() != _previous:
 		_previous = get_global_transform()
@@ -334,16 +336,19 @@ func present(
 		_tenant(t)
 		if mark:
 			_enter(t)
+	# Guest, furniture and back wall are at successively greater distances
+	# from the glass. Only the lens moves them relative to the jambs.
+	_cast_layer.position = view * Vector2(3.6, 2.25)
 	var actor = mark if mark and mark.visible else guest
 	var anchor := Vector2(-200., -200.)
 	if actor.visible:
-		anchor = actor.shadow_anchor()
-	interior.depth(drift, anchor)
+		anchor = actor.shadow_anchor() + _cast_layer.position
+	interior.depth(view, anchor)
 	interior.off_hook(guest.on_call() or (mark != null and mark.on_call()))
 	# Carry the light from the striking hand to the cigarette. Use the
 	# same local coordinates for the wall bounce and the rain on the sash.
 	if _flare > 0.:
-		var flame: Vector2 = mark.ignition_point()
+		var flame: Vector2 = mark.ignition_point() + _cast_layer.position
 		interior.reflect_flame(flame)
 		glass.flame = flame
 	interior.present(t, mains, not broken, flash, sweep, _flare, level)
@@ -356,12 +361,13 @@ func is_visible_at(actor: Node2D, point: Vector2) -> bool:
 		actor.visible
 		and Rect2(Vector2.ZERO, SIZE).has_point(point)
 		and not drape.covers(point)
-		and actor.hit(actor.transform.affine_inverse() * point)
+		and actor.hit(actor.transform.affine_inverse() * (point - _cast_layer.position))
 	)
 
 
 func strike(point: Vector2) -> String:
 	var kind := "glass"
+	var prop: Vector2 = point - interior.offset
 	if mark and is_visible_at(mark, point):
 		_dead = mark
 		kind = "mark"
@@ -372,13 +378,13 @@ func strike(point: Vector2) -> String:
 		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
-	elif not broken and point.distance_to(interior.fixture) < 11.:
+	elif not broken and prop.distance_to(interior.fixture) < 11.:
 		broken = true
 		kind = "lamp"
-	elif point.distance_to(interior.cage) < 11.:
+	elif prop.distance_to(interior.cage) < 11.:
 		interior.break_cage()
 		kind = "metal"
-	elif point.distance_to(interior.poster) < 10.:
+	elif prop.distance_to(interior.poster) < 10.:
 		interior.break_poster()
 		kind = "wood"
 	if _dead:

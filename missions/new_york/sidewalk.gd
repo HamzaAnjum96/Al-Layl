@@ -316,10 +316,12 @@ func _pose(p: Person, i: int, now: float) -> void:
 			d = 86.5
 		elif cycle < 46.:
 			var u := cycle - 17.
-			d = 86.5 + 43. * (u - .46 * (1. - exp(-u / .46)))
+			# Clear both extended edges, including the trailing scarf,
+			# before the loop returns to the river end of the sidewalk.
+			d = 86.5 + 48. * (u - .46 * (1. - exp(-u / .46)))
 			pace = smoothstep(0., .67, u)
 		else:
-			d = -92. + 21. * (cycle - 55.) - 7. * pow(cycle - 55., 2)
+			d = -92. + 21. * (cycle - 55.) - 10. * pow(cycle - 55., 2)
 			pace = 1.
 		x += d
 		step = d * TAU / 67. - .18

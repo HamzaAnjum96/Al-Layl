@@ -9,10 +9,13 @@ varying vec2 plane;
 varying vec2 street;
 varying float form;
 
+#include "res://missions/new_york/depth.gdshaderinc"
+
 void vertex(){
 	int id = int(floor(.5*UV.x));
 	plane = 2.*vec2(UV.x-float(id)*2., UV.y)-1.;
 	street = VERTEX;
+	VERTEX += drift*lens*(depth_at(VERTEX)-.04);
 	form = 0.;
 	if(id==0){
 		COLOR.rgb *= 1.+.43*flash;

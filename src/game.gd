@@ -6,8 +6,10 @@ const RoundSession = preload("res://src/runtime/round.gd")
 const Controls = preload("res://src/runtime/controls.gd")
 const GLASS = preload("res://src/film.gdshader")
 const NIGHT_GLASS = preload("res://missions/new_york/night.gdshader")
+# Stage coordinates never move. Wide phones see extra scenery to either side.
 const MID = Vector2(800, 450)
 const SIZE = MID * 2.
+const MAX_WIDTH := 2200.
 const RESULTS_AT := 1.12
 const MATERIALS := {
 	"curtain": "glass",
@@ -79,6 +81,12 @@ var muted := false
 var finish := 0.
 var _body_first := false
 var time := 0.
+var view_size := SIZE
+var view_mid := MID
+var field := Rect2(Vector2.ZERO, SIZE)
+var _cover := 1.
+var _safe_pixels := Rect2i()
+var _inset_clock := 0.
 var aim := MID
 var drift := Vector2.ZERO
 var zoom := 1.
@@ -127,6 +135,8 @@ func _ready() -> void:
 	$Foreground.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.game = self
 	controls.game = self
+	get_viewport().size_changed.connect(_resize_view)
+	_resize_view()
 	preview = contract != null
 	persistent = persistent and not preview
 	if persistent:
@@ -150,6 +160,39 @@ func _ready() -> void:
 		ledger_open = true
 
 
+func _resize_view() -> void:
+	# The physical display, the expanded canvas and the authored stage occupy
+	# different coordinate spaces. Keep the scope and touch in canvas units.
+	view_size = get_viewport_rect().size
+	view_mid = view_size * .5
+	$Optics.size = view_size
+	film.set_shader_parameter("view_size", view_size)
+	front.position = Vector2(0., view_size.y - SIZE.y)
+	_cover = maxf(1., maxf(view_size.y / SIZE.y, view_size.x / MAX_WIDTH))
+	var span := SIZE.max(view_size / _cover)
+	field = Rect2(MID - span * .5, span)
+	aim = clamp_aim(aim)
+	_layout_safe_area(DisplayServer.get_display_safe_area())
+	if session:
+		refresh()
+
+
+func _layout_safe_area(pixels: Rect2i) -> void:
+	controls.clear()
+	_safe_pixels = pixels
+	var canvas := Rect2(Vector2.ZERO, view_size)
+	# Insets are in screen pixels. Convert to window pixels and undo Godot's
+	# stretch before positioning the controls. Scenery still fills the glass.
+	var local := Rect2(pixels)
+	local.position -= Vector2(DisplayServer.window_get_position())
+	var safe := canvas.intersection(get_viewport().get_final_transform().affine_inverse() * local)
+	hud.layout(view_size, safe if safe.has_area() else canvas)
+
+
+func clamp_aim(at: Vector2) -> Vector2:
+	return at.clamp(field.position, field.end)
+
+
 func load_contract(definition: Contract, briefing := true) -> void:
 	var issues := definition.validate()
 	if not issues.is_empty():
@@ -160,6 +203,7 @@ func load_contract(definition: Contract, briefing := true) -> void:
 		stage.queue_free()
 	contract = definition
 	film.shader = NIGHT_GLASS if contract.motif == "city" else GLASS
+	film.set_shader_parameter("view_size", view_size)
 	stage = contract.stage.instantiate()
 	$World.add_child(stage)
 	_can_inspect = stage.has_method("sight")
@@ -335,6 +379,15 @@ func fire(at: Vector2) -> String:
 
 
 func _process(delta: float) -> void:
+	# A system bar or cutout can change independently of the surface size,
+	# including when a mobile app returns from the background into pause.
+	if OS.has_feature("mobile"):
+		_inset_clock -= delta
+		if _inset_clock <= 0.:
+			_inset_clock = .5
+			var pixels := DisplayServer.get_display_safe_area()
+			if pixels != _safe_pixels:
+				_layout_safe_area(pixels)
 	if paused or not session:
 		return
 	# Advance the clock in bounded steps. Render and move the optics only once.
@@ -385,7 +438,7 @@ func _process(delta: float) -> void:
 			sound.play("bolt")
 		var arrows := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 		if not arrows.is_zero_approx():
-			aim = (aim + arrows * frame * 451. / zoom).clamp(Vector2.ZERO, SIZE)
+			drag_aim(arrows * frame * 451.)
 	time += dt
 	resisted = maxf(0., resisted - frame)
 	highlight = maxf(0., highlight - frame)
@@ -393,7 +446,7 @@ func _process(delta: float) -> void:
 	shake = maxf(0., shake - frame * 3.9)
 	message_time = maxf(0., message_time - frame)
 	_move_lens(frame)
-	var target := (aim - MID) / MID
+	var target := (aim - MID) / (field.size * .5)
 	if readying:
 		target = Vector2(.53 * sin(time * .36), .35 * cos(time * .45))
 	drift = drift.lerp(target, 1. - exp(-frame * 8.))
@@ -425,13 +478,19 @@ func _move_lens(frame: float) -> void:
 
 
 func _centre() -> Vector2:
-	var bound := MID / zoom
-	var focus := aim.clamp(bound, SIZE - bound)
+	var bound := view_mid / (zoom * _cover)
+	var low := field.position + bound
+	var high := field.end - bound
+	var focus := aim.clamp(low, high)
 	if _pan_duration > 0.:
 		focus += _pan * (1. - smoothstep(0., _pan_duration, _pan_age))
 		# A second gesture can narrow the view while the pan is travelling.
-		focus = focus.clamp(aim - bound, aim + bound).clamp(bound, SIZE - bound)
+		focus = focus.clamp(aim - bound, aim + bound).clamp(low, high)
 	return focus
+
+
+func drag_aim(delta: Vector2) -> void:
+	aim = clamp_aim(aim + delta / $World.scale.x)
 
 
 func tap_aim(pixel: Vector2) -> void:
@@ -450,9 +509,9 @@ func tap_aim(pixel: Vector2) -> void:
 func refresh() -> void:
 	if contract.motif == "city":
 		stage.reduced = impact.reduced
-	$World.scale = Vector2.ONE * zoom
+	$World.scale = Vector2.ONE * zoom * _cover
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake
-	$World.position = MID - _centre() * zoom + recoil
+	$World.position = view_mid - _centre() * $World.scale + recoil
 	stage.present(drift)
 	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	front.update_scene(time, drift, shake, zoom)
@@ -474,7 +533,7 @@ func screen(at: Vector2) -> Vector2:
 
 
 func unproject(pixel: Vector2) -> Vector2:
-	return ($World.transform.affine_inverse() * pixel).clamp(Vector2.ZERO, SIZE)
+	return clamp_aim($World.transform.affine_inverse() * pixel)
 
 
 func change_power(dir := 1) -> void:

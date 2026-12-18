@@ -35,9 +35,18 @@ func _project_batch() -> PackedVector2Array:
 
 
 func _flush() -> void:
+	_submit(false)
+
+
+func _submit(masonry: bool) -> void:
 	if _tri.is_empty():
 		return
 	var uv := _project_batch()
+	# Reserve a separate UV range for the two stone faces. Mortar must
+	# stop at the wooden jambs, brass, cut stone and projecting ledges.
+	if masonry:
+		for i in uv.size():
+			uv[i].y += 1024.
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri, _xy, _tints, uv)
 	_clear_batch()
 
@@ -64,31 +73,23 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 
 
 func _wall() -> void:
+	# Two continuous elevations. The shader lays their courses in local
+	# units and filters the mortar as it recedes towards the water.
 	for end in [0., 900.]:
 		var w := 900. if end == 0 else 322.
-		g("221633", "4b293f", [end, -21, end + w, -21, end + w, 670, end, 670])
-		# Uneven flush courses of sandstone. Shadow running beneath
-		# each floor ties all openings into a single facing.
-		for i in range(-1, 44):
-			var h := i * 10.
-			var x: float = end
-			var k := i
-			while x < end + w:
-				var width := minf(end + w - x, 20. + posmod(k * 7 + 11 * i, 18))
-				var tone := Color("311b35").lerp(Color("693444"), .4 + .26 * sin(k * 17. + i * 3.))
-				box(tone, x, h, maxf(.01, width - .74), 9.38)
-				if width > 4. and posmod(i + k, 5) == 0:
-					box("ec988818", x + 1, h + .2, width - 3, .68)
-				x += width
-				k += 1
+		g("46243a", "54293d", [end, -21, end + w, -21, end + w, 670, end, 670])
+	for row in P.FLOORS:
+		for col in 5:
+			_pier_stone(170. + col * 140., 142. * row)
+	_submit(true)
+	for end in [0., 900.]:
+		var w := 900. if end == 0 else 322.
 		for i in 4:
 			var b := 142. * i
 			box("281930", end, b - 3, w, 11.)
 			g("110d28a9", "110e2600", [end, b + 6, end + w, b + 6, end + w, b + 38, end, b + 38])
-			box("694655", end, b, w, 5.)
-			box("c58b81", end, b, w, 1.)
-			box("473548", end, b + 4., w, 1.)
-			box("b38679", end, b + 5., w, .78)
+			g("704753", "412b40", [end, b, end + w, b, end + w, b + 5., end, b + 5.])
+			box("975f6466", end, b, w, 1.7)
 		box("130e22", end, -19, w, 20.)
 		box("685770", end, -13, w, 3.)
 		box("95829c", end, -13, w, 1.)
@@ -124,16 +125,15 @@ func _return_wall() -> void:
 		var y := 6. + 20. * i
 		var w := 21. if i % 2 == 0 else 12.
 		box("503350", 901., y, w, 18.7)
-		box("95617b", 901., y, w, .86)
+		box("95617b66", 901., y, w, 1.5)
 		box("21152f", 901., y + 17., w, 1.75)
 	for row in 4:
 		for col in 3:
 			_side_pane(3 * row + col)
 		var y := row * 142.
 		box("070a20b9", 903, y + 4, 314, 6.)
-		box("83627e", 903, y + .5, 314, 1.5)
+		box("5c4362", 903, y + .5, 314, 1.5)
 		box("47365b", 903, y + 2, 314, 2.9)
-		l("9b7691", [903, y + 5, 1217, y + 5], .67)
 	l("c9988b77", [900, 6, 900, 659], 1.2)
 	# Cast-iron rainwater pipe. The iron clips stand out in the moonlight.
 	g("0a0a20dd", "0a0a2000", [930, 4, 946, 4, 946, 666, 930, 666], 0)
@@ -166,7 +166,6 @@ func _side_pane(i: int) -> void:
 	box("67516a", x + w + 7, y - 5, 1.2, h + 5)
 	box("392445", x - 3, y - 1, 1., h)
 	g("654263", "36223d", [x - 10, y - 15, x + w + 14, y - 15, x + w + 10, y - 6, x - 7, y - 6])
-	box("986475", x - 10, y - 15, w + 24, 1.1)
 	p("29162d", [x - 7, y - 6, x + w + 10, y - 6, x + w + 14, y - 3, x - 4, y - 3])
 	p("865571", [k - 8, y - 18, k + 11, y - 18, k + 7, y - 6, k - 4, y - 6])
 	l("a77380", [k - 8, y - 18, k + 11, y - 18, k + 7, y - 6], 1.)
@@ -223,8 +222,7 @@ func _quoin(x: float, b: float) -> void:
 	for j in 7:
 		var y := b + j * 20. + 6.
 		g("463149", "382138", [x - 19, y, x + 20, y, x + 20, y + 19, x - 19, y + 19], 0)
-		box("815262", x - 19, y, 39, 1.)
-		box("755264", x - 18, y + 2, 1.2, 15.)
+		box("78546466", x - 19, y, 39, 1.7)
 		box("291432", x + 17, y, 3, 19.)
 		box("150c21", x - 18, y + 18, 38, 1.)
 
@@ -259,25 +257,19 @@ func _opening(x: float, y: float) -> void:
 	g("634154", "311b38", [lip - 2., top, lip + 1., top, lip + 1., bottom, lip - 2., bottom])
 	# Broad angled masonry. Mortar joints run into the opening and become
 	# less steep near the street. The room's light tints its inner edge.
-	g("814e55", "2a162a", [lip, top, back, y, back, bottom, lip, bottom - 1.], 0)
+	g("28182f", "0c081d", [lip, top, back, y, back, bottom, lip, bottom - 1.], 0)
 	g("171024e6", "17092200", [lip, top, back, y, back, y + 31, lip, y + 14])
 	for i in range(1, 5):
 		var z: float = y - 1. + (bottom - y) * .2 * i
 		var dy := rise * (670. - z) / (670. - y)
-		l("28152d", [lip, z - dy, back, z], 1.27)
-		l("c4857257", [lip, z - dy + 1., back, z + 1.], .65)
-	g("aa7160", "ed926e", [lip, top + 8, lip + 1.14, top + 9, lip + 1.14, bottom, lip, bottom])
-	l("f8d2bb84", [lip, top + 17, lip, bottom - 23], .55)
+		l("0e091a", [lip, z - dy, back, z], 1.27)
 	# Overhead stone, iron retaining strip and the lacquered inner stop.
-	g("0c081c", "381b32", [lip, top, right, top, right, y, back, y])
-	l("ce83664e", [lip + .7, top + 1., back, y + .9], .82)
+	g("0c081c", "211127", [lip, top, right, top, right, y, back, y])
 	p("130a22", [back - 2.5, y - 3., right, y - 3., right, bottom, back - 2.5, bottom])
-	l("584056", [back - 2.5, bottom, back - 2.5, y - 3., right, y - 3.], 1.05)
-	box("31203a", back - 1.67, y - 1.5, 1.78, bottom - y + 1.5)
-	box("ae6557", back - .75, y - .5, .75, bottom - y + .5)
-	box("795164", x + 41.75, y - 2., 1.28, bottom - y + 2.)
+	l("26142a", [back - 2.5, bottom, back - 2.5, y - 3., right, y - 3.], 1.05)
+	box("17102a", back - 1.67, y - 1.5, 1.78, bottom - y + 1.5)
+	box("28162d", x + 41.75, y - 2., 1.28, bottom - y + 2.)
 	box("201027", x + 43., top, 2.6, bottom - top)
-	box("ae6a5d", x + 45.6, top, 1., bottom - top)
 	box("0d081d", back + .3, y - .86, 82., 1.13)
 	# The eye sees the end of each projecting stone. The lintel above an
 	# upstairs room shows more of its underside than the one over the lobby.
@@ -289,13 +281,10 @@ func _lintel(x: float, y: float, rise: float) -> void:
 	var d := rise * .29
 	p("130b22", [x - 52, y, x + 47, y, x + 53, y + d, x - 46, y + d])
 	p("4c2743", [x + 47, y - 11, x + 53, y - 11 + d, x + 53, y + d, x + 47, y])
-	l("aa6873", [x + 47, y - 11, x + 53, y - 11 + d], .8)
-	l("624159", [x - 52, y, x + 47, y], 1.)
 	for side in DIRS:
 		var a: float = x + 49. * side
 		g("814453", "4e2c43", [a, y, x + 5 * side, y, x + 13 * side, y - 11, x + 52 * side, y - 11])
 		p("be787959", [a, y - 4, x + 9 * side, y - 3, x + 13 * side, y - 10, x + 51 * side, y - 10])
-		l("b98687", [x + 12 * side, y - 11, x + 52 * side, y - 11], .94)
 		p(
 			"2c172f",
 			[x + 7 * side, y + 1, x + 14 * side, y, x + 28 * side, y - 14, x + 16 * side, y - 12]
@@ -304,7 +293,7 @@ func _lintel(x: float, y: float, rise: float) -> void:
 			"945b69",
 			[x + 7 * side, y, x + 14 * side, y - 1, x + 23 * side, y - 13, x + 14 * side, y - 13]
 		)
-		l("d99a91", [x + 8 * side, y, x + 22 * side, y - 13], .9)
+		l("d99a9160", [x + 8 * side, y, x + 22 * side, y - 13], 1.3)
 	p("371832", [x - 8, y + 1, x + 8, y + 1, x + 11, y + d + 1, x - 4, y + d + 1])
 	g("995c66", "612736", [x - 11, y - 17, x + 11, y - 17, x + 7, y + 1, x - 7, y + 1])
 	p("e0a296", [x - 11, y - 17, x - 8, y - 15, x - 6, y, x - 7, y + 1])
@@ -323,19 +312,18 @@ func _sill(x: float, b: float, rise: float) -> void:
 	p("533046", [rgt, b, rgt + 6, b + drop, rgt + 6, b + 5 + drop, rgt, b + 5])
 	l("c9877b", [rgt, b, rgt + 6, b + drop], 1.)
 	g("9a5c5e", "49233f", [lft, b, rgt, b, rgt, b + 5, lft, b + 5])
-	box("271734", lft, b + 4., 100, .91)
 	box("dd8e80", lft, b, 100, 1.21)
 	p("edc1ae", [x - 38, b, x + 21, b, x + 25, b + .71, x - 8, b + 1.17, x - 31, b + .81])
 	box("fff0c8", x - 28, b + .18, 17, .59)
-	l("433249", [lft, b + 5., lft + 6, b + 5. + drop], .94)
 
 
-func _pier(x: float, b: float, index: int) -> void:
+func _pier_stone(x: float, b: float) -> void:
 	p("170e24af", [x - 18, b + 6, x + 18, b + 6, x + 18, b + 141, x - 26, b + 141])
 	g("583049", "815266", [x - 13, b + 6, x + 12, b + 6, x + 12, b + 139, x - 13, b + 139], 0)
 	box("46263c", x + 10, b + 7, 4, 130)
-	box("81435a", x - 13, b + 8, 1., 131)
-	box("915e70", x + 7, b + 7, 1., 132)
+
+
+func _pier(x: float, b: float, index: int) -> void:
 	box("4f2438", x - 5, b + 11, 10, 125)
 	var y := b + 7.
 	p(
@@ -360,32 +348,29 @@ func _pier(x: float, b: float, index: int) -> void:
 		]
 	)
 	g("416379", "0c1c36", [x - 10, y, x + 11, y, x + 7, y + 31, x - 8, y + 31])
-	box("70818a", x - 9, y + 5, 1., 23)
-	box("4f7b93", x - 2, y + 6, 1.7, 23)
+	box("4f7b9382", x - 2, y + 6, 2.1, 23)
 	box("111a36", x + 5, y + 6, 1., 20)
 	g("314565", "1d253c", [x - 3, y + 30, x + 2, y + 30, x + 2, y + 93, x - 3, y + 93], 0)
 	box("726454", x - 6, y + 30, 12, 3.)
-	box("e4a965", x - 5, y + 30, 9., 1.)
+	box("b47a52", x - 5, y + 30, 9., 1.65)
 	box("182039", x - 14, b + 2, 28, 10)
 	box("627c8a", x - 14, b + 3, 28, 2)
-	box("b6a394", x - 15, b + 2, 29, 1)
 	for d in DIRS:
 		box("52869a", x + d * 7, b + 6, 1.25, 10.)
 	var on := _active(index)
-	if on:
-		g("ff6c1400", "ff93266e", [x - 16, b + 48, x + 16, b + 48, x + 9, b + 116, x - 10, b + 116])
-		g("ffaf2300", "fff3c8", [x - 2, b + 64, x + 2, b + 64, x + 5, b + 116, x - 4, b + 116])
-		glow(V(x, b + 114), 38., "ff741d78", 1.46)
-		glow(V(x, b + 113), 13., "ffce7ccb")
 	for j in 3:
 		var w := 10. + j * 4.
 		y = b + 115. + j * 9.
 		box("2a1733", x - w, y, 2. * w, 10)
 		g("784254", "553348", [x - w + 1, y, x + w - 3, y, x + w - 3, y + 7, x - w + 1, y + 7])
-		box("bf7a69", x - w, y, w * 2., 1.)
-		if on:
-			box("ffd589", x - w + 1, y, w * 2. - 3., .9)
-			box("ff8c57", x - w + 1, y, 1., 8.)
-			p("ffdb8973", [x - 6, y, x + 3, y, x - 1, y + 3, x - 9, y + 5])
+		if on and j < 2:
+			p("f791493d", [x - 6, y, x + 3, y, x - 1, y + 3, x - 9, y + 5])
+	# Shallow brass cup under the moving flame. A broken fixture retains
+	# the cup and plinth but loses both layers of light in the rain.
+	y = b + 115.
 	if on:
-		box("fff4bd", x - 6, b + 114, 12, 1.75)
+		glow(V(x, y - 5), 27., "ff6b1747", 1.46)
+		glow(V(x, y - 4), 11., "ffd48761")
+	p("20112a", [x - 8, y, x + 8, y, x + 4, y + 4, x - 4, y + 4])
+	p("713440" if on else "42263c", [x - 7, y, x + 3, y, x - 1, y + 3, x - 4, y + 3])
+	box("ffae53" if on else "674052", x - 8, y - .5, 16, 1.35)

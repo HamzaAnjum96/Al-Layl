@@ -1,3 +1,4 @@
+uniform vec2 view_size;
 uniform vec2 centre;
 uniform float scope;
 uniform float optic_scale = 1.0;
@@ -115,7 +116,7 @@ vec3 red_wash(vec3 col,vec2 d) {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec2 point = UV * vec2(1600.,900.);
+	vec2 point = UV * view_size;
 	vec3 col;
 	if (strike.w > .5) {
 		col = woodcut(read_scene(uv),point-strike.xy);
@@ -128,7 +129,7 @@ void fragment() {
 		col = mix(grade,col,smoothstep(.68,.99,y));
 		float margin = smoothstep(.26,.71,length((UV-.5)*vec2(.98,1.08)));
 		#ifdef NIGHT_GLASS
-		col = night_print(col, uv, margin, SCREEN_PIXEL_SIZE);
+		col = night_print(col, uv, margin, SCREEN_PIXEL_SIZE, view_size);
 #else
 		col *= 1. - margin * vec3(.24,.19,.098);
 #endif

@@ -2,12 +2,17 @@ extends "res://src/ink.gd"
 ## Water breaks free of the sill and catches the light of its own window.
 ## Rings are on the near side of the curb, below the two traffic lanes.
 
+const P := preload("res://missions/new_york/projection.gd")
+const Avenue := preload("res://missions/new_york/street_avenue.gd")
+var _drift := Vector2.ZERO
+var _entry_x := P.p(450., 658.).x
 var _clock := 0.
 var _rooms: Array
 var _light := 1.
 
 
-func present(t: float, rooms: Array, light: float) -> void:
+func present(t: float, rooms: Array, light: float, drift: Vector2) -> void:
+	_drift = drift
 	_clock = t
 	_rooms = rooms
 	_light = light
@@ -38,16 +43,18 @@ func _draw() -> void:
 		draw_circle(at, .47, drop, true, -1., true)
 		if room.lit:
 			glass_glint(edge, 9., Color(color, power * .61))
-	for i in 38:
+	for i in 52:
 		var phase := _clock * (.88 + i % 3 * .2) + i * .62
 		var t := fposmod(phase, 1.)
 		if t > .59:
 			continue
-		var x := fposmod(i * 63.43 + floorf(phase) * 165.22, 1540.) + 30.
+		var x := (
+			Avenue.WEST + fposmod(i * 63.43 + floorf(phase) * 165.22, Avenue.EAST - Avenue.WEST)
+		)
 		var y := 844. + fposmod(i * 37.46 + floorf(phase) * 18.54, 39.)
-		var warmth := _light * (1. - smoothstep(.0, 198., absf(x - 965.)))
+		var warmth := _light * (1. - smoothstep(.0, 198., absf(x - _entry_x)))
 		var c := cool.lerp(gold, warmth)
-		draw_set_transform(V(x, y), 0., V(1, .12))
+		draw_set_transform(P.project(V(x, y), _drift), 0., V(1, .12))
 		draw_arc(
 			Vector2.ZERO,
 			3. + t * 23.,

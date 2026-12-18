@@ -1,0 +1,165 @@
+extends RefCounted
+## Exercised by tests/new_york.gd in the same viewport as actual play.
+## Keep the lens and the drift independent here. A fast pan can put a room
+## on one side of the scope while foreground layers still move the other way.
+const P = preload("res://missions/new_york/projection.gd")
+const AXIS := [-1., 0., 1.]
+var suite
+var game
+var stage
+
+
+func verify(tests) -> void:
+	suite = tests
+	game = suite.game
+	stage = game.stage
+	_elevations()
+	for dx in AXIS:
+		for dy in AXIS:
+			game.reset()
+			stage.clock = 5.3
+			game.drift = Vector2(dx, dy)
+			for power in [12, 4, 1]:
+				game.power = power
+				game.zoom = power
+				if power == 1:
+					game.aim = game.MID
+					game.refresh()
+				for room in stage.rooms:
+					if power > 1:
+						# Sample off-axis to separate glass, guest and furniture.
+						game.aim = stage.center(room.index) + Vector2(356. * dx, 180. * dy) / power
+						game.refresh()
+					suite.check_opening(stage, room)
+					_room(room)
+			_impacts()
+			_street()
+
+
+func _elevations() -> void:
+	# Check both walls independently of the fitted 3×3 matrices. In a
+	# pinhole view, the projected distance along a course is weighted by
+	# inverse column height. Equal spacing inside a trapezoid must fail.
+	suite.check(P.p(0, -21).distance_to(Vector2(519.622, 57.)) < .01, "River cornice")
+	suite.check(P.p(900, -21).distance_to(Vector2(1419.622, -57.4233)) < .01, "Corner cornice")
+	suite.check(absf(P.depth(P.p(0, 450)) - .2) < .01, "River end depth")
+	suite.check(absf(P.depth(P.p(900, 450)) + .2) < .01, "Corner depth")
+	suite.check(absf(P.depth(P.p(1222, 450)) - .05) < .01, "Return depth")
+	suite.check(
+		absf(P.depth(Vector2(900, 752)) - P.depth(Vector2(900, 824)) - 1.) < .01,
+		"Ground gains one depth unit per 72 px"
+	)
+	for wall in [Vector2(0, 900), Vector2(900, 1222)]:
+		var left := P.p(wall.x, -21.)
+		var right := P.p(wall.y, -21.)
+		var h0 := P.p(wall.x, 670.).y - left.y
+		var h1 := P.p(wall.y, 670.).y - right.y
+		for i in range(1, 19):
+			var t := i / 18.
+			var x := lerpf(wall.x, wall.y, t)
+			var expected := lerpf(left.x, right.x, t * h0 / lerpf(h1, h0, t))
+			suite.check(absf(P.p(x, 670.).x - P.p(x, -21.).x) < .01, "Plumb jamb at %s" % x)
+			suite.check(absf(P.p(x, 40.).x - expected) < .5, "Perspective spacing at %s" % x)
+			for y in [-21., 132., 274., 416., 670.]:
+				var a := P.p(wall.x, y)
+				var b := P.p(wall.y, y)
+				var error := absf((P.p(x, y) - a).cross((b - a).normalized()))
+				suite.check(error < .25, "Straight course at %s, %s" % [x, y])
+
+
+func _room(room) -> void:
+	var label := "%s at %s× drift %s" % [room.index, game.power, game.drift]
+	var half: Vector2 = game.get_viewport_rect().size * .5
+	var view: Vector2 = Vector2.ONE - game.screen(stage.center(room.index)) / half
+	var lighting: Vector4 = room.interior.material.get_shader_parameter("view")
+	suite.check(Vector2(lighting.x, lighting.y).distance_to(view) < .01, "Room lens " + label)
+	suite.check(
+		room.interior.offset.distance_to(view * Vector2(4., 2.5)) < .01,
+		"Furniture projection " + label
+	)
+	for surface in [room.guest.material, room.interior.material]:
+		var across: Vector3 = surface.get_shader_parameter("across")
+		var down: Vector3 = surface.get_shader_parameter("down")
+		for pos in [Vector2(.25, .25), Vector2(107.75, 87.75)]:
+			var pixel: Vector2 = game.screen(stage.room_point(room.index, pos))
+			var sample := Vector3(pixel.x, pixel.y, 1.)
+			var local := Vector2(sample.dot(across), sample.dot(down))
+			suite.check(local.distance_to(pos) < .05, "Reveal follows the lens " + label)
+	var guest = room.guest
+	var offset: Vector2 = guest.get_parent().position
+	suite.check(offset.distance_to(view * Vector2(3.6, 2.25)) < .01, "Guest projection " + label)
+	if not guest.visible:
+		return
+	# Evaluate both sleeves and empty space along a horizontal cut through
+	# the silhouette. The guest's parent moves independently of the glass.
+	var mismatch := Vector2.INF
+	for x in range(-15, 16):
+		var bone := Vector2(x + .127, -47.31)
+		var local: Vector2 = stage.inverses[room.index] * stage.to_local(guest.to_global(bone))
+		var visible: bool = (
+			stage.CABIN.has_point(local) and not room.drape.covers(local) and guest.hit(bone)
+		)
+		if room.is_visible_at(guest, local) != visible:
+			mismatch = bone
+			break
+	suite.check(not mismatch.is_finite(), "Guest outline at %s in %s" % [mismatch, label])
+
+
+func _street() -> void:
+	var street = stage.street
+	var taxi = street.get_node("Taxi")
+	var d: Vector2 = game.drift
+	for rest in [P.p(0, 50), P.p(900, 400), P.p(1222, 500), Vector2(732, 796), street.STEAM]:
+		var projected := P.project(rest, d)
+		suite.check(P.unproject(projected, d).distance_to(rest) < .01, "Invert depth %s" % rest)
+	var expected := Vector2(173, 813) - d * Vector2(5.2, 1.5)
+	suite.check(taxi.position.distance_to(expected) < .1, "Cab depth %s" % d)
+	var vent: Vector2 = street._plume.position
+	suite.check(vent.distance_to(P.project(street.STEAM, d)) < .01, "Grate depth %s" % d)
+	if d.x != 0.:
+		suite.check(
+			(vent.x - street.STEAM.x) * d.x < 0. and stage.skyline._plates[0].position.x * d.x > 0.,
+			"Steam opposes the skyline"
+		)
+	suite.check(stage._trigger(vent) == "steam", "Hit moving grate %s" % d)
+	suite.check(
+		stage._trigger(taxi.transform * taxi.REAR_LAMP) == "glass" and not taxi._tail,
+		"Hit tail lamp %s" % d
+	)
+	var walk = stage.sidewalk
+	var chest: Vector2 = walk.transform * walk.chest(2)
+	suite.check(walk.position.distance_to(d * P.LENS * -.22) < .08, "Sidewalk depth %s" % d)
+	suite.check(stage._trigger(chest) == "body" and walk.down(2), "Hit pedestrian %s" % d)
+	var grid = stage.service
+	var box: Vector2 = grid.transform * (grid.box_at(0) + Vector2(-14.95, -26.95))
+	suite.check(stage.focus_label(box) == "Transformer", "Transformer label %s" % d)
+	var line: Vector2 = grid.transform * (grid.BELL + Vector2(20.95, 20.95))
+	suite.check(stage.focus_label(line) == "Switchboard", "Line label %s" % d)
+	suite.check(stage._trigger(line) == "phone" and not grid.connected, "Hit line %s" % d)
+	suite.check(stage._trigger(box) == "fuse" and not grid.powered, "Hit transformer %s" % d)
+
+
+func _impacts() -> void:
+	# Clip the inside of each pier contact. A shot at the centre would
+	# still pass if the projector were omitted from the hit path.
+	for row in 3:
+		for col in 5:
+			var rest := P.p(170. + 140. * col, 115. + 142. * row)
+			var direction := (P.project(rest, stage.drift) - rest).sign()
+			var edge := P.p(170. + 140. * col + 9.95 * direction.x, 115. + 142. * row)
+			var at := P.project(edge, stage.drift)
+			suite.check(stage._trigger(at) == "neon", "Lit pier at %s" % at)
+			suite.check(stage._trigger(at) == "metal", "Burnt pier at %s" % at)
+	for pane in 12:
+		var glass: Rect2 = stage.hotel.side_glass(pane)
+		var edge := P.point(glass.get_center().lerp(glass.end, .995))
+		var hit: String = stage._trigger(P.project(edge, stage.drift))
+		suite.check(hit == "glass", "Return glass %s at %s" % [pane, stage.drift])
+	for entry in [[0, "fixture", "lamp"], [0, "poster", "wood"], [6, "cage", "metal"]]:
+		var room = stage.rooms[entry[0]]
+		var radius := 9.8 if entry[1] == "poster" else 10.8
+		var local: Vector2 = (
+			room.interior.get(entry[1]) + room.interior.offset + Vector2.DOWN * radius
+		)
+		var at: Vector2 = stage.room_point(room.index, local)
+		suite.check(stage._trigger(at) == entry[2], "Shifted %s at %s" % [entry[1], at])

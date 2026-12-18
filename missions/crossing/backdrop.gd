@@ -60,7 +60,7 @@ func _sheet(effect: Shader) -> Node2D:
 
 
 func _cover(panel: Node2D) -> void:
-	panel.draw_rect(Rect2(-84., -52., 1768., 1020.), Color.WHITE)
+	panel.draw_rect(Rect2(-385., -52., 2370., 1020.), Color.WHITE)
 
 
 func _wash(tint: Color) -> ShaderMaterial:

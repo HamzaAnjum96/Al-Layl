@@ -26,13 +26,13 @@ script = ExtResource("1")
 
 [node name="Water" type="Polygon2D" parent="."]
 visible = false
-polygon = PackedVector2Array(0, 502, 834, 502, 834, 640, 0, 656)
+polygon = PackedVector2Array(-352, 502, 834, 502, 834, 640, -352, 656)
 script = ExtResource("2")
 material_name = "water"
 
 [node name="Masonry" type="Polygon2D" parent="."]
 visible = false
-polygon = PackedVector2Array(0, 635, 806, 615, 809, 429, 1034, 328, 1052, 163, 1600, 130, 1600, 900, 0, 900)
+polygon = PackedVector2Array(-352, 637, 806, 615, 809, 429, 1034, 328, 1052, 163, 1664, 85, 1858, 194, 1952, 149, 1952, 900, -352, 900)
 script = ExtResource("2")
 
 [node name="Beam" type="Polygon2D" parent="."]
@@ -79,7 +79,7 @@ banks = PackedVector2Array(350, 569, 747, 548)
 [node name="Vellum" type="Polygon2D" parent="."]
 z_index = 3
 material = SubResource("Vellum")
-polygon = PackedVector2Array(-64, -64, 1664, -64, 1664, 964, -64, 964)
+polygon = PackedVector2Array(-352, -64, 1952, -64, 1952, 964, -352, 964)
 
 [editable path="Rigging/Wharf"]
 [editable path="Company/People"]

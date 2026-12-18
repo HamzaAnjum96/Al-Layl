@@ -4,6 +4,9 @@ extends "res://src/ink.gd"
 ## The falling banks are one batched mesh. Only a handful of close splashes
 ## and the banks of low mist need fresh drawing commands.
 
+## Extra horizontal coverage is symmetric. Keep the light lookup and
+## impacts in the original world coordinates so no source moves on resize.
+const APRON := 352.
 @export var extent := Vector2(1600,900):
 	set(v):
 		extent = v.max(Vector2.ONE)
@@ -99,8 +102,10 @@ func _build() -> void:
 		var indices := PackedInt32Array()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 4731
-		for i in drops:
-			var origin := V(rng.randf()*(extent.x+174.),rng.randf()*extent.y)
+		var spread := extent.x + 174. + 2.*APRON
+		var density := ceili(drops * spread / (extent.x + 174.))
+		for i in density:
+			var origin := V(rng.randf()*spread,rng.randf()*extent.y)
 			var base := i*4
 			for corner in [V(0,0),V(1,0),V(1,1),V(0,1)]:
 				positions.append(origin)
@@ -112,7 +117,7 @@ func _build() -> void:
 		arrays[Mesh.ARRAY_TEX_UV] = uv
 		arrays[Mesh.ARRAY_INDEX] = indices
 		sheet.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-		sheet.custom_aabb = AABB(Vector3(-95,-95,-1),Vector3(extent.x+190,extent.y+190,2))
+		sheet.custom_aabb = AABB(Vector3(-95.-APRON,-95,-1),Vector3(extent.x+190.+2.*APRON,extent.y+190,2))
 	bank.mesh = sheet
 	bank.visible = drops>0
 	_refresh()
@@ -121,6 +126,7 @@ func _refresh() -> void:
 	if not is_instance_valid(bank):return
 	var m := bank.material as ShaderMaterial
 	m.set_shader_parameter("extent",extent)
+	m.set_shader_parameter("apron",APRON)
 	m.set_shader_parameter("ink",tint)
 	m.set_shader_parameter("speed",speed)
 	m.set_shader_parameter("breeze",wind)

@@ -10,6 +10,7 @@ render_mode unshaded, blend_premul_alpha;
 uniform vec2 extent = vec2(1600.,900.);
 uniform vec4 ink : source_color = vec4(.65,.83,1.,1.);
 uniform float clock;
+uniform float apron;
 uniform vec2 parallax;
 uniform float breeze;
 uniform float strength;
@@ -59,8 +60,8 @@ void vertex() {
 	float wobble = clock*1.74 + .84*phase;
 	float gust = breeze + .043*(phase-.5) + .032*(depth-.5);
 	float curl = .038*travel*rate*(cos(wobble-1.74*elapsed)-cos(wobble))/1.74;
-	float spread = extent.x+174.;
-	float x = mod(VERTEX.x + floor(fall)*(267.+143.*phase) + flight*gust + curl,spread)-87.;
+	float spread = extent.x+174.+2.*apron;
+	float x = mod(VERTEX.x + floor(fall)*(267.+143.*phase) + flight*gust + curl,spread)-87.-apron;
 	vec2 head = vec2(x,flight) + parallax*(1.-depth*depth*2.56);
 	// Fine silver threads in the distance, sharp blades on the playing
 	// plane and just a few soft, longer strokes close to the scope.
@@ -83,10 +84,12 @@ void vertex() {
 	float amber = max(0.,light.r-.67*light.b);
 	float warm = max(lantern+lamp,amber);
 	float silver = moonlight(head);
+	// The new stretch of open river receives blue light from the west.
+	silver=max(silver,.61*(1.-smoothstep(-148.,89.,head.x)));
 	float visible = max(silver, smoothstep(.055,.35,warm));
 	visible *= 1.-smoothstep(736.,788.,head.y+.053*head.x);
 	if (avenue) {
-		float hotel = smoothstep(421.,573.,head.x);
+		float hotel = smoothstep(421.,573.,head.x)*(1.-smoothstep(1520.,1655.,head.x));
 		float floor = smoothstep(0.,108.,head.y)*(1.-smoothstep(613.,687.,head.y));
 		visible = (.66 + .25*depth - .43*hotel*floor)*(1.-smoothstep(742.,817.,head.y));
 	}

@@ -5,7 +5,6 @@ render_mode unshaded;
 // rising coordinate frame so pausing the scene holds every curl still.
 uniform float clock;
 uniform float steam;
-uniform float drift;
 uniform float lamp;
 uniform float flash;
 varying vec2 pos;
@@ -30,7 +29,7 @@ void fragment() {
 	if(h>1.) discard;
 	float wind = h*(17.+11.5*sin(clock*.89-h*5.1));
 	float width = 15. + 24.*h + 15.*steam;
-	float x = pos.x+wind-drift*h;
+	float x = pos.x+wind;
 	float age = y/(1.+2.*steam);
 	vec2 lift = vec2(x*.048 + .31*sin(age*.093-clock*2.3),age*.046-clock*1.86);
 	float wave = noise2d(lift)*2.-1.;

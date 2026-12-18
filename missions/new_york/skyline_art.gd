@@ -2,6 +2,8 @@ extends "res://src/batch/plane.gd"
 ## The far bank seen between the girder and the hotel. The linework stays
 ## in retained meshes. The river and chimney steam use the mission clock.
 enum { SKY = 4, CLOUD, MOON, FLASH, WATER, BRIDGE, VAPOUR }
+const Street := preload("res://missions/new_york/side_street.gd")
+const SHORE_LIGHTS := 25
 const Air := preload("res://missions/new_york/skyline_air.gdshader")
 const Water := preload("res://missions/new_york/skyline_water.gdshader")
 const MOON_AT := Vector2(335., 319.)
@@ -34,17 +36,18 @@ func _paint_plane() -> void:
 		SKY:
 			# Leave room for the wedge of sky above the slanted cornice,
 			# without evaluating cloud noise behind the whole building.
-			box("ffffff", 0, 0, 575, 760)
-			box("ffffff", 575, 0, 1025, 122)
+			box("ffffff", -352, -30, 927, 790)
+			box("ffffff", 1466, -30, 480, 790)
+			box("ffffff", 575, -30, 891, 152)
 		CLOUD:
 			_clouds()
 		MOON:
 			_crescent()
 		FLASH:
-			g("c5dbff28", "b7caffcd", [0, 100, 1600, 100, 1600, 665, 0, 665])
+			g("c5dbff28", "b7caffcd", [-352, 100, 1940, 100, 1940, 665, -352, 665])
 			glow(V(477, 390), 551., "c8e7ff8f", .54)
 		WATER:
-			box("ffffff", -8, 648, 602, 113)
+			box("ffffff", -352, 648, 946, 113)
 		VAPOUR:
 			box("ffffff", -67., -54., 83., 54.)
 		BRIDGE:
@@ -57,7 +60,7 @@ func _paint_plane() -> void:
 			if kind == 1:
 				_spire()
 			if kind == 3:
-				g("6380d900", "857ad622", [0, 531, 551, 531, 551, 648, 0, 648])
+				g("6380d900", "857ad622", [-352, 531, 551, 531, 551, 648, -352, 648])
 				glow(V(194., 555.), 242., "6c8cea20", .35)
 				glow(V(404., 532.), 171., "867bd615", .63)
 
@@ -233,23 +236,24 @@ func _roofs() -> void:
 			p(side, [left - 1., y - 7., left + 3., y - 9.5, left + 8., y - 7.])
 			box(side, left + .6, y - 2., 1., 2.)
 			box(side, left + 5., y - 2., 1., 2.)
+	Street.district(self, kind, stone)
 	for stove in STACKS[kind]:
 		_boiler(stove.x, stove.y, stove.z)
 	# Pool the mist close to the wharves, below the highest landmarks.
 	match kind:
 		0:
-			g("7286f50b", "788edb8d", [-18, 436, 542, 436, 542, 599, -18, 599])
+			g("7286f50b", "788edb8d", [-352, 436, 542, 436, 542, 599, -352, 599])
 			glow(V(237, 508), 211., "90a3ff89", .55)
 			glow(V(355, 516), 179., "ffb39358", .96)
 		1:
-			g("697ef200", "6b87e667", [-18, 476, 543, 476, 543, 640, -18, 640])
+			g("697ef200", "6b87e667", [-352, 476, 543, 476, 543, 640, -352, 640])
 			glow(V(238, 569), 162., "81a4ff81", .47)
 			glow(V(361, 593), 201., "ffad7f47", .68)
 		2:
-			g("697ef200", "9f74dc51", [-18, 545, 543, 545, 543, 654, -18, 654])
+			g("697ef200", "9f74dc51", [-352, 545, 543, 545, 543, 654, -352, 654])
 			glow(V(284, 610), 118., "c881a541", .48)
 		3:
-			g("6786f500", "756de53a", [-18, 584, 543, 584, 543, 654, -18, 654])
+			g("6786f500", "756de53a", [-352, 584, 543, 584, 543, 654, -352, 654])
 
 
 func _spire() -> void:
@@ -316,9 +320,9 @@ func _spire() -> void:
 func _shore() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1701
-	box("273271", -15., 639, 563, 9)
-	for i in 43:
-		var x := i * 13.
+	box("273271", -352., 639, 900, 9)
+	for i in range(70):
+		var x := (i if i < 43 else 42 - i) * 13.
 		var y := rng.randf_range(625., 641.)
 		var w := rng.randf_range(10., 27.)
 		g("1e265e", "363c82", [x, y, x + w, y, x + w, 642, x, 642])
@@ -329,10 +333,11 @@ func _shore() -> void:
 		for j in 4:
 			if rng.randf() > .41:
 				box("ac9fca" if i % 3 == 0 else "ed9a77", x + j * 3.2, y + 3.6, 1.76, 1.59)
-	box("9f69a1", -4, 645., 552, .9)
+	box("9f69a1", -352, 645., 900, .9)
 	glow(V(249., 640.), 318., "bc78c749", .16)
 	glow(V(379., 643.), 169., "eda88b6c", .17)
-	for i in 15:
+	for slot in SHORE_LIGHTS:
+		var i := slot if slot < 15 else 14 - slot
 		var x := 17. + 36. * i
 		var r := 1.06 + .36 * sin(i * 1.63)
 		box("2b2e73", x - .58, 642., 1.16, 6.)
@@ -555,6 +560,7 @@ func _bridge() -> void:
 	var west := V(164, 529)
 	var east := V(357, 589)
 	var bank := V(443, 604)
+	_span(V(-361, 463), V(-92, 572), 19., 1.76, 26)
 	_span(V(-92, 572), west, 31., 1.53, 30)
 	_span(west, east, 29., 1.49, 25)
 	_span(east, bank, 12., 1.12, 12)
@@ -565,9 +571,12 @@ func _bridge() -> void:
 	var ink := "101c50"
 	# The space between beams and streetlights narrows towards the far end.
 	# Small gaps in the lower truss let the opposite shore show through.
-	p("1c285fcc", [-10, _deck(-10), 545, _deck(545), 545, _deck(545) + 6., -10, _deck(-10) + 17.])
-	p(ink, [-10, _deck(-10), 545, _deck(545), 545, _deck(545) + 2., -10, _deck(-10) + 4.])
-	var x := -7.
+	p(
+		"1c285fcc",
+		[-350, _deck(-350), 545, _deck(545), 545, _deck(545) + 6., -350, _deck(-350) + 17.]
+	)
+	p(ink, [-350, _deck(-350), 545, _deck(545), 545, _deck(545) + 2., -350, _deck(-350) + 4.])
+	var x := -347.
 	var i := 0
 	while x < 545.:
 		var u := clampf((x + 10.) / 555., 0., 1.)
@@ -606,4 +615,5 @@ func _bridge() -> void:
 		box("111e51", 138 + 9. * j, 663., 2., 5.)
 	l("465a97", [134, 668, 195, 669], .83)
 	glow(V(165, 669), 65., "162260ba", .18)
+	Street.avenue(self)
 	_illuminate()

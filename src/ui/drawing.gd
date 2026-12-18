@@ -71,8 +71,10 @@ func left(
 	draw_string(font, V(x, y), msg, HORIZONTAL_ALIGNMENT_LEFT, width, size, color)
 
 
-func shade(top: bool, strength := 1.) -> void:
-	var y := 0. if top else 900.
+func shade(top: bool, strength: float, screen: Rect2) -> void:
+	var x := screen.position.x
+	var end := screen.end.x
+	var y := screen.position.y if top else screen.end.y
 	var edge := 206. if top else 590.
 	var middle := 70. if top else 750.
 	var solid := Color("060922")
@@ -80,13 +82,13 @@ func shade(top: bool, strength := 1.) -> void:
 	var b := Color(solid, strength * .84)
 	var c := Color(solid, 0.)
 	if top:
-		g(a, b, [0, y, 1600, y, 1600, middle, 0, middle])
+		g(a, b, [x, y, end, y, end, middle, x, middle])
 	else:
-		g(b, a, [0, middle, 1600, middle, 1600, y, 0, y])
+		g(b, a, [x, middle, end, middle, end, y, x, y])
 	if top:
-		g(b, c, [0, middle, 1600, middle, 1600, edge, 0, edge])
+		g(b, c, [x, middle, end, middle, end, edge, x, edge])
 	else:
-		g(c, b, [0, edge, 1600, edge, 1600, middle, 0, middle])
+		g(c, b, [x, edge, end, edge, end, middle, x, middle])
 
 
 func chevron(at: Vector2, s: float, color: Color) -> void:
@@ -142,7 +144,7 @@ func socket(at: Vector2, r: float, edge: Color, held := false) -> void:
 
 
 func crest(at: Vector2, size: float) -> void:
-	draw_set_transform(at, 0., Vector2.ONE * size)
+	_pose(at, 0., Vector2.ONE * size)
 	glow(Vector2.ZERO, 97., "326bf338")
 	for j in 8:
 		var p0 := Vector2.UP.rotated(j * PI * .25)
@@ -165,7 +167,7 @@ func crest(at: Vector2, size: float) -> void:
 	draw_colored_polygon(moon, GOLD)
 	star(CREAM, 10, -10, 8.)
 	glow(V(10, -10), 21., "ffe2a482")
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 
 
 func filigree(x: float, y: float, length: float, tint := BRASS) -> void:
@@ -183,7 +185,7 @@ func filigree(x: float, y: float, length: float, tint := BRASS) -> void:
 
 
 func cartridge(x: float, y: float, full: bool) -> void:
-	draw_set_transform(V(x, y))
+	_pose(V(x, y))
 	if full:
 		g("a15b29", "ffefae", [-6, -9, -5, -19, 0, -29, 5, -19, 6, -9], 0)
 		p("fff6cb", [-3, -10, -2, -20, 0, -27, 1, -20, 1, -10])
@@ -199,4 +201,4 @@ func cartridge(x: float, y: float, full: bool) -> void:
 			1.7
 		)
 		l("766076", [-7, 21, 7, 21], 1.7)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)

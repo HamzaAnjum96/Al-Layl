@@ -57,7 +57,7 @@ void fragment() {
 	sky+=vec3(.11,.144,.269)*smoothstep(.17,0.93,tide)*crest*.4;
 	sky*=1.-.56*occlusion;
 
-	// The bank is lined with fifteen separate lamps, indexed in the
+	// The bank is lined with individually switched lamps, indexed in the
 	// same order as their retained geometry. Knock one out and its
 	// entire light path disappears from the surface.
 	float n=floor((water_x+1.)/36.);
@@ -75,7 +75,9 @@ void fragment() {
 	power*=1.-smoothstep(.09,1.27,depth);
 	power*=1.-.97*occlusion*(n==4. ? smoothstep(.03,.12,depth):1.);
 	power*=.89+.28*family;
-	if (n!=12. && (dark_lamps & (1 << int(clamp(n,0.,14.))))==0) {
+	// The original fifteen addresses come first, then ten west of the post.
+	int slot=int(n>=0. ? n : 14.-n);
+	if (n!=12. && (dark_lamps & (1 << slot))==0) {
 		sky+=lamp*power;
 	}
 

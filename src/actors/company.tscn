@@ -47,10 +47,10 @@ position = Vector2(1266, 652)
 position = Vector2(1019, 634)
 
 [node name="West" type="Marker2D" parent="."]
-position = Vector2(-156, 741)
+position = Vector2(-538, 741)
 
 [node name="East" type="Marker2D" parent="."]
-position = Vector2(1760, 690)
+position = Vector2(2138, 690)
 
 [node name="Courier" parent="." instance=ExtResource("2")]
 position = Vector2(643, 701)

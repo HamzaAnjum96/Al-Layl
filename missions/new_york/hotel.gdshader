@@ -8,35 +8,33 @@ uniform float hand;
 uniform float lightning;
 uniform float clock;
 uniform float mains = 1.;
-varying vec2 facade;
+varying vec3 facade;
+varying float masonry;
 varying float inked;
 
+#include "res://missions/new_york/depth.gdshaderinc"
+uniform mat3 front_camera;
+uniform mat3 side_camera;
+uniform float corner;
+
 void vertex(){
- // Additional unprojected position in UV. Halos use texture coordinates.
+ // Surface ink carries architectural coordinates in UV. The preprojected
+ // bounds are retained for canvas culling and picking. Haloes and cracks
+ // already use world positions and only take the lateral camera offset.
  inked=step(1.5,UV.x);
- facade=UV-vec2(160.,0.);
- vec2 p=facade;
+ masonry=step(900.,UV.y);
+ vec2 p = UV-vec2(160., masonry*1024.);
+ facade = vec3(p,1.);
+ if(inked>.5){
+  vec3 h = p.x>corner ? side_camera*vec3(p.x-corner,p.y,1.) : front_camera*vec3(p,1.);
+  VERTEX = h.xy/h.z;
+  facade /= h.z;
+ }
+ VERTEX += depth_offset(VERTEX);
  vec3 ink=COLOR.rgb;
  float val=dot(ink,vec3(.29,.60,.11));
  float raised=smoothstep(.07,.48,val);
  if(inked>.5){
-  if(p.y<433. && p.x>39. && p.x<900.){
-   vec2 cell=vec2((p.x-100.)/140.,(p.y-86.)/142.);
-   vec2 i=clamp(floor(cell+.5),vec2(0.),vec2(5.,2.));
-   vec3 warmth=lamps[int(i.x)+6*int(i.y)].rgb;
-   vec2 d=(cell-i)*vec2(140.,142.);
-   float edge=1.-smoothstep(41.,52.,abs(d.x));
-   float sill=1.-smoothstep(.0,5.,abs(d.y-48.));
-   // Jamb bounce falls off towards the face of the stone. Each room
-   // supplies its own colour. Cutting a single lamp also cools its reveal.
-   float return_wall = smoothstep(-54.,-42.,d.x)*(1.-smoothstep(-41.,-39.,d.x));
-   float height = smoothstep(-48.,-21.,d.y)*(1.-smoothstep(42.,48.,d.y));
-   float back = 1.-smoothstep(.9,3.,abs(d.x-41.));
-   ink += warmth*(return_wall*.62+back*.46)*height;
-   float head=1.-smoothstep(2.,11.,abs(d.y+49.));
-   ink+=warmth*edge*(sill*(.16+.34*raised)+head*.084);
-   ink+=vec3(.18,.32,.53)*raised*sill*smoothstep(.61,.96,sin(p.x*.083-p.y*.87+clock*1.8));
-  }
   if(p.y>437.){
     vec3 cold=vec3(.032,.032,.108)+vec3(.12,.163,.32)*val;
     ink=mix(cold,ink,mains);
@@ -60,7 +58,55 @@ float alive(int i) {
  return ((damage & (1 << i)) == 0) ? mains : 0.;
 }
 
-vec3 ashlar(vec2 p, vec3 ink) {
+// Low relief sandstone with alternating bond and a recessed mortar bed.
+// The footprint is measured in facade units, so the far end loses its
+// fine joints before the near corner does, including through the scope.
+vec3 courses(vec2 p, vec3 ink, float footprint) {
+ float row = floor(p.y/11.);
+ float width = 26.+5.*graze(vec2(row,17.));
+ vec2 unit = vec2(width,11.);
+ vec2 tile = p/unit + vec2(mod(row,2.)*.5,0.);
+ float tone = graze(floor(tile))-.5;
+ vec2 edge = (.5-abs(fract(tile)-.5))*unit;
+ float dist = min(edge.x,edge.y);
+ float aa = max(.14,footprint*.55);
+ float joint = 1.-smoothstep(.47-aa,.47+aa,dist);
+ float bevel = 1.-smoothstep(.12,.52+aa,abs(fract(tile.y)*11.-.92));
+ float contrast = 1.-smoothstep(.35,1.71,footprint);
+ ink *= 1.+tone*(.09+.16*contrast);
+ return ink*(1.-.39*joint*contrast)+vec3(.047,.023,.02)*bevel*contrast;
+}
+
+// Only the polished inner stop sees the room. Sampling in facade space
+// keeps the return dark even when a whole jamb is a single triangle.
+vec3 window_return(vec2 p, vec3 ink) {
+ vec2 cell=clamp(floor(vec2((p.x-30.)/140.,p.y/142.)),vec2(0.),vec2(5.,2.));
+ vec2 d=p-vec2(100.,86.)-cell*vec2(140.,142.);
+ if (abs(d.x)<39. && d.y<44.) return ink;
+ float jamb = (1.-smoothstep(.35,2.,abs(abs(d.x)-40.)))
+             *smoothstep(-46.,-18.,d.y)*(1.-smoothstep(44.,46.,d.y));
+ float sill = (1.-smoothstep(40.,49.,abs(d.x)))*(1.-smoothstep(.45,3.,abs(d.y-47.)));
+ vec3 warmth=lamps[int(cell.x)+6*int(cell.y)].rgb;
+ ink+=warmth*(.28*jamb+.31*sill);
+ float wet = smoothstep(.61,.96,sin(p.x*.083-p.y*.87+clock*1.8));
+ return ink+vec3(.08,.15,.24)*sill*wet;
+}
+
+// Tip and core move together. Each wick bends in the same breeze with
+// a slight delay across the building. The brass cup stays at y = 115.
+vec3 flame(vec2 off, float seed, vec3 ink, float aa) {
+ float gust = sin(clock*4.7+seed)+.44*sin(clock*9.1-seed);
+ float h = clamp(-off.y/(11.1+gust*.37),0.,1.);
+ float lean = h*h*(1.2*gust-.7)+.72*sin(h*5.);
+ float x = abs(off.x-lean);
+ float w = min(2.+5.5*h,4.3*(1.-h));
+ float mask = (1.-smoothstep(w-aa,w+aa,x))*(1.-smoothstep(.88,1.,h));
+ float core = 1.-smoothstep(.2,.94,x*.29+h);
+ vec3 fire = mix(vec3(1.,.32,.035),vec3(1.,.99,.72),core);
+ return mix(ink,fire,mask);
+}
+
+vec3 ashlar(vec2 p, vec3 ink, float footprint) {
  float v = dot(ink,vec3(.28,.46,.26));
  float bounce = .24 + .85*smoothstep(.03,.56,v);
  float grain = .5+.5*sin(p.x*.044+2.1*sin(.062*p.y)+1.2*sin(p.x*.14-.02*p.y));
@@ -78,22 +124,18 @@ vec3 ashlar(vec2 p, vec3 ink) {
  float slant = p.y + p.x*.26;
  float girder = smoothstep(29.,42.,slant)*(1.-smoothstep(88.,108.,slant));
  ink=mix(ink,ink*vec3(.56,.67,.88),girder);
- if (p.x>105. && p.x<795.) {
+ if (around<50.) ink=window_return(p,ink);
+ if (p.x>140. && p.x<760.) {
   vec2 bay = clamp(floor(vec2((p.x-100.)/140.,p.y/142.)),vec2(0.),vec2(4.,2.));
   vec2 off = p - (vec2(170.,115.)+bay*vec2(140.,142.));
   float dx = abs(off.x);
-  float dy = max(0.,-off.y);
-  float fall = 1.-smoothstep(0.,95.,dy);
-  float hood = 1.-smoothstep(1.,6.,off.y);
-  float aperture = 8.+dy*.25;
-  float wedge = (1.-smoothstep(.13,1.,dx/aperture))*hood*fall;
-  vec2 q = off * vec2(.044,.032);
-  float back = 1./(1.+dot(q,q)*1.9);
-  float spec = (1.-smoothstep(.1,4.,abs(dx-11.))) * fall * hood;
-  float drive = alive(5+int(bay.x)+5*int(bay.y));
-  vec3 glow = vec3(1.,.28,.052)*(.27*wedge + .14*back + .09*spec);
-  glow += vec3(.28,.25,.12)*smoothstep(.66,.98,back);
-  ink += glow*drive*(.29+.81*bounce)*(1.-.64*ink);
+  int bulb = 5+int(bay.x)+5*int(bay.y);
+  float drive = alive(bulb);
+  vec2 q = (off+vec2(0.,5.))*vec2(.09,.071);
+  float back = (1.-smoothstep(14.,23.,dx))/(1.+dot(q,q));
+  ink+=vec3(1.,.33,.08)*back*drive*(.15+.26*bounce)*(1.-ink);
+  if (drive>.5 && dx<6. && off.y<0. && off.y>-13.)
+   ink=flame(off,float(bulb)*.73,ink,max(.18,.56*footprint));
  }
  return ink;
 }
@@ -128,9 +170,11 @@ vec3 vestibule(vec2 p, vec3 ink) {
 void fragment(){
  vec3 c=COLOR.rgb;
  if(inked>.5){
-  vec2 p=facade;
+  vec2 p=facade.xy/facade.z;
+  float footprint = max(fwidth(p.x),fwidth(p.y));
+  if(masonry>.5) c=courses(p,c,footprint);
   if(p.x>=0. && p.x<=900.) {
-   if (p.y<434.) c=ashlar(p,c);
+   if (p.y<434.) c=ashlar(p,c,footprint);
    else c=vestibule(p,c);
   }
   float relief=.65*graze(floor(p*1.32))+.35*graze(floor(p*vec2(.41,.87)));

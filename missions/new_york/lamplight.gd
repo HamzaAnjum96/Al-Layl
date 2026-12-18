@@ -10,6 +10,7 @@ var _veil := ShaderMaterial.new()
 
 func _init() -> void:
 	_veil.shader = GLOW
+	P.bind(_veil)
 	material = _veil
 
 
@@ -37,7 +38,7 @@ func _draw() -> void:
 		_patch(25 + i, a + V(0, 64), V(59. * scale_x, 104), Color("ff9f37", .134))
 	_patch(24, P.p(438., 463.), V(250., 55.), Color("ffb64f", .145))
 	_patch(24, P.p(443., 514.), V(296., 106.), Color("ff5919", .157))
-	_patch(29, V(962., 726.), V(336., 97.), Color("f28c33", .21))
+	_patch(29, P.p(450., 645.), V(336., 97.), Color("f28c33", .21))
 
 
 func _patch(i: int, at: Vector2, extent: Vector2, tint: Color) -> void:

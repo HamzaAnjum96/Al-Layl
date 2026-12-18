@@ -1,6 +1,11 @@
 extends "res://src/batch/plane.gd"
 ## The near wheels sit inside the wing cut-outs. Paint, broken glass and
 ## both headlamps follow the sprung body while the tyres stay on the road.
+const P := preload("res://missions/new_york/projection.gd")
+# Both axles share the depth of the outer lane at y=805. Keep the cab a
+# rigid plane, including its headlight pools and independently sprung tyres.
+const LANE_DEPTH := -.74
+const PARKED := Vector2(173., 813.)
 const Ink = preload("res://src/ink.gd")
 const TEXT = preload("res://art/Text.ttf")
 const COACH = preload("res://missions/new_york/taxi_coach.svg")
@@ -170,7 +175,7 @@ func tick(t: float, drift: Vector2, light: float, marquee := 1., river_lamp := t
 	_pool.set_shader_parameter("fall", _compression.y)
 	# Solve both axle heights together. Either tyre can go first. With two
 	# punctures the cab sits level again, lower by the full suspension travel.
-	var base := V(173 + drift.x * 1.2, 813 + drift.y * .55)
+	var base := PARKED + drift * P.LENS * LANE_DEPTH
 	rotation = asin(DROP * (_compression.y - _compression.x) / (WHEELS[1] - WHEELS[0]))
 	var pivot := V(WHEELS[0], 0.)
 	position = base + pivot - pivot.rotated(rotation) + Vector2.DOWN * DROP * _compression.x

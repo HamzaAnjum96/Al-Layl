@@ -25,6 +25,7 @@ var inverses: Array[Transform2D] = []
 var target: Room
 var variant := 0
 var reduced := false
+var drift := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -110,7 +111,7 @@ func center(i: int) -> Vector2:
 func focus_label(at: Vector2) -> String:
 	if street.train_at(at):
 		return "Local train"
-	var key: int = service.lookup(at)
+	var key: int = service.lookup(service.transform.affine_inverse() * at)
 	if key == service.LINE:
 		return "Switchboard" if service.connected else "Line cut"
 	if key >= 0:
@@ -120,7 +121,8 @@ func focus_label(at: Vector2) -> String:
 		return "Room %d0%d" % [4 - r.index / COLUMNS, 1 + r.index % COLUMNS]
 	if bridge.lamp_at().distance_to(at) < 39.:
 		return "River lamp"
-	return "East River" if at.x < 520. and at.y < 648. else "The Marlowe"
+	var bank := P.project(P.p(0., 570.), drift)
+	return "East River" if at.x < bank.x and at.y < bank.y else "The Marlowe"
 
 
 func _trigger(at: Vector2) -> String:
@@ -131,7 +133,7 @@ func _trigger(at: Vector2) -> String:
 	material = street.strike(at)
 	if material != "":
 		return material
-	material = service.strike(at)
+	material = service.strike(service.transform.affine_inverse() * at)
 	if material == "fuse":
 		hotel.cut_power()
 		for r in rooms:
@@ -152,10 +154,11 @@ func _trigger(at: Vector2) -> String:
 
 
 func _background_hit(at: Vector2) -> String:
-	var material: String = hotel.strike(at)
+	var rest := P.unproject(at, drift)
+	var material: String = hotel.strike(rest)
 	if material != "":
 		return material
-	if hotel.contains(at):
+	if hotel.contains(rest):
 		return "stone"
 	if skyline.switch_off(at):
 		return "window"
@@ -165,7 +168,7 @@ func _background_hit(at: Vector2) -> String:
 func shoot(at: Vector2) -> String:
 	var kind := _trigger(at)
 	if at.y > 490. or kind in ["fuse", "rope", "body"]:
-		sidewalk.scare(at)
+		sidewalk.scare(at - sidewalk.position)
 	if kind not in ["train", "air", "window", "mark", "decoy", "body", "phone", "fuse"]:
 		for r in rooms:
 			if center(r.index).distance_squared_to(at) < 158. * 158.:
@@ -187,7 +190,7 @@ func advance(dt: float) -> void:
 	if target.route == "match" and before < ignition and clock >= ignition:
 		cue.emit("match", center(target.index))
 	if fposmod(clock + offset - 13., 26.) < dt:
-		cue.emit("rail", Vector2(1220, 410))
+		cue.emit("rail", P.project(P.p(720., 366.), drift))
 	idle(dt, clock + offset)
 
 
@@ -198,14 +201,46 @@ func idle(dt: float, at: float) -> void:
 	if bridge.advance(dt):
 		var landing: Vector2 = bridge.lamp_at()
 		impact.emit(landing, "lamp")
-		sidewalk.scare(landing)
+		sidewalk.scare(landing - sidewalk.position)
 
 
 func aftermath(dt: float, at: float) -> void:
 	idle(dt, at)
 
 
-func present(drift: Vector2) -> void:
+func _stage_camera() -> void:
+	hotel.material.set_shader_parameter("drift", drift)
+	lamplight.material.set_shader_parameter("drift", drift)
+	for i in P.COUNT:
+		# Rebuild from the immutable address, never the last frame's pose.
+		var pose := P.pose(P.opening(i), P.APERTURE, Room.SIZE, drift)
+		planes[i] = pose
+		inverses[i] = pose.affine_inverse()
+		suites.get_child(i).transform = pose
+	# The power bank and the switchboard sit against opposite ends of
+	# the same wall. Fit one shallow plane through their two footpoints.
+	var left := Vector2(service.BOX.x, 749.)
+	var right := Vector2(service.BELL.x, 749.)
+	var a := P.project(left, drift)
+	var axis := (P.project(right, drift) - a) / (right.x - left.x)
+	service.transform = Transform2D(axis, Vector2.DOWN, a - left.x * axis - left.y * Vector2.DOWN)
+	sidewalk.position = drift * P.LENS * P.depth(Vector2(960., 768.))
+
+
+func _pool(x: float, y: float, radius: float, strength: float) -> Vector4:
+	var w := P.project(P.p(x, y), drift)
+	return Vector4(w.x, w.y, 1. / radius, strength)
+
+
+func present(lens_drift: Vector2) -> void:
+	drift = lens_drift
+	_stage_camera()
+	# A window at the reticle still sees the correct wall when panning
+	# against a camera limit. Recover its position in the actual lens.
+	var half := get_viewport_rect().size * .5
+	var camera := transform
+	if get_parent() is Node2D:
+		camera = get_parent().transform * transform
 	var t := clock + offset
 	var phase := fposmod(t + 12., 27.)
 	var flash := (
@@ -215,7 +250,9 @@ func present(drift: Vector2) -> void:
 	skyline.present(t, drift, flash)
 	for r in rooms:
 		var beam := .45 * (1. - smoothstep(0., 155., absf(center(r.index).x - sweep)))
-		r.present(clock, t, service.powered, flash, beam, drift)
+		var view := Vector2.ONE - (camera * center(r.index)) / half
+		view = view.clamp(-Vector2.ONE * 1.4, Vector2.ONE * 1.4)
+		r.present(clock, t, service.powered, flash, beam, view)
 		hotel.spills[r.index] = (
 			r.interior.spill * r.level if r.lit else Color(1., .35, .08) * r._flare * .64
 		)
@@ -231,12 +268,12 @@ func present(drift: Vector2) -> void:
 		"pools",
 		PackedVector4Array(
 			[
-				Vector4(966, 628, 1. / 237., hotel.marquee_power),
+				_pool(450., 555., 237., hotel.marquee_power),
 				Vector4(at.x, at.y, 1. / 120., float(bridge.lit)),
-				Vector4(807, 624, 1. / 107., float((hotel.dark_lamps() & 2) == 0)),
-				Vector4(1119, 618, 1. / 107., float((hotel.dark_lamps() & 4) == 0))
+				_pool(hotel.LAMPS[1], 547., 107., float((hotel.dark_lamps() & 2) == 0)),
+				_pool(hotel.LAMPS[2], 547., 107., float((hotel.dark_lamps() & 4) == 0))
 			]
 		)
 	)
 	shower.render_world(t, drift)
-	gutters.present(t, rooms, hotel.marquee_power)
+	gutters.present(t, rooms, hotel.marquee_power, drift)

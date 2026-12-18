@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## The photographer's side of the river. The masonry stays fixed, the short
 ## pendant reacts to gusts and its cut chain follows the mission clock.
+const P = preload("res://missions/new_york/projection.gd")
 const Steel = preload("res://src/batch/plane.gd")
 const HOOK := Vector2(205, 240)
 const INK := "070822"
@@ -18,9 +19,35 @@ func _ready() -> void:
 	_beam.draw.connect(_steelwork)
 	add_child(_beam)
 	_beam.show_behind_parent = true
-	_post = pts([-80, -80, 88, -80, 61, 261, 56, 525, 87, 911, -80, 911])
-	_frame = pts(
-		[-75, -75, 819, -75, 623, 3, 270, 139, 157, 198, 102, 244, 60, 320, 8, 339, -75, 295]
+	_post = PackedVector2Array(
+		[
+			V(-61, -80),
+			V(88, -80),
+			V(61, 261),
+			V(56, 525),
+			V(75, 649),
+			V(105, 923),
+			V(-72, 923),
+			V(-80, 642),
+			V(-55, 640),
+			V(-40, 314)
+		]
+	)
+	_frame = PackedVector2Array(
+		[
+			V(-350, -75),
+			V(819, -75),
+			V(623, 3),
+			V(270, 139),
+			V(157, 198),
+			V(102, 244),
+			V(60, 320),
+			V(8, 339),
+			V(-75, 316),
+			V(-105, 242),
+			V(-178, 189),
+			V(-350, 116)
+		]
 	)
 
 
@@ -71,7 +98,7 @@ func advance(dt: float) -> bool:
 
 
 func present(t: float, drift: Vector2) -> void:
-	position = V(-11. * drift.x, -6. * drift.y)
+	position = drift * P.LENS * -1.6
 	_time = t
 	if _fall < .0:
 		_sway = .056 * sin(t * 1.83) + .019 * sin(t * 3.21)
@@ -80,6 +107,26 @@ func present(t: float, drift: Vector2) -> void:
 
 func _steelwork() -> void:
 	var a := _beam
+	# Far side of the riveted arch. Its soffit recedes towards the
+	# opposite lamp, with only a sliver of cool light on the steel.
+	a.g("070822", "121136", [-350, -80, -29, -80, -39, 310, -180, 191, -350, 116])
+	a.p("16183f", [-350, -23, -114, 112, -65, 164, -75, 177, -156, 104])
+	for j in 9:
+		var x := -350. + j * 34.
+		var y := 61. + j * 15.
+		a.p("141437", [x, y, x + 28, y + 13, x + 22, y + 26, x + 5, y + 17])
+		a.l("272d57", [x + 7, y + 15, x + 21, y + 23], 1.75)
+	a.p(INK, [-350, 88, -117, 191, -65, 219, -31, 276, -62, 326, -112, 242, -180, 191, -350, 116])
+	a.l("3a427a", [-350, 104, -158, 191, -104, 230, -68, 305], 2.8)
+	a.l("778bd2", [-346, 109, -232, 160], 1.05)
+	a.p("101031", [-57, 243, -12, 300, 7, 917, -71, 928, -75, 668, -51, 588])
+	a.l("373d72", [-56, 313, -55, 572], 3.)
+	a.l("59699c", [-53, 341, -50, 421], 1.4)
+	for j in 12:
+		var y := 322. + j * 25.
+		a.dot(INK, -39, y, 4.3)
+		a.dot("363865", -41, y - 1., 2.3)
+		a.dot("717da8", -42, y - 2., .92)
 	a.g("070823", "101133", [-76, -80, 818, -80, 738, -25, 465, 25, 153, 149, 0, 272, -76, 329])
 	a.p("121334", [-38, 163, 308, -34, 450, -36, 35, 169])
 	for i in 18:

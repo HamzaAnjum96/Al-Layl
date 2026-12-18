@@ -9,9 +9,17 @@ uniform float lobby;
 uniform float hotel;
 uniform float lightning;
 uniform vec4 lamps;
+uniform vec4 lamp_x;
+uniform vec3 pane_x;
+uniform vec3 entry;
+uniform vec4 uprights;
+uniform vec4 foot;
 varying vec2 world;
+
+#include "res://missions/new_york/depth.gdshaderinc"
 void vertex(){
 	world=VERTEX;
+	VERTEX += depth_offset(world);
 }
 
 float hash(vec2 p){
@@ -33,11 +41,11 @@ float strip(float delta,float width){
 	return 1.-smoothstep(width*.48,width,abs(delta));
 }
 float lamp(float x,float width){
-	vec4 a=max(vec4(0.),1.-abs(vec4(x)-vec4(555.,806.,1118.,1385.))/width);
+	vec4 a=max(vec4(0.),1.-abs(vec4(x)-lamp_x)/width);
 	return dot(lamps,a*a);
 }
 float windows(float x,float width){
-	return hotel*(pool(x,622.,width)+pool(x,1217.,width)+pool(x,1320.,width));
+	return hotel*(pool(x,pane_x.x,width)+pool(x,pane_x.y,width)+pool(x,pane_x.z,width));
 }
 vec3 amber(float a){
 	// Burnt sienna at the edges of a patch, pale amber at its core.
@@ -51,8 +59,10 @@ void fragment(){
 	float grain=hash(floor(p*1.7))-.5;
 	float texture_scale=mottling(p*vec2(.25,.69))-.5;
 	float rough=mottling(p*vec2(.031,.14));
-	float threshold=746.+.0045*x;
+	float threshold=mix(foot.y,foot.w,clamp((x-foot.x)/(foot.z-foot.x),0.,1.))-.004*x;
 	float west=1.-smoothstep(210.,620.,x);
+	// Faint indirect amber from the side street beyond the corner.
+	float alley = pool(x,1701.,131.);
 	vec3 col=vec3(0.);
 	if(y<782.){
 		float along=y-threshold;
@@ -60,22 +70,23 @@ void fragment(){
 		float seam=765.+.0025*x;
 		float row=step(seam,y);
 		// Wide dressed flags, fan perspective and a staggered second row.
-		float across=(x-951.)/(1.+.0029*(y-783.));
+		float across=(x-entry.x+11.)/(1.+.0029*(y-783.));
 		float unit=across/102.+.5+.51*row;
 		float joint=abs(fract(unit+.5)-.5)*102.;
 		float tile=hash(vec2(floor(unit),row));
 		float channel=strip(y-seam,.88);
 		float line=max(channel,strip(joint,1.12));
 		float glint=max(strip(y-seam-1.1,.61),strip(joint-1.16,.52));
-		float light=lobby*(pool(x,960.,184.+t*67.)*.31+pool(x,965.,96.+t*35.)*.70);
+		float light=lobby*(pool(x,entry.x,184.+t*67.)*.31+pool(x,entry.x+3.,96.+t*35.)*.70);
 		light+=.88*lamp(x,65.+t*17.)+.33*windows(x,44.+t*14.);
 		// Gold light escapes the doorway as a fan. Interrupt the fan with
 		// shadows from the revolving door and the two planters.
-		float gate=x-962.-t*18.;
+		float gate=x-entry.x-t*18.;
 		float shadow=strip(gate+48.,9.+t*9.)+strip(gate-31.,5.+t*4.);
 		light+=lobby*pool(gate,0.,78.+t*42.)*(.47-.38*shadow);
-		light*=1.-.69*(strip(x+55.*t-767.,26.+t*8.)+strip(x-49.*t-1072.,22.+t*7.));
+		light*=1.-.69*(strip(x+55.*t-entry.y,26.+t*8.)+strip(x-49.*t-entry.z,22.+t*7.));
 		light*=1.26-.32*t;
+		light+=.19*alley;
 		// Bounces from the curb give wet seams an occasional thin glint.
 		float rain = mottling(vec2(x*.05, y*.91 + .21*sin(clock*2.+x*.07)));
 		float glimmer = smoothstep(.56,.79,rain);
@@ -98,7 +109,7 @@ void fragment(){
 		float unit=(x-18.)/117.;
 		float joint=abs(fract(unit+.5)-.5)*117.;
 		float tile=hash(vec2(floor(unit),1.));
-		float warmth=.37*windows(x,51.)+.9*lamp(x,52.)+lobby*pool(x,970.,175.);
+		float warmth=.21*alley+.37*windows(x,51.)+.9*lamp(x,52.)+lobby*pool(x,entry.x+8.,175.);
 		col=mix(vec3(.104,.107,.204),vec3(.41,.216,.188),clamp(warmth,.0,1.));
 		col*=.58+.5*tile+.31*rough;
 		col += vec3(.48,.225,.078)*warmth*(.47+.2*texture_scale);
@@ -132,8 +143,9 @@ void fragment(){
 		float wave = ripple*.76 + flake*.24 + .25*wake;
 		float chip = smoothstep(.59,.77,wave);
 		float scatter = (wave-.5)*(26.+d*32.) + (flake-.5)*9. + (rough-.5)*10.;
-		float u = x + scatter - .026*d*(x-964.);
-		float sky = .94*pool(u,220.,399.) + .45*pool(u,1490.,316.);
+		float u = x + scatter - .026*d*(x-entry.x);
+		float sky = .94*pool(u,220.,399.) + .45*pool(u,1490.,316.)
+			+ .64*pool(u,-214.,243.) + .38*pool(u,1868.,203.);
 		float lines = strip(y-798.5,1.3)*.8 + strip(y-812.+.0035*x,1.7)*.28
 			+ strip(y-861.+.007*x,1.6)*.26;
 		vec3 horizon = vec3(.17,.31,.73)*(.4+.83*sky);
@@ -141,19 +153,20 @@ void fragment(){
 		col *= .83 + .42*rough + .27*texture_scale - .24*track;
 		col += horizon * (.19*sky + sheen*(.062+.13*wave+chip*.24) + .11*rim);
 		col += horizon * lines * (.39+.74*wave);
-		float cold = pool(u,119.,12.) + pool(u,196.,24.) + pool(u,435.,26.)
-			+ .64*pool(u,671.,11.) + .53*pool(u,1270.,19.) + pool(u,1464.,24.);
+		float cold = pool(u,-143.,13.) + .67*pool(u,1810.,23.) + pool(u,119.,12.) + pool(u,196.,24.) + pool(u,435.,26.)
+			+ .64*pool(u,pane_x.x+44.,11.) + .53*pool(u,pane_x.y+45.,19.) + pool(u,foot.z+37.,24.);
 		col += vec3(.19,.38,.92)*cold*(.12+sheen*(wave+chip)*.46);
 
 		// The bright brass glazing and the mullions in the revolving door
 		// each have a core, softened shoulders, then an orange penumbra.
-		float door = pool(u,903.,16.) + .64*pool(u,938.,13.) + pool(u,973.,18.)
-			+ .85*pool(u,1033.,9.) + .46*pool(u,1006.,6.);
-		float brass = pool(u,909.,5.) + pool(u,979.,7.) + pool(u,1034.,4.);
+		float door = pool(u,uprights.x,16.) + .64*pool(u,uprights.y,13.) + pool(u,entry.x,18.)
+			+ .85*pool(u,uprights.w,9.) + .46*pool(u,uprights.z,6.);
+		float brass = pool(u,uprights.x+4.,5.) + pool(u,entry.x+2.,7.) + pool(u,uprights.w,4.);
 		float direct = lamp(u,24.+d*11.) + .51*windows(u,17.) + .7*lobby*door;
-		float glow = lamp(u,69.+d*26.) + .37*windows(u,46.) + .57*lobby*pool(u,964.,155.);
+		float glow = lamp(u,69.+d*26.) + .37*windows(u,46.) + .57*lobby*pool(u,entry.x,155.)
+			+ .37*pool(u,1701.,114.);
 		float spec = lamp(u,10.) + .43*windows(u,7.) + .68*lobby*brass;
-		float cast = (1.05-.36*d) * (.84+.29*pool(x,960.,264.));
+		float cast = (1.05-.36*d) * (.84+.29*pool(x,entry.x,264.));
 		float cloud = (.18+.14*wave+.15*sheen)*glow;
 		// Interleaved trails of water catch a horizontal glimmer at
 		// grazing angles. Let a few narrow still patches mirror the sky.

@@ -10,6 +10,19 @@ const FERRY := preload("res://src/ui/plates/ferry.svg")
 const CITY := preload("res://src/ui/plates/city.svg")
 const CROSSING := preload("res://src/ui/plates/crossing.svg")
 
+# Each group of controls has one anchor in the safe canvas. Drawing an
+# emblem in its own local basis and returning from it must keep that anchor.
+var _origin := Vector2.ZERO
+
+
+func _anchor(offset: Vector2) -> void:
+	_origin = offset
+	_pose()
+
+
+func _pose(at := Vector2.ZERO, angle := 0., stretch := Vector2.ONE) -> void:
+	draw_set_transform(_origin + at, angle, stretch)
+
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -80,7 +93,7 @@ func _emblem(id: String) -> void:
 
 
 func insignia(at: Vector2, size: float, id: String, gleam: float) -> void:
-	draw_set_transform(at, 0., Vector2.ONE * size)
+	_pose(at, 0., Vector2.ONE * size)
 	glow(Vector2.ZERO, 150., Color("ff6c1c32"))
 	_octagon(82., INK, true)
 	_octagon(82., BRASS)
@@ -93,7 +106,7 @@ func insignia(at: Vector2, size: float, id: String, gleam: float) -> void:
 		star(CREAM, xy.x, xy.y, 5.6)
 	_glint(gleam)
 	_emblem(id)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 
 
 func _glint(t: float) -> void:
@@ -103,13 +116,13 @@ func _glint(t: float) -> void:
 
 
 func tick_mark(at: Vector2, found: bool, size := 1.) -> void:
-	draw_set_transform(at, 0., Vector2.ONE * size)
+	_pose(at, 0., Vector2.ONE * size)
 	_octagon(14., CREAM if found else Color("9c8368"))
 	if found:
 		star(BRASS, 0, 0, 10)
 	else:
 		dot("927e70", 0, 0, 2)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 
 
 func panorama(origin: Vector2, id: String) -> void:

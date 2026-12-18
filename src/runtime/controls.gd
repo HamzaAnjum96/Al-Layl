@@ -89,7 +89,7 @@ func handle(event: InputEvent) -> void:
 			if moved:
 				# Integrate only this drag at the scale visible under the finger.
 				# A second thumb can change the lens while a drag is in progress.
-				game.aim = (game.aim + (pixel - origin) / game.zoom).clamp(Vector2.ZERO, game.SIZE)
+				game.drag_aim(pixel - origin)
 				game.refresh()
 		return
 	_contact(event, pixel, id)
@@ -110,7 +110,7 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 			clear()
 		return
 	if event.pressed:
-		if not Rect2(Vector2.ZERO, game.SIZE).has_point(pixel):
+		if not Rect2(Vector2.ZERO, game.view_size).has_point(pixel):
 			return
 		game.sound.unseal()
 		var button: String = game.hud.button_at(pixel)

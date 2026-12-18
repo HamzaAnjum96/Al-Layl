@@ -14,8 +14,8 @@ vec3 scatter(vec3 rgb) {
 	return rgb * (warm * vec3(.93,.66,.46) + blue * vec3(.15,.32,.57));
 }
 
-vec3 night_print(vec3 col, vec2 uv, float edge, vec2 pixel) {
-	float lod = log2(max(0.35, 1./(1600.*pixel.x)));
+vec3 night_print(vec3 col, vec2 uv, float edge, vec2 pixel, vec2 canvas) {
+	float lod = log2(max(0.35, 1./(canvas.x*pixel.x)));
 	vec3 close_light = textureLod(scene,uv,max(.8,1.8+lod)).rgb;
 	vec3 middle = textureLod(scene,uv,max(1.5,3.6+lod)).rgb;
 	vec3 veil = textureLod(scene,uv,max(2.4,5.1+lod)).rgb;

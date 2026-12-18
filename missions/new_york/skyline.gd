@@ -55,7 +55,10 @@ const BLOCKS := [
 	],
 ]
 const COLORS := [Color("5668b9"), Color("243877"), Color("202959"), Color("0e1e4a")]
-const TRAVEL := [Vector2(9, 1.8), Vector2(7, 1.5), Vector2(5, 1), Vector2(4, 1)]
+const P = preload("res://missions/new_york/projection.gd")
+# Horizon to shoreline, all behind the Marlowe. The bridge sits in front
+# of the last row, the clouds drift independently behind the tallest spire.
+const DISTANCES := [1.28, 1., .72, .57]
 var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
@@ -65,7 +68,7 @@ var _storm: Node2D
 var _water: Node2D
 var _bridge: Painter
 var _shore_dark := 0
-var _count := 0
+var _facades: Array[Array] = []
 var _breaks := PackedFloat32Array([0., 0., 0., 0., 0., 0., 0., 0.])
 var _broken := 0
 
@@ -75,7 +78,19 @@ func _ready() -> void:
 	_clouds = _make_art(Painter.CLOUD)
 	_make_art(Painter.MOON)
 	_storm = _make_art(Painter.FLASH)
+	# Preserve all original building IDs and the seeded animation of their
+	# 5,000 windows. Reserve the high half of the byte for the new blocks.
+	var core := 0
+	var edge := 128
 	for i in BLOCKS.size():
+		var facades: Array = []
+		for b in BLOCKS[i]:
+			core += 1
+			facades.append(b + [core])
+		for b in Painter.Street.TERRACES[i]:
+			facades.append(b + [edge])
+			edge += 1
+		_facades.append(facades)
 		_mesh(i)
 		var details = _make_art(i)
 		details.blocks = BLOCKS[i]
@@ -111,12 +126,11 @@ func _mesh(depth: int) -> void:
 	var uv := PackedVector2Array()
 	var colors := PackedColorArray()
 	var index := PackedInt32Array()
-	for b in BLOCKS[depth]:
+	for b in _facades[depth]:
 		var off := xy.size()
 		index.append_array(PackedInt32Array([off, off + 1, off + 2, off + 1, off + 3, off + 2]))
-		_count += 1
 		# 8-bit vertex data packs the permanent address, dimensions and style.
-		var meta := Color8(_count, b[5], b[4], 255 - b[6])
+		var meta := Color8(b[7], b[5], b[4], 255 - b[6])
 		for dir in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
 			xy.append(Vector2(b[0], b[1]) + dir * Vector2(b[2], b[3]))
 			uv.append(dir)
@@ -143,9 +157,9 @@ func _mesh(depth: int) -> void:
 func present(t: float, drift: Vector2, flash: float) -> void:
 	if _plates.is_empty():
 		return
-	_clouds.position = Vector2(-43. * sin(t * .045), 0.) + drift * Vector2(9, 1)
+	_clouds.position = Vector2(-43. * sin(t * .045), 0.) + drift * P.LENS * 1.3
 	_storm.modulate.a = clampf(flash, 0., 1.)
-	_bridge.position = drift * Vector2(3, 1)
+	_bridge.position = drift * P.LENS * .43
 	_water.position = _bridge.position
 	_water.material.set_shader_parameter("clock", t)
 	_water.material.set_shader_parameter("flash", flash)
@@ -153,7 +167,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		puff.material.set_shader_parameter("wind", t + puff.position.x * .69)
 	for depth in _plates.size():
 		var layer := _plates[depth]
-		layer.position = drift * TRAVEL[depth]
+		layer.position = drift * P.LENS * DISTANCES[depth]
 		_roofs[depth].position = layer.position
 		layer.material.set_shader_parameter("clock", t)
 		layer.material.set_shader_parameter("flash", flash)
@@ -162,16 +176,14 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 ## Building, floor from the bottom, column from the left. All start at one.
 ## Call after the foreground hotel and street have declined the shot.
 func address(at: Vector2) -> Vector3i:
-	var id := _count
 	for depth in range(_plates.size() - 1, -1, -1):
 		var plane := at - _plates[depth].position
-		for i in range(BLOCKS[depth].size() - 1, -1, -1):
-			var b: Array = BLOCKS[depth][i]
+		for i in range(_facades[depth].size() - 1, -1, -1):
+			var b: Array = _facades[depth][i]
 			var frame := Rect2(b[0], b[1], b[2], b[3])
 			if frame.has_point(plane):
 				var cell: Vector2 = (plane - frame.position) * Vector2(b[4], b[5]) / frame.size
-				return Vector3i(id, b[5] - floori(cell.y), floori(cell.x) + 1)
-			id -= 1
+				return Vector3i(b[7], b[5] - floori(cell.y), floori(cell.x) + 1)
 	return Vector3i.ZERO
 
 
@@ -193,7 +205,7 @@ func reset() -> void:
 
 func switch_off(at: Vector2) -> bool:
 	# The cables and lamps are nearer than the distant windows. The first
-	# fifteen lamps are on the quay and cast a streak onto the water.
+	# row lines the quay. Each lamp throws a streak across the water.
 	var location := at - _bridge.position
 	var closest := -1
 	var radius_sq := 12.25
@@ -207,7 +219,7 @@ func switch_off(at: Vector2) -> bool:
 			return false
 		_bridge.dark.append(closest)
 		_bridge.queue_redraw()
-		if closest < 15:
+		if closest < Painter.SHORE_LIGHTS:
 			_shore_dark |= 1 << closest
 			_water.material.set_shader_parameter("dark_lamps", _shore_dark)
 		return true

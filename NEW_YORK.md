@@ -33,7 +33,7 @@ This is an edited design dialogue from the production review. Each voice represe
 
 ## Scene construction
 
-[The contract](missions/new_york.tres) owns the rules and optics. [The stage](missions/new_york/marlowe.gd) assembles a 1600×900 world. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. Each of the four floors has three closed side panes, the last one partially off screen. Individual panes can crack. The side has no directory entries or occupants.
+[The contract](missions/new_york.tres) owns the rules and optics. [The stage](missions/new_york/marlowe.gd) keeps all 18 guest rooms in the central 1600×900. Wider displays reveal more of the bridge to the west and the alley past the hotel corner. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. Each of the four floors has three closed side panes, with the last one close to the edge on a 16∶9 display. Individual panes can crack. The side has no directory entries or occupants.
 
 The [avenue](missions/new_york/street_avenue.gd) separates the river rail, walkway, raised curb and wet road. The [taxi](missions/new_york/street_taxi.gd) sits in front of pedestrians. The cab blocks a shot only where its body covers a person. Exposed parts of a pedestrian still take a hit. Shots can nick the railing or pass between the bars. Hits on the pavement leave chips or disturb a puddle. On retry the rail and paving are clean again.
 
@@ -41,22 +41,42 @@ Both cab tyres can lose pressure. The front and rear have separate hit tests, ai
 
 At the [entrance](missions/new_york/hotel.gd), the door's brass posts and glass take different hits. An impact leaves a crack on the struck pane. On the upper floors, aim for the hanging gold cords in 403 and 205. Cutting a cord lifts the blind and leaves the glass behind it intact. Pause freezes the movement. Retry closes both blinds and repairs all the glass.
 
-[Projection](missions/new_york/projection.gd) maps a 108×88 room illustration onto an 80×92 opening in building coordinates. Each opening has two projected axes. The sill slopes and the actor’s baseline follows it. [The masonry](missions/new_york/brownstone.gd) frames the glass with a recessed stone jamb and lintel. The higher floors expose more of the underside. Aim at any solid edge and the shot stops there. The [room](missions/new_york/room.gd) shares a clipping mask across the actor, curtains and sash. A shot travels through the inverse of the same transform, then through the animated joint transforms. At 12× the wrist, cigarette, lamp and opening still line up. Keep the actor’s feet below the sill and change depth only while completely out of view.
+[Projection](missions/new_york/projection.gd) fits a homography to each elevation. The two share the corner. Vertical edges stay plumb and the bays widen towards the entrance. The [hotel shader](missions/new_york/hotel.gdshader) applies the same matrices to the cached geometry and interpolates masonry coordinates with perspective correction. The projection also sets the horizontal depth gradients used in [the common lens shader](missions/new_york/depth.gdshaderinc). A point moves by the camera drift times (7, 2) times its depth. The ground comes forward by one depth unit every 72 pixels below y = 752. The trestle, train, walkers, taxi and skyline are rigid planes. The ground carries its own glints, impacts and steam grate.
 
-[The back wall](missions/new_york/interior.gd) shifts slightly behind the furniture as the scope pans. The cast shadow follows the guest’s head and falls away from the light. It stays behind the desk and cage. Beads of water move with the sash, while the glints of the opposite bank appear only on the remaining glass. The sill and reveal pick up light from the room's own circuit. Keep the decoration IDs independent from the directory addresses so that a layout change preserves character designs, clues and timing.
+Each 80×92 opening holds a 108×88 [room](missions/new_york/room.gd) just behind the reveal. Every frame, the room pose and its inverse update together. Curtains and glass use that pose directly. The guest and the furnishings each use a constant depth within it. Take the inverse of the current layer transform before checking a projectile against a pane, fixture or animated joint. Keep NPCs on their own plane until they have fully left view.
+
+The [interior shader](missions/new_york/interior.gdshader) sends a ray from the glass into a box. Which surface it hits depends on the window's position in the viewport. The side walls trade places as a window crosses the lens. More ceiling shows on the upper floors. The guest's shadow and matchlight follow the same moving local coordinates. At 1×, the furniture recedes into the wall colour. At 4×, the five green desk shades and brass cages remain distinct. Changing a room's decoration never changes its address.
+
+The fifteen pier cups have independent flames, damage and light falloff. Sills and the innermost two units of jamb catch room light. Mortar joints soften as their projected size falls below a pixel.
 
 Both [transformers](missions/new_york/service.gd) and the exposed feed share a mains circuit. Its first trip extinguishes the hotel’s rooms, lobby, sconces and marquee and removes their warm reflections from the avenue. Residents react at staggered intervals. Repeated hits leave marks without restarting the reveal. The train, bridge lights and telephone line run independently. A retry restores the circuit and clears physical damage.
 
-[The skyline](missions/new_york/skyline.gd) draws 5,000 addressable window cells on 39 facades in four mesh layers. Only the 18 front rooms run occupant and furnishing logic. A shot checks the hanging lamp, sidewalk, moving vehicles and service equipment before the hotel. A train car can shield a guest. A gap under the carriage leaves a clear line of sight. Hit the lamp chain to drop the light, nick the grille to vent steam or shoot a pedestrian’s prop to start a panic. Breaking a light changes its reflection. A broken cage releases a bird.
+[The skyline](missions/new_york/skyline.gd) draws 5,000 addressable window cells on 39 core facades. The wider view adds 3,294 cells on 37 more buildings using the same four mesh layers. The original buildings retain their IDs. Only the 18 front rooms run occupant and furnishing logic. A shot checks the hanging lamp, sidewalk, moving vehicles and service equipment before the hotel. A train car can shield a guest. A gap under the carriage leaves a clear line of sight. Hit the lamp chain to drop the light, nick the grille to vent steam or shoot a pedestrian’s prop to start a panic. Breaking a light changes its reflection. A broken cage releases a bird.
 
 The lens and rain glow use the same source states as the playfield. The [night shader](missions/new_york/night.gdshader) reads three sizes of the rendered scene before the HUD is drawn. Small highlights on enamel and glass scatter more tightly than the door light. [Mist](missions/new_york/lamplight.gdshader) catches light in front of the rooms, behind the moving pedestrians. Gaps and shadows survive because the hotel shader checks each fixture independently.
 
 The authored cutouts, shaders and synthetic audio are original. Run `python3 -m tools.synth_city` from the project root with NumPy, SciPy and FFmpeg to regenerate the city sounds. Preserve the loop setting on the city bed.
 
+## Camera review
+
+Run these commands after import. Each pass advances the same simulation at 30 steps per second. Use the same script on both revisions.
+
+```sh
+godot --resolution 800x450 --script tests/marlowe_clip.gd -- "$PWD/build/clip"
+ffmpeg -framerate 30 -i build/clip/A_%03d.jpg -pix_fmt yuv420p build/drift.mp4
+ffmpeg -framerate 30 -i build/clip/B_%03d.jpg -pix_fmt yuv420p build/pan.mp4
+godot --resolution 800x450 --disable-vsync --script tests/marlowe_clip.gd -- timing
+```
+
+A sweeps the aim across the whole street at 1× for four seconds. B pans along rooms 201–206 and back at 4× for five seconds. Timing mode skips image saves and reports the median and 95th percentile between rendered frames after a warmup. Report the renderer, resolution and device alongside the numbers. For the Android comparison, use the same handset, display refresh rate and 1× framing on both builds, with all 18 rooms in view. Record frame timing in Android Studio System Trace and inspect both cutout orientations.
+
 ## Reading and verification
+
+- [Joost van Dongen on interior mapping](https://www.gamedeveloper.com/programming/interior-mapping-rendering-real-rooms-without-geometry) describes how to intersect a view ray with a room box.
+
 
 - [Godot on 2D lights and shadows](https://docs.godotengine.org/en/stable/tutorials/2d/2d_lights_and_shadows.html) informed the painted light pools and local halos.
 - [GPU optimization](https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html), [custom drawing](https://docs.godotengine.org/en/stable/tutorials/2d/custom_drawing_in_2d.html) and the [CanvasItem shader reference](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/canvas_item_shader.html) informed the mesh layers, cached shapes and address checks.
 - [The Three Clue Rule](https://thealexandrian.net/wordpress/1118/roleplaying-games/three-clue-rule) informed the independent ways to find and confirm the target.
 
-Run the [rendered suites](README.md#test). The skyline test compares 1,000 CPU addresses with GPU samples. The mission test plays each solution and checks failed shots, angled room hit areas, moving masks, sidewalk props, curtain damage, all five zoom stops, obstructions, pause, recovery, the room grid and the reset boundary. The 780×360 test measures both transformers, the switchboard, lamp, bird, match, backlit silhouettes and tyre contrast. Measure sustained frame time, heat, touch accuracy and audio on a physical Android phone separately.
+Run the [rendered suites](README.md#test). The skyline test compares 1,000 central and 810 outer addresses with GPU samples. The mission test plays each solution and checks failed shots, angled room hit areas, moving masks, sidewalk props, curtain damage, all five zoom stops, obstructions, pause, recovery, the room grid and the reset boundary. The 780×360 test measures both transformers, the switchboard, lamp, bird, match, backlit silhouettes and tyre contrast. Measure sustained frame time, heat, touch accuracy and audio on a physical Android phone separately.

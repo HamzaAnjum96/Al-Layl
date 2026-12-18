@@ -25,7 +25,7 @@ func _flock() -> void:
 		var scale_factor := .54 + .2 * sin(i * 2.9)
 		var f := i * 3.2
 		var angle := f + clock * .91
-		var x := fposmod(644. + i * 31. + clock * 34., 1940.) - 138.
+		var x := fposmod(906. + i * 31. + clock * 34., 2400.) - 400.
 		var y := 138. - i * 6.1 + sin(f * 1.12) * 31. + sin(angle) * 8.
 		var at := V(x, y) + V(13. + 23. * sin(f), -64. - 6. * i) * dt * dt
 		draw_set_transform(at, .11 * sin(angle) + .034 - dt * .39, Vector2.ONE * scale_factor)

@@ -35,6 +35,7 @@ var raise := 0.:
 var _clock := 0.
 var _aim := Vector2.ZERO
 var _kick := 0.
+var _shoulder := 0.
 var _focus := 0.
 var _shot := -10.
 var _smoke := Vector2.ZERO
@@ -76,6 +77,9 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	var light := MOON
 	if scene and "contract" in scene and scene.contract:
 		_wet = scene.stage.rain
+		# Keep the whole optic clear of the cartridge row when a display
+		# cutout moves the HUD inward. The palm remains at the screen edge.
+		_shoulder = scene.hud.position.x
 		match scene.contract.motif:
 			"watch": light = ROOFS
 			"city": light = CITY
@@ -184,7 +188,7 @@ func _draw_low(a: Cutout) -> void:
 func _stock() -> Vector2:
 	# Leave the near wheel contact and curb visible in New York.
 	var seat := 932. if _sky == CITY else 892.
-	return Vector2(286.+_aim.x*20.-_kick*29.,seat+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus+207.*(1.-raise))
+	return Vector2(286.+_shoulder+_aim.x*20.-_kick*29.,seat+_aim.y*5.+sin(_clock*1.62)*1.8+161.*_focus+207.*(1.-raise))
 
 func _pitch() -> float:
 	return (-.204 if _sky == CITY else -.137) + _aim.y*.045 - _kick*.109 + .003*sin(_clock*1.97) + _focus*.149
@@ -224,7 +228,7 @@ func _draw_barrel(a: Cutout) -> void:
 	a.p("7d433f",[386,-11,388,-11,387,10,385,8])
 	# Raised cheek, low walnut fore-end and a sliver of polished brass.
 	a.p(BLACK,[-110,11,-45,-16,19,-25,119,-25,187,-16,246,-15,250,-11,
-		244,8,220,18,87,31,31,85,-197,95])
+		244,8,220,18,87,31,31,85,-279,117])
 	a.g(wood,INK,[-93,7,-45,-15,-2,-20,128,-20,192,-9,246,-12,237,-6,99,-1,38,2,-34,1])
 	a.p(metal,[-43,-16,-1,-21,30,-20,-13,-18])
 	a.p("0a0a21",[69,-23,125,-19,235,-13,176,-9,73,-13])

@@ -3,7 +3,6 @@ extends SceneTree
 ## Render gameplay and the HUD directly at phone resolution. Thin ropes
 ## can disappear at 360p even when they survive resizing a desktop image.
 const PHONE := Vector2i(780, 360)
-const FIELD := Vector2i(640, 360)
 var game
 var failed := 0
 var count := 0
@@ -74,8 +73,14 @@ func run() -> void:
 	var bank: Vector2 = hotel.service.box_at(0).lerp(hotel.service.box_at(1), .5)
 	if street:
 		for i in 2:
-			probe(street, "Transformer %d at 1×" % i, hotel.service.box_at(i), 3, 40)
-		probe(street, "Switchboard", hotel.service.BELL, 5, 35)
+			probe(
+				street,
+				"Transformer %d at 1×" % i,
+				hotel.service.transform * hotel.service.box_at(i),
+				3,
+				40
+			)
+		probe(street, "Switchboard", hotel.service.transform * hotel.service.BELL, 5, 35)
 		probe(street, "Taxi roof sign", Vector2(286, 726), 4, 40)
 		# At this scale the whitewall is six pixels from the axle. Compare
 		# it to the dark outer tyre on each side, away from the wing above.
@@ -85,7 +90,7 @@ func run() -> void:
 			probe(street, "Taxi wheel %d" % i, wheel, 6, 35, false, 11)
 		# Compare the porter's silhouette with the backlight inside his own window.
 		var porter = hotel.rooms[4].guest
-		var shoulder: Vector2 = hotel.room_point(4, porter.transform * Vector2(0, -62))
+		var shoulder: Vector2 = hotel.to_local(porter.to_global(Vector2(0, -62)))
 		probe(street, "Guest silhouette", shoulder, 3, 45, true, 10)
 		probe(street, "Taxi headlight", Vector2(408, 769), 4, 52)
 		probe(street, "Hanging lamp", hotel.bridge.lamp_at(), 6, 45)
@@ -98,7 +103,13 @@ func run() -> void:
 	var utility := capture("utility")
 	if utility:
 		for i in 2:
-			probe(utility, "Transformer %d at 4×" % i, hotel.service.box_at(i), 10, 65)
+			probe(
+				utility,
+				"Transformer %d at 4×" % i,
+				hotel.service.transform * hotel.service.box_at(i),
+				10,
+				65
+			)
 	game.aim = hotel.center(room.index)
 	for i in 30:
 		game._process(.05)
@@ -106,8 +117,12 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var suite := capture("hotel")
 	if suite:
-		var lamp: Vector2 = hotel.room_point(room.index, room.interior.fixture)
-		var bird: Vector2 = hotel.room_point(room.index, room.interior.cage + Vector2(0, 2))
+		var lamp: Vector2 = hotel.room_point(
+			room.index, room.interior.fixture + room.interior.offset
+		)
+		var bird: Vector2 = hotel.room_point(
+			room.index, room.interior.cage + room.interior.offset + Vector2(0, 2)
+		)
 		probe(suite, "Green lamp", lamp, 6, 42)
 		probe_color("Green lamp", lamp, true)
 		# Compare the bird with the lit sides of its cage, avoiding the dark crosshair.
@@ -116,14 +131,14 @@ func run() -> void:
 		# a phone. Sample away from the vertical hairline of the reticle.
 		var lip: Vector2 = hotel.room_point(room.index, Vector2(79, 89))
 		probe(suite, "Wet sill at 4×", lip, 4, 40)
-	game.fire(hotel.service.box_at(0))
+	game.fire(hotel.service.transform * hotel.service.box_at(0))
 	for i in 170:
 		game._process(.05)
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	var flame := capture("match")
 	if flame:
-		var flame_at: Vector2 = room.mark.ignition_point()
+		var flame_at: Vector2 = room.mark.ignition_point() + room._cast_layer.position
 		var spark: Vector2 = hotel.room_point(room.index, flame_at)
 		probe(flame, "Match", spark, 7, 40)
 		probe_color("Match", spark, false)
@@ -137,8 +152,8 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 	var pavement := capture("street")
 	if pavement:
-		probe(pavement, "Steam grate at 4×", hotel.street.STEAM, 4, 20, true)
-		probe(pavement, "Curb at 4×", Vector2(962, 791), 4, 20, true)
+		probe(pavement, "Steam grate at 4×", hotel.street.ground(hotel.street.STEAM), 4, 20, true)
+		probe(pavement, "Curb at 4×", hotel.street.ground(Vector2(962, 791)), 4, 20, true)
 	print("Phone contrast: ", count, " targets, ", failed, " errors")
 	game.queue_free()
 	await create_timer(.35).timeout
@@ -153,21 +168,20 @@ func probe_chain(image: Image, item) -> void:
 func capture(id: String) -> Image:
 	var src := root.get_texture().get_image()
 	color_frame = src
-	if root.size != PHONE or src.get_size() != FIELD:
+	if root.size != PHONE or src.get_size() != PHONE:
 		failed += 1
 		push_error(
 			(
-				"Expected a 640×360 field on a 780×360 display. Got %s on %s."
+				"Expected a full 780×360 field on a 780×360 display. Got %s on %s."
 				% [src.get_size(), root.size]
 			)
 		)
 		return null
 	var gray := Image.create_empty(PHONE.x, PHONE.y, false, Image.FORMAT_L8)
-	var offset := (PHONE - FIELD) / 2
-	for y in FIELD.y:
-		for x in FIELD.x:
+	for y in PHONE.y:
+		for x in PHONE.x:
 			var value := src.get_pixel(x, y).get_luminance()
-			gray.set_pixel(x + offset.x, y + offset.y, Color(value, value, value))
+			gray.set_pixel(x, y, Color(value, value, value))
 	if gray.save_png("res://build/squint-" + id + ".png") != OK:
 		failed += 1
 		push_error("Failed to save " + id)
@@ -176,7 +190,7 @@ func capture(id: String) -> Image:
 
 # The clues must also keep their distinctive green and amber at phone size.
 func probe_color(label: String, world: Vector2, green: bool) -> void:
-	var center := Vector2i((game.screen(world) * Vector2(FIELD) / game.SIZE).round())
+	var center := Vector2i((game.screen(world) * Vector2(PHONE) / game.view_size).round())
 	var sum := Color(0., 0., 0., 0.)
 	for y in range(-4, 5):
 		for x in range(-4, 5):
@@ -202,9 +216,7 @@ func probe(
 	dark := false,
 	flank := 0
 ) -> void:
-	var center := (
-		Vector2i((game.screen(world) * Vector2(FIELD) / game.SIZE).round()) + (PHONE - FIELD) / 2
-	)
+	var center := Vector2i((game.screen(world) * Vector2(PHONE) / game.view_size).round())
 	var core := PackedByteArray()
 	var ring := PackedByteArray()
 	# A wide spotlight has continuous light above and below the core.

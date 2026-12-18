@@ -23,9 +23,34 @@ const SOUND := Rect2(788, 19, 106, 101)
 const RETURN := Rect2(45, 23, 322, 100)
 var game
 
+# Controls keep their original hit shapes. At wider aspects each cluster
+# moves rigidly towards its safe edge while the aim stays in canvas space.
+var top_right := Vector2.ZERO
+var bottom_left := Vector2.ZERO
+var bottom_right := Vector2.ZERO
+var bottom_center := Vector2.ZERO
+var top_center := Vector2.ZERO
+var middle := Vector2.ZERO
+var _screen := Rect2()
+
+
+func layout(canvas: Vector2, safe: Rect2) -> void:
+	var fit := minf(1., minf(safe.size.x / game.SIZE.x, safe.size.y / game.SIZE.y))
+	position = safe.position
+	scale = Vector2.ONE * fit
+	var extra: Vector2 = safe.size / fit - game.SIZE
+	top_right = V(extra.x, 0.)
+	bottom_left = V(0., extra.y)
+	bottom_right = extra
+	bottom_center = V(extra.x * .5, extra.y)
+	top_center = top_right * .5
+	middle = extra * .5
+	_screen = transform.affine_inverse() * Rect2(Vector2.ZERO, canvas)
+	queue_redraw()
+
 
 func tile_rect(i: int) -> Rect2:
-	return Rect2(84 + 492 * i, 191, 448, 590)
+	return Rect2(middle + V(84 + 492 * i, 191), V(448, 590))
 
 
 func _brief_action(at: Vector2) -> String:
@@ -39,46 +64,47 @@ func _brief_action(at: Vector2) -> String:
 		if game.catalog.size() <= 3:
 			return ""
 	else:
-		if RESUME.has_point(at):
+		if RESUME.has_point(at - bottom_right):
 			return "start"
 		if FLASHES.has_point(at):
 			return "flashes"
-		if SOUND.has_point(at):
+		if SOUND.has_point(at - top_right):
 			return "mute"
-		if OPEN_BOOK.has_point(at) and not game.preview:
+		if OPEN_BOOK.has_point(at - top_right) and not game.preview:
 			return "book"
 	if not game.preview and game.catalog.size() > 1:
-		if NEXT.has_point(at):
+		if NEXT.has_point(at - top_right):
 			return "next"
-		if PREV.has_point(at):
+		if PREV.has_point(at - top_right):
 			return "prev"
 	return ""
 
 
-func button_at(at: Vector2) -> String:
+func button_at(pixel: Vector2) -> String:
+	var at := transform.affine_inverse() * pixel
 	if game.readying:
 		return _brief_action(at)
 	if game.paused:
 		return _pause_action(at)
 	if game.impact.active:
-		return "pause" if at.distance_to(PAUSE) < 59. else "skip_impact"
+		return "pause" if at.distance_to(top_right + PAUSE) < 59. else "skip_impact"
 	if game.result != "":
 		return _menu_action(at)
 	return _play_action(at)
 
 
 func _pause_action(at: Vector2) -> String:
-	if at.distance_to(PAUSE) < 59. or CONTINUE.has_point(at):
+	if at.distance_to(top_right + PAUSE) < 59. or CONTINUE.has_point(at - bottom_center):
 		return "pause" if game.pending_action == "" else "cancel"
 	if game.pending_action != "":
-		return "confirm" if ACCEPT.has_point(at) else ""
-	if PAUSE_FLASHES.has_point(at):
+		return "confirm" if ACCEPT.has_point(at - bottom_left) else ""
+	if PAUSE_FLASHES.has_point(at - bottom_center):
 		return "flashes"
-	if RESTART.has_point(at):
+	if RESTART.has_point(at - bottom_center):
 		return "replay"
-	if LEAVE.has_point(at) and not game.preview:
+	if LEAVE.has_point(at - bottom_center) and not game.preview:
 		return "brief"
-	if MUTE.has_point(at):
+	if MUTE.has_point(at - top_right):
 		return "mute"
 	return ""
 
@@ -92,11 +118,11 @@ func primary_action() -> String:
 func _menu_action(at: Vector2) -> String:
 	if game.finish < game.RESULTS_AT:
 		return ""
-	if RESUME.has_point(at):
+	if RESUME.has_point(at - bottom_right):
 		return primary_action()
 	if game.preview:
 		return ""
-	if AGAIN.has_point(at):
+	if AGAIN.has_point(at - bottom_right):
 		return "replay" if game.won() else "briefing"
 	return "book" if LIBRARY.has_point(at) else ""
 
@@ -105,25 +131,27 @@ func _play_action(at: Vector2) -> String:
 	if game.contract.motif == "city":
 		if CASE_FILE.grow(6.).has_point(at):
 			return "pause"
-		if game.zoom > 1.8 and DIRECTORY.has_point(at):
-			var grid: Vector2 = (at - DIRECTORY.position) / DIRECTORY.size
+		if game.zoom > 1.8 and DIRECTORY.has_point(at - top_right):
+			var grid: Vector2 = (at - top_right - DIRECTORY.position) / DIRECTORY.size
 			var cols: int = game.stage.COLUMNS
 			return "suite_%d" % (floori(grid.y * 3) * cols + floori(grid.x * cols))
 	if game.can_skip() and SKIP.has_point(at):
 		return "skip"
 	var objective := _objective()
-	if at.distance_to(PAUSE) < 59. or objective.grow(8.).has_point(at):
+	if at.distance_to(top_right + PAUSE) < 59. or objective.grow(8.).has_point(at):
 		return "pause"
 	if _timer_visible() and at.distance_to(_timer_position(objective)) < 40.:
 		return "pause"
-	if at.distance_to(FIRE) < 80.:
+	if at.distance_to(bottom_right + FIRE) < 80.:
 		return "fire"
-	if at.distance_to(SCOPE) < 70.:
+	if at.distance_to(bottom_right + SCOPE) < 70.:
 		return "zoom"
 	return "aim"
 
 
 func reticle() -> void:
+	# Do not let display insets shift or scale the reticle off the optical axis.
+	draw_set_transform_matrix(transform.affine_inverse())
 	var at: Vector2 = game.screen(game.aim)
 	var z: float = smoothstep(1.05, 1.58, game.zoom)
 	var blocked: bool = game.sight == "body"
@@ -137,7 +165,9 @@ func reticle() -> void:
 			draw_line(at - axis, at + axis, INK, 6., true)
 			draw_line(at - axis, at + axis, RED, 3.3, true)
 		if z > .7:
-			var spot: Vector2 = (at + V(0., -99.)).clamp(V(115., 134.), V(1485., 774.))
+			var spot: Vector2 = (at + V(0., -99.)).clamp(
+				transform * V(115., 134.), transform * (bottom_right + V(1485., 774.))
+			)
 			panel(Rect2(spot - V(99, 22), V(198, 44)), 10., Color("210b1ae6"), RED, 1.6)
 			label("HOLD FIRE", spot + V(0, 9), 23, Color("ffb785"), FONT)
 	if operator and not game.paused:
@@ -196,6 +226,7 @@ func reticle() -> void:
 			draw_line(a, b, Color(.12, .033, .091, .53 * (1 - z)), 5.1, true)
 			draw_line(a, b, Color(line_color, 1. - z), 2.6, true)
 		draw_circle(at, 1.75, Color(1., .91, .71, 1. - z), true, -1, true)
+	_anchor(Vector2.ZERO)
 
 
 func primary(text: String, action: String) -> void:
@@ -251,16 +282,22 @@ func _secondary(rect: Rect2, title: String, action: String, tint := GOLD, back :
 	label(title, c + V(14. if back else 0., 10.), 28, tint, FONT)
 
 
-func _band() -> void:
-	shade(false, .89)
-	g("0e14386b", "060821fc", [0, 718, 147, 718, 169, 702, 1600, 702, 1600, 900, 0, 900])
-	l("e5b76d88", [0, 718, 147, 718, 169, 702, 1600, 702], 1.7)
+func _band(slide := Vector2.ZERO) -> void:
+	_anchor(bottom_left + slide)
+	var full := Rect2(_screen.position - bottom_left, _screen.size)
+	var x := full.position.x
+	var end := full.end.x
+	var y := full.end.y
+	shade(false, .89, full)
+	g("0e14386b", "060821fc", [x, 718, 147, 718, 169, 702, end, 702, end, y, x, y])
+	l("e5b76d88", [x, 718, 147, 718, 169, 702, end, 702], 1.7)
 	filigree(184., 702., 470.)
-	filigree(1530., 702., -271.)
+	filigree(1530. + top_right.x, 702., -271.)
 	glow(V(110, 805), 195., "3453bd40", .56)
 
 
 func _arrows(n: int, total: int) -> void:
+	_anchor(top_right)
 	socket(PREV.get_center(), 35., GOLD, game.held == "prev")
 	socket(NEXT.get_center(), 35., GOLD, game.held == "next")
 	chevron(PREV.get_center(), -1., GOLD)
@@ -269,7 +306,7 @@ func _arrows(n: int, total: int) -> void:
 
 
 func _sound_icon(c: Vector2) -> void:
-	draw_set_transform(c)
+	_pose(c)
 	p(GOLD, [-22, -6, -13, -6, -2, -16, -2, 16, -13, 6, -22, 6])
 	if game.muted:
 		l(GOLD, [6, -7, 20, 7], 3.)
@@ -277,7 +314,7 @@ func _sound_icon(c: Vector2) -> void:
 	else:
 		for r in [12., 21.]:
 			draw_arc(V(-1, 0), r, -.82, .82, 17, GOLD, 2.8, true)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 
 
 func _book_icon() -> void:
@@ -289,9 +326,9 @@ func _book_icon() -> void:
 		Color("373558") if game.held == "book" else BLUE
 	)
 	for i in [-1., 1.]:
-		draw_set_transform(c + V(-83., 0.), 0., V(i, 1))
+		_pose(c + V(-83., 0.), 0., V(i, 1))
 		l(GOLD, [0, 16, 0, -12, 7, -15, 20, -15, 20, 12, 8, 12, 0, 16], 2.4)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 	label("Contracts", c + V(28, 10), 29, GOLD, FONT)
 
 
@@ -313,10 +350,11 @@ func _flash_setting(at: Vector2) -> void:
 
 
 func intro() -> void:
-	shade(true, .74)
+	shade(true, .74, _screen)
 	crest(V(82, 74), 1.1)
 	left("Al Layl", 146, 94, 58)
 	_flash_setting(FLASHES.get_center())
+	_anchor(top_right)
 	socket(SOUND.get_center(), 35., GOLD, game.held == "mute")
 	_sound_icon(SOUND.get_center())
 	if not game.preview:
@@ -328,6 +366,7 @@ func intro() -> void:
 	insignia(V(110, 801), .98 - .19 * slide, game.contract.motif, game.brief_time)
 	_fitted(game.contract.title, 216 + 48. * slide, 793, 64, PALE, HEAD, 737.)
 	_fitted(game.contract.brief, 218, 849 + 19. * slide, 30, Color("fcf1de"), FONT, 997.)
+	_anchor(bottom_right)
 	var n: int = mini(game.contract.solution_count(), 6)
 	for i in n:
 		tick_mark(V(1181. - (n - 1 - i) * 44., 772), i < game.solutions.size(), 1.14)
@@ -409,14 +448,16 @@ func _book_entry(index: int, found: Dictionary) -> void:
 
 
 func ledger() -> void:
-	box("060720f0", 0, 0, 1600, 900)
-	glow(V(800, 30), 735., "524bb644", .47)
+	draw_rect(_screen, Color("060720f0"))
+	glow(top_center + V(800, 30), 735., "524bb644", .47)
 	_secondary(Rect2(46, 39, 176, 68), "Back", "book", GOLD, true)
+	_anchor(top_center)
 	filigree(563, 94, -276.)
 	filigree(1037, 94, 276.)
 	label("Contracts", V(800, 116), 64)
 	diamond(V(592, 94), 15., GOLD)
 	diamond(V(1008, 94), 15., GOLD)
+	_anchor(Vector2.ZERO)
 	var total := 0
 	var cleared := 0
 	var discoveries := 0
@@ -431,6 +472,7 @@ func ledger() -> void:
 			_book_entry(i, found)
 	if game.catalog.size() > 3:
 		_arrows(game.page + 1, ceili(game.catalog.size() / 3.))
+	_anchor(bottom_center)
 	var tally := (
 		"%d / %d contracts cleared       ·       %d / %d solutions found"
 		% [cleared, game.catalog.size(), discoveries, total]
@@ -446,6 +488,7 @@ func ledger() -> void:
 
 
 func aim_buttons() -> void:
+	_anchor(bottom_right)
 	var hold: bool = game.held == "fire"
 	var cycling: bool = game.cooldown > 0.
 	var empty: bool = game.rounds == 0
@@ -455,7 +498,7 @@ func aim_buttons() -> void:
 	var radius := 61. if hold else 66.
 	var charge := clampf(1. - game.cooldown / maxf(.001, game.contract.recovery), 0., 1.)
 	socket(FIRE, radius, COPPER if cycling else tint, hold)
-	draw_set_transform(FIRE)
+	_pose(FIRE)
 	_ring(radius - 10., Color("ab7b4b"), 1.5)
 	if cycling:
 		draw_arc(Vector2.ZERO, radius - 4., -PI * .5, TAU * charge - PI * .5, 66, ACCENT, 5.4, true)
@@ -474,7 +517,7 @@ func aim_buttons() -> void:
 		glow(Vector2.ZERO, 30., Color(1., .21, .08, .85 * charge))
 		dot("ff7753", 0, 0, 4.5)
 		dot(CREAM, -.7, -.8, 1.7)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 	socket(SCOPE, 47., GOLD, game.held == "zoom")
 	label("%d×" % game.power, SCOPE + V(1., 9.), 32, CREAM)
 	var powers = game.contract.lens_stops()
@@ -486,6 +529,7 @@ func aim_buttons() -> void:
 			star(ACCENT, pos.x, pos.y, 6.)
 		else:
 			dot("958675", pos.x, pos.y, 2.25)
+	_anchor(top_right)
 	socket(PAUSE, 32., GOLD, game.held == "pause")
 	for x in [-7, 7]:
 		box(CREAM, PAUSE.x + x - 3., PAUSE.y - 11, 6, 22)
@@ -523,9 +567,9 @@ func _mission_plate() -> void:
 	)
 	plate(r, 16., c)
 	var center := V(71, 62)
-	draw_set_transform(center, 0., V(.52, .52))
+	_pose(center, 0., V(.52, .52))
 	_emblem(game.contract.motif)
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 	l(Color(c, .58), [111, 40, 111, 84], 1.4)
 	_fitted(_headline(), 129, 74, 34, PALE, HEAD, r.size.x - 117.)
 	if _timer_visible():
@@ -563,14 +607,19 @@ func status() -> void:
 		_surveillance()
 	var danger: float = game.exposure()
 	if danger > .001:
+		_anchor(top_center)
 		_warning(danger)
 	var end: float = 51. + 30. * game.contract.rounds
-	g("08091b00", "070918ee", [0, 738, end + 12, 773, end + 76, 900, 0, 900])
+	_anchor(bottom_left)
+	var x := _screen.position.x
+	var y := _screen.end.y - bottom_left.y
+	g("08091b00", "070918ee", [x, 738, end + 12, 773, end + 76, y, x, y])
 	for i in game.contract.rounds:
 		cartridge(55. + i * 30., 828., i < game.rounds)
 	l(Color(GOLD, .54), [40, 870, end - 16, 870], 1.4)
 	if game.resisted > 0.:
-		label("Cycling", V(1512, 715), 26, GOLD, FONT, true)
+		label("Cycling", top_right + V(1512, 715), 26, GOLD, FONT, true)
+	_anchor(bottom_center)
 	if game.message_time > .0 and not game.message.is_empty():
 		var alpha := minf(game.message_time * 4., 1.)
 		var rise := 11. * smoothstep(.91, 1.15, game.message_time)
@@ -603,25 +652,32 @@ func status() -> void:
 func pause_panel() -> void:
 	if game.zoom > 1.01:
 		reticle()
-	box("05082252", 0, 0, 1600, 900)
-	shade(true, .96)
-	shade(false, .99)
+	draw_rect(_screen, Color("05082252"))
+	shade(true, .96, _screen)
+	_anchor(bottom_left)
+	shade(false, .99, Rect2(_screen.position - bottom_left, _screen.size))
+	_anchor(Vector2.ZERO)
 	var confirm: bool = game.pending_action != ""
 	if confirm:
 		var replay: bool = game.pending_action == "replay"
 		left("Restart this attempt?" if replay else "Leave this attempt?", 60, 84, 47)
+		_anchor(bottom_left)
 		_secondary(ACCEPT, "Restart" if replay else "Leave", "confirm", Color("ffb692"))
+		_anchor(bottom_center)
 		label("This discards the current round.", V(800, 713), 29, PALE, FONT, true)
 		primary("Cancel", "cancel")
+		_anchor(top_right)
 		socket(PAUSE, 32., GOLD)
 		for s in [-1., 1.]:
 			draw_line(PAUSE + V(-11, 11 * s), PAUSE + V(11, -11 * s), GOLD, 3., true)
 		return
+	_anchor(top_right)
 	socket(PAUSE, 32., GOLD, game.held == "pause")
 	p(GOLD, [1533, 40, 1555, 54, 1533, 68])
 	plate(Rect2(1183, 22, 241, 70), 14., GOLD, Color("31345c") if game.held == "mute" else BLUE)
 	_sound_icon(V(1226, 57))
 	label("Unmute" if game.muted else "Mute", V(1328, 67), 27, PALE, FONT)
+	_anchor(Vector2.ZERO)
 	crest(V(77, 72), .98)
 	left("Paused", 143, 92, 53)
 	l("a28869", [355, 39, 355, 97], 1.7)
@@ -629,20 +685,23 @@ func pause_panel() -> void:
 	var n: int = game.rounds
 	var ammo := "1 round left" if n == 1 else "%d rounds left" % n
 	label(ammo + "    ·    %d×" % game.power, V(942, 77), 26, SKY, FONT)
+	_anchor(bottom_center)
 	_secondary(Rect2(1028, 764, 218, 77), "Restart", "replay", PALE)
 	if not game.preview:
 		_secondary(Rect2(353, 764, 218, 77), "Contracts", "brief", PALE)
 	if game.contract.motif == "city":
+		_anchor(middle)
 		_dossier()
+		_anchor(bottom_center)
 	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
 
 
-func summary_panel() -> void:
-	shade(true, .84)
-	_band()
+func summary_panel(slide: Vector2) -> void:
+	shade(true, .84, _screen)
 	if not game.preview:
 		_secondary(Rect2(40, 35, 252, 73), "Contracts", "book", GOLD, true)
+	_band(slide)
 	var outcome = game.session.outcome
 	var tone := GOLD if outcome.success else Color("ff9c75")
 	var u := smoothstep(.93, 1.30, game.finish)
@@ -660,6 +719,7 @@ func summary_panel() -> void:
 	var top_line := (
 		"NEW SOLUTION" if game.discovered else "CLEARED" if outcome.success else "ATTEMPT FAILED"
 	)
+	_anchor(top_right)
 	plate(Rect2(1186, 25, 373, 108), 19., tone)
 	label(top_line, V(1373, 67), 28, tone, FONT)
 	var count: int = game.contract.solution_count()
@@ -669,6 +729,7 @@ func summary_panel() -> void:
 		else game.contract.title
 	)
 	label(stat, V(1373, 108), 26, PALE, FONT)
+	_anchor(bottom_right + slide)
 	if not game.preview:
 		_secondary(
 			Rect2(1030, 764, 196, 80),
@@ -683,6 +744,7 @@ func summary_panel() -> void:
 func _draw() -> void:
 	if not game or not game.session:
 		return
+	_anchor(Vector2.ZERO)
 	if not game.readying and not game.paused and game.result != "" and not game.impact.active:
 		modulate.a = smoothstep(.9, 1.24, game.finish)
 	if game.ledger_open:
@@ -692,13 +754,13 @@ func _draw() -> void:
 	elif game.paused:
 		pause_panel()
 	elif game.impact.active:
+		_anchor(top_right)
 		socket(PAUSE, 32., GOLD, game.held == "pause")
 		for x in [-7, 7]:
 			box(CREAM, PAUSE.x + x - 3., PAUSE.y - 11, 6, 22)
 	elif game.finish >= game.RESULTS_AT - .24:
-		var appear := smoothstep(game.RESULTS_AT - .24, game.RESULTS_AT + .18, game.finish)
-		draw_set_transform(V(0., 36. * (1. - appear)))
-		summary_panel()
+		var appear := smoothstep(game.RESULTS_AT - .24, game.RESULTS_AT, game.finish)
+		summary_panel(V(0., 36. * (1. - appear)))
 	elif game.result == "":
 		reticle()
 		status()
@@ -712,6 +774,7 @@ func _surveillance() -> void:
 	label("Case file", V(160, 155), 26, PALE, FONT)
 	if game.zoom <= 1.8:
 		return
+	_anchor(top_right)
 	var loc: String = game.stage.focus_label(game.aim)
 	var suite = game.stage.suite_at(game.aim)
 	panel(Rect2(1147, 114, 428, 238), 14., Color("070b22ed"), Color("b49162"), 1.7)
@@ -745,7 +808,7 @@ func _dossier() -> void:
 	panel(card, 25., Color("090b23f6"), BRASS, 2.)
 	panel(card.grow(-10), 21., Color("0e1127"), Color("57434a"), 1.)
 	var center := V(413, 371)
-	draw_set_transform(center)
+	_pose(center)
 	glow(Vector2.ZERO, 198., Color("e654293d"))
 	# An eyewitness sketch kept in the file. No target marks on the live cast.
 	var light := Color("ffe39f")
@@ -800,7 +863,7 @@ func _dossier() -> void:
 	dot("ff5a28", 63, -2, 6.)
 	glow(V(63, -2), 39., Color("ff8035dd"))
 	p("fff2c4b5", [63, -8, 72, -29, 62, -51, 85, -91, 68, -49, 76, -30])
-	draw_set_transform(Vector2.ZERO)
+	_pose(Vector2.ZERO)
 	l("805d46", [564, 220, 564, 518], 1.4)
 	left("Grey   /   The Marlowe", 613, 257, 45, PALE)
 	_fitted(

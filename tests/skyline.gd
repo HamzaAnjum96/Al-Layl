@@ -93,6 +93,8 @@ func _run() -> void:
 	)
 	skyline.reset()
 	check((await capture()).get_data() == live.get_data(), "Reset restores the captured frame")
+	await check_edge(skyline, -1)
+	await check_edge(skyline, 1)
 	print(
 		(
 			"Skyline · %d windows · %d addresses · %d buildings · %d errors"
@@ -102,3 +104,60 @@ func _run() -> void:
 	skyline.queue_free()
 	await process_frame
 	quit(int(failed > 0))
+
+
+## Move each extra strip into the 16:9 fixture at 1×. Compare address
+## colours to picks at pixel centres, including a full drift in each axis.
+func check_edge(skyline: Skyline, side: int) -> void:
+	skyline.position.x = -side * 272.
+	skyline.present(4.63, Vector2(side, -side), 0.)
+	var wide := await capture()
+	var shift := 0 if side < 0 else 1392
+	var region := Rect2i(shift + 14, 456, 165, 55)
+	var brightest := -1.
+	var pixel := Vector2i.ZERO
+	for x in range(region.position.x, region.end.x):
+		for y in range(region.position.y, region.end.y):
+			var p := Vector2i(x, y)
+			var lum := wide.get_pixelv(p).get_luminance()
+			if (
+				lum > brightest
+				and skyline.address(Vector2(p) + Vector2(.5, .5) - skyline.position).x >= 128
+			):
+				brightest = lum
+				pixel = p
+	var point := Vector2(pixel) + Vector2(.5, .5) - skyline.position
+	check(brightest > .25 and skyline.switch_off(point), "Switch off an extended skyline window")
+	check(not skyline.switch_off(point), "One outage per extended skyline address")
+	var hit := await capture()
+	check(hit.get_pixelv(pixel).get_luminance() < brightest * .9, "Extended tower responds visibly")
+	var lamp_id := 18 if side < 0 else skyline._bridge.bulbs.size() - 1
+	var bulb: Vector2 = skyline._bridge.bulbs[lamp_id] + skyline._bridge.position
+	var center := Vector2i(bulb + skyline.position)
+	var shine := Rect2i(center.x - 6, 664 if side < 0 else 741, 12, 14)
+	check(skyline.switch_off(bulb), "Extinguish lamp on side %d" % side)
+	var unlit := await capture()
+	check(
+		unlit.get_pixelv(center).get_luminance() < hit.get_pixelv(center).get_luminance(),
+		"Lamp dims"
+	)
+	check(hit.get_region(shine).get_data() != unlit.get_region(shine).get_data(), "Reflection dims")
+	skyline.debug_addresses(true)
+	var ids := await capture()
+	var n := 0
+	for x in range(shift + 1, shift + 207, 9):
+		for y in range(412, 644, 11):
+			var at := Vector2(x + .5, y + .5) - skyline.position
+			var expected := skyline.address(at)
+			if expected == Vector3i.ZERO:
+				continue
+			var c := ids.get_pixel(x, y)
+			check(
+				Vector3i(c.r8, c.g8, c.b8) == expected and c.r8 >= 128, "Extended address %s" % at
+			)
+			n += 1
+	check(n > 195, "Enough samples on side %d" % side)
+	skyline.debug_addresses(false)
+	skyline.reset()
+	check((await capture()).get_data() == wide.get_data(), "Side lighting restored")
+	print("Side %d · %d address probes" % [side, n])

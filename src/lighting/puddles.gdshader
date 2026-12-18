@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D grain : repeat_enable, filter_linear;
 uniform float clock;
+uniform vec2 extent;
 varying vec2 deck;
 
 void vertex() {
@@ -50,7 +51,7 @@ void fragment() {
 	float crest = (1.-smoothstep(.01,.05,abs(front)))*energy;
 	float wake = (1.-smoothstep(.008,.04,abs(front+.072)))*energy;
 	d += (crest-.47*wake)*delta*vec2(38.,19.);
-	vec3 paint = texture(TEXTURE,UV+d/vec2(1600.,200.)).rgb;
+	vec3 paint = texture(TEXTURE,UV+d/extent).rgb;
 	float warm = smoothstep(.19,.53,paint.r-paint.b);
 	paint *= vec3(1.04,1.,1.1);
 	paint *= 1. - .14 * (1.-warm) * (1.-puddle);

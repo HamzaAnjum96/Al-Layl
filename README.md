@@ -34,6 +34,10 @@ After a win, **Next** opens the following briefing. Replay any contract to disco
 
 Use the **Missions** dock in Godot to duplicate a contract and its stage, edit a condition or marker, and playtest it independently. [The authoring guide](MISSIONS.md) walks through a new playable rule, object placement, testing and adding a draft to the campaign.
 
+## Landscape framing
+
+All three contracts place their clues and starting marks within 1600×900. A wider phone reveals the rest of the pier, rooftops and avenue. At 19.5∶9 the camera sees 1950×900, at 21∶9 it sees 2100×900. The aiming surface covers the whole scene. Display cutouts and gesture bars move the HUD and its touch targets together. Recompute the field, scope and safe area whenever the display changes.
+
 ## Test
 
 ```sh
@@ -45,15 +49,22 @@ godot --resolution 1600x900 --script tests/planes.gd
 godot --resolution 1600x900 --script tests/skyline.gd
 godot --resolution 1600x900 --script tests/new_york.gd
 godot --resolution 780x360 --script tests/squint.gd
+godot --resolution 1600x900 --script tests/marlowe_print.gd
+for size in 640x360 780x360 800x360 840x360 2340x1080
+do
+  godot --resolution "$size" --script tests/phone.gd
+done
 ```
 
 The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The second suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots and obstructions.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
-The phone test renders all three contracts directly at 780×360, including the landscape margins. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
+The squint test renders all three contracts across the full 780×360 display. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
 
-On a Linux runner use `xvfb-run -a -s "-screen 0 1600x900x24"` before each of the last five commands. All suites disable writes to player progress.
+The phone suite simulates an asymmetric cutout and gesture bar, checks the outer edges for letterboxing, exercises touch and zoom and wins all three contracts. The Marlowe print test measures pier flames, wall highlights and desk-lamp colour. See [camera review](NEW_YORK.md#camera-review) for repeatable motion captures.
+
+For rendered tests on a headless Linux runner, prefix the Godot command with `env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 2400x1080x24"`. All suites disable writes to player progress.
 
 ## Android
 
@@ -69,7 +80,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. Each window is set back behind a stone lintel. The back wall moves slightly behind the desk when you pan. Every side window stays closed behind blinds or curtains. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. Each window is set back behind a stone lintel. Panning changes the visible walls and ceiling behind each desk. Every side window stays closed behind blinds or curtains. Both transformers feed the entire hotel. The blue call box has its own line. Street lights and broken signs change the reflections on the pavement.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 

@@ -125,6 +125,9 @@ vec3 water(vec2 p, float pixel) {
 	// Ribbons of light from the archway dissolve in its own shadow.
 	float curve = sin(z*.232+t)*13.+sin(z*.073-1.4*t)*12.;
 	float arch = abs(fract((shore-558.+curve*.24+3.*a.x)/40.+.5)-.5);
+	// The far bank's oil lamps reach into the westerly channel.
+	float bank = min(min(abs(shore+211.+curve*.15),abs(shore+133.+curve*.11)),abs(shore+37.+curve*.19));
+	sea += vec3(.55,.237,.059)*(.18+a.x)*(1.-smoothstep(0.,12.,bank))*(1.-smoothstep(1.,48.,z));
 	float colonnade = smoothstep(490.,573.,shore)*(1.-smoothstep(4.,74.,z));
 	sea += vec3(.044,.051,.071)*colonnade*(.59-smoothstep(.195,.41,arch));
 	sea += vec3(.136,.160,.25)*(.20+.96*moonlit)*((a.y-.53)*a.x + (b.y-.46)*b.x);

@@ -1,6 +1,34 @@
 extends "res://src/batch/plane.gd"
 ## A 108 by 88 hotel interior, in local opening coordinates. Only damage
-## changes the triangulated art. The room shader handles transient light.
+## changes the triangulated art. The room shader traces the shell and lights
+## it, while the cached illustration travels on a single mid-room plane.
+enum {
+	STUDY,
+	MIRROR,
+	PHONO,
+	PALMS,
+	TV,
+	VANITY,
+	EASEL,
+	OBSERVATORY,
+	SUITE,
+	FERNS,
+	BAR,
+	LUGGAGE,
+	TYPE,
+	GUITAR,
+	PHOTOS,
+	VINYL,
+	LIBRARY,
+	FAN,
+	SALON,
+	OFFICE,
+	STAGE,
+	RADIO,
+	PARLOR,
+	TAILOR
+}
+enum { BANK, STANDARD, SHADE, DROP, ORB, SCREEN, DRESSING, SCONCE }
 const LIGHT = preload("res://missions/new_york/interior.gdshader")
 # Tungsten, candle and occasional reflected blue from the street sign.
 const COLORS := [
@@ -29,33 +57,6 @@ const COLORS := [
 	"eba459",
 	"dc823e"
 ]
-enum {
-	STUDY,
-	MIRROR,
-	PHONO,
-	PALMS,
-	TV,
-	VANITY,
-	EASEL,
-	OBSERVATORY,
-	SUITE,
-	FERNS,
-	BAR,
-	LUGGAGE,
-	TYPE,
-	GUITAR,
-	PHOTOS,
-	VINYL,
-	LIBRARY,
-	FAN,
-	SALON,
-	OFFICE,
-	STAGE,
-	RADIO,
-	PARLOR,
-	TAILOR
-}
-enum { BANK, STANDARD, SHADE, DROP, ORB, SCREEN, DRESSING, SCONCE }
 const INK := Color("130b19")
 const DARK := Color("090a15")
 const BONE := Color("fff3be")
@@ -65,6 +66,9 @@ var fixture := Vector2.ZERO
 var poster := Vector2.INF
 var cage := Vector2.INF
 var spill := Color.WHITE
+var offset: Vector2:
+	get:
+		return position
 var _index := 0
 var _motif := ""
 var _set := STUDY
@@ -77,7 +81,7 @@ var _off_hook := false
 var _nail := Vector2.INF
 var _fallen := false
 var _light := ShaderMaterial.new()
-var _wall_paint := false
+var _clue_ink := false
 var _old := Vector4(-1., 0., 0., 0.)
 var _step := -1
 var _damage_time := -1.
@@ -101,6 +105,8 @@ func configure(index: int, motif: String) -> void:
 	_panel = INK.lerp(spill, .11)
 	_light.shader = LIGHT
 	_light.set_shader_parameter("tungsten", spill)
+	_light.set_shader_parameter("dado", 58. if _set == SUITE else 62.)
+	_light.set_shader_parameter("wallpaper", float(_index % 3))
 	material = _light
 	reset()
 
@@ -135,6 +141,7 @@ func reset() -> void:
 	else:
 		_choose_fixture()
 	_light.set_shader_parameter("bulb", fixture)
+	_light.set_shader_parameter("night_light", cage if _motif == "bird" else fixture)
 	present(0., true, true, 0., 0., 0.)
 	queue_redraw()
 
@@ -202,6 +209,7 @@ func break_cage() -> void:
 	if not cage.is_finite():
 		return
 	_fallen = true
+	_light.set_shader_parameter("night_light", fixture)
 	_damage_time = _elapsed
 	cage = Vector2.INF
 	queue_redraw()
@@ -267,19 +275,22 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 		axis = next
 
 
-func depth(drift: Vector2, anchor: Vector2) -> void:
-	_light.set_shader_parameter("view", Vector4(drift.x, drift.y, anchor.x, anchor.y))
+func depth(view: Vector2, anchor: Vector2) -> void:
+	# Move the whole render item, including locally scaled/rotated pieces.
+	# The shell quad overscans the opening, and its rays start on the glass.
+	position = view * Vector2(4., 2.5)
+	_light.set_shader_parameter("view", Vector4(view.x, view.y, anchor.x, anchor.y))
 
 
 func _flush() -> void:
-	if not _wall_paint or _tri.is_empty():
+	if not _clue_ink or _tri.is_empty():
 		super()
 		return
-	# Only the back plaster and wainscot have parallax. The foreground
-	# furniture, silhouettes, clues and their collision polygons stay put.
+	# UV.x 0–1 is ordinary furniture or a halo, 2 is the virtual room and
+	# 3 is reserved for clue shapes that must survive the wide view.
 	var tag := PackedVector2Array()
 	tag.resize(_xy.size())
-	tag.fill(V(2., 0.))
+	tag.fill(V(3., 0.))
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _tri, _xy, _tints, tag)
 	_xy = PackedVector2Array()
 	_tints = PackedColorArray()
@@ -287,19 +298,13 @@ func _flush() -> void:
 
 
 func _paint_plane() -> void:
-	_wall_paint = true
-	_wall()
-	_flush()
-	_wall_paint = false
-	# A single soft cast on the back wall. Keeping this behind the fixtures
-	# avoids projecting the guest onto the lamp, the birdcage or the glass.
 	var tag := PackedVector2Array()
 	tag.resize(4)
-	tag.fill(V(3., 0.))
+	tag.fill(V(2., 0.))
 	RenderingServer.canvas_item_add_triangle_array(
 		get_canvas_item(),
 		PackedInt32Array([0, 1, 2, 0, 2, 3]),
-		pts([0, 0, 108, 0, 108, 88, 0, 88]),
+		pts([-11, -9, 119, -9, 119, 97, -11, 97]),
 		PackedColorArray([Color.WHITE]),
 		tag
 	)
@@ -308,193 +313,22 @@ func _paint_plane() -> void:
 	elif _nail.is_finite():
 		_scraps()
 	_set_dressing()
+	_flush()
+	_clue_ink = _kind == BANK
 	_fixture()
+	_flush()
+	_clue_ink = false
 	if _kind == BANK:
 		_ledger()
-	if cage.is_finite():
-		_bird()
-	elif _fallen:
-		_fall()
-	# Cast from the two deep window reveals, in front of the room paint.
-	g("080818c9", "08081800", [0, 0, 10, 0, 10, 88, 0, 88], 0)
-	g("08081800", "080818cf", [98, 0, 108, 0, 108, 88, 98, 88], 0)
-	g("080818e8", "08081800", [0, 0, 108, 0, 108, 19, 0, 14])
-	g("06091a00", "06091af0", [0, 76, 108, 76, 108, 88, 0, 88])
-	box(DARK, 0, 86.3, 108, 1.7)
-
-
-func _wall() -> void:
-	var x := fixture.x
-	var y := fixture.y
-	var left := x < 54.
-	var cold := spill.b > spill.r
-	var umber := _shade.lerp(spill, .32)
-	var key := spill.lerp(BONE, .28 if cold else .19)
-	g(_shade, umber, [0, 0, 108, 0, 108, 40, 0, 40])
-	g(umber, _shade, [0, 40, 108, 40, 108, 88, 0, 88])
-	# A recessed wall lamp provides the key behind the head. Hard-edged
-	# interrupted beams sit under a much softer bounce in the plaster.
-	if _kind == BANK:
-		g(Color(spill, .23), Color(_halo, .51), [7, 0, 99, 0, 34, 56, 6, 55])
-		g(Color(_halo, .66), Color(spill, .21), [7, 62, 30, 62, 71, 86, -11, 86])
-		p(Color(INK, .34), [0, 0, 11, 0, 24, 53, 4, 56])
-		p(Color(_halo, .17), [13, 55, 53, 0, 86, 0, 31, 54])
-	elif _kind in [DROP, DRESSING, ORB, SCONCE]:
-		g(
-			Color(_halo, .68),
-			Color(spill, .24),
-			[x - 5, y - 1, x + 7, y - 1, x + 86, 86, x - 72, 86]
-		)
-		p(Color(_halo, .23), [x - 3, y - 1, x + 7, y - 1, x + 42, 84, x - 26, 84])
-	elif _kind == SCREEN:
-		g(Color(spill, .04), Color(_halo, .72), [0, 9, x, 53, x, 67, 0, 83], 0)
-	else:
-		g(Color(spill, .19), Color(_halo, .58), [x - 39, 0, x + 69, 0, x + 7, y - 4, x - 10, y - 3])
-		g(Color(_halo, .91), Color(spill, .18), [x - 9, y, x + 8, y, x + 66, 84, x - 38, 84])
-	# Narrow hot core and a broad penumbra keep both crossing directions clear.
-	glow(V(53, 37), 74., Color(spill, 1.), .83)
-	glow(V(54, 39), 47., Color(key, .97), 1.09)
-	g(Color(INK, .48), Color(INK, .0), [0, 0, 34, 0, 34, 72, 0, 72], 0)
-	g(Color(INK, .0), Color(INK, .51), [73, 0, 108, 0, 108, 72, 73, 72], 0)
-	if _motif == "suite":
-		# Cast image of the opposite block, high above the lamp.
-		p(Color(_halo, .28), [8, 56, 102, 0, 108, 0, 108, 13, 23, 62])
-		p(Color(KEY, .19), [25, 62, 108, 16, 108, 20, 33, 62])
-		p(Color(_panel, .34), [29, 0, 44, 0, 0, 41, 0, 32])
-		if cage.is_finite():
-			p(Color(INK, .46), [94, 18, 108, 7, 108, 44, 98, 49])
-	else:
-		match _index % 3:
-			0:
-				var rise := 17. if left else -17.
-				for i in 6:
-					var h := -11. + i * 8.
-					p(
-						Color(_panel, .35 - i * .03),
-						[0, h, 108, h + rise, 108, h + 4 + rise, 0, h + 4]
-					)
-			1:
-				p(Color(_halo, .23), [0, 0, 38, 0, 76, 83, 52, 83])
-				p(Color(_halo, .13), [43, 0, 52, 0, 89, 83, 79, 83])
-			2:
-				p(Color(_halo, .16), [42, 0, 68, 0, 28, 71, 14, 71])
-				p(Color(INK, .18), [82, 0, 105, 0, 77, 71, 62, 71])
-	_paneling()
-	_corner()
-
-	if _motif == "lamp" and _index == OBSERVATORY:
-		# Individual constellations above the telescope.
-		for i in 19:
-			var x0 := 4. + fposmod(i * 37.2, 99.)
-			var y0 := 6. + fposmod(i * 11.9, 33.)
-			box(BONE, x0, y0, .94, .94)
-			if i % 4 == 1:
-				p(
-					_halo,
-					[
-						x0 - 2,
-						y0,
-						x0 - .7,
-						y0 - .7,
-						x0,
-						y0 - 3,
-						x0 + .7,
-						y0 - .7,
-						x0 + 2,
-						y0,
-						x0 + .7,
-						y0 + .7,
-						x0,
-						y0 + 3,
-						x0 - .7,
-						y0 + .7
-					]
-				)
-	elif _motif == "bird" and _index in [TAILOR, VANITY]:
-		# Faint scalloped gold paper behind the dressing tables.
-		for j in 3:
-			for i in 6:
-				var x0 := i * 20. + (10. if j % 2 else 0.)
-				var y0 := 7. + j * 18.
-				l(Color(_halo, .34), [x0 - 10, y0, x0, y0 + 11, x0 + 10, y0], .62)
-				p(Color(_halo, .24), [x0 - 3, y0, x0, y0 - 5, x0 + 3, y0, x0, y0 + 6])
-	elif _index % 3 == 1:
-		for i in 9:
-			box(Color(_panel, .14), 4 + i * 13, 0, .9, 72)
-	if _motif != "suite":
-		if _index % 5 in [2, 3] or _set == STAGE:
-			_drape(false)
-		if _index % 5 in [0, 4] or _set == STAGE:
-			_drape(true)
-	box(_panel, 0, 82, 108, 6)
-
-
-func _corner() -> void:
-	# See across the inside of the left wall, then along the back wall.
-	# The picture rail, dado and ceiling turn the same corner, behind props.
-	var end := 23. + 3. * (_index % 3)
-	var rail := 58. if _motif == "suite" else 62.
-	var ceiling := 16. - 3. * (_index / 8)
-	var c := _panel.lerp(spill, .25)
-	g(Color(_shade, .94), Color(c, .61), [0, 0, end, ceiling, end, rail, 0, rail - 13], 0)
-	g(
-		Color(_shade, .35),
-		Color(_shade, .0),
-		[end, ceiling, end + 15, ceiling, end + 12, rail, end, rail],
-		0
-	)
-	g(Color(INK, .8), Color(_shade, .47), [0, 0, 108, 0, 108, ceiling, end, ceiling])
-	p(Color(_panel, .77), [0, rail - 13, end, rail, end, 88, 0, 88])
-	for h in [ceiling, rail]:
-		l(Color(INK, .84), [0, h - 13, end, h, 108, h], 2.4)
-		l(Color(_halo, .53), [0, h - 12, end, h + 1, 108, h + 1], .76)
-		l(Color(_panel, .57), [0, h - 11, end, h + 2, 108, h + 2], .52)
-	l(Color(_halo, .29), [end, ceiling, end, rail], .72)
-	p(Color(INK, .26), [0, ceiling - 12, end, ceiling + 1, end, ceiling + 4, 0, ceiling - 4])
-	l(
-		Color(_panel, .68),
-		[7, ceiling - 4, end - 4, ceiling + 4, end - 4, rail - 7, 7, rail - 16, 7, ceiling - 4],
-		.91
-	)
-	l(Color(_halo, .36), [8, ceiling - 3, end - 4, ceiling + 5], .52)
-
-
-func _paneling() -> void:
-	# Continuous cornice, recessed picture panels and waxed walnut dado.
-	box(Color(_panel, .63), 0, 6, 108, 3)
-	box(Color(_halo, .35), 0, 8, 108, .7)
-	var base := 58. if _motif == "suite" else 62.
-	if _motif == "suite" or _index % 2 == 0:
-		for start in [4., 35., 76.]:
-			var w := 37. if start == 35. else 27.
-			var rim := Color(_shade, .27)
-			box(rim, start, 11, w, .65)
-			box(rim, start, 11, .8, base - 16)
-			box(rim, start + w, 11, .8, base - 16)
-			box(rim, start, base - 5, w, .6)
-			box(Color(_halo, .23), start + 1., 12, .38, base - 18)
-			box(Color(_halo, .18), start + w - 1., 12, .36, base - 18)
-			p(Color(_panel, .24), [start, 11, start + 6, 11, start, 17])
-	g(Color(_shade, .59), Color(INK, .82), [0, base, 108, base, 108, 85, 0, 85])
-	box(Color(_panel, .78), 0, base, 108, 2.7)
-	box(Color(_halo, .55), 0, base, 108, .69)
-	box(Color(INK, .48), 0, base + 3, 108, .9)
-	for i in 5:
-		var x := i * 23.
-		box(Color(DARK, .47), x + 1, base + 6, 1, 14)
-		box(Color(_halo, .26), x + 2, base + 6, .5, 14)
-		box(Color(_halo, .26), x + 2, base + 6, 19, .45)
-		box(Color(INK, .62), x + 21, base + 6, 1, 14)
-
-
-func _drape(right: bool) -> void:
-	var x := 108. if right else 0.
-	var d := -1. if right else 1.
-	p(_panel, [x, 0, x + 23 * d, 0, x + 17 * d, 25, x + 7 * d, 48, x + 15 * d, 85, x, 85])
-	g(_shade, INK, [x + 5 * d, 0, x + 21 * d, 0, x + 14 * d, 24, x + 7 * d, 46])
-	p(Color(spill, .28), [x + 21 * d, 0, x + 24 * d, 0, x + 9 * d, 42])
-	p(_shade, [x + 7 * d, 46, x + 13 * d, 84, x + 4 * d, 84])
-	box(spill, minf(x, x + 9 * d), 45, 9, 1.7)
+	if cage.is_finite() or _fallen:
+		_flush()
+		_clue_ink = true
+		if _fallen:
+			_fall()
+		else:
+			_bird()
+		_flush()
+		_clue_ink = false
 
 
 func _print() -> void:
@@ -547,10 +381,11 @@ func _fixture() -> void:
 	var x := fixture.x
 	var y := fixture.y
 	if not _broken:
-		glow(fixture, 32., Color(_halo, .8), 1.05)
+		glow(fixture, 32., Color(KEY if _kind == BANK else _halo, .8), 1.05)
 	match _kind:
 		BANK:
 			_bank()
+			place(Vector2.ZERO)
 		STANDARD:
 			var sign_x := 1. if x < 54. else -1.
 			var base := x - 9. * sign_x
@@ -666,7 +501,7 @@ func _fixture() -> void:
 
 
 func _bank() -> void:
-	# Emerald glass swings on a cast brass yoke.
+	# A brass pedestal holds the green shade over the open book.
 	p(INK, [6, 78, 8, 75, 14, 74, 16, 72, 20, 72, 22, 74, 28, 75, 30, 78])
 	box("b47331", 10, 75, 16, .9)
 	box(KEY, 12, 75, 8, .36)
@@ -675,12 +510,15 @@ func _bank() -> void:
 	box(_halo, 17, 60, .67, 13)
 	dot(INK, 18, 71, 2.4)
 	dot(KEY, 17.4, 70.4, .82)
+	# Keep a jewel of green centred on the same interactive point.
+	var shade := Vector2(.58, .53)
+	place(fixture * (Vector2.ONE - shade), 0., shade)
 	l(INK, [5, 58, 5, 64, 11, 67, 18, 68, 25, 67, 31, 64, 31, 58], 1.7)
 	l(KEY, [5.35, 59, 5.35, 63.7, 11, 66.6, 18, 67.6, 25, 66.6, 30.65, 63.7, 30.65, 59], .58)
 	if _broken:
 		p(Color("008558"), [6, 56, 13, 58, 9, 62, 5, 61])
 		return
-	glow(fixture, 22., "40ff768d", .69)
+	glow(fixture, 22., "ffd66270", .69)
 	# A blown-glass bevel, a broad reflection and two thin glints.
 	p(INK, [3, 62, 3, 55, 7, 51, 11, 50, 26, 50, 30, 51, 33, 55, 33, 62])
 	g("007044", "00fa7b", [4, 61, 4, 55, 8, 52, 11, 51, 26, 51, 29, 52, 32, 55, 32, 61])
@@ -688,7 +526,8 @@ func _bank() -> void:
 	p("05eb64", [4, 57, 8, 53, 13, 52, 23, 52, 11, 54, 6, 58])
 	p("84ffc4", [6, 55, 10, 52, 19, 52, 11, 53, 8, 55])
 	p("007b4a", [28, 52, 32, 55, 32, 61, 30, 61, 31, 57])
-	p("72ffb8", [21, 54, 23, 53, 26, 53, 24, 54])
+	p("b9ffe2", [21, 54, 23, 53, 26, 53, 24, 54])
+	p("d7f9cb", [7, 55, 10, 52, 17, 52, 11, 53, 9, 55])
 	box("00583f", 4, 60, 28, 1.)
 	box("ffffc1", 4, 61, 28, 1.42)
 	g("ffd167a1", "ffae1d00", [5, 62, 31, 62, 38, 78, 0, 78])

@@ -68,7 +68,7 @@ func _ready() -> void:
 	_preview()
 
 func _background() -> void:
-	stream.draw_rect(Rect2(-125,-120,1850,1140),Color.WHITE)
+	stream.draw_rect(Rect2(-370,-120,2340,1140),Color.WHITE)
 
 func _preview() -> void:
 	if not is_instance_valid(dhow):return
@@ -139,7 +139,7 @@ func _gulls() -> void:
 	for i in 5:
 		var depth := i*.201
 		var phase := clock*.65+depth*4.1
-		var x := fposmod(575.+i*39.-clock*33.,1960.)-80.
+		var x := fposmod(895.+i*39.-clock*33.,2400.)-400.
 		var y := 178.+sin(phase)*11.-31.*depth+cos(i*1.57)*14.
 		var dt := maxf(0.,panic-depth*.18)
 		var bird := Vector2(x,y)+Vector2(-33.+i*27.,-121.)*dt*dt

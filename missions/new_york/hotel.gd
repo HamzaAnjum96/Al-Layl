@@ -150,6 +150,10 @@ var _stone := ShaderMaterial.new()
 func _init() -> void:
 	_stone.shader = Stone
 	material = _stone
+	P.bind(_stone)
+	_stone.set_shader_parameter("front_camera", P.FRONT)
+	_stone.set_shader_parameter("side_camera", P.SIDE)
+	_stone.set_shader_parameter("corner", P.WIDTH)
 	spills.resize(P.COUNT)
 	spills.fill(Color.BLACK)
 	_brass = _project([333, 514, 450, 499, 566, 514, 566, 658, 333, 658], DRUM)
