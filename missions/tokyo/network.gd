@@ -65,7 +65,7 @@ func suspect(id: int) -> bool:
 
 
 func between() -> Vector2:
-	return trip.feet + Vector2(47, -51)
+	return trip.feet + Vector2(Journey.SEAL_X, -51)
 
 
 func study(t: float, dt: float) -> void:

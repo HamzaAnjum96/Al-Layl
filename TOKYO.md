@@ -4,7 +4,7 @@ The fourth contract follows a courier across a rainy Tokyo block. He carries a r
 
 ## Playing the contract
 
-1. Watch the bridge or the foot of the stairs. Follow the courier to a meeting. He bows and lifts the case. His contact raises a matching gold seal.
+1. Watch the bridge or the foot of the stairs. Follow the courier to a meeting. He bows and lifts the case. His contact shows a brass seal with red lacquer. Watch the courier touch its rim with his free hand.
 2. Rest the reticle on the greeting for 0.30 seconds at any zoom. A gold pin stays on the contact and the case file records their appearance and floor. The courier repeats his route if you miss a greeting.
 3. Identify both contacts within 90 seconds. The case file pauses the entire scene. Use it to review your observations and choose an order.
 4. After both identifications, the first shot starts the escape. It takes about 6.6 seconds for a runner to get through the stairwell door. Take out all three in the same attempt. Use the wide view to change floors quickly.

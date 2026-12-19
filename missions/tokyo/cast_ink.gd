@@ -89,6 +89,13 @@ func _init(who: int) -> void:
 						3,-4, 5,-6, 6,-5, 4,-1, 2,0], .42, BLACK)
 					_p("d7816c", [-4.6,-9, -3.4,-9.3, -3.6,-7, -3,-4])
 					_p("f0a974", [.3,-12, 1.6,-11.8, .6,-9])
+				elif id >= BUYER and id <= FAN:
+					# Brass and lacquer, cut to echo the red case's clasp.
+					_p(BLACK, [0,-5.6, 5.1,0, 0,5.6, -5.1,0])
+					_p("ffefaa", [0,-4.4, 4.2,0, 0,4.4, -4.2,0], "db6a26")
+					_p("fff9c3", [-4.2,0, 0,-4.4, 1,-3.3, -3,1.2])
+					_p("9e1b28", [0,-2.2, 2.,0, 0,2.2, -2.,0])
+					_p("ffc577", [-1.1,.6, 0,-1.2, 1,.6])
 			UTENSIL:
 				table_vertex = paint.size()
 				utensil_start = indices.size()

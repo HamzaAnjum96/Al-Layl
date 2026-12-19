@@ -8,6 +8,8 @@ const Wet := preload("res://missions/tokyo/cast.gdshader")
 const Route := preload("res://missions/tokyo/itinerary.gd")
 const HEIGHT := [96., 97., 94., 96., 98., 93., 97., 89., 89., 89., 89., 116., 110., 117., 113.]
 const HEEL_TIME := .23
+const PINCH := Vector2(-1.7, -8.3)
+const SHOW_SEAL := 1.09
 var style := 0
 var mirror := Node2D.new()
 var posed := PackedVector2Array()
@@ -474,7 +476,8 @@ func pose(
 	step_rate: float,
 	gesture: float,
 	struck: float,
-	light: Color
+	light: Color,
+	turn_age := 0.
 ) -> void:
 	if _facing != face and _facing != 0.:
 		_previous = _bones.duplicate()
@@ -492,7 +495,7 @@ func pose(
 	var rest := smoothstep(.37, 1., fall)
 	_rest = rest
 	if _facing != face:
-		_turn = t if _facing != 0. else -INF
+		_turn = t - turn_age if _facing != 0. else -INF
 		_facing = face
 	var duck := clampf(-gesture, 0., 1.) * (1. - fall)
 	_gesture = maxf(0., gesture) * (1. - fall)
@@ -589,7 +592,10 @@ func pose(
 		var serve := smoothstep(1.22, 2.87, beat) - smoothstep(3.75, 5.21, beat)
 		lean += (-.21 + .28 * serve) * (1. - duck)
 	if style == Cel.SINGER:
-		lean += .065 * sin(phi) * (1. - pace)
+		lean += .065 * sin(phi) * (1. - pace) * (1. - _gesture)
+	if style >= Cel.BUYER and style <= Cel.FAN:
+		# Turn the shoulder toward the courier before showing the seal.
+		lean += .185 * _gesture + .052 * sin(PI * _gesture)
 	if courier:
 		# His weight goes over the front foot before his hand opens.
 		lean += .207 * smoothstep(.0, .79, _gesture) + .044 * pace
@@ -604,6 +610,8 @@ func pose(
 	if courier:
 		nod += _gesture * (.034 + .051 * sin(phi * 1.62))
 		nod += .121 * sin(_gesture * PI) - .06 * pace
+	elif style >= Cel.BUYER and style <= Cel.FAN:
+		nod += .155 * sin(PI * _gesture) - .085 * _gesture
 	elif style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
@@ -635,6 +643,15 @@ func pose(
 	_pivot()
 	if _release < INF:
 		_let_go()
+	if style >= Cel.BUYER and style <= Cel.FAN:
+		# The seal turns out of the palm. Attach it after pivoting so
+		# picking, lighting and the figure's shadow use one wrist pose.
+		var reveal := smoothstep(.15, .83, _gesture)
+		var palm := _bones[Cel.GLOVE] * PINCH.lerp(V(0, -2), 1. - reveal)
+		var turn := .45 * (1. - reveal) + .08 * sin(_clock * 2.3)
+		_bones[Cel.FINGERS] = Transform2D(turn, palm).scaled_local(
+			V(.035 + .965 * reveal * reveal, .035 + .965 * reveal)
+		)
 	if courier or style >= Cel.LADY:
 		var age := t - _release
 		var open := smoothstep(0., .087, age) * (1. - .56 * smoothstep(.19, .47, age))
@@ -735,6 +752,8 @@ func _arms(
 		var edge := -1. if near else 1.
 		var shoulder := edge * 8.
 		shoulder -= edge * 2.4 * gait * pace
+		if near and style >= Cel.BUYER and style <= Cel.FAN:
+			shoulder += 8. * _gesture
 		var joint := axis * V(shoulder, -26 + .95 * edge * gait * pace)
 		var swing := -edge * gait
 		var grip := V(edge * 9. + 6. + 19. * swing * pace, -62. + bob - 6. * pace * pow(swing, 2.))
@@ -744,16 +763,19 @@ func _arms(
 			# The case is carried low. It sweeps forward in an arc, then
 			# settles before the free hand finishes the exchange.
 			var carry := V(-8. + 12. * gait * pace, -60. + .69 * bob - 7. * run)
-			var offer := V(36. + .7 * sin(_clock * 2.), -94. + 1.25 * sin(_clock * 2.4))
+			var offer := V(33. + .7 * sin(_clock * 2.), -86. + 1.25 * sin(_clock * 2.4))
 			var lift := smoothstep(.0, .86, _gesture)
 			grip = carry.lerp(offer, lift) + V(6., 7.) * sin(PI * lift)
 		elif near and bind and style >= Cel.LADY:
 			grip = V(21. + 2. * gait * pace + 8. * run, -110. + bob)
 		elif style == Cel.COURIER and not near:
-			var reach := smoothstep(.24, 1., _gesture)
+			# His index reaches the brass edge. The finger ends 42 units
+			# down the sleeve cel, 12 past the wrist.
+			var reach := _gesture * (.72 + .28 * _gesture)
+			var tip := V(Route.SEAL_X - 3.4, _seal_height()) / _size
+			var palm := V(37., -95.).lerp(tip, 30. / 42.)
 			grip += V(3., -4.) * pace
-			grip = grip.lerp(V(58., -110. + 2. * sin(_clock * 2.7)), reach)
-			grip += V(7., 1.) * sin(PI * reach)
+			grip = grip.lerp(palm, reach) + V(5., 4.) * sin(PI * reach)
 		elif style >= Cel.BUYER and style <= Cel.FAN:
 			grip = grip.lerp(_greeting(near), 1. - pace)
 		var guard := V(23. + 13. * arm, -64.)
@@ -765,7 +787,9 @@ func _arms(
 			# tangent between the briefcase, free hand and cuff at full reach.
 			elbow = elbow.lerp(V(6., -87.), smoothstep(.08, .94, _gesture))
 		elif style == Cel.COURIER and bind:
-			elbow = elbow.lerp(V(35., -101.), smoothstep(.26, 1., _gesture))
+			elbow = elbow.lerp(V(37., -95.), _gesture)
+		elif near and style >= Cel.BUYER and style <= Cel.FAN:
+			elbow = elbow.lerp(V(31., -94.), _gesture)
 		elbow = elbow.lerp(V(16. + 10. * arm, -7. - 4. * arm), rest)
 		_limb(base, joint, elbow, 30., root)
 		_limb(base + 1, elbow, grip, 30., root)
@@ -774,18 +798,23 @@ func _arms(
 			if style == Cel.COURIER or style >= Cel.LADY:
 				fingers = -.028 if bind else fingers
 			elif style >= Cel.BUYER and style <= Cel.FAN:
-				fingers = lerp_angle(fingers, .34, _gesture)
+				fingers = lerp_angle(fingers, SHOW_SEAL, _gesture)
 			_bones[Cel.GLOVE] = root * Transform2D(fingers, grip)
 			if style >= Cel.BUYER and style <= Cel.FAN:
 				_bones[Cel.GLOVE].y *= .69 + .31 * _gesture
 			_prop(root, grip, bob, gait, pace, run)
 
 
+func _seal_height() -> float:
+	# Both hands settle and dip together below the hanging lamps.
+	return -72. + 1.36 * sin(_clock * 2.4)
+
+
 func _greeting(near: bool) -> Vector2:
 	var wave := sin(2.1 * _clock + style)
 	if not near:
 		if style == Cel.SINGER:
-			return V(25., -116. + wave * 3.)
+			return V(25., -116. + wave * 3.).lerp(V(22., -76.), _gesture)
 		if style == Cel.HOSTESS:
 			return V(11., -86. + wave * 1.3)
 		if style == Cel.BUYER:
@@ -801,7 +830,8 @@ func _greeting(near: bool) -> Vector2:
 	var reach := smoothstep(.32, .92, sin(.84 * _clock + style * 2.3))
 	hand = hand.lerp(target[style], reach)
 	hand += V(1.2 * wave, 2. * wave)
-	return hand.lerp(V(34. + 1.7 * sin(_clock * 3.1), -127. + 1.9 * wave), _gesture)
+	var offer := V(Route.MEETING_GAP - Route.SEAL_X, _seal_height()) / _size - PINCH.rotated(SHOW_SEAL)
+	return hand.lerp(offer, _gesture) + V(-4., -13.) * sin(PI * _gesture)
 
 
 func _prop(
@@ -952,17 +982,11 @@ func _draw() -> void:
 		style in [Cel.BUYER, Cel.HOSTESS, Cel.SINGER, Cel.TRADER, Cel.WORKER, Cel.FAN]
 		and _gesture > .1
 	):
-		var point := _bones[Cel.GLOVE] * V(-1.7, -8.3)
+		var point := _bones[Cel.FINGERS].origin
 		if point.x < hide_left or point.x > hide_right:
 			return
-		var gleam := Color("ffbd53")
-		gleam.a = _gesture
-		glow(point, 21., Color(1., .37, .04, .53 * _gesture))
-		draw_colored_polygon(
-			PackedVector2Array(
-				[point + V(-3, 0), point + V(0, -4), point + V(3, 0), point + V(0, 4)]
-			),
-			gleam
-		)
-		dot("fff8d3", point.x, point.y, 1.15)
-		glass_glint(point, 24., Color(1., .84, .43, .47 * _gesture))
+		# One glint travels across the chased edge as the wrist rolls.
+		var light := maxf(_light.r, _light.g)
+		var flash := smoothstep(.79, .96, _gesture) * (1. - smoothstep(.96, 1., _gesture))
+		var rim := point + V(-2.2, -2.4)
+		glass_glint(rim, 12., Color(1., .84, .43, light * (.2 * _gesture + .53 * flash)))

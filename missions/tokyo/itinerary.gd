@@ -14,6 +14,9 @@ const FLIGHT := [
 ]
 const BRIDGE := Vector2(551, 492)
 const HELLO := 4.8
+# The path, both hand rigs and the observation area share one meeting.
+const MEETING_GAP := 93.
+const SEAL_X := 47.
 const HOME := [
 	Vector2(1063, 211),
 	Vector2(1392, 211),
@@ -30,6 +33,7 @@ var travel := PackedFloat64Array()
 var _pace := PackedFloat64Array()
 var meetings: Array[Vector2] = []
 var contact := 0
+var contact_age := 0.
 var gesture := 0.
 var feet := Vector2.ZERO
 var facing := 1.
@@ -101,7 +105,7 @@ func plan(previous: Vector3i) -> void:
 		while destination != _landing:
 			_landing += signi(destination - _landing)
 			_walk(FLIGHT[_landing], 114.)
-		_walk(HOME[id - 1] - Vector2(93, 0), 132.)
+		_walk(HOME[id - 1] - Vector2(MEETING_GAP, 0), 132.)
 		meetings.append(Vector2(_end, id))
 		_end += HELLO if visit == 0 else 7.5
 		_append(waypoints[-1], travel[-1])
@@ -166,11 +170,13 @@ func advance(t: float) -> void:
 	var dx := waypoints[_leg + 1].x - waypoints[_leg].x
 	facing = signf(dx) if dx != 0. else 1.
 	contact = 0
+	contact_age = 0.
 	gesture = 0.
 	if dx == 0.:
 		for meeting in meetings:
 			if absf(meeting.x - times[_leg]) < .01:
 				contact = int(meeting.y)
+				contact_age = age
 				gesture = (
 					smoothstep(.12, .58, age)
 					* (1. - smoothstep(duration - .75, duration - .15, age))

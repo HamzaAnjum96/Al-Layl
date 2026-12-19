@@ -237,7 +237,12 @@ func _apply(id: int, m: Vector4, face: float, gesture: float) -> void:
 		light = _outside(feet)
 	cast[id].weather_time = clock + offset
 	cast[id].calm = reduced
-	cast[id].pose(clock, feet, face, m.z, m.w, gesture, maxf(-1., fallen), light)
+	# A late draw can skip the frame the guest first turns. Pose the
+	# greeting from its scheduled cue, including on a slow display.
+	var turn_age := 0.
+	if case.rush == INF and case.trip.contact != 0 and (id == 0 or id == case.trip.contact):
+		turn_age = case.trip.contact_age
+	cast[id].pose(clock, feet, face, m.z, m.w, gesture, maxf(-1., fallen), light, turn_age)
 
 
 func _train_nose() -> float:

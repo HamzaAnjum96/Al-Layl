@@ -1,5 +1,6 @@
 extends SceneTree
 const Journey = preload("res://missions/tokyo/itinerary.gd")
+const Cel = preload("res://missions/tokyo/cast_ink.gd")
 var game
 var s
 var checks := 0
@@ -69,10 +70,24 @@ func run():
 					s.case.aim = game.aim
 					s.case.magnification = 4.
 					game.zoom = 4.
+					# Alternate between presenting the turn and skipping
+					# straight to contact on the next rendered frame.
+					if permutation % 2:
+						go(meet.x + .16)
 					go(meet.x + 1.36)
 					check(
 						s.case.trip.contact == mate and s.case.trip.gesture > .99,
 						["greeting", stamp, m]
+					)
+					var seal: Vector2 = s.cast[mate]._bones[Cel.FINGERS].origin
+					var sleeve: Transform2D = s.cast[0]._bones[Cel.BACK_SLEEVE]
+					var tip := sleeve * Vector2(0, 42)
+					check(tip.distance_to(seal) < 3.5, ["touch brass edge", stamp, m])
+					check(s.cast[mate].pick(seal) == "body", ["palm behind seal", stamp, m])
+					check(s.cast[0].pick(seal) == "", ["seal stays with contact", stamp, m])
+					check(
+						s.cast[0].pick(sleeve * Vector2(.42, 41)) == "body",
+						["courier index", stamp, m]
 					)
 					check(s.case.known.size() == m + 1, ["known", stamp, m])
 					check(
