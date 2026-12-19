@@ -101,6 +101,14 @@ func reflect(clock: float, arch: float, lights: Array[Vector4]) -> void:
 	_strip.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+## Reflected shins pick up the same headlamp beams as the figures above them.
+func headlamps(a: Vector4, b: Vector4) -> void:
+	for layer in _figures:
+		if layer.visible:
+			layer.material.set_shader_parameter("beam_a", a)
+			layer.material.set_shader_parameter("beam_b", b)
+
+
 func _streak(x: float, y: float, width: float, light: Color) -> void:
 	# A diffuse halo surrounds a narrower blade of reflected light.
 	_foreground.glow(Vector2(x,y),width*6.,Color(light,light.a*.78),1.)

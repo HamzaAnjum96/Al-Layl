@@ -12,6 +12,13 @@ signal immobilized(part: String)
 		headlights = enabled
 		_set_lights()
 @export var engine_running := true
+## Set by a stage that paints the haze beyond the nose itself with
+## draw_beams, under the cast. The car keeps the glare over the bumper.
+var beams_elsewhere := false:
+	set(enabled):
+		beams_elsewhere = enabled
+		for i in _rays.size():
+			_crop_ray(i)
 @export var paint := Color.WHITE:
 	set(tint):
 		paint = tint
@@ -20,6 +27,11 @@ signal immobilized(part: String)
 
 const AXLES := [Vector2(116,-24), Vector2(282,-24)]
 const LIGHTS := [Vector2(14,-60), Vector2(55,-58)]
+# Chassis x of the front face at lamp height, and chassis y of the
+# bumper's lower edge. Outside that corner nothing of the car sits in front
+# of a beam, so the haze there can pass under a figure.
+const NOSE := 3.
+const APRON := -39.
 const SHELL := [0,-37,6,-74,76,-86,103,-122,123,-128,225,-127,
 	238,-122,275,-87,348,-90,355,-30,306,-22,78,-16,17,-30]
 const PANES := [
@@ -184,6 +196,69 @@ func headlight_at(index: int) -> Vector2:
 
 func headlight_lit(index: int) -> bool:
 	return _lamps[index].visible
+
+
+## Lens position, current output and the body's signed scale for each lamp.
+## Output stays zero for a dark lens. A negative scale means the car faces
+## left, so its beams reach toward smaller x.
+func headlight_beam(index: int) -> Vector4:
+	var at := headlight_at(index)
+	var power := _rays[index].modulate.a if _lamps[index].visible else 0.
+	var body := transform * _chassis.transform
+	return Vector4(at.x, at.y, power, -body.x.x)
+
+
+## Paint the haze of each lit lamp beyond the nose onto another canvas, in
+## the same place as the car's own beam sprites. A stage that sets
+## beams_elsewhere draws it under the cast, so a figure standing in the light
+## keeps a solid profile.
+func draw_beams(canvas: CanvasItem) -> void:
+	var to_canvas := canvas.get_global_transform().affine_inverse() * _chassis.get_global_transform()
+	for i in _rays.size():
+		if not _lamps[i].visible:
+			continue
+		var tint := _rays[i].modulate
+		var glare := _glare(i)
+		canvas.draw_set_transform_matrix(to_canvas * Transform2D(0., LIGHTS[i]))
+		# Everything ahead of the nose, then the strip below the bumper.
+		canvas.draw_texture_rect_region(
+			BEAM, Rect2(-283., -21., glare.position.x + 283., 122.),
+			Rect2(Vector2.ZERO, _texels(Vector2(glare.position.x + 283., 122.))), tint
+		)
+		var below := Rect2(glare.position.x, glare.end.y, glare.size.x, 101. - glare.end.y)
+		canvas.draw_texture_rect_region(
+			BEAM, below, Rect2(_texels(below.position + Vector2(283., 21.)), _texels(below.size)), tint
+		)
+	canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+# Part of a beam that the car body covers, in units around its lens: from
+# the nose to the end of the artwork, and from the top down to the apron.
+func _glare(index: int) -> Rect2:
+	var lens: Vector2 = LIGHTS[index]
+	return Rect2(NOSE - lens.x, -21., lens.x - NOSE + 1., APRON - lens.y + 21.)
+
+
+# Beam artwork units to texture pixels. The SVG is imported above 1:1.
+func _texels(units: Vector2) -> Vector2:
+	return units * BEAM.get_size() / Vector2(284., 122.)
+
+
+# With the haze painted elsewhere, a beam sprite keeps only the corner the
+# car body covers. The lens stays at the same point.
+func _crop_ray(index: int) -> void:
+	var ray := _rays[index]
+	ray.region_enabled = beams_elsewhere
+	ray.region_filter_clip_enabled = beams_elsewhere
+	ray.centered = not beams_elsewhere
+	if beams_elsewhere:
+		var glare := _glare(index)
+		ray.region_rect = Rect2(_texels(glare.position + Vector2(283., 21.)), _texels(glare.size))
+		ray.offset = _texels(glare.position)
+		ray.position = LIGHTS[index]
+	else:
+		ray.offset = Vector2.ZERO
+		ray.position = LIGHTS[index] + Vector2(-141, 40)
 
 
 ## Only the large masses survive in broken water. Keep the low-frequency
