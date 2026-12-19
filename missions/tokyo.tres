@@ -4,38 +4,52 @@
 [ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
 [ext_resource type="PackedScene" path="res://missions/tokyo/stage.tscn" id="3"]
 
-[sub_resource type="Resource" id="blood"]
+[sub_resource type="Resource" id="innocent"]
 script = ExtResource("2")
-id = "blood"
-requires = PackedStringArray("shot.body")
-title = "Blood on the pavement"
-description = "Everyone walks away tonight. Aim for the street hardware."
+id = "innocent"
+requires = PackedStringArray("civilian")
+title = "Wrong person"
+description = "Only the red case and the two matching seals."
 
-[sub_resource type="Resource" id="dark"]
+[sub_resource type="Resource" id="early"]
 script = ExtResource("2")
-id = "dark"
-clue = "Follow the wires down from the koi."
-requires = PackedStringArray("route.dark")
-title = "Lights out"
-description = "The koi went dark before the signal. The courier kept the case."
+id = "early"
+requires = PackedStringArray("early")
+title = "Trail lost"
+description = "Watch both greetings before taking anyone out."
+
+[sub_resource type="Resource" id="escape"]
+script = ExtResource("2")
+id = "escape"
+requires = PackedStringArray("escaped")
+title = "One got away"
+description = "Use the wide view to switch floors once they run."
+
+[sub_resource type="Resource" id="first"]
+script = ExtResource("2")
+id = "lead"
+requires = PackedStringArray("last.lead")
+title = "Head of the ring"
+description = "Courier first. Neither contact escaped."
+clue = "Start with the red case."
 success = true
 
-[sub_resource type="Resource" id="gate"]
+[sub_resource type="Resource" id="second"]
 script = ExtResource("2")
-id = "gate"
-clue = "Leave the crossing arm down."
-requires = PackedStringArray("route.gate")
-title = "No way out"
-description = "The getaway car is stranded. The driver called off the deal."
+id = "middle"
+requires = PackedStringArray("last.middle")
+title = "Between two fires"
+description = "One contact, the courier, then the other contact."
+clue = "Catch the courier between his two contacts."
 success = true
 
-[sub_resource type="Resource" id="tank"]
+[sub_resource type="Resource" id="third"]
 script = ExtResource("2")
-id = "tank"
-clue = "Look above the pink awning."
-requires = PackedStringArray("route.tank")
-title = "Cloudburst"
-description = "The awning gave way under the deluge. They left the case behind."
+id = "tail"
+requires = PackedStringArray("last.tail")
+title = "Last man standing"
+description = "Both contacts fell before the man with the red case."
+clue = "Leave the red case until last."
 success = true
 
 [sub_resource type="Resource" id="spent"]
@@ -43,32 +57,44 @@ script = ExtResource("2")
 id = "spent"
 requires = PackedStringArray("spent")
 title = "Out of rounds"
-description = "Breaking a tube leaves the sign lit. Trace the supply cable."
+description = "Save three shots for the courier and his two contacts."
 
 [sub_resource type="Resource" id="timeout"]
 script = ExtResource("2")
 id = "timeout"
 requires = PackedStringArray("timeout")
-title = "Too late"
-description = "The case is gone. The car only has one way out."
+title = "Last train"
+description = "Hold your aim on each greeting to identify both contacts."
 
-[sub_resource type="Resource" id="chase"]
+[sub_resource type="Resource" id="ready"]
 script = ExtResource("2")
-id = "chase"
-requires = PackedStringArray("passed")
-title = "Stop the car"
+id = "ready"
+requires = PackedStringArray("identified")
+title = "Eliminate all three"
+
+[sub_resource type="Resource" id="one"]
+script = ExtResource("2")
+id = "one"
+requires = PackedStringArray("first")
+title = "Find the second"
+
+[sub_resource type="Resource" id="rush"]
+script = ExtResource("2")
+id = "rush"
+requires = PackedStringArray("pursuit")
+title = "Stop the escape"
 
 [resource]
 script = ExtResource("1")
 id = "tokyo"
 motif = "tokyo"
 title = "Neon Rain"
-objective = "Stop the deal"
-brief = "Tokyo   ·   Stop the exchange under the pink koi. Spare everyone."
+objective = "Follow the case"
+brief = "Tokyo   ·   Watch two greetings. Take out all three before they escape."
 stage = ExtResource("3")
 max_power = 8
 rounds = 5
-recovery = 0.66
-deadline = 15.0
-endings = Array[ExtResource("2")]([SubResource("blood"), SubResource("dark"), SubResource("tank"), SubResource("gate"), SubResource("spent"), SubResource("timeout")])
-hints = Array[ExtResource("2")]([SubResource("chase")])
+recovery = 0.54
+deadline = 90.0
+endings = Array[ExtResource("2")]([SubResource("innocent"), SubResource("early"), SubResource("first"), SubResource("second"), SubResource("third"), SubResource("escape"), SubResource("spent"), SubResource("timeout")])
+hints = Array[ExtResource("2")]([SubResource("rush"), SubResource("ready"), SubResource("one")])

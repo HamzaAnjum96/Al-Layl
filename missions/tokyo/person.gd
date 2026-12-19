@@ -1,0 +1,475 @@
+extends "res://src/ink.gd"
+## One retained paper-cut puppet. Hit tests, the depth plate, wet reflections
+## and drawing use the same triangles after articulation and cloth motion.
+const Cel := preload("res://missions/tokyo/cast_ink.gd")
+const Wet := preload("res://missions/tokyo/cast.gdshader")
+const Route := preload("res://missions/tokyo/itinerary.gd")
+const HEIGHT := [96., 97., 94., 96., 98., 93., 97., 89., 89., 89., 89., 116., 110., 117., 113.]
+const HEEL_TIME := .23
+var style := 0
+var mirror := Node2D.new()
+var posed := PackedVector2Array()
+var indices := PackedInt32Array()
+var case_at := Vector2.ZERO
+var ground_steps := PackedVector4Array()
+var hide_left := -9999.
+var hide_right := 9999.
+var hide_below := 9999.
+var _cel: Cel
+var _bones: Array[Transform2D] = []
+var _heel_time := PackedFloat64Array([-INF, -INF])
+var _cycle := Vector2i(-1, -1)
+var _release := INF
+var _holes := PackedVector2Array()
+var _impact := -INF
+var _turn := -INF
+var _facing := 0.
+var _rest := 0.
+var _released := Transform2D.IDENTITY
+var _floor := 0.
+var _sign := 1.
+var _clock := 0.
+var _feet := Vector2.ZERO
+var _size := 1.
+var _gesture := 0.
+var _wind := 0.
+var _bound := Rect2()
+var _light := Color.WHITE
+
+
+func configure(id: int) -> void:
+	style = id
+	_cel = Cel.new(id)
+	indices = _cel.indices
+	_size = HEIGHT[id] / (146. if not _seated() else 117.)
+	_bones.resize(Cel.COUNT)
+	_bones.fill(Transform2D.IDENTITY)
+	for layer in [self, mirror]:
+		var mat := ShaderMaterial.new()
+		mat.shader = Wet
+		mat.set_shader_parameter("mirror", layer == mirror)
+		mat.set_shader_parameter("enamel", id == Cel.COURIER)
+		layer.material = mat
+	mirror.draw.connect(_render.bind(mirror))
+	ground_steps.resize(2)
+	reset()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(mirror) and not mirror.get_parent():
+		mirror.free()
+
+
+func reset() -> void:
+	_release = INF
+	_holes.clear()
+	_impact = -INF
+	_turn = -INF
+	_facing = 0.
+	_heel_time.fill(-INF)
+	_cycle = Vector2i(-1, -1)
+	ground_steps.fill(Vector4(0., 0., 1., 0.))
+
+
+func center() -> Vector2:
+	return _bones[Cel.COAT] * V(1, -17)
+
+
+func lapel() -> Vector2:
+	return _bones[Cel.COAT] * V(7, -23)
+
+
+func _seated() -> bool:
+	return style >= Cel.GUEST and style <= Cel.PILOT
+
+
+func detach(t: float) -> void:
+	if _release == INF and (style == Cel.COURIER or style >= Cel.LADY):
+		_release = t
+		_released = _bones[Cel.PROP]
+		_floor = _feet.y
+		_sign = signf(_bones[Cel.COAT].x.x)
+
+
+func dent(at: Vector2, t: float) -> void:
+	if style == Cel.COURIER:
+		_holes.append(_bones[Cel.PROP].affine_inverse() * at)
+		_impact = t
+		queue_redraw()
+
+
+func pick(at: Vector2) -> String:
+	if at.x < hide_left or at.x > hide_right or at.y > hide_below or not _bound.has_point(at):
+		return ""
+	var prop := ""
+	for j in range(indices.size() - 3, -1, -3):
+		if Geometry2D.point_is_inside_triangle(
+			at, posed[indices[j]], posed[indices[j + 1]], posed[indices[j + 2]]
+		):
+			if j < _cel.first_prop or j >= _cel.last_prop:
+				return "body"
+			if style == Cel.COURIER:
+				return "metal"
+			if style == Cel.LADY and (_bones[Cel.PROP].affine_inverse() * at).y < -36.:
+				return "canopy"
+			prop = "cloth"
+	return prop
+
+
+func _render(layer: Node2D) -> void:
+	if not posed.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(
+			layer.get_canvas_item(), indices, posed, _cel.paint, _cel.finish
+		)
+
+
+func _fold(slot: int, point: Vector2) -> Vector2:
+	if slot == Cel.SILK:
+		var u := clampf(-point.x / 81., 0., 1.)
+		var wave := _clock * 5.1 - 8.7 * u
+		point.y += u * (sin(wave) * (6.1 + _wind) + sin(1.58 * wave) * 3.2 - _wind * 8.)
+		point.x -= u * u * (_wind * 4. + 2.5 * sin(wave - 1.8))
+		point.y = lerpf(point.y, point.y * .25 + 9. * u, _rest)
+		point.x *= 1. - .35 * _rest
+	elif point.y > 3.:
+		var u := smoothstep(3., 53., point.y) * smoothstep(16., -35., point.x)
+		var roll := sin(point.x * .092 - point.y * .166 + _clock * 5.9)
+		point.x -= u * (roll * 2.2 + _wind * 5.3)
+		point.y += u * (roll * 3.2 - _wind * 6.2)
+	return point
+
+
+func _mesh() -> void:
+	posed.clear()
+	for slot in Cel.COUNT:
+		var mesh := _cel.source[slot]
+		if mesh.is_empty():
+			continue
+		if slot == Cel.SILK or slot == Cel.TAILS:
+			for v in mesh:
+				posed.append(_bones[slot] * _fold(slot, v))
+		else:
+			posed.append_array(_bones[slot] * mesh)
+	_bound = Rect2(_feet - Vector2(98, 165), Vector2(202, 189))
+	if _release < INF:
+		_bound = _bound.merge(Rect2(_bones[Cel.PROP].origin - Vector2(100, 100), Vector2(200, 200)))
+	var curb := minf(hide_below, _feet.y) if _rest > .1 else hide_below
+	if _bound.position.x < hide_left or _bound.end.x > hide_right or _bound.end.y > curb:
+		for i in posed.size():
+			var v := posed[i]
+			posed[i] = Vector2(clampf(v.x, hide_left, hide_right), minf(v.y, curb))
+	for layer in [self, mirror]:
+		if not is_instance_valid(layer) or not layer.is_inside_tree():
+			continue
+		layer.material.set_shader_parameter("lamps", _light)
+		layer.material.set_shader_parameter("clock", _clock)
+		layer.material.set_shader_parameter("pavement", _feet.y)
+		layer.queue_redraw()
+
+
+func _bend(a: Vector2, b: Vector2, side: float, length: float) -> Vector2:
+	var span := b - a
+	# A soft extension keeps the joint from snapping dead straight.
+	var flex := length * length - .25 * span.length_squared()
+	var rise := sqrt(2. + .5 * (flex + sqrt(flex * flex + 144.)))
+	return a.lerp(b, .5) + span.orthogonal().normalized() * rise * side
+
+
+func _limb(slot: int, a: Vector2, b: Vector2, length: float, root: Transform2D) -> void:
+	var axis := (b - a) / length
+	_bones[slot] = root * Transform2D(axis.orthogonal().normalized(), axis, a)
+
+
+func _plant(leg: int, cycle: int, ankle: Vector2, pace: float) -> void:
+	var hit := ground_steps[leg]
+	if cycle != _cycle[leg]:
+		if _cycle[leg] >= 0 and pace > .09:
+			_heel_time[leg] = _clock
+			hit = Vector4(ankle.x, _feet.y, 0., pace)
+		_cycle[leg] = cycle
+	hit.z = clampf((_clock - _heel_time[leg]) / HEEL_TIME, 0., 1.)
+	if hit.z >= 1.:
+		hit.w = 0.
+	ground_steps[leg] = hit
+
+
+func _incline() -> Vector2:
+	# Project each planted foot along the drawn flight. This is a profile
+	# climb. The body keeps its scale at every elevation.
+	if style == Cel.COURIER and _feet.x < 855.:
+		for i in Route.FLIGHT.size():
+			var a: Vector2 = Route.FLIGHT[i] if i < 5 else Route.BRIDGE
+			var b: Vector2 = Route.FLIGHT[i + 1] if i < 5 else Route.FLIGHT[3]
+			if Geometry2D.get_closest_point_to_segment(_feet, a, b).distance_to(_feet) < .1:
+				var slope := (b - a).normalized()
+				return slope * signf(slope.x)
+	return Vector2.RIGHT
+
+
+func pose(
+	t: float,
+	at: Vector2,
+	face: float,
+	stride: float,
+	step_rate: float,
+	gesture: float,
+	struck: float,
+	light: Color
+) -> void:
+	_clock = t
+	_feet = at
+	_light = light
+	if struck >= 0.:
+		detach(t - struck)
+	var fall := smoothstep(.07, .81, struck)
+	var recoil := sin(PI * smoothstep(0., .23, struck))
+	var knees := smoothstep(.02, .69, fall)
+	var rest := smoothstep(.37, 1., fall)
+	_rest = rest
+	if _facing != face:
+		_turn = t if _facing != 0. else -INF
+		_facing = face
+	var duck := clampf(-gesture, 0., 1.) * (1. - fall)
+	_gesture = maxf(0., gesture) * (1. - fall)
+	var seated := _seated()
+	var courier := style == Cel.COURIER
+	var root := Transform2D(V(face, 0), Vector2.DOWN, at).scaled_local(Vector2.ONE * _size)
+	var pace := smoothstep(0., 38., step_rate) * (1. - fall)
+	var run := smoothstep(132., 225., step_rate) * pace
+	var incline := _incline()
+	incline.y *= face
+	var step_length := 102. + 3. * (style % 3)
+	var step := stride / (step_length * _size) + .5 + .33 * style
+	var gait := cos((step - .27) * TAU)
+	var phi := 1.94 * t + style * 1.51
+	var breath := sin(phi)
+	var bob := (2.1 + 2.45 * run) * cos((step - .075) * 2. * TAU) * pace
+	_wind = (run + .62 * sin(t * 2.4) + .34 * sin(t * 3.9 + 1.5)) * (1. - fall)
+	var hip := V(breath * 1.1 - 4. * recoil, -74. + bob + breath * .5 + run * 4. + duck * 33.)
+	if seated:
+		hip = V(0, -47.)
+	hip = hip.lerp(V(8, -12), knees)
+	var stance := .54 - .13 * run
+	for leg in 2:
+		var base := 3 * leg
+		var edge := 1. if leg == 0 else -1.
+		var joint := hip + V(edge * (10. if seated else 3.), 0)
+		var phase := fposmod(step + .5 * leg, 1.)
+		var swing := maxf(phase - stance, 0.) / (1. - stance)
+		var kick := sin(PI * swing) * pace
+		var toe := kick * (.42 + .52 * cos(PI * swing))
+		var lift := kick * (10. + 17. * run + absf(incline.y) * 13.) * (1. + .34 * cos(PI * swing))
+		var reach := step_length * (.5 * stance - phase + smoothstep(0., 1., swing))
+		var spread := 7. if style == Cel.HOSTESS else 12.
+		var shoe := V(edge * spread, -5.)
+		shoe = shoe.lerp(incline * reach + V(0, -5. - lift), pace)
+		if seated:
+			shoe = V(edge * 15., -13. + 4. * leg)
+		shoe = shoe.lerp(V(-38. + edge * 9., -6. - 3. * leg), knees)
+		var knee := _bend(joint, shoe, 1., 34.3 + 1.25 * pace)
+		if seated:
+			knee = V(edge * 19., -39.)
+		knee = knee.lerp(V(-10. + edge * 4., -7. - leg * 3.), rest)
+		_limb(base, joint, knee, 36., root)
+		_limb(base + 1, knee, shoe, 32., root)
+		var boot := root * Transform2D(toe + rest * .06, shoe)
+		if seated:
+			boot.x *= edge * .8
+		_bones[base + 2] = boot
+		_plant(leg, floori(step + .5 * leg), boot.origin, (.6 + run * .4) * pace)
+	var lean := .034 + .022 * breath + .32 * run - .19 * recoil + .46 * duck - .17 * incline.y
+	if courier:
+		lean += _gesture * .31
+	if seated:
+		lean = .03 * breath + .42 * duck
+	lean = lerpf(lean, 1.46, rest)
+	var axis := Transform2D(lean, hip + V(0, -13).rotated(lean))
+	if seated:
+		axis.y *= 1. - .32 * duck
+	_bones[Cel.COAT] = root * axis
+	_bones[Cel.TAILS] = _bones[Cel.COAT] * Transform2D(-lean * .6 + .05 * gait * pace, Vector2.ZERO)
+	_bones[Cel.TAILS].y *= (1. - .48 * duck) * (1. - .6 * rest)
+	var nod := smoothstep(.35, .92, sin(phi * .91)) * .16 - .058
+	nod += .047 * pace * sin(step * TAU * 2.) + .21 * duck
+	if courier:
+		nod += _gesture * .14
+	elif seated or style == Cel.CHEF:
+		nod += .12 + .13 * sin(t * 2. + style)
+	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
+	var cloth := root * axis * Transform2D(-.22 * run, V(-6, -33))
+	# The folds finish reversing after the courier plants his heel.
+	# On collapse the scarf lays flat on the kerb.
+	var lag := smoothstep(.02, .36, t - _turn)
+	cloth.x *= lerpf(-1., 1., lag)
+	cloth.x.y -= sin(PI * lag) * .18
+	_bones[Cel.SILK] = (
+		cloth.interpolate_with(root * Transform2D(0., axis * V(-5, -32)), rest)
+		if rest > 0.
+		else cloth
+	)
+	if style == Cel.STUDENT:
+		_bones[Cel.SILK] = (
+			_bones[Cel.PROFILE] * Transform2D(.17 * sin(step * TAU - .76), V(-9, -19))
+		)
+	_arms(root, axis, bob, gait, pace, run, knees, rest, duck)
+	_mesh()
+
+
+func _arms(
+	root: Transform2D,
+	axis: Transform2D,
+	bob: float,
+	gait: float,
+	pace: float,
+	run: float,
+	knees: float,
+	rest: float,
+	duck: float
+) -> void:
+	for arm in 2:
+		var near := arm == 1
+		var base := Cel.ARM if near else Cel.BACK_ARM
+		var edge := -1. if near else 1.
+		var joint := axis * V(edge * (19. if _seated() else 8.), -26)
+		var swing := -edge * gait
+		var grip := V(edge * 9. + 6. + 19. * swing * pace, -62. + bob - 6. * pace * pow(swing, 2.))
+		grip = grip.lerp(V(20. + 32. * swing, -83. - 18. * swing + bob), run)
+		var bind := _release == INF
+		if near and bind and style == Cel.COURIER:
+			grip = V(-5. + 7. * gait * pace + _gesture * 36., -60. + bob - 34. * _gesture)
+		elif near and bind and style >= Cel.LADY:
+			grip = V(21. + 2. * gait * pace + 8. * run, -110. + bob)
+		elif style == Cel.COURIER and not near:
+			grip = grip.lerp(V(46., -105.), _gesture)
+		elif _seated():
+			var lift := pow(maxf(0., sin(_clock * 2.07 + style)), 3.) if near else 0.
+			grip = V(21. * edge + lift * 11., -82. - 18. * lift)
+		elif style == Cel.CHEF:
+			grip = V(
+				28. + edge * 8. + 7. * sin(_clock * 3. + arm),
+				-80. + 9. * sin(_clock * 3.4 + arm * 1.9)
+			)
+		elif style >= Cel.BUYER and style <= Cel.FAN:
+			grip = grip.lerp(_greeting(near), 1. - pace)
+		var guard := V(20. + edge * 12., -70.) if _seated() else V(23. + 13. * arm, -64.)
+		grip = grip.lerp(guard, duck)
+		grip = grip.lerp(V(41. + 17. * arm, -6. - 3. * arm), knees)
+		var elbow := _bend(joint, grip, -1., 29.7)
+		if _seated():
+			elbow = V(edge * 28., -60. + 2. * sin(_clock * 2.5))
+		elbow = elbow.lerp(V(16. + 10. * arm, -7. - 4. * arm), rest)
+		_limb(base, joint, elbow, 30., root)
+		_limb(base + 1, elbow, grip, 30., root)
+		if near:
+			var fingers := (grip - elbow).angle() + PI * .5
+			if style == Cel.COURIER or style >= Cel.LADY:
+				fingers = 0.
+			_bones[Cel.GLOVE] = root * Transform2D(fingers, grip)
+			if style >= Cel.BUYER and style <= Cel.FAN:
+				_bones[Cel.GLOVE].y *= .42 + .58 * _gesture
+			_prop(root, grip, bob, gait, pace, run)
+
+
+func _greeting(near: bool) -> Vector2:
+	var wave := sin(2.1 * _clock + style)
+	if not near:
+		if style == Cel.SINGER:
+			return V(26., -117. + wave * 6.)
+		return V(9. + 7. * wave, -75.)
+	var habits := [V(8, -71), V(21, -91), V(23, -83), V(-1, -66), V(8, -79), V(18, -77), V(11, -65)]
+	var hand: Vector2 = habits[style]
+	# Moments of independent business: straighten a tie, brush a stray
+	# lock of hair, tip the fedora, reach up to an earpiece.
+	var target := [
+		V(0, 0), V(13, -110), V(10, -122), V(-14, -85), V(21, -136), V(0, -96), V(-3, -132)
+	]
+	var reach := smoothstep(.32, .92, sin(.84 * _clock + style * 2.3))
+	hand = hand.lerp(target[style], reach)
+	hand += V(1.2 * wave, 2. * wave)
+	return hand.lerp(V(37. + 4. * sin(_clock * 5.1), -133. + 2. * wave), _gesture)
+
+
+func _prop(
+	root: Transform2D, grip: Vector2, bob: float, gait: float, pace: float, run: float
+) -> void:
+	if style != Cel.COURIER and style < Cel.LADY:
+		return
+	var u := maxf(0., _clock - _release)
+	if style == Cel.COURIER:
+		var swing := -.16 * gait * pace + .037 * sin(_clock * 2.3)
+		if _impact > -INF:
+			var age := _clock - _impact
+			swing += .31 * sin(27. * age) * exp(-6. * age)
+		var tx := root * Transform2D(swing, grip + V(0, 22).rotated(swing))
+		if _release < INF:
+			var land := _floor - 16. * _size
+			var hit := sqrt(maxf(0., land - _released.origin.y) / 690.)
+			var bounce := maxf(0., u - hit)
+			var decay := exp(-11. * bounce)
+			var drop := minf(land, _released.origin.y + 690. * u * u)
+			drop -= absf(sin(22. * bounce)) * 11. * decay
+			tx = _released.rotated_local(.28 * sin(15. * u) * decay)
+			tx.origin = V(_released.origin.x - 10. * _sign * (1. - exp(-4. * u)), drop)
+		_bones[Cel.PROP] = tx
+		case_at = tx.origin
+	else:
+		var angle := -.20 + .054 * sin(_clock * 1.9) + .07 * run + .019 * bob
+		var umbrella := root * Transform2D(angle, grip)
+		if _release < INF:
+			umbrella = _released.rotated_local(-_sign * 4.7 * u)
+			umbrella.origin += V(-148. * u - 117. * u * u, -185. * u + 91. * u * u)
+		_bones[Cel.PROP] = umbrella
+
+
+func _draw() -> void:
+	if posed.is_empty():
+		return
+	if _feet.x >= hide_left and _feet.x <= hide_right and _feet.y <= hide_below:
+		glow(_feet, 44., "030318db", .115)
+		for leg in 2:
+			var ankle := _bones[Cel.BACK_BOOT + leg * 3].origin
+			if ankle.y > _feet.y - 6.:
+				glow(V(ankle.x, _feet.y), 17., "020311c1", .14)
+	_render(self)
+	if style >= Cel.LADY and _release == INF:
+		_rain()
+	if style == Cel.COURIER and case_at.x >= hide_left and case_at.x <= hide_right:
+		for scar in _holes:
+			var at := _bones[Cel.PROP] * scar
+			dot("ffbc6c", at.x, at.y, 2.)
+			dot("200f20", at.x - .14, at.y + .22, 1.58)
+		var glint := smoothstep(.76, 1., sin(_clock * 2.42))
+		glow(case_at, 32., "ff342331", .72)
+		glass_glint(_bones[Cel.PROP] * V(15, -12), 20., Color(1., .84, .43, .28 + glint * .58))
+	if (
+		style in [Cel.BUYER, Cel.HOSTESS, Cel.SINGER, Cel.TRADER, Cel.WORKER, Cel.FAN]
+		and _gesture > .1
+	):
+		var point := _bones[Cel.GLOVE].origin
+		if point.x < hide_left or point.x > hide_right:
+			return
+		var gleam := Color("ffbd53")
+		gleam.a = _gesture
+		glow(point, 21., Color(1., .37, .04, .53 * _gesture))
+		draw_colored_polygon(
+			PackedVector2Array(
+				[point + V(-3, 0), point + V(0, -4), point + V(3, 0), point + V(0, 4)]
+			),
+			gleam
+		)
+		dot("fff8d3", point.x, point.y, 1.15)
+		glass_glint(point, 24., Color(1., .84, .43, .47 * _gesture))
+
+
+# Droplets bead at the umbrella ribs, then fall clear of the fabric.
+func _rain() -> void:
+	for edge in [-59., -4., 31., 59.]:
+		var at := _bones[Cel.PROP] * V(edge, -36. - 7. * pow(edge / 59., 2.))
+		var u := fposmod(_clock * 1.79 + edge * .041 + style * .19, 1.)
+		var age := maxf(0., u - .48)
+		at += V(-18., 168.) * age * age
+		var sheen := Color("dce4ff")
+		sheen.a = smoothstep(.0, .34, u) * (1. - smoothstep(.56, .90, u))
+		dot(sheen, at.x, at.y, .73)
+		if age > 0.:
+			l(sheen, [at.x, at.y, at.x + age, at.y - age * 11.], .52)

@@ -95,9 +95,9 @@ func neon(levels:Vector3) -> void:
 
 func _pool_ink(at:Vector2) -> Color:
 	var color := Color("7292e2")
-	var warmth := 1.-smoothstep(60.,246.,absf(at.x-321.))
-	var pink := 1.-smoothstep(68.,256.,absf(at.x-819.))
-	var blue := 1.-smoothstep(59.,188.,absf(at.x-1113.))
+	var warmth := 1.-smoothstep(60.,246.,absf(at.x-1085.))
+	var pink := 1.-smoothstep(68.,256.,absf(at.x-88.))
+	var blue := 1.-smoothstep(59.,188.,absf(at.x-1421.))
 	color = color.lerp(Color("ffb171"),_neon.x*warmth)
 	color = color.lerp(Color("ff76b7"),_neon.y*pink)
 	return color.lerp(Color("59dbff"),_neon.z*blue)

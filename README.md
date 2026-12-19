@@ -1,6 +1,6 @@
 # Al Layl
 
-Four fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier past rooftop searchlights, identify a smoker across a New York avenue and interrupt a deal in Tokyo.
+Four fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier past rooftop searchlights, identify a smoker across a New York avenue and follow a Tokyo courier to his two associates.
 
 ## Play
 
@@ -13,7 +13,7 @@ Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse t
 | The Last Ferry | Prevent the sealed letter from leaving the quay. Everyone must survive. |
 | The Crossing | Cover the courier at night. Take out the watchmen, break the searchlights or distract the guards with shattering clay. Keep the courier alive. |
 | [Five Thousand Windows](NEW_YORK.md) | At the Marlowe in New York, find and kill the smoker. Spare the other guests. |
-| [Neon Rain](TOKYO.md) | Stop the exchange beneath the neon koi in Tokyo. Everyone must survive. |
+| [Neon Rain](TOKYO.md) | Follow the red case, identify two contacts and take out all three before they escape. |
 
 | Control | Touch | Desktop |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Use the **Missions** dock in Godot to duplicate a contract and its stage, edit a
 
 ## Landscape framing
 
-On taller tablets, Tokyo extends the skyline and near road vertically to keep the crossing motor within reach at 1×.
+On taller tablets, Tokyo extends the skyline and near road vertically to show the bridge and all three meeting floors at 1×.
 
 All four contracts place their clues and starting marks within 1600×900. A wider phone reveals the rest of the pier, rooftops, avenue and rail line. At 19.5∶9 the camera sees 1950×900, at 21∶9 it sees 2100×900. The aiming surface covers the whole scene. Display cutouts and gesture bars move the HUD and its touch targets together. Recompute the field, scope and safe area whenever the display changes.
 
@@ -53,6 +53,7 @@ godot --resolution 1600x900 --script tests/planes.gd
 godot --resolution 1600x900 --script tests/skyline.gd
 godot --resolution 1600x900 --script tests/new_york.gd
 godot --resolution 780x360 --script tests/squint.gd
+godot --headless --script tests/tokyo_routes.gd
 godot --resolution 780x360 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/marlowe_print.gd
@@ -89,7 +90,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 **The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The service wall carries a fire escape and three closed landing doors. Steam drifts from the kitchen vent beside a steel exit. Its caged bulb shares the hotel supply. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
 
-**Neon Rain** uses three live sign colours to light the wet street. The train runs behind the shopfront, the pedestrians cross in front and the car keeps to its own lane. See the [Tokyo guide](TOKYO.md) for the timeline, solutions and lighting references.
+**Neon Rain** follows a red suitcase through a Tokyo railway district. The courier alternates his approach and changes both contacts on replay. Rest the reticle on each greeting until the gold seal appears. The case file holds your observations. The [Tokyo guide](TOKYO.md) covers the escape, shot orders, lighting and street interactions.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
 

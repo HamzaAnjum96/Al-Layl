@@ -4,6 +4,7 @@ extends RefCounted
 const FILE := "user://layl_progress.cfg"
 var settings := ConfigFile.new()
 var last_room := -1
+var last_trip := Vector3i(-1, 0, 0)
 
 
 func restore(contracts: Array, history: Dictionary) -> bool:
@@ -11,6 +12,9 @@ func restore(contracts: Array, history: Dictionary) -> bool:
 		return false
 	var room = settings.get_value("marlowe", "last_room", -1)
 	last_room = room if room is int else -1
+	var trip = settings.get_value("network", "trip", last_trip)
+	if trip is Vector3i:
+		last_trip = trip
 	for contract in contracts:
 		var cleared := {}
 		for rule in contract.endings:
@@ -27,6 +31,7 @@ func reduced_flashes() -> bool:
 func save(muted: bool, history: Dictionary, reduced := false) -> void:
 	settings.set_value("accessibility", "reduce_flashes", reduced)
 	settings.set_value("marlowe", "last_room", last_room)
+	settings.set_value("network", "trip", last_trip)
 	settings.set_value("sound", "muted", muted)
 	for key in history:
 		for won in history[key]:

@@ -8,6 +8,7 @@ const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const TOKYO := preload("res://audio/tokyo.ogg")
+const RECORD := preload("res://audio/tokyo_record.ogg")
 const NEON := preload("res://audio/neon.ogg")
 const BREATH := preload("res://audio/breath.ogg")
 const CRACKS := [
@@ -22,6 +23,9 @@ const TAILS := {
 	TOKYO: preload("res://audio/report_tokyo.ogg"),
 }
 const CUES := {
+	"needle": preload("res://audio/tokyo_needle.ogg"),
+	"soda": preload("res://audio/tokyo_soda.ogg"),
+	"puddle": preload("res://audio/tokyo_puddle.ogg"),
 	"crossing": preload("res://audio/crossing.ogg"),
 	"hounds": preload("res://audio/hounds.ogg"),
 	"pigeons": preload("res://audio/pigeons.ogg"),
@@ -94,6 +98,11 @@ const LEVELS := {
 
 var _bus: StringName
 var _weather: StringName
+var _shop: StringName
+var _panner := AudioEffectPanner.new()
+var _record_alive := true
+var _record_volume := 1.
+var _record_pan := 0.
 var _shelf := AudioEffectHighShelfFilter.new()
 var _breath: AudioStreamPlayer
 var _hum: AudioStreamPlayer
@@ -139,8 +148,7 @@ func _ready() -> void:
 	limiter.ceiling_db = -1.25
 	AudioServer.add_bus_effect(index, limiter)
 	AudioServer.set_bus_mute(index, _muted)
-	# Only ambience passes through the lens. The master, musical score,
-	# impact sounds and clues never touch this filter.
+	# Only sounds in the street (including the shop record) pass through the lens.
 	_weather = "Weather %d" % get_instance_id()
 	index = AudioServer.bus_count
 	AudioServer.add_bus()
@@ -149,6 +157,12 @@ func _ready() -> void:
 	_shelf.cutoff_hz = 1380.
 	_shelf.gain = 1.
 	AudioServer.add_bus_effect(index, _shelf)
+	_shop = "Shop %d" % get_instance_id()
+	index = AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(index, _shop)
+	AudioServer.set_bus_send(index, _weather)
+	AudioServer.add_bus_effect(index, _panner)
 	_music = _bed(OUD)
 	_location = _bed(HARBOR, true)
 	_drums = _bed(PURSUIT)
@@ -215,6 +229,18 @@ func _open_beds() -> void:
 ## A location change reuses the same ambient voice and never starts the score twice.
 func set_rooftop(active: bool, city := false, tokyo := false) -> void:
 	var track := TOKYO if tokyo else (CITY if city else (WIND if active else HARBOR))
+	# reset() temporarily restores the harbor ambience. Choose the score
+	# separately so replays in Tokyo keep spinning the same record.
+	var score := RECORD if tokyo else OUD
+	if _music.stream != score:
+		_music.stop()
+		_music.volume_db = -80.
+		_music.bus = _shop if tokyo else _bus
+		_music.stream = score
+		_fade = 0.
+		if _started:
+			_music.play()
+			_music.stream_paused = _paused or _muted
 	if _location.stream == track:
 		return
 	_location.stop()
@@ -253,6 +279,11 @@ func set_rain(enabled: bool, strength := 1.) -> void:
 
 func neon(level: float) -> void:
 	_neon = clampf(level, 0., 1.)
+
+
+func radio(alive: bool, pan: float) -> void:
+	_record_alive = alive
+	_record_pan = clampf(pan, -1., 1.)
 
 
 func focus(zoom: float) -> void:
@@ -307,6 +338,13 @@ func _process(delta: float) -> void:
 	if _focus > 0.:
 		_breath.volume_db = linear_to_db(maxf(.0001, _focus * _fade)) + 1.5 - 6. * _duck
 	if _location.stream == TOKYO:
+		# The stylus lifts under the scratch. The small speaker stays audible
+		# through the opposite ear when the shop slides outside the scope.
+		_record_volume = move_toward(_record_volume, float(_record_alive), delta * 6.)
+		_panner.pan = move_toward(_panner.pan, _record_pan * .57, delta * 4.)
+		_music.volume_db += linear_to_db(maxf(.0001, _record_volume)) - 5. * _focus
+		if _record_volume == 0. and _music.playing:
+			_music.stop()
 		_glow = move_toward(_glow, _neon, delta * 6.)
 		_hum.volume_db = ambient + linear_to_db(maxf(_glow, .0001))
 	_location.volume_db = ambient - (4. if _wet else 1.)
@@ -340,12 +378,13 @@ func play(cue: String, pan := 0.) -> void:
 		voice = RESULT_VOICE
 	elif cue == "rail":
 		voice = RAIL_VOICE
-	elif cue == "step":
+	elif cue == "step" or cue == "puddle":
 		if _ended:
 			return
 		voice = VOICES + _step % FOOT_VOICES
-		_last_sole = (_last_sole + _rng.randi_range(1, STEPS.size() - 1)) % STEPS.size()
-		sample = STEPS[_last_sole]
+		if cue == "step":
+			_last_sole = (_last_sole + _rng.randi_range(1, STEPS.size() - 1)) % STEPS.size()
+			sample = STEPS[_last_sole]
 		_step += 1
 	else:
 		_next = (_next + 1) % VOICES
@@ -360,6 +399,8 @@ func play(cue: String, pan := 0.) -> void:
 	if cue == "step":
 		player.volume_db = _rng.randf_range(4.2, 6.5)
 	player.pitch_scale = 1. if cue in FIXED_PITCH else _rng.randf_range(.96, 1.045)
+	if cue == "puddle":
+		player.pitch_scale = _rng.randf_range(.85, 1.16)
 	if cue == "bolt":
 		player.pitch_scale = _rate
 	player.stream_paused = false
@@ -417,6 +458,10 @@ func reset() -> void:
 	_load_reports(HARBOR)
 	_neon = 1.
 	_glow = 1.
+	_record_alive = true
+	_record_volume = 1.
+	_record_pan = 0.
+	_panner.pan = 0.
 	_shelf.gain = 1.
 	_focus = 0.
 	_distance = 0.
@@ -436,6 +481,9 @@ func reset() -> void:
 
 func _exit_tree() -> void:
 	_stop_tracks()
+	var shop := AudioServer.get_bus_index(_shop)
+	if shop > 0:
+		AudioServer.remove_bus(shop)
 	var outside := AudioServer.get_bus_index(_weather)
 	if outside > 0:
 		AudioServer.remove_bus(outside)

@@ -127,7 +127,7 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	_aim = drift
 	_kick = kick
 	_focus = smoothstep(1.,1.3,zoom)
-	visible = _focus < 1. or _action.visible
+	visible = (_focus < 1. or _action.visible) and (not tokyo or _action.visible)
 	_cutouts.visible = _focus < 1.
 	_cutouts.modulate.a = 1. - _focus
 	self_modulate.a = 1. - _focus
@@ -143,7 +143,6 @@ func _pose_frame() -> void:
 	var shift := Vector2(-13.*_aim.x,-7.*_aim.y) - Vector2(90,112)*_focus
 	_trunk.position = shift
 	if tokyo:
-		_trunk.position.y -= position.y
 		return
 	if _sky == CITY: return
 	var gust := sin(_clock*.91)*.66 + sin(_clock*2.32)*.21 + sin(_clock*.31)*.45
@@ -155,45 +154,8 @@ func _pose_frame() -> void:
 	_low.position = base
 	_low.rotation = .074 + .049*gust + .021*sin(_clock*1.76)
 
-func _draw_mast(a: Cutout) -> void:
-	# The near pole leans out of frame before the bicycle and the crowd.
-	# Its drooping cables pass behind the objective, clear of the poster.
-	for i in 3:
-		var line := PackedVector2Array()
-		for j in 29:
-			var t := j/28.
-			line.append(V(98.+t*385.,112.+i*5.-t*(207.+i*26.)+4.*t*(1.-t)*(27.+i*6.)))
-		a.stroke(line,Color(BLACK),4.-i*.8)
-	a.p(BLACK,[-62,524,-4,-66,51,-66,-27,524])
-	a.p("10122b",[26,-28,47,-39,-15,419,-26,419])
-	a.p("232343",[45,-22,49,-22,-7,392,-14,410])
-	a.p("623453",[25,152,27,151,10,290,4,311])
-	a.p(BLACK,[22,221,98,131,109,133,19,246])
-	a.p("343459",[28,216,98,131,102,132,42,206])
-	a.p("14112e",[-31,136,117,124,118,144,-23,157])
-	a.p(BLACK,[-23,144,117,134,118,145,-23,158])
-	a.p("3d406a",[-22,135,117,123,117,126,8,135])
-	a.p("614064",[94,147,117,144,116,141])
-	for x in [59.,97.]:
-		a.box(BLACK,x-3.,105.,6.,27.)
-		for j in 3:
-			var y: float = 109.+j*5.-x*.041
-			a.p(BLACK,[x-5,y,x+4,y-1,x+9,y+4,x-9,y+5])
-			a.p("434472",[x-4,y,x+4,y-1,x+6,y+1,x-5,y+2])
-		a.dot("323558",x,136,3.)
-		a.dot(BLACK,x,137,2.)
-	a.l(BLACK,[68,143,67,154,61,165,48,171,36,170,26,163,24,158],3.5)
-	for y in [173.,185.,274.,324.]:
-		var x: float = 43.-.127*y
-		a.p(BLACK,[-55,y+6,x+5,y,x+4,y+9,-55,y+15])
-		a.p("3c395c",[x-18,y+2,x+5,y,x+5,y+2,x-12,y+4])
-		a.p("794558",[x,y+10,x+4,y+6,x+4,y+10])
-	a.p("997990",[107,146,110,146,109,154])
-	a.oval("9e9ed1",109,154,1.15,1.7)
-
 func _draw_trunk(a: Cutout) -> void:
 	if tokyo:
-		_draw_mast(a)
 		return
 	if _sky == CITY:
 		return

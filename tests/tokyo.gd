@@ -1,11 +1,6 @@
 extends SceneTree
 ## Run on phones and 4∶3 tablets. Take shots through the actual touch paths,
 ## then probe the clock boundaries and interactive scenery independently.
-const CABINET := Vector2(567, 424)
-const HUB := Vector2(1415, 605)
-const TANK := Vector2(968, 75)
-const REAR := Vector2(1076, 755)
-const FRONT := Vector2(1276, 755)
 const OUT := "res://build"
 var g
 var ui
@@ -35,8 +30,8 @@ func tap(point: Vector2) -> void:
 
 func step(dt: float) -> void:
 	while dt > .000001:
-		g._process(minf(dt, 1. / 30.))
-		dt -= 1. / 30.
+		g._process(minf(dt, 1. / 15.))
+		dt -= 1. / 15.
 
 
 func shot(target: Vector2, expected: String) -> void:
@@ -72,142 +67,122 @@ func main() -> void:
 	s = g.stage
 	step(1.6)
 	check(
-		g.readying and g.contract.id == "tokyo" and s.clock == 0., "Briefing keeps all 15 seconds"
+		g.readying and g.contract.id == "tokyo" and s.clock == 0., "Briefing keeps all 90 seconds"
 	)
 	await snap("brief")
 	tap(ui.transform * (ui.bottom_right + ui.RESUME.get_center()))
 	step(.81)
 	check(not g.readying and not g.paused, "Start Tokyo")
 	await snap("rain")
-	step(2.44)
+	check(g.limit == 90. and s.cast.size() == 15, "Full observation window and live cast")
+	check(s.case.trip.roster.x == 0 and s.cast[0].case_at.x > 300., "First arrival on bridge")
 	await snap("train")
-	shot(Vector2(925, 229), "tube")
-	check(s.levels.y > .87 and g.result == "", "A broken tube leaves the circuit live")
-	step(.23)
-	var age: float = g.cycle_age
-	var before: float = s.clock
-	var at: Vector2 = s.cast.case_at
-	tap(ui.transform * (ui.top_right + ui.PAUSE))
-	step(.81)
-	check(
-		g.paused and g.cycle_age == age and s.clock == before and s.cast.case_at == at,
-		"Pause freezes shot and actors"
-	)
-	tap(ui.transform * (ui.top_right + ui.PAUSE))
-	var ammo: int = g.rounds
-	tap(ui.transform * (ui.bottom_right + ui.FIRE))
-	check(g.rounds == ammo, "No re-fire while cycling")
-	step(.5)
-	check(is_inf(g.cycle_age), "Bolt closes")
-	shot(CABINET, "cabinet")
-	check(
-		s.levels.y == 0. and s.levels.z == 0. and s.levels.x > .88, "Circuit change on shot frame"
-	)
-	check(g.won() and g.result == "dark", "Dark before exchange")
-	step(.57)
-	await snap("blackout")
-	g.reset()
-	step(.5)
-	shot(TANK, "tank")
-	step(.75)
-	check(s.pending and not g.won(), "Water must reach street first")
-	await snap("awning")
-	step(.64)
-	check(g.result == "tank" and s.cast.case_at.y > 619., "Case dropped at the curb")
-	g.reset()
-	step(10.89)
-	check(not s.passed, "Courier still holds case")
-	await snap("handoff")
-	step(.17)
-	check(
-		s.passed and g.session.hint and g.session.hint.id == "chase", "Buyer signals change of plan"
-	)
-	shot(CABINET, "cabinet")
-	step(.79)
-	check(not g.won(), "Too late to cancel by light")
-	step(2.37)
-	shot(HUB, "gate")
-	step(.85)
-	check(g.result == "gate" and g.solutions.size() == 3, "Three seals, including a late gate shot")
-	g.reset()
+	tap(ui.transform * ui.CASE_FILE.get_center())
+	var feet: Vector2 = s.case.trip.feet
+	var old_clock: float = s.clock
+	step(.35)
+	check(g.paused and old_clock == s.clock and feet == s.case.trip.feet, "File freezes approach")
+	await snap("notes")
+	g.pause(false)
+	await mission(1, true)
+	for order in [0, 2]:
+		replay()
+		await mission(order, false)
+	check(g.solutions.size() == 3, "Three shot orders")
+	replay()
+	var stranger: int = 1
+	while s.case.suspect(stranger):
+		stranger += 1
+	shot(s.cast[stranger].center(), "body")
+	check(g.result == "innocent" and s.case.hits[stranger] == 0., "Civilian takes hit first")
+	step(.47)
+	check(g.finish < g.RESULTS_AT, "Allow the fall to play")
+	replay()
+	shot(s.cast[0].center(), "body")
+	check(g.result == "early" and s.case.hits[0] == 0., "Broken trail")
+	replay()
+	var greeting: float = s.case.trip.meetings[0].x
+	until(greeting + 2.)
+	check(s.case.known.is_empty(), "Time alone reveals nobody")
+	watch(0)
+	watch(1)
+	shot(Vector2(157, 252), "glass")
+	var first: float = s.case.rush
+	check(first == s.clock and s.street.lantern == 0., "Scenery hit starts escape and kills lamp")
+	step(.69)
+	shot(Vector2(91, 780), "tyre")
+	check(s.case.rush == first and s.case.seconds_left() < 6.3, "No second escape timer")
+	step(6.65)
+	check(g.result == "escape", "A live target got away")
+	replay()
+	until(90.05)
+	check(g.result == "timeout", "Observation deadline")
+	replay()
+	shot(s.kitchen.turntable.SOURCE, "needle")
+	check(not s.kitchen.turntable.alive and not g.sound._record_alive, "Stop record")
+	step(.61)
+	shot(Vector2(965, 594), "rope")
+	check(s.kitchen.fixtures().x == 0., "Lantern drops and takes reflection with it")
+	replay()
+	check(s.kitchen.turntable.alive and g.sound._record_alive, "Replay restores music")
+	shot(Vector2(1411, 657), "glass")
+	var can = s.kitchen._props._spills[0]
+	check(can.visible and s.kitchen.fixtures().z == 0., "Can ejected, backlight off")
 	step(.3)
-	shot(REAR, "tyre")
-	step(.75)
-	shot(REAR, "metal")
-	step(.75)
-	check(not s.pending and g.result == "", "Two holes in same tyre cannot win")
-	shot(FRONT, "tyre")
-	step(.78)
-	check(g.result == "gate" and g.solutions.size() == 3, "Both flats strand the car")
-	g.reset()
-	step(10.33)
-	tap(g.screen(Vector2(810, 547)))
-	for i in 2:
-		tap(ui.transform * (ui.bottom_right + ui.SCOPE))
-	step(.77)
-	check(g.zoom == 4. and s.clock < 11., "Scope follows handoff in slow time")
-	await snap("grip")
-	shot(s.cast.buyer_at, "body")
-	check(
-		g.result == "blood" and g.finish == 0. and not g.won(),
-		"A person takes the hit before failure"
-	)
-	step(.64)
-	check(g.finish < g.RESULTS_AT, "Leave time for reaction")
-	g.reset()
-	step(.1)
-	shot(Vector2(250, 116), "rope")
-	step(.74)
-	shot(Vector2(447, 116), "rope")
-	step(1.3)
-	await snap("poster")
-	check(
-		s.poster._contact.visible and s.poster._contact.position.y == 648.,
-		"Poster reaches sidewalk"
-	)
-	g.reset()
-	for pair in [
-		[Vector2(212, 294), "tube"],
-		[Vector2(1114, 401), "tube"],
-		[Vector2(1068, 488), "glass"],
-		[Vector2(445, 754), "water"]
-	]:
-		check(g.fire(pair[0]) == pair[1], "Material at " + str(pair[0]))
-		step(.72)
-	check(g.fire(TANK) == "tank" and g.rounds == 0, "Cistern on last round")
-	step(1.4)
-	check(g.result == "tank", "Pending spill beats spent")
-	g.reset()
-	step(14.97)
-	check(g.fire(HUB) == "gate", "Last legal shot")
-	step(.8)
-	check(g.result == "gate", "Barrier settles past zero")
-	g.reset()
-	step(15.1)
-	check(g.result == "timeout", "An untouched deal escapes")
-	g.reset()
-	check(g.fire(Vector2(506, 535)) == "cloth", "Umbrella tears independently of owner")
-	step(.72)
-	var alarm: float = s.cast._cast[2].alarm
-	check(
-		g.fire(Vector2(280, 808)) == "water" and s.cast._cast[2].alarm == alarm,
-		"Second shot does not restart escape"
-	)
-	g.reset()
-	check(g.fire(s.cast.case_at) == "metal", "Case deflects hit")
-	g.reset()
-	step(3.85)
-	shot(s.cast.courier_at, "body")
-	check(g.result == "blood", "Clear umbrella cannot shield a visible courier")
-	g.reset()
-	g.impact.reduced = true
-	shot(CABINET, "cabinet")
-	check(not g.impact.ink and g.won(), "Reduce flashes preserves result")
+	var before: float = can.age
+	g.pause(true)
+	step(.61)
+	check(can.age == before, "Pause in flight")
+	g.pause(false)
+	step(.38)
+	shot(Vector2(1411, 657), "glass")
+	check(can.age > .6, "Follow-up leaves rolling can alone")
+	replay()
+	shot(Vector2(564, 529), "rope")
+	step(.60)
+	shot(Vector2(596, 529), "rope")
+	step(1.1)
+	await snap("drop")
+	check(s.gallery.signboard.position.y > 655., "Both hangers let go")
+	replay()
+	shot(s.district.BLADE.get_center(), "neon")
+	check(s.district.blade == 0. and s.kitchen.ramen == 1., "Independent neon")
+	# Both clarity and distance are derived from the same camera transform.
+	replay()
+	g.aim = Vector2(180, 701)
+	g.power = 4
+	step(.84)
+	check(s.lens.distance == s.lens.BONNET, "Foreground in focus")
+	await snap("taxi")
+	g.aim = Vector2(305, 182)
+	step(.11)
+	var depth: float = s.lens.distance
+	check(depth > s.lens.SKY and depth < s.lens.BONNET, "Rack to tower takes time")
+	g.pause(true)
+	step(.31)
+	check(depth == s.lens.distance, "Pause during focus pull")
+	g.pause(false)
+	step(.41)
+	check(s.lens.distance == s.lens.SKY, "Tower in focus")
+	await snap("tower")
+	replay()
+	shot(Vector2(234, 764), "tyre")
+	step(.6)
+	shot(Vector2(234, 764), "metal")
+	check(g.result == "" and s.case.known.is_empty(), "Puncture once, no free identities")
+	replay()
+	var soles := 0
+	for i in 30:
+		step(.033)
+		for foot in s.splash._contacts:
+			if foot.w > 0. and foot.z == 0.:
+				soles += 1
+	check(soles >= 2, "Heel contacts survive restart")
 	g.reset(true)
 	g.command("book")
 	step(.7)
 	await snap("book")
-	check(g.solutions.size() == 3 and g.ledger_open, "Return to contract book")
+	check(g.solutions.size() == 3 and g.ledger_open, "Return to book")
 	print("Tokyo checks: ", checks - failed, " passed, ", failed, " failed")
 	g.sound.mute(true)
 	g.queue_free()
@@ -215,3 +190,72 @@ func main() -> void:
 		await process_frame
 	await create_timer(.4).timeout
 	quit(int(failed > 0))
+
+
+func replay() -> void:
+	var last: Vector3i = s.case.trip.roster
+	g.reset()
+	var next: Vector3i = s.case.trip.roster
+	check(
+		last.x != next.x and next.y not in [last.y, last.z] and next.z not in [last.y, last.z],
+		"Approach and both associates changed"
+	)
+	check(s.case.known.is_empty() and s.case.rush == INF and s.case.kills.is_empty(), "Clean file")
+
+
+func until(t: float) -> void:
+	# Run long waits at the same bounded physics step as the live game.
+	while s.clock < t - .00001 and g.result == "":
+		g._process(minf(.12, t - s.clock))
+
+
+func watch(index: int) -> void:
+	until(s.case.trip.meetings[index].x + .67)
+	var id: int = s.case.trip.pair[index]
+	check(s.case.trip.contact == id, "Contact present")
+	tap(g.screen(s.case.between()))
+	step(.42)
+	check(s.case.known.has(id), "Observed greeting")
+
+
+func mission(order: int, capture: bool) -> void:
+	watch(0)
+	if capture:
+		for i in 2:
+			tap(ui.transform * (ui.bottom_right + ui.SCOPE))
+		step(.81)
+		check(g.zoom == 4., "4x sight")
+		await snap("grip")
+		for i in 2:
+			tap(ui.transform * (ui.bottom_right + ui.SCOPE))
+		step(.8)
+		check(g.zoom == 1., "Wide view")
+	watch(1)
+	if capture:
+		await snap("handoff")
+		g.pause(true)
+		await snap("file")
+		g.pause(false)
+	var ids: PackedInt32Array = s.case.trip.pair.duplicate()
+	ids.insert(order, 0)
+	g.impact.reduced = order == 2
+	for i in 3:
+		shot(s.cast[ids[i]].center(), "body")
+		check(s.case.kills.size() == i + 1, "Mark hit " + str(i))
+		if i == 0:
+			g.pause(true)
+			var at: float = s.case.seconds_left()
+			step(.61)
+			check(s.case.seconds_left() == at, "Escape stops for pause")
+			g.pause(false)
+			tap(ui.transform * (ui.bottom_right + ui.FIRE))
+			check(g.rounds == 4, "No double fire")
+		if i == 2:
+			break
+		step(.70)
+	check(g.result == ["lead", "middle", "tail"][order] and g.won(), "Trio resolved in order")
+	check(g.impact.ink == (order != 2), "Decisive frame honors setting")
+	step(1.6)
+	if capture:
+		await snap("clear")
+	g.impact.reduced = false

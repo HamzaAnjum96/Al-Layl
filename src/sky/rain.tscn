@@ -113,11 +113,11 @@ void vertex() {
 		// Tint in the vertex stage. A tube outage immediately removes
 		// its colour, without a light map or another screen sample.
 		vec3 tint = signs * vec3(
-			catch_light(head, vec4(319.,381.,1./313.,1.)),
-			catch_light(head, vec4(808.,312.,1./362.,1.)),
-			catch_light(head, vec4(1115.,356.,1./243.,1.)));
+			catch_light(head, vec4(1096.,662.,1./351.,1.)),
+			catch_light(head, vec4(1249.,301.,1./382.,1.)),
+			catch_light(head, vec4(1143.,500.,1./263.,1.)));
 		float sky = 1.-smoothstep(130.,405.,head.y);
-		float city = smoothstep(1140.,1280.,head.x);
+		float city = 1.-smoothstep(461.,682.,head.x);
 		float key = max(tint.x,max(tint.y,tint.z));
 		heat = .65*tint.x;
 		dye = mix(vec3(.44,.62,.99),vec3(1.,.25,.65),tint.y);

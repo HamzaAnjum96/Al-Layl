@@ -232,3 +232,51 @@ func case_notes(stage) -> void:
 	for i in 6:
 		box(BRASS, 725 + (i % 3) * 11, 557 + floori(i / 3.) * 11, 8, 8)
 	_fitted("Zoom in and tap a room number to aim.", 775, 578, 29, SKY, FONT, 706.)
+
+
+func tokyo_notes(stage) -> void:
+	var trail = stage.case
+	plate(SHELL, 19., Color("c7a173"), Color("090d25fa"))
+	var top := V(118, 199)
+	_pose(top, 0., V(.71, .71))
+	_emblem("tokyo")
+	_pose()
+	left("Tokyo", 175, 218, 45, PALE)
+	left("CONTACT SHEET", 355, 209, 23, ACCENT, FONT)
+	l("785657", [110, 246, 721, 246], 1.6)
+	l("755263", [754, 177, 754, 566], 1.6)
+	left("The red case", 800, 219, 46, PALE)
+	left("01", 803, 303, 30, GOLD, FONT)
+	left("Follow the man in the red scarf.", 870, 303, 30, PALE, FONT)
+	left("02", 803, 376, 30, GOLD, FONT)
+	left("Aim at each greeting until the seal", 870, 376, 30, PALE, FONT)
+	left("appears. Missed one? He circles back.", 870, 414, 30, PALE, FONT)
+	left("03", 803, 487, 30, GOLD, FONT)
+	left("Once both are known, take out all three.", 870, 487, 30, PALE, FONT)
+	left("The next shot starts the escape.", 870, 525, 30, ACCENT, FONT)
+	for i in 3:
+		var id: int = 0 if i == 0 else (trail.known[i - 1] if i <= trail.known.size() else -1)
+		var y := 309. + 107. * i
+		var tint := Color("b7c1ea") if id < 0 else GOLD
+		var down: bool = trail.kills.has(id)
+		if down:
+			tint = RED
+		panel(Rect2(117, y - 38, 79, 76), 9, Color("191c36"), tint, 1.8)
+		if id < 0:
+			label("?", V(157, y + 15), 42, tint)
+		elif id == 0:
+			_pose(V(157, y), 0., V(.52, .52))
+			_emblem("tokyo")
+			_pose()
+		else:
+			var light: Color = stage.LIGHT[trail.Journey.floor_of(id)]
+			glow(V(157, y), 45, Color(light, .7))
+			diamond(V(157, y), 23, tint)
+		var name_tag: String = trail.Journey.PEOPLE[id] if id >= 0 else "Contact %d" % i
+		var where := "Wait for the greeting"
+		if id == 0:
+			where = "Courier"
+		elif id > 0:
+			where = trail.Journey.ROOMS[trail.Journey.floor_of(id)]
+		left(name_tag, 224, y + 11, 34, tint)
+		_fitted("Down" if down else where, 469, y + 8, 25, SKY, FONT, 258.)

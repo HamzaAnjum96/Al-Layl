@@ -1,52 +1,50 @@
 # Neon Rain
 
-Contract 04 is a fifteen-second exchange in a fictional Tokyo shopping street. The two principals trust the pink fish as their signal. Everyone must survive. The first play should invite watching until the two hands meet.
+The fourth contract follows a courier across a rainy Tokyo block. He carries a red case and wears a red scarf. He has two associates among the six people upstairs. Other people in the street and ramen shop are civilians.
 
-## Blocking
+## Playing the contract
 
-| Mission time | On the street |
-| --- | --- |
-| Briefing | The weather and signs run. The exchange and train clock wait for Begin. |
-| 0–8.37 s | The buyer checks his watch. The courier adjusts the case. A train crosses from right to left at 2.2–5.7 s. |
-| 8.37–11 s | The pair close the gap and reach for the same handle. The return train crosses at 10.5–14 s. |
-| 11 s | The grip changes. The objective becomes **Stop the car**. A blackout alone can no longer cancel the exchange. |
-| 13–15 s | The buyer reaches the rear door along the shopfront, signals at 13.9 s and runs after the car as it rolls at 14.32 s. The shot window closes at 15 s. |
+1. Watch the bridge or the foot of the stairs. Follow the courier to a meeting. He bows and lifts the case. His contact raises a matching gold seal.
+2. Rest the reticle on the greeting for 0.30 seconds at any zoom. A gold pin stays on the contact and the case file records their appearance and floor. The courier repeats his route if you miss a greeting.
+3. Identify both contacts within 90 seconds. The case file pauses the entire scene. Use it to review your observations and choose an order.
+4. After both identifications, the first shot starts the escape. It takes about 6.6 seconds for a runner to get through the stairwell door. Take out all three in the same attempt. Use the wide view to change floors quickly.
+5. The courier's position in the order determines the seal. Earn **Head of the ring** for first, **Between two fires** for second and **Last man standing** for last. Either order of the two associates works.
 
-These are simulation seconds. Magnification slows time down to 62%. Pausing holds the entire simulation, including a falling billboard, the bolt and any shot in flight. The shopfront, nearer walkers, sedan and train stay on four distinct planes. All street contact points and their reflected images share a stable origin. Only distant architecture and the foreground frame drift.
+A civilian hit, an early takedown, an escape, running out of ammunition or reaching the deadline ends the attempt. Shots against scenery before both meetings disturb the neighbourhood and spend ammunition. A missed shot after identification starts the same escape as a hit. A second shot never buys more time.
 
-## Three seals
+## Replay and staging
 
-- **Lights out**. Follow the supply from the fish down to the metal cabinet. Cutting it before the transfer takes out both arcade signs and calls off the deal. The kitchen stays lit. Shooting an individual tube leaves a dark chip in the glass.
-- **Cloudburst**. Breach the rooftop tank. A jet loads the awning and spills over the lip. Water has to reach the case before the pair split at 13 s. The physical delay is 0.85 s. The case bounces and settles on the far pavement.
-- **No way out**. Strike the barrier arm or its motor. It drops or stays locked across the exit. Alternatively, flatten both tyres on the black car. One flat slows it. Hitting the same tyre twice earns nothing. Either method earns the escape seal. A jam or second flat takes 0.68 s to settle, including on the last legal shot.
+[The itinerary](missions/tokyo/itinerary.gd) alternates the approach between the bridge and the street. It chooses one associate per floor from two different floors. It excludes both contacts from the last attempt and changes the ordered floor route. There are 24 ordered pairings and two approaches. [The profile](src/runtime/record.gd) stores the last played route when an attempt starts.
 
-A visible person takes the hit before the round fails. The picker tests articulated triangles and lets shots pass through the clear areas of umbrellas. The case can deflect a shot. Panicked walkers remember their first reaction time. Shooting the steel support above the cinema poster cuts one cable at a time. The second cut inherits the first swing’s speed. Other interactive surfaces include the train, station glass, crossing lights, soda cabinets, kitchen lanterns, bottles, headlights and street water.
+[The network](missions/tokyo/network.gd) records sightings, irreversible hits and individual departure times. The stage and the [contract rules](missions/tokyo.tres) resolve outcomes together. The three previous Tokyo seals belong to the former exchange puzzle and remain in the settings file. The new contract reads its own three keys. The other three contracts retain their records.
 
-## Direction and implementation
+[The cast](missions/tokyo/person.gd) has fifteen articulated adults. The courier walks the same side elevation as the stair flights without changing size. People can cross a boundary behind a jamb or walk offscreen. The same transformed triangles and clipping planes govern drawing and picking. Clear umbrella fabric lets a visible person take the hit first. The solid red canopy, the case and the hidden space under the counter have their own coverage.
 
-The quiet wait across glass takes a cue from *Lost in Translation*. The train interrupts the image on a rhythm inspired by *High and Low*. The rooftop print for the fictional noir *雨の街* is original. The station carries a small mountain print. The cast, sound, glyphs and scenery were made for this game.
+## Light and sound
 
-- [The stage](missions/tokyo/avenue.gd) owns the event order. [The contract](missions/tokyo.tres) owns the ending priorities, clues and timing. [The cast](missions/tokyo/cast.gd) shares the same deformed geometry between drawing and picking.
-- [The signs](missions/tokyo/neon.gd) build retained tube meshes and damaged sections. Amber, pink and cyan are independent weights. The same three numbers drive the storefronts, rain, train, people, car, asphalt and hum. Saturated light in the [Tokyo lens](missions/tokyo/night.gdshader) comes from the current frame’s mip chain. Keeping the bright core separate from wider spill preserves shape through the scope.
-- [The road](missions/tokyo/asphalt.gdshader) samples a small repeating noise texture at several scales. The roughness and curb joints stand still. Surface waves displace the coloured streaks. Mirrored actor geometry follows each foot, and interrupted highlights suggest moving water without tracing rays.
-- The four-contract book and reticle use the existing HUD. The bolt, casing and aperture track the accepted shot’s recovery interval. Shot reports use a rotating close take plus a location return. Magnification attenuates the ambient mix and introduces breath and pulse.
+- The [rooms](missions/tokyo/inn.gd) separate interior depth, actors, glass, rails and the lit eaves. Warm shoji, crimson karaoke and cyan washers provide the three visual addresses. A lamp can go out independently of its glass.
+- The [scope](missions/tokyo/focus.gd) uses a small second viewport only when magnified. It redraws the real posed silhouettes and uses the screen mip chain already available for bloom. The reticle and the shot coordinates stay sharp. The unscoped view skips this pass.
+- The [road](missions/tokyo/crosswalk.gd) receives individual light levels from the station, taxi, inn and restaurant. Its texture stays in street coordinates. Moving train lights, foot contact, ripples and broken lamps change the reflection.
+- The [ramen counter](missions/tokyo/yatai.gd) plays the original instrumental *After the Last Train*. Shooting the player lifts the needle and silences the record. Rebuild it and the local foley with `python3 -m tools.tokyo_music`.
+- Try the two supports on the bar sign, the paper lantern cords, a vending cabinet, platform lamps, a bicycle tyre and the taxi lights. Each has an independent response.
 
-### Technical reading
+The quiet wait across glass takes a cue from *Lost in Translation*. The passing train takes its rhythm from *High and Low*. All artwork and sounds are original.
 
-- [Godot · Screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html) explains mipmapped reads and the cost of additional screen copies.
-- [Godot · 2D lights and shadows](https://docs.godotengine.org/en/stable/tutorials/2d/2d_lights_and_shadows.html) covers additive textures as a lower-cost alternative for illustrated pools of light.
-- [LearnOpenGL · Bloom](https://learnopengl.com/Advanced-Lighting/Bloom) describes isolating bright energy and recombining it with the sharp scene.
-- [Sébastien Lagarde · Physically based wet surfaces](https://seblagarde.wordpress.com/2013/03/19/water-drop-3a-physically-based-wet-surfaces/) informed the darker road, roughness changes and uneven reflection widths.
+## Reading
 
-## Playtest
+- [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
+- [Godot 2D lights and shadows](https://docs.godotengine.org/en/stable/tutorials/2d/2d_lights_and_shadows.html)
+- [LearnOpenGL on bloom](https://learnopengl.com/Advanced-Lighting/Bloom)
+- [Sébastien Lagarde on wet surfaces](https://seblagarde.wordpress.com/2013/03/19/water-drop-3a-physically-based-wet-surfaces/)
 
-Run the following on a display that fits each requested resolution. The test writes stills under `build/tokyo-*` and checks both ways to strand the car, material hits, last-round reactions, the change of ownership, touch placement, zoom, replay, pause and safety.
+## Verification
 
 ```sh
 godot --headless --import
+godot --headless --script tests/tokyo_routes.gd
 godot --resolution 780x360 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
-On a physical phone, check whether a new player can trace the wire at 1×, follow the case at 4× and tell a locked arm from a normal train stop. Check rapid zoom changes on headphones and the speaker. Measure frame time and thermal behaviour through repeated rounds.
+The route test covers 288 combinations of contact order, approach and shot order. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.

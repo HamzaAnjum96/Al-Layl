@@ -3,12 +3,119 @@ extends "res://src/batch/plane.gd"
 ## the glazing must not rebuild the whole block in the middle of a shot.
 const FRACTURE := preload("res://missions/new_york/fracture.gd")
 const INK := "0b0c23"
-const SODA := [1025, 1110]
-const LAMPS := [161, 484]
+const SODA := [1378, 1444]
+const CAN_SCALE := Vector2(.766, .728)
+const BOTTLES := [988, 996, 1049, 1057, 1188, 1196, 1259, 1267]
+const LAMPS := [965, 1330]
 const DYE := ["103973", "da2c6e", "163369", "f89919", "0488be", "df4555"]
+var _clock := 0.
+var _release := PackedFloat64Array([INF, INF])
 var _broken := {}
 var _cracks: Array[Node2D] = []
 var _props: Array[Node2D] = []
+var _spills: Array[Spill] = []
+
+
+# A single, replayable discharge per machine. The mission clock freezes with pause.
+class Spill:
+	extends "res://src/ink.gd"
+	const FLOOR_Y := 764.
+	const CONTACT := .4
+	const REST := 1.84
+	var origin: Vector2
+	var hole: Vector2
+	var dye: Color
+	var speed: float
+	var started: float
+	var age := 0.
+
+	func fire(t: float, at: Vector2, machine: int) -> void:
+		started = t
+		origin = V(SODA[machine] + 29, 741)
+		hole = at
+		speed = 167. if machine == 0 else 148.
+		dye = Color("e13865" if machine == 0 else "19b3dc")
+		age = 0.
+		show()
+		queue_redraw()
+
+	func present(t: float) -> void:
+		if not visible:
+			return
+		var next := clampf(t - started, 0., REST)
+		if age != next:
+			age = next
+			queue_redraw()
+
+	func can_at(t: float) -> Vector2:
+		# Tangential speed carries across each contact. Vertical speed
+		# reverses and loses energy until only rolling friction remains.
+		var flight := minf(CONTACT, t)
+		var h := (CONTACT - flight) * (57.5 + 430. * flight)
+		var b := t - CONTACT
+		if b >= 0.:
+			h = 430. * (b * (.3 - b) if b < .3 else maxf(0., (b - .3) * (.44 - b)))
+		var drag := maxf(b - .44, 0.)
+		return V(origin.x - speed * (t - .5 * drag * drag), FLOOR_Y - h)
+
+	func _spray(at: Vector2, t: float, crash: bool) -> void:
+		if t < 0. or t > .65:
+			return
+		for i in 19:
+			var v := t - .007 * (i % 9)
+			if v <= 0.:
+				continue
+			var vx := -170. + float(i * 73 % 267)
+			var vy := -42. - float(i * 29 % 117)
+			var d := at + V(vx, vy + 422. * v) * v
+			if d.y > FLOOR_Y + 4.:
+				continue
+			var tint := Color("ffe2a8" if crash and i % 3 == 0 else "9fefff")
+			tint.a = .96 * (1. - smoothstep(.05, .51, v))
+			draw_line(d, d + V(vx, vy + 844. * v) * .014, tint, 1. + float(i % 3) * .39, true)
+
+	func _draw() -> void:
+		var can := can_at(age)
+		var gap := FLOOR_Y - can.y
+		var wet := age - CONTACT
+		var t := clampf(wet, 0., .65)
+		if age < .31:
+			glow(hole, 58., Color(.68, .93, 1., 1. - age / .31), .72)
+		_spray(hole, age, true)
+		_spray(can_at(CONTACT), wet, false)
+		if wet > 0.:
+			draw_set_transform(can_at(CONTACT) + V(0, 5), 0, V(1., .16))
+			glow(Vector2.ZERO, 53. * smoothstep(0., .27, t), "3972bb94")
+			for i in 2:
+				var r := t - .12 * i
+				if r > 0.:
+					draw_arc(
+						Vector2.ZERO,
+						2. + r * 58.,
+						-.7,
+						5.6,
+						40,
+						Color(.54, .83, 1., .85 - .85 * t / .65),
+						1.6,
+						true
+					)
+		draw_set_transform(V(can.x, FLOOR_Y + 5.), 0., V(1., .18))
+		glow(Vector2.ZERO, 22., Color(.019, .013, .097, .88 - .013 * gap))
+		draw_set_transform(V(can.x, FLOOR_Y + 10. + gap), 0., V(1., .62))
+		glow(Vector2.ZERO, 12., Color(dye, .55), .8)
+		box(Color(dye, .31), -6, -2, 12, 2)
+		box(Color(dye, .28), -4, 1, 10, 2)
+		box("89e0ff5e", -5, 4, 7, 1)
+		# Airborne tumble settles to a roll, with the label turning under a fixed highlight.
+		var turn := (origin.x - can.x) * .145
+		draw_set_transform(can, -minf(age / .7, 1.) * TAU + .12 * sin(turn))
+		box("151031", -8, -5, 16, 10)
+		g(dye.lightened(.23), dye.darkened(.55), [-6, -4, 6, -4, 6, 4, -6, 4])
+		var stripe := 2. * sin(turn)
+		p("ffefc6", [-5, stripe + 1, -1, stripe - 2, 4, stripe - 1, 0, stripe + 2])
+		box("aad6ef", -8, -4, 2, 8)
+		box("459fd8", 6, -4, 2, 8)
+		box("f7ffff", -7, -3, 14, 1)
 
 
 class Pane:
@@ -34,9 +141,53 @@ func _ready() -> void:
 		part.art = _paint.bind(part, i)
 		add_child(part)
 		_props.append(part)
+	for i in SODA.size():
+		var can := Spill.new()
+		add_child(can)
+		can.hide()
+		_spills.append(can)
+
+
+func fixtures() -> Vector4:
+	return Vector4(
+		float(not _broken.has(2)),
+		float(not _broken.has(3)),
+		float(not _broken.has(0)),
+		float(not _broken.has(1))
+	)
+
+
+func present(t: float) -> void:
+	_clock = t
+	for can in _spills:
+		can.present(t)
+	for i in LAMPS.size():
+		if _release[i] < INF:
+			_fall(i, t - _release[i])
+
+
+func _fall(i: int, age: float) -> void:
+	# A released paper shade crumples against the far edge of the counter.
+	var pivot := V(LAMPS[i], 633)
+	var turn := 1. if i else -1.
+	var dt := minf(age, .45)
+	var base := minf(72., 30. + 490. * dt * dt)
+	var fold := smoothstep(.28, .43, dt)
+	var size := V(1. + fold * .05, 1. - fold * .61)
+	var pose := Transform2D(
+		turn * dt * .77, size, 0., pivot + V(turn * dt * 8., base - size.y * 32. - 4. * fold)
+	)
+	pose.origin -= pose.basis_xform(pivot)
+	_props[i + 2].transform = pose
 
 
 func reset() -> void:
+	_clock = 0.
+	_release.fill(INF)
+	for i in LAMPS.size():
+		_props[i + 2].transform = Transform2D.IDENTITY
+	for can in _spills:
+		can.hide()
 	for chip in _cracks:
 		chip.queue_free()
 	_cracks.clear()
@@ -61,69 +212,69 @@ func _hit(id: int, part: int) -> void:
 		_props[part].queue_redraw()
 
 
-func strike(at: Vector2) -> String:
+func _vending(at: Vector2) -> String:
+	for can in _spills:
+		if can.visible and at.distance_squared_to(can.can_at(can.age)) < 90.:
+			return "metal"
 	for i in SODA.size():
-		if Rect2(SODA[i], 468, 82, 182).has_point(at):
-			_hit(i, i)
-			var glazed := at.y < 572
+		if Rect2(SODA[i], 630, 65, 134).has_point(at):
+			if not _broken.has(i):
+				_spills[i].fire(_clock, at, i)
+				_hit(i, i)
+			var glazed := at.y < 706
 			if glazed:
 				_chip(at, false)
 			return "glass" if glazed else "metal"
+	return ""
+
+
+func strike(at: Vector2) -> String:
+	var material_hit := _vending(at)
+	if not material_hit.is_empty():
+		return material_hit
 	for i in LAMPS.size():
-		if Rect2(LAMPS[i] - 19, 410, 38, 77).has_point(at):
+		if _release[i] == INF and Rect2(LAMPS[i] - 4, 586, 8, 16).has_point(at):
+			_release[i] = _clock
+			_hit(i + 2, i + 2)
+			return "rope"
+		var local := _props[i + 2].transform.affine_inverse() * at
+		if Rect2(LAMPS[i] - 16, 602, 32, 61).has_point(local):
 			_hit(i + 2, i + 2)
 			return "paper"
-	if Rect2(211, 497, 55, 30).has_point(at):
-		_hit(10 + floori((at.x - 211) / 11.), 4)
-		return "glass"
-	if Rect2(618, 467, 390, 157).has_point(at) or Rect2(404, 463, 73, 153).has_point(at):
-		_chip(at, at.x < 500.)
-		return "glass"
-	if Rect2(325, 497, 47, 28).has_point(at):
-		return "metal"
+	for i in BOTTLES.size():
+		if Rect2(BOTTLES[i], 684, 7, 20).has_point(at):
+			if _broken.has(10 + i):
+				return "wood"
+			_hit(10 + i, 4)
+			return "glass"
 	return ""
 
 
 func _paint(part: Prop, id: int) -> void:
 	if id < 2:
-		_machine(part, SODA[id], id)
+		part.place(V(SODA[id], 630), 0., CAN_SCALE)
+		_machine(part, id)
 	elif id < 4:
 		_lantern(part, LAMPS[id - 2], _broken.has(id))
 	else:
-		for i in 5:
-			_bottle(part, 212 + i * 11, i)
+		part.place(V(0, 704), 0., V(.72, .72))
+		for i in BOTTLES.size():
+			_bottle(part, BOTTLES[i] / .72, i)
 
 
-func _bottle(a: Prop, x: int, i: int) -> void:
-	var y := 496 + i % 3 * 3
-	var tint := ["1a1929", "6f211f", "41332a", "431528", "5e2024"][i] as String
+func _bottle(a: Prop, x: float, i: int) -> void:
+	var y := -29 + i % 3 * 3
+	var tint := ["1a1929", "6f211f", "41332a", "431528", "5e2024"][i % 5] as String
 	if _broken.has(10 + i):
-		a.p(tint, [x, 518, x + 2, 520, x + 4, 523, x + 9, 516, x + 9, 525, x, 525])
-		a.l("ffe494", [x + 4, 522, x + 9, 516], .7)
-		a.p("dc8b38", [x + 3, 524, x + 5, 522, x + 6, 524])
+		a.p(tint, [x, -7, x + 2, -5, x + 4, -2, x + 9, -9, x + 9, 0, x, 0])
+		a.l("ffe494", [x + 4, -3, x + 9, -9], .7)
+		a.p("dc8b38", [x + 3, -1, x + 5, -3, x + 6, -1])
 		return
-	a.p("9b382757", [x, 525, x + 4, 519, x + 9, 525, x + 19, 525, x + 22, 526, x + 1, 526])
+	a.p("9b382757", [x, 0, x + 4, -6, x + 9, 0, x + 19, 0, x + 22, 1, x + 1, 1])
 	a.g(
 		tint,
 		"201329",
-		[
-			x + 2,
-			y,
-			x + 6,
-			y,
-			x + 6,
-			y + 7,
-			x + 9,
-			y + 10,
-			x + 9,
-			525,
-			x,
-			525,
-			x,
-			y + 10,
-			x + 2,
-			y + 7
-		],
+		[x + 2, y, x + 6, y, x + 6, y + 7, x + 9, y + 10, x + 9, 0, x, 0, x, y + 10, x + 2, y + 7],
 		0
 	)
 	a.box("602234", x + 1, y, 6, 2)
@@ -132,133 +283,80 @@ func _bottle(a: Prop, x: int, i: int) -> void:
 	a.box("ffdc8e" if i % 3 else "dd4328", x, y + 12, 8, 7)
 	a.box("ffdc88", x, y + 9, .7, 6)
 	a.box(tint, x + 4, y + 13, 1.5, 5)
-	a.box("ffa841", x + 2, 523, 4, .5)
+	a.box("ffa841", x + 2, -2, 4, .5)
 
 
 func _lantern(a: Prop, x: int, dark: bool) -> void:
-	a.box(INK, x - 1, 393, 2, 24)
+	a.box(INK, x - 1, 586, 2, 19)
+	a.box("94363a", x - 1, 592, .8, 10)
+	a.glow(V(x, 634), 89, "58142a70" if dark else "ff341775", 1.48)
+	var hot := Color("ff6734" if not dark else "4e192e")
+	var rim := Color("a4080a" if not dark else "200e26")
+	# Printed red paper over closely spaced bamboo hoops, with flame showing
+	# through the centre. The ribs follow the curve of the shade.
+	for j in 17:
+		var y := 605. + j * 3.2
+		var a0 := (j - 8.5) / 8.5
+		var a1 := (j - 7.5) / 8.5
+		var r0 := 17. - 9. * pow(a0, 6.)
+		var r1 := 17. - 9. * pow(a1, 6.)
+		a.g(rim, hot, [x - r0, y, x - 1, y, x - 1, y + 3.3, x - r1, y + 3.3], 0)
+		a.g(hot, rim, [x - 1, y, x + r0, y, x + r1, y + 3.3, x - 1, y + 3.3], 0)
+		var dy := 2. * a0
+		a.p("59082062", [x - r0, y, x, y + dy, x + r0, y, x, y + dy + .78])
+		a.box("780d2472", x - r0, y, 2, .88)
 	if not dark:
-		a.glow(V(x, 447), 114, "ff3b0ba8")
-	var rim := "ff3c14" if not dark else "4a1627"
-	var mid := "ffbc39" if not dark else "811e2a"
-	var ink := "551125" if not dark else "220f23"
-	a.g(
-		rim,
-		mid,
-		[
-			x - 10,
-			415,
-			x + 10,
-			415,
-			x + 18,
-			425,
-			x + 20,
-			438,
-			x + 19,
-			463,
-			x + 11,
-			477,
-			x - 11,
-			477,
-			x - 18,
-			464,
-			x - 20,
-			439,
-			x - 18,
-			425
-		],
-		0
-	)
+		a.glow(V(x, 633), 24, "ffbb4d66", 1.76)
+		a.glow(V(x, 634), 47, "f7271959", 1.38)
+		a.glow(V(x, 639), 57, "ff632937", 1.35)
+	for j in 16:
+		var y := 607. + j * 3.25
+		var t := (j - 8.) / 8.
+		var r := 17. - 6. * pow(t, 6.)
+		a.l("840c1b78", [x - r, y, x, y + t * 2.08, x + r, y], .55)
 	if not dark:
-		a.glow(V(x, 444), 31, "fff893", 1.48)
-		a.glow(V(x + 1, 447), 23, "ffdd7b", 1.75)
-	for k in 15:
-		var y := 420 + k * 3.6
-		var r := minf(19., 20. - pow((k - 7) / 3.4, 2.))
-		a.l("7c0c245b", [x - r, y, x, y + 1.36], .73)
-		a.l("7c0c245b", [x, y + 1.36, x + r, y], .73)
-		if not dark:
-			a.l("ffff9e7a", [x - r + 4, y + 1, x + 12, y + 2], .52)
-	a.box(INK, x - 12, 412, 24, 6)
-	a.box(INK, x - 12, 475, 24, 6)
-	a.box("ed562f", x - 10, 412, 16, .8)
-	a.box("ef7830", x - 10, 475, 20, .8)
-	a.box("ad2237", x - 2, 481, 4, 4)
-	a.p("70142d", [x - 2, 485, x + 1, 485, x + 2, 494, x - 6, 493])
-	a.l("fa652a", [x - 1, 486, x - 4, 492], .8)
-	# The same little lantern guild mark, a round bowl and curls of steam.
-	a.p(
-		ink,
-		[
-			x - 12,
-			445,
-			x + 11,
-			445,
-			x + 9,
-			450,
-			x + 4,
-			455,
-			x + 3,
-			458,
-			x - 5,
-			458,
-			x - 5,
-			455,
-			x - 10,
-			451
-		]
-	)
-	a.l(mid, [x - 8, 448, x + 6, 448], .8)
-	for j in 3:
-		var b := x - 8 + j * 6
-		a.p(ink, [b, 443, b - 2, 439, b + 2, 434, b + 1, 430, b + 4, 435, b + 1, 440, b + 2, 443])
+		a.g("bd071266", "be001000", [x - 13, 608, x + 14, 608, x + 17, 620, x - 17, 620])
+		a.g("d2090d00", "8d011682", [x - 17, 646, x + 17, 646, x + 11, 658, x - 11, 658])
+		a.box("ff87577c", x - 10, 618, 1.15, 26)
+	a.box(INK, x - 9, 602, 18, 4)
+	a.box("a43835", x - 8, 603, 12, .7)
+	a.box(INK, x - 9, 658, 18, 5)
+	a.box("460a22", x - 9, 659, 14, 1.)
+	a.box("ff4728" if not dark else "8f322f", x - 8, 658, 16, .8)
+	a.l("d13323", [x, 663, x, 668], 1.8)
+	a.p("ae2021", [x - 1, 668, x + 1, 668, x + .5, 674, x - 3, 673])
 	if dark:
 		a.p(
 			INK,
-			[
-				x - 11,
-				441,
-				x - 4,
-				441,
-				x,
-				436,
-				x + 1,
-				442,
-				x + 8,
-				445,
-				x,
-				450,
-				x - 6,
-				455,
-				x - 5,
-				448
-			]
+			[x - 8, 630, x - 3, 634, x + 2, 623, x + 1, 635, x + 7, 638, x - 4, 642, x - 6, 638]
 		)
+		a.l("b55d38", [x - 7, 637, x - 4, 642, x + 7, 638], .62)
 
 
-func _machine(a: Prop, x: int, i: int) -> void:
+func _machine(a: Prop, i: int) -> void:
 	var bad := _broken.has(i)
 	var strip := "395878" if bad else "deffff"
 	var body := "174782" if i == 0 else "6d9ac0"
 	var frame := "84d9f4" if i == 0 else "b8f5ff"
-	a.g("152143", "080e2a", [x, 468, x + 74, 468, x + 84, 473, x + 84, 648, x + 74, 651, x, 651], 0)
-	a.g(body, "0b1644", [x + 2, 468, x + 77, 468, x + 80, 472, x + 80, 645, x, 645, x, 473])
-	a.box(frame, x + 3, 468, 73, 1)
-	a.box("aceffc8e", x + 1, 471, 1, 109)
-	a.box("406cb1", x + 77, 472, 1, 152)
-	a.box("0c1a44", x + 4, 474, 72, 98)
-	a.g("315073" if bad else "d7ffff", "1f4a76", [x + 6, 476, x + 75, 476, x + 75, 570, x + 6, 570])
+	a.g("152143", "080e2a", [0, 0, 74, 0, 84, 5, 84, 180, 74, 183, 0, 183], 0)
+	a.g(body, "0b1644", [2, 0, 77, 0, 80, 4, 80, 177, 0, 177, 0, 5])
+	a.box(frame, 3, 0, 73, 1)
+	a.box("aceffc8e", 1, 3, 1, 109)
+	a.box("406cb1", 77, 4, 1, 152)
+	a.box("0c1a44", 4, 6, 72, 98)
+	a.g("315073" if bad else "d7ffff", "1f4a76", [6, 8, 75, 8, 75, 102, 6, 102])
 	for j in 3:
-		var y := 483 + j * 30
-		a.box(strip, x + 6, y - 5, 69, 2)
-		a.box("173468", x + 6, y + 14, 69, 3)
-		a.box("061634", x + 6, y + 17, 69, 5)
+		var y := 15 + j * 30
+		a.g("031735a1", "14265300", [6, y - 5, 75, y - 5, 75, y + 7, 6, y + 7])
+		a.box(strip, 6, y - 5, 69, 1.2)
+		a.box("173468", 6, y + 14, 69, 3)
+		a.box("061634", 6, y + 17, 69, 5)
 		if not bad:
-			a.box("66e4f2", x + 6, y + 14, 69, 1)
-			a.box("6cb0e4", x + 6, y + 22, 69, 1)
+			a.box("66e4f2", 6, y + 14, 69, 1)
+			a.box("6cb0e4", 6, y + 22, 69, 1)
 		for k in 8:
-			var b := x + 9 + k * 8
-			var tint: String = DYE[(i + k * 2 + j * k + j) % DYE.size()]
+			var b := 9 + k * 8
+			var tint: String = DYE[(i + k * 2 + j * k + j + int(k >= 3) + int(k >= 6)) % DYE.size()]
 			var can := j == 2 or k == i
 			a.box(tint, b, y + 3 if not can else y + 4, 6, 11 if not can else 10)
 			if not can:
@@ -271,26 +369,34 @@ func _machine(a: Prop, x: int, i: int) -> void:
 			a.box("a9edfa", b, y + 4, .55, 7)
 			a.box("4493ba" if not bad else "22304d", b, y + 18, 6, 3)
 			a.box(strip if not bad or k != 2 else "ff3212", b + 1, y + 18, 3, .8)
-	a.p("baedff31", [x + 6, 477, x + 63, 477, x + 6, 531])
-	a.p("95d8ff26", [x + 6, 539, x + 73, 477, x + 75, 477, x + 75, 486, x + 6, 550])
-	a.box(INK, x + 5, 575, 70, 29)
-	a.box(strip, x + 7, 577, 42, 17)
+	if bad:
+		a.box("080d34a8", 5, 7, 71, 97)
+	a.g("05163293", "0d1b3600", [6, 8, 14, 8, 14, 102, 6, 102], 0)
+	a.p("baedff31", [6, 9, 63, 9, 6, 63])
+	a.p("95d8ff26", [6, 71, 73, 9, 75, 9, 75, 18, 6, 82])
+	a.box(INK, 5, 107, 70, 29)
+	a.box(strip, 7, 109, 42, 17)
 	for j in 4:
-		a.l(body, [x + 10 + j * 5, 591, x + 17 + j * 5, 580], 1.8)
-	a.box("183567", x + 53, 577, 20, 24)
-	a.box("fa4442" if not bad else "3c2353", x + 55, 579, 11, 3)
-	a.dot(INK, x + 61, 589, 4)
-	a.box("ace8f6", x + 58, 587, 6, 1)
-	a.box("5d7fab", x + 55, 596, 9, 3)
-	a.box(INK, x + 7, 613, 62, 20)
-	a.box("366993", x + 9, 615, 58, 16)
-	a.box("0b1234", x + 9, 617, 58, 14)
-	a.box("1e3861", x + 11, 625, 53, 4)
-	a.box("eab3f9", x + 10, 617, 42, .65)
+		a.l(body, [10 + j * 5, 123, 17 + j * 5, 112], 1.8)
+	a.box("183567", 53, 109, 20, 24)
+	a.box("fa4442" if not bad else "3c2353", 55, 111, 11, 3)
+	a.dot(INK, 61, 121, 4)
+	a.box("ace8f6", 58, 119, 6, 1)
+	a.box("5d7fab", 55, 128, 9, 3)
+	a.box(INK, 7, 145, 62, 20)
+	a.box("366993", 9, 147, 58, 16)
+	a.box("0b1234", 9, 149, 58, 14)
+	a.box("1e3861", 11, 157, 53, 4)
+	a.box("eab3f9", 10, 149, 42, .65)
 	for j in 13:
-		a.box(INK, x + 6 + j * 5, 637, 3, 5)
-	a.box(INK, x + 1, 644, 77, 7)
+		a.box(INK, 6 + j * 5, 169, 3, 5)
+	a.box(INK, 1, 176, 77, 7)
 	if not bad:
-		a.glow(V(x + 41, 517), 127, "119fff65", 1.38)
-		a.glow(V(x + 41, 496), 56, "73fcff52", 1.38)
-		a.glow(V(x + 31, 584), 42, "049cff95", .66)
+		a.glow(V(41, 49), 127, "119fff46", 1.38)
+		a.glow(V(41, 28), 56, "73fcff2f", 1.38)
+		a.glow(V(31, 116), 42, "049cff78", .66)
+		a.glow(V(41, 176), 61, "2199ff4a", .26)
+		a.box("4bbcff", 8, 176, 61, .8)
+	else:
+		a.box(INK, 10, 149, 55, 12)
+		a.p("1c3154", [11, 149, 65, 149, 62, 152, 16, 157])

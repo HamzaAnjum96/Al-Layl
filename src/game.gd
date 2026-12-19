@@ -14,6 +14,7 @@ const MAX_WIDTH := 2200.
 const RESULTS_AT := 1.12
 const MATERIALS := {
 	"cabinet": "metal",
+	"needle": "metal",
 	"tank": "water",
 	"gate": "metal",
 	"tyre": "metal",
@@ -40,6 +41,7 @@ const MATERIALS := {
 }
 const FEEDBACK := {
 	"cabinet": "Circuit cut",
+	"needle": "Needle lifted",
 	"tank": "Tank breached",
 	"gate": "Crossing jammed",
 	"tyre": "Tyre hit",
@@ -193,7 +195,7 @@ func _resize_view() -> void:
 
 func _fit_plate() -> void:
 	# Tall displays can reveal the extra roofs and foreground authored for
-	# Tokyo. Keep both ends of its crossing accessible without a pan.
+	# Tokyo. Keep the railway and upper suite visible together.
 	var height := 1600. if contract and contract.motif == "tokyo" else SIZE.y
 	_cover = maxf(1., maxf(view_size.y / height, view_size.x / MAX_WIDTH))
 	var span := SIZE.max(view_size / _cover)
@@ -292,6 +294,8 @@ func reset(briefing := false) -> void:
 	film.set_shader_parameter("optic_scale", 1.20 if contract.motif in ["city","tokyo"] else 1.)
 	if contract.motif == "city":
 		stage.reserve(_rooms_left, profile.last_room)
+	elif contract.motif == "tokyo":
+		stage.previous = profile.last_trip
 	stage.start()
 	if not briefing:
 		_begin_attempt()
@@ -299,7 +303,11 @@ func reset(briefing := false) -> void:
 
 
 func _begin_attempt() -> void:
-	if contract.motif == "city":
+	if contract.motif == "tokyo":
+		profile.last_trip = stage.case.trip.roster
+		if persistent:
+			profile.save(muted, record, impact.reduced)
+	elif contract.motif == "city":
 		profile.last_room = _rooms_left.pop_back()
 		if persistent:
 			profile.save(muted, record, impact.reduced)
@@ -318,6 +326,10 @@ func start() -> void:
 
 func _on_fact(key: String, value: bool) -> void:
 	session.flag(key, value)
+	if value and contract.motif == "tokyo" and key in ["first", "identified"]:
+		highlight = 1.1
+		message = "Contact logged" if key == "first" else "Both identified   ·   Take out all three"
+		message_time = 1.65
 	if value and key == "passed" and contract.skip_to > 0. and not session.outcome:
 		highlight = 1.2
 		if not _seeking:
@@ -396,7 +408,9 @@ func fire(at: Vector2) -> String:
 	session.register(at, kind)
 	var surface: String = MATERIALS.get(kind, kind)
 	if kind == "cabinet":
-		_cue("breaker",at)
+		_cue("breaker", at)
+	elif kind == "needle":
+		_cue("needle", at)
 	elif kind == "tyre" or (kind == "wheel" and contract.motif == "city"):
 		_cue("puncture", at)
 	else:
@@ -431,6 +445,9 @@ func _process(delta: float) -> void:
 	if paused or not session:
 		return
 	# Advance the clock in bounded steps. Render and move the optics only once.
+	if contract.motif == "tokyo":
+		stage.case.aim = aim
+		stage.case.magnification = zoom
 	var frame := minf(delta, .12)
 	impact.advance(frame)
 	var dt := frame
@@ -494,7 +511,7 @@ func _process(delta: float) -> void:
 	if readying:
 		target = Vector2(.53 * sin(time * .36), .35 * cos(time * .45))
 	drift = drift.lerp(target, 1. - exp(-frame * 8.))
-	refresh()
+	refresh(frame)
 
 
 func _move_lens(frame: float) -> void:
@@ -550,7 +567,7 @@ func tap_aim(pixel: Vector2) -> void:
 	_pan_duration = .10 + .12 * smoothstep(0., 700., _pan.length() * zoom)
 
 
-func refresh() -> void:
+func refresh(frame := 0.) -> void:
 	if contract.motif in ["city","tokyo"]:
 		stage.reduced = impact.reduced
 	$World.scale = Vector2.ONE * zoom * _cover
@@ -560,7 +577,11 @@ func refresh() -> void:
 	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	sound.focus(zoom)
 	if contract.motif == "tokyo":
-		sound.neon(stage.levels.y)
+		var visible_area: Rect2 = $World.transform.affine_inverse() * Rect2(Vector2.ZERO, view_size)
+		stage.lens.adjust(film, aim, zoom, frame, visible_area)
+		sound.neon(stage.district.blade)
+		var source := screen(stage.kitchen.turntable.SOURCE)
+		sound.radio(stage.kitchen.turntable.alive, clampf(source.x / view_mid.x - 1., -1., 1.))
 	front.cycle(cycle_age, contract.recovery, zoom, field)
 	front.update_scene(time, drift, shake, zoom)
 	front.raise = smoothstep(0., 1., lead) * (1. - smoothstep(.44, 1.24, finish))

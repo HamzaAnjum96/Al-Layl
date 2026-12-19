@@ -131,10 +131,10 @@ func _menu_action(at: Vector2) -> String:
 
 
 func _play_action(at: Vector2) -> String:
-	if game.contract.motif == "city":
+	if game.contract.motif in ["city", "tokyo"]:
 		if CASE_FILE.grow(6.).has_point(at):
 			return "pause"
-		if game.zoom > 1.8 and DIRECTORY.has_point(at - top_right):
+		if game.contract.motif == "city" and game.zoom > 1.8 and DIRECTORY.has_point(at - top_right):
 			var grid: Vector2 = (at - top_right - DIRECTORY.position) / DIRECTORY.size
 			var cols: int = game.stage.COLUMNS
 			return "suite_%d" % (floori(grid.y * 3) * cols + floori(grid.x * cols))
@@ -234,6 +234,10 @@ func reticle() -> void:
 			draw_line(a, b, Color(.12, .033, .091, .53 * (1 - z)), 5.1, true)
 			draw_line(a, b, Color(line_color, 1. - z), 2.6, true)
 		draw_circle(at, 1.75, Color(1., .91, .71, 1. - z), true, -1, true)
+	if game.contract.motif == "tokyo" and game.stage.case.evidence > 0.:
+		var end := TAU*float(game.stage.case.evidence) - PI*.5
+		draw_arc(at,33.,-PI*.5,end,45,INK,7.,true)
+		draw_arc(at,33.,-PI*.5,end,45,GOLD,3.5,true)
 	_anchor(Vector2.ZERO)
 
 
@@ -571,6 +575,12 @@ func aim_buttons() -> void:
 
 
 func _headline() -> String:
+	if game.contract.motif == "tokyo":
+		var trail = game.stage.case
+		if trail.rush < INF:
+			return "Targets   %d / 3" % trail.kills.size()
+		if trail.trip.gesture > .12 and not trail.known.has(trail.trip.contact):
+			return "Aim at the greeting"
 	return game.session.hint.title if game.session.hint else game.contract.objective
 
 
@@ -610,6 +620,9 @@ func _mission_plate() -> void:
 	if _timer_visible():
 		var deadline := _limit()
 		var remain := maxf(0., deadline - game.session.elapsed)
+		if game.contract.motif == "tokyo" and game.stage.case.rush < INF:
+			deadline = game.stage.case.WINDOW
+			remain = minf(remain, game.stage.case.seconds_left())
 		var tint := Color("ff956a") if remain <= 5. else PALE
 		var at := _timer_position(r)
 		dot("090d29f5", at.x, at.y, 37.)
@@ -638,7 +651,7 @@ func _warning(danger: float) -> void:
 
 func status() -> void:
 	_mission_plate()
-	if game.contract.motif == "city":
+	if game.contract.motif in ["city", "tokyo"]:
 		_surveillance()
 	var danger: float = game.exposure()
 	if danger > .001:
@@ -677,7 +690,7 @@ func status() -> void:
 		if game.contract.motif == "city":
 			guide = "Green lamp    ·    Brass cage    ·    Look for smoke"
 		elif game.contract.motif == "tokyo":
-			guide = "The koi is their signal. Nobody dies."
+			guide = "Hold aim on each greeting   ·   Wait for both gold seals"
 		var alpha := (
 			smoothstep(.55, .92, game.session.elapsed)
 			* (1. - smoothstep(4., 4.6, game.session.elapsed))
@@ -729,6 +742,10 @@ func pause_panel() -> void:
 	if game.contract.motif == "city":
 		_anchor(middle)
 		case_notes(game.stage)
+		_anchor(bottom_center)
+	elif game.contract.motif == "tokyo":
+		_anchor(middle)
+		tokyo_notes(game.stage)
 		_anchor(bottom_center)
 	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
@@ -819,6 +836,10 @@ func _surveillance() -> void:
 	star(GOLD, 3, 3, 4.)
 	_pose()
 	label("Case file", V(160, 156), 28, PALE, FONT)
+	if game.contract.motif == "tokyo":
+		for i in 2:
+			tick_mark(V(274+i*40,146),i<game.stage.case.known.size(),.79)
+		return
 	if game.zoom <= 1.8:
 		return
 	_anchor(top_right)
