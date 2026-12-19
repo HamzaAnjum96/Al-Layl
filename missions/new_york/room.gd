@@ -338,6 +338,8 @@ func _tenant(t: float) -> void:
 		if cycle < 10.4 or cycle > 14.5:
 			action = "open"
 			phase = open
+	# Cover interrupts the gesture, not the transfer of weight onto the chair.
+	var seat := phase if action == "sit" else 0.
 	var fright := _now - _startle
 	if fright >= 0. and _now < _safe_at + RECOVERY:
 		if fright < .38:
@@ -351,7 +353,7 @@ func _tenant(t: float) -> void:
 		)
 	guest.position = Vector2(x, FLOOR_LINE)
 	_heading = side
-	guest.present(t, action, phase, _edge(), side)
+	guest.present(t, action, phase, _edge(), side, seat)
 
 
 # Photo mode pans the frozen World without running present(). Reproject

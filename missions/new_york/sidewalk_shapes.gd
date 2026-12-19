@@ -9,12 +9,18 @@ enum {
 	LEG,
 	SHIN,
 	SHOE,
+	FAR_HEEL,
+	HEEL,
 	FAR_ARM,
 	FAR_CUFF,
 	HEM,
 	SCARF,
 	TORSO,
+	CHIGNON,
 	HEAD,
+	PROFILE,
+	CROWN,
+	BRIM,
 	ARM,
 	CUFF,
 	OBJECT,
@@ -52,6 +58,8 @@ func _init(who: int) -> void:
 				_shin(piece == SHIN)
 			FAR_SHOE, SHOE:
 				_shoe(piece == SHOE)
+			FAR_HEEL, HEEL:
+				_p(NAVY, [-2.3, -2, 1.6, -2, 2.4, .5, 2.4, 2.6, -2.5, 2.6])
 			FAR_ARM, ARM:
 				_sleeve(piece == ARM)
 			FAR_CUFF, CUFF:
@@ -60,8 +68,22 @@ func _init(who: int) -> void:
 				_hem()
 			TORSO:
 				_coat()
+			CHIGNON:
+				if who == LADY:
+					_chignon()
 			HEAD:
+				# A complete skull behind the moving cheek keeps the silhouette
+				# solid when the head faces straight towards the street.
+				_p(NAVY, [-7, -11, 0, -15, 6, -12, 6, -6, 4, 0, 0, 3, -5, 1, -6, -4])
+				_p("15132e", [-7, -10, 3, -13, 1, -9, -2, -6, -1, -2, -5, -1])
+			PROFILE:
 				_profile()
+			CROWN:
+				_crown()
+			BRIM:
+				if who == PORTER:
+					_p("15102c", [-9, -10, 13, -13, 10, -10, 1, -8, -8, -8])
+					_p("e88d42", [4, -12, 13, -13, 10, -12])
 			SCARF:
 				if who == LADY:
 					_ribbon()
@@ -102,7 +124,7 @@ func _p(hue: String, points: Array, low: String = "") -> void:
 	var finish := 0
 	if _slot == OBJECT:
 		finish = 1 + person
-	elif _slot == HEAD:
+	elif _slot >= CHIGNON and _slot <= BRIM:
 		finish = 4
 	elif _slot == SCARF:
 		finish = 5
@@ -349,13 +371,22 @@ func _coat() -> void:
 			_p("ebc085", [6, -34, 10, -31, 5, -25, 8, -31])
 
 
+func _chignon() -> void:
+	_p("44132b", [-15, -4, -9, -14, -6, -9, -6, -2, -14, 1, -19, -1])
+	_p("a9373e", [-16, -3, -13, -9, -8, -11, -14, -4])
+	_p("340d2d", [-16., -3., -19., -5., -18., -9., -15., -10., -11., -7.])
+	_p("cd3a41", [-19., -5., -18., -9., -15., -10., -17., -8.])
+	_p("ac4350", [-12., -5., -10., -10., -4., -13., -8., -9., -9., -4.])
+
+
 func _profile() -> void:
-	# The nose is part of the outer silhouette. No facial marks.
-	var mirror := -1. if person == READER else 1.
-	_p(NAVY, [-7, -10, 0, -15, 6, -12, 7, -7, 9, -4, 7, -3, 6, 1, 1, 1, -1, 5, -5, 2, -5, -2])
-	_p("15132e", [-7, -10, 3, -13, 1, -9, -2, -6, -1, -2, -5, -1])
+	# Only the projecting cheek, nose and chin travel across the face.
+	_p(NAVY, [-2, -11, 6, -12, 7, -7, 9, -4, 7, -3, 6, 1, 1, 1, -1, 4])
 	_p("cc6b52", [6, -12, 7, -7, 9, -4, 7, -3, 8, -4, 6, -7])
 	_p(RIM, [7, -3, 6, 1, 2, 1, 5, .2])
+
+
+func _crown() -> void:
 	match person:
 		LADY:
 			_p(
@@ -388,11 +419,6 @@ func _profile() -> void:
 			_p("6d233d", [-13, -9, -6, -16, 1, -17, 6, -14, -5, -13, -8, -9])
 			_p("941730", [-10, -10, -6, -16, -1, -17, -6, -13, -9, -5])
 			_p("ec5738", [-6, -15, 1, -17, 6, -14, 1, -15])
-			_p("44132b", [-15, -4, -9, -14, -6, -9, -6, -2, -14, 1, -19, -1])
-			_p("a9373e", [-16, -3, -13, -9, -8, -11, -14, -4])
-			_p("340d2d", [-16., -3., -19., -5., -18., -9., -15., -10., -11., -7.])
-			_p("cd3a41", [-19., -5., -18., -9., -15., -10., -17., -8.])
-			_p("ac4350", [-12., -5., -10., -10., -4., -13., -8., -9., -9., -4.])
 			_p("fe895f", [-4., -15., 2., -16., 6., -13., 2., -14.7])
 			_pin("ffdb8a", -1., -3., 1.2)
 			_pin("fff3bd", -1.3, -3.4, .52)
@@ -401,8 +427,6 @@ func _profile() -> void:
 			_p("cd2335", [-10, -16, 6, -18, 7, -13, -8, -10])
 			_p(GOLD, [-9, -16, 6, -18, 6, -17, -9, -15])
 			_p(GOLD, [-8, -11, 7, -14, 7, -13, -8, -10])
-			_p("15102c", [-9, -10, 13, -13, 10, -10, 1, -8, -8, -8])
-			_p("e88d42", [4, -12, 13, -13, 10, -12])
 			_p("7d1331", [-9., -15., -4., -16., -6., -13., -9., -12.])
 			_p("ff8b55", [-1., -16., 5., -17., 6., -15., 3., -16.])
 			_p("ffd074", [-9, -16, 0, -17, -4, -17.75, -10, -16.2])
@@ -422,9 +446,8 @@ func _profile() -> void:
 			_p("647694", [-8., -19., -2., -19., 4., -20., 0., -18., -6., -18.])
 			_p("090e26", [-8., -17., -2., -19., 4., -19., 0., -17.7, -4., -17.])
 			_p("b67b47", [-7., -14., -6., -14., -6., -12., -7., -12.])
-	if mirror < 0.:
-		var flip := Transform2D.FLIP_X
-		vertices[HEAD] = flip * vertices[HEAD]
+	if person == READER:
+		vertices[CROWN] = Transform2D.FLIP_X * vertices[CROWN]
 
 
 func _ribbon() -> void:

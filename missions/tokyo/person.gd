@@ -29,6 +29,7 @@ var _spin := 4.7
 var _holes := PackedVector2Array()
 var _impact := -INF
 var _turn := -INF
+var _previous: Array[Transform2D] = []
 var _facing := 0.
 var _rest := 0.
 var _released := Transform2D.IDENTITY
@@ -81,6 +82,7 @@ func reset() -> void:
 			layer.material.set_shader_parameter("punctures", 0)
 	_impact = -INF
 	_turn = -INF
+	_previous.clear()
 	_facing = 0.
 	_heel_time.fill(-INF)
 	_cycle = Vector2i(-1, -1)
@@ -254,16 +256,142 @@ func _plant(leg: int, cycle: int, ankle: Vector2, pace: float) -> void:
 
 
 func _incline() -> Vector2:
-	# Project each planted foot along the drawn flight. This is a profile
-	# climb. The body keeps its scale at every elevation.
-	if style == Cel.COURIER and _feet.x < 855.:
-		for i in Route.FLIGHT.size():
-			var a: Vector2 = Route.FLIGHT[i] if i < 5 else Route.BRIDGE
-			var b: Vector2 = Route.FLIGHT[i + 1] if i < 5 else Route.FLIGHT[3]
-			if Geometry2D.get_closest_point_to_segment(_feet, a, b).distance_to(_feet) < .1:
-				var slope := (b - a).normalized()
-				return slope * signf(slope.x)
-	return Vector2.RIGHT
+	return Route.incline(_feet) if style == Cel.COURIER else Vector2.RIGHT
+
+
+# Rear view. The stool top, brass rung and floor stay in fixed local
+# coordinates. Only the free knee draws in as weight transfers to the bar.
+func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> void:
+	var office := style == Cel.CLERK
+	var worker := style == Cel.PILOT
+	var phase := _clock * (1.84 + .19 * (style % 3)) + style * 2.6
+	var breath := sin(phase) * (1. - fall)
+	var cover := smoothstep(.02, .91, alarm)
+	var brace := smoothstep(.09, .72, alarm)
+	var bow := lerpf(cover, 1., fall)
+	var startle := sin(PI * smoothstep(0., .46, alarm)) * (1. - fall)
+	var meal := smoothstep(-.45, .7, sin(phase * .69)) * (1. - brace) * (1. - fall)
+	if office:
+		meal *= .25
+	var reach := smoothstep(.04, .96, alarm) * (1. - fall)
+	var lift := sin(PI * reach)
+	for leg in 2:
+		var base := 3 * leg
+		var edge := 1. if leg == 0 else -1.
+		var rung := not office and (leg == 1 if worker else leg == 0)
+		var hip := V(edge * 9., -55.)
+		var knee := V(edge * (20. if office else 21.), -42. if rung else -41.)
+		knee.x -= edge * (1. + 2. * float(not rung)) * bow
+		knee.y -= 1.8 * bow
+		if office and leg == 0:
+			knee.x += 3.
+		var shoe := V(edge * 14., -30.) if rung else V(edge * (21. if office else 24.), -5.)
+		_limb(base, hip, knee, 36., root)
+		_limb(base + 1, knee, shoe, 32., root)
+		var boot := root * Transform2D(0., shoe)
+		boot.x *= edge * (.63 if rung else .81)
+		_bones[base + 2] = boot
+	# Pitch into the counter around the seat, then round the neck further
+	# than the back. Maintain a horizontal hem as the shoulders roll.
+	var slump := 24. * fall
+	var shift := (2. * breath + 3. * meal) * (1. - bow)
+	shift += 1.2 * breath * bow + (-8. if worker else (6. if office else -3.)) * cover + slump
+	var drop := (14. if office else (11. if worker else 16.)) * bow
+	drop += breath * .84 - 3.7 * startle - 5. * recoil + fall * 6.
+	var up := V(shift, drop - 49.) / 49.
+	var roll := (shift * .009 + .057 * sin(phase*.7) * (1.-bow)) - .14 * fall
+	var axis := Transform2D(V(1., roll), -up, V(0., -51.) + 15. * up)
+	_bones[Cel.COAT] = root * axis
+	var tuck := smoothstep(0., .67, alarm)
+	var neck := axis * V(0, -34) + V(-3. * tuck, 3.4 * meal + 10. * tuck + 4. * fall)
+	var nod := .13 * sin(phase * .79) + .16 * meal - .18 * tuck + .46 * fall
+	_bones[Cel.PROFILE] = root * Transform2D(nod, neck)
+	# Far hand carries the chopsticks from the bowl. Wrist leads the
+	# elbow on the way up. This arm plants on the counter on a report.
+	var elbow := V(29. + meal * 3., -67. - 10. * meal).lerp(V(31., -76.), brace)
+	elbow = elbow.lerp(V(39., -79.), fall)
+	var grip := V(19. + 6. * sin(meal * PI), -84. - 16. * meal)
+	if office:
+		elbow = elbow.lerp(V(28., -70.), reach) + V(4., -5.) * lift
+		grip = grip.lerp(axis * V(9., -39.), reach) + V(18., -10.) * lift
+	else:
+		grip = grip.lerp(V(15., -86.), brace)
+	grip = grip.lerp(V(24., -82.), fall)
+	_limb(Cel.BACK_ARM, axis * V(18., -26.), elbow, 30., root)
+	_limb(Cel.BACK_SLEEVE, elbow, grip, 30., root)
+	# Near hand sweeps around the outside of the shoulder before it
+	# shields the nape. On a direct hit it slips down alongside the seat.
+	elbow = V(-27., -68. + 2. * breath).lerp(V(-31., -72. if office else -68.), reach)
+	elbow += V(-4., -6.) * lift
+	if worker:
+		# The cap gets caught by the brim. The elbow stays on the bar.
+		elbow = elbow.lerp(V(-34., -78.), reach)
+		grip = V(-18., -84.).lerp(neck + V(-10., -17.), reach)
+	else:
+		grip = V(-18., -84.).lerp(axis * V(-10., -38.), reach)
+	grip += V(-20., -12.) * lift
+	elbow = elbow.lerp(V(-6., -61.), fall)
+	grip.x -= sin(fall * PI) * 21.
+	grip = grip.lerp(V(-16., -34.), fall)
+	_limb(Cel.ARM, axis * V(-19., -26.), elbow, 30., root)
+	_limb(Cel.SLEEVE, elbow, grip, 30., root)
+	var knuckles := (grip - elbow).angle() + PI * .5
+	_bones[Cel.GLOVE] = root * Transform2D(knuckles, grip)
+	indices = _cel.guarding if reach > .31 or fall > .15 else _cel.indices
+
+
+# Carry the last pose around the planted foot. The gaze leads the ribcage,
+# then the hands and case catch up. Blend joint positions in foot space so
+# crossing the centre line never reduces a silhouette to zero width.
+func _pivot() -> void:
+	var age := _clock - _turn
+	if age >= .24 or _previous.is_empty():
+		return
+	var follow := smoothstep(.025, .24, age)
+	var body := smoothstep(.0, .18, age)
+	var look := smoothstep(.0, .13, age)
+	for i in Cel.COUNT:
+		if i == Cel.PROP and _release < INF:
+			continue
+		var u := body
+		if i == Cel.PROFILE:
+			u = look
+		elif i in [Cel.ARM, Cel.SLEEVE, Cel.GLOVE, Cel.BACK_ARM, Cel.BACK_SLEEVE, Cel.PROP]:
+			u = follow
+		var a := _previous[i]
+		var b := _bones[i]
+		b.origin -= _feet
+		# A mirror exchanges the two sides of a cel. Turn through its
+		# short axis, switching painted sides at the narrowest point.
+		var reflected := a.determinant() * b.determinant() < 0.
+		if reflected:
+			b.x *= -1.
+		var tx := a.interpolate_with(b, u)
+		tx.origin += _feet
+		if reflected:
+			if u > .5:
+				tx.x *= -1.
+			if i in [Cel.BACK_BOOT, Cel.BOOT, Cel.PROP]:
+				tx.x *= 1. - .42 * sin(PI * u)
+		_bones[i] = tx
+	# Reconnect the ends after interpolation, including where the
+	# shoulder and wrist turn at different rates.
+	for slot in [Cel.BACK_LEG, Cel.LEG, Cel.BACK_CALF, Cel.CALF, Cel.ARM, Cel.BACK_ARM, Cel.SLEEVE]:
+		var end: int = Cel.GLOVE if slot == Cel.SLEEVE else slot + 1
+		var length := 36. if slot in [Cel.BACK_LEG, Cel.LEG] else (32. if slot < Cel.BACK_ARM else 30.)
+		var bone := _bones[slot]
+		var span := _bones[end].origin - bone.origin
+		if span.length_squared() > 1.:
+			var side := signf(bone.determinant())
+			bone.y = span / length
+			bone.x = span.orthogonal().normalized() * side * _size
+			_bones[slot] = bone
+	if style == Cel.COURIER:
+		if _release == INF:
+			var satchel := _bones[Cel.PROP]
+			satchel.origin = _bones[Cel.GLOVE].origin + satchel.y * 22.
+			_bones[Cel.PROP] = satchel
+		case_at = _bones[Cel.PROP].origin
 
 
 func pose(
@@ -276,6 +404,10 @@ func pose(
 	struck: float,
 	light: Color
 ) -> void:
+	if _facing != face and _facing != 0.:
+		_previous = _bones.duplicate()
+		for slot in Cel.COUNT:
+			_previous[slot].origin -= _feet
 	_clock = t
 	_feet = at
 	_speed = step_rate
@@ -292,11 +424,15 @@ func pose(
 		_facing = face
 	var duck := clampf(-gesture, 0., 1.) * (1. - fall)
 	_gesture = maxf(0., gesture) * (1. - fall)
-	var seated := _seated()
 	var courier := style == Cel.COURIER
 	var root := Transform2D(V(face, 0), Vector2.DOWN, at).scaled_local(Vector2.ONE * _size)
+	if _seated():
+		_counter(root, clampf(-gesture, 0., 1.), fall, recoil)
+		_mesh()
+		return
 	var pace := smoothstep(0., 38., step_rate) * (1. - fall)
 	var run := smoothstep(132., 225., step_rate) * pace
+	var plant := smoothstep(0., 19., step_rate) * (1. - fall)
 	var incline := _incline()
 	incline.y *= face
 	var step_length := 104. + 3. * (style % 3)
@@ -315,38 +451,32 @@ func pose(
 	# by one or two pixels while the shoulder on the other side comes forward.
 	var hip := V(breath * .73 - 4. * recoil - .64 * gait * pace,
 		-74. + bob + breath * .48 + run * 4. + duck * 33.)
-	if seated:
-		hip = V(0, -53.)
+	if style == Cel.CHEF:
+		# Follow the hands below the service lip. The cook is masked by
+		# the actual bar, independent of the seated customers.
+		hip.y += 45. * smoothstep(.12, 1., duck)
 	hip = hip.lerp(V(8, -12), knees)
 	var stance := .54 - .13 * run
 	for leg in 2:
 		var base := 3 * leg
 		var edge := 1. if leg == 0 else -1.
-		var joint := hip + V(edge * (10. if seated else 3.), 0)
+		var joint := hip + V(edge * 3., 0)
 		var phase := fposmod(step + .5 * leg, 1.)
 		var swing := maxf(phase - stance, 0.) / (1. - stance)
-		var kick := sin(PI * swing) * pace
+		var kick := sin(PI * swing) * plant
 		var toe := kick * (.35 + .46 * cos(PI * swing))
-		toe -= .10 * pace * (1. - smoothstep(.0, .085, phase))
+		toe -= .10 * pace * (1. - smoothstep(.0, .085, minf(phase, 1. - phase)))
 		var lift := kick * (10. + 17. * run + absf(incline.y) * 13.) * (1. + .34 * cos(PI * swing))
 		var reach := step_length * (.5 * stance - phase + smoothstep(0., 1., swing))
 		var spread := 6. if style == Cel.HOSTESS else (8. if style in [Cel.SINGER, Cel.LADY] else 11.)
 		var shoe := V(edge * spread, -5.)
-		shoe = shoe.lerp(incline * reach + V(0, -5. - lift), pace)
-		if seated:
-			var foot_swing := smoothstep(.4, 1., sin(phi * .62)) if leg else 0.
-			# Knees straddle the seat. One heel rests on the stool rung.
-			shoe = V(16., -28.) if leg == 0 else V(-22. - 2. * foot_swing, -6. - 3. * foot_swing)
+		shoe = shoe.lerp(incline * reach + V(0, -5. - lift), plant)
 		shoe = shoe.lerp(V(-38. + edge * 9., -6. - 3. * leg), knees)
 		var knee := _bend(joint, shoe, 1., 34.3 + 1.25 * pace)
-		if seated:
-			knee = V(edge * 23., -44.)
 		knee = knee.lerp(V(-10. + edge * 4., -7. - leg * 3.), rest)
 		_limb(base, joint, knee, 36., root)
 		_limb(base + 1, knee, shoe, 32., root)
 		var boot := root * Transform2D(toe + rest * .06, shoe)
-		if seated:
-			boot.x *= edge * .8
 		_bones[base + 2] = boot
 		_plant(leg, floori(step + .5 * leg), boot.origin, (.6 + run * .4) * pace)
 	var lean := .031 + .018 * breath + .29 * run - .19 * recoil + .46 * duck - .17 * incline.y
@@ -357,12 +487,8 @@ func pose(
 		# His weight goes over the front foot before his hand opens.
 		lean += .207 * smoothstep(.0, .79, _gesture) + .044 * pace
 		lean += .023 * sin(step * TAU - .52) * pace
-	if seated:
-		lean = .03 * breath + .42 * duck
 	lean = lerpf(lean, 1.46, rest)
 	var axis := Transform2D(lean, hip + V(0, -13).rotated(lean))
-	if seated:
-		axis.y *= 1. - .32 * duck
 	_bones[Cel.COAT] = root * axis
 	_bones[Cel.TAILS] = _bones[Cel.COAT] * Transform2D(-lean * .6 + .05 * gait * pace, Vector2.ZERO)
 	_bones[Cel.TAILS].y *= (1. - .48 * duck) * (1. - .6 * rest)
@@ -371,7 +497,7 @@ func pose(
 	if courier:
 		nod += _gesture * (.034 + .051 * sin(phi * 1.62))
 		nod += .121 * sin(_gesture * PI) - .06 * pace
-	elif seated or style == Cel.CHEF:
+	elif style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
 	var cloth := root * axis * Transform2D(-.22 * run, V(-6, -33))
@@ -396,6 +522,7 @@ func pose(
 		_covered = (1. if style == Cel.LADY else .42) * (1. - smoothstep(.0, .18, t - _release))
 		for layer in [self, mirror]:
 			layer.material.set_shader_parameter("covered", _covered)
+	_pivot()
 	_mesh()
 
 
@@ -414,7 +541,7 @@ func _arms(
 		var near := arm == 1
 		var base := Cel.ARM if near else Cel.BACK_ARM
 		var edge := -1. if near else 1.
-		var shoulder := edge * (19. if _seated() else 8.)
+		var shoulder := edge * 8.
 		shoulder -= edge * 2.4 * gait * pace
 		var joint := axis * V(shoulder, -26 + .95 * edge * gait * pace)
 		var swing := -edge * gait
@@ -435,9 +562,6 @@ func _arms(
 			grip += V(3., -4.) * pace
 			grip = grip.lerp(V(58., -110. + 2. * sin(_clock * 2.7)), reach)
 			grip += V(7., 1.) * sin(PI * reach)
-		elif _seated():
-			var lift := smoothstep(.0, .85, sin(_clock * 2.07 + style)) if near else 0.
-			grip = V(20. * edge - 4., -82. - 24. * lift)
 		elif style == Cel.CHEF:
 			grip = V(
 				28. + edge * 8. + 7. * sin(_clock * 3. + arm),
@@ -445,7 +569,9 @@ func _arms(
 			)
 		elif style >= Cel.BUYER and style <= Cel.FAN:
 			grip = grip.lerp(_greeting(near), 1. - pace)
-		var guard := V(20. + edge * 12., -70.) if _seated() else V(23. + 13. * arm, -64.)
+		var guard := V(23. + 13. * arm, -64.)
+		if style == Cel.CHEF:
+			guard = V(15. + 7. * arm, -27.)
 		grip = grip.lerp(guard, duck)
 		grip = grip.lerp(V(41. + 17. * arm, -6. - 3. * arm), knees)
 		var elbow := _bend(joint, grip, -1., 28.9)
@@ -455,8 +581,6 @@ func _arms(
 			elbow = elbow.lerp(V(6., -87.), smoothstep(.08, .94, _gesture))
 		elif style == Cel.COURIER and bind:
 			elbow = elbow.lerp(V(35., -101.), smoothstep(.26, 1., _gesture))
-		if _seated():
-			elbow = V(edge * 29., -65. + 2. * sin(_clock * 2.5 + style))
 		elbow = elbow.lerp(V(16. + 10. * arm, -7. - 4. * arm), rest)
 		_limb(base, joint, elbow, 30., root)
 		_limb(base + 1, elbow, grip, 30., root)

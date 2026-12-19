@@ -28,6 +28,7 @@ var paint := PackedColorArray()
 var finish := PackedVector2Array()
 var first_prop := 0
 var last_prop := 0
+var guarding := PackedInt32Array()
 var id: int
 var _slot: int
 var _coat: String
@@ -41,11 +42,17 @@ func _init(who: int) -> void:
 		source[n] = PackedVector2Array()
 	_coat = JACKETS[id]
 	_dark = SHADES[id]
+	var far_start := 0
 	var coat_start := 0
+	var head_start := 0
 	var arm_start := 0
+	var sleeve_start := 0
 	for i in COUNT:
+		if i == BACK_ARM: far_start = indices.size()
 		if i == COAT: coat_start = indices.size()
+		if i == PROFILE: head_start = indices.size()
 		if i == ARM: arm_start = indices.size()
+		if i == SLEEVE: sleeve_start = indices.size()
 		_slot = i
 		match i:
 			BACK_LEG, LEG: _thigh(i == LEG)
@@ -69,10 +76,18 @@ func _init(who: int) -> void:
 				last_prop = indices.size()
 			GLOVE: _hand()
 	if id in [GUEST, CLERK, PILOT]:
-		# We see the diners from behind. The shoulders must occlude
-		# a hand bringing chopsticks up from the bowl.
-		var back := indices.slice(coat_start, arm_start)
-		indices = indices.slice(0, coat_start) + indices.slice(arm_start) + back
+		# The crown sinks behind the collar as the spine rounds. Only the
+		# shielding forearm passes in front, once clear of the silhouette.
+		var legs := indices.slice(0, coat_start)
+		var back := indices.slice(coat_start, head_start)
+		var head := indices.slice(head_start, arm_start)
+		var shoulder := indices.slice(arm_start, sleeve_start)
+		var forearm := indices.slice(sleeve_start)
+		guarding = legs + head + back + shoulder + forearm
+		if id == CLERK:
+			# Both palms cover the ears. The far arm also comes around.
+			guarding = indices.slice(0, far_start) + head + back + indices.slice(far_start, coat_start) + shoulder + forearm
+		indices = legs + forearm + head + back + shoulder
 
 
 func _p(hue: String, points: Array, shade: String = "") -> void:
@@ -127,6 +142,11 @@ func _cut(hue: String, vertices: Array, radius: float, shade: String = "") -> vo
 
 
 func _thigh(front: bool) -> void:
+	if id in [GUEST, CLERK, PILOT]:
+		_cut("24213e", [-9,-9, 8,-8, 9,17, 6,40, 3,45, -5,44, -9,15], 4., BLACK)
+		_p("3c3855", [-7,9, -3,18, -6,36, -8,20])
+		_p("11112b", [8,12, 7,29, 2,37])
+		return
 	var elegant := id in [LADY, STUDENT, HOSTESS, SINGER]
 	var w := 4.4 if elegant else 5.5
 	_cut("272948" if front else INK, [-7,-2, 7,-3, 6,14, w,30, w+.5,35,
@@ -139,6 +159,12 @@ func _thigh(front: bool) -> void:
 
 
 func _shin(front: bool) -> void:
+	if id in [GUEST, CLERK, PILOT]:
+		_cut("19182f", [-6,-3, -1,-6, 5,-4, 6,5, 4,18, 5,27, 6,31, -5,32,
+			-6,29, -5,26, -6,11], 2.5, BLACK)
+		_p("2e2946", [-5,1, -2,7, -4,25, -6,28, -5,23])
+		_p("30213d", [4,21, 5,25, -4,29])
+		return
 	if id in [LADY, STUDENT, HOSTESS, SINGER]:
 		_cut("281631" if front else INK, [-4,-2, 4,-2, 4.2,4, 2,27, 2.3,33, -2.8,34,
 			-3,28, -5.4,12], 2.5, BLACK)
@@ -174,7 +200,14 @@ func _arm(front: bool) -> void:
 		_p("f88996", [-5,4, -5,-3, 1,-5, -3,-2])
 		_p("9c4359", [3,3, 4,20, 2,14])
 		return
-	var key := "faf0c8" if id == LADY else ("f5cb84" if id == GUEST else "a6d3df")
+	if id in [GUEST, CLERK, PILOT]:
+		_cut(_coat, [-6,-2, -1,-6, 5,-4, 6,5, 5,17, 6,26, 5,32, -4,33, -6,29, -5,23, -7,16], 3., _dark)
+		_p(_dark, [-6,1, 1,10, -4,23, -7,16])
+		_p(_coat, [-5,23, 5,19, -4,26])
+		_p("f7a965", [-6,-2, -2,-6, 4,-4, -2,-4, -6,1])
+		_p("87505a", [5,-3, 6,4, 5,15, 4,2])
+		return
+	var key := "faf0c8" if id == LADY else "a6d3df"
 	_cut(_coat if front else _dark, [-6,-3, 0,-5, 5,-3, 6,2, 5,25, 6,30, -1,33,
 		-5,32, -6,21], 2.4, "d59388" if front and id == LADY else _dark)
 	_p(_dark if front else BLACK, [-5,-1, -2,6, 1,26, -4,24, -5,26])
@@ -211,6 +244,13 @@ func _sleeve(front: bool) -> void:
 	_p(BLACK, [-2.7,27, 2.7,27, 2.4,31, -2.6,31])
 	if front:
 		return
+	if id == CLERK:
+		_cut(BLACK, [-3,29, 3,29, 4,37, 2,41, 1,37, 0,42, -2,41, -4,37], 1.)
+		_p("cb7958", [3,29, 4,36, 2,41, 3,36])
+		return
+	if id in [GUEST, PILOT]:
+		_line("cf7940", Vector2(-9,29), Vector2(16,42),1.1)
+		_line("ffdf98", Vector2(-8,26), Vector2(16,41),1.1)
 	if singer:
 		_cut("130c23", [-3,29, 1,28, 4,32, 6,37, 5,38, 3,36, 3,40, -2,41, -4,36], .7)
 		_p("111128", [-9,24, -8,23, 8,43, 5,45])
@@ -233,9 +273,12 @@ func _sleeve(front: bool) -> void:
 
 
 func _hand() -> void:
-	if id in [GUEST,CLERK,PILOT]:
-		_line("d6a774",Vector2(-8,1),Vector2(16,-4),1.1)
-		_line("ffdc93",Vector2(-9,4),Vector2(16,-2),1.1)
+	if id in [GUEST, CLERK, PILOT]:
+		_cut(BLACK, [-3,1, -4,-4, -3,-11, -2,-11, -2,-7, 0,-13, 1,-13, 1,-8,
+			3,-11, 4,-10, 3,-6, 5,-8, 5,-6, 3,-1, 2,1], .6)
+		_p("ec9865", [-4,-4, -3,-11, -2,-11, -3,-5, -3,0])
+		_p("c87559", [0,-13, 1,-13, 1,-10, -2,-5])
+		return
 	if id in [BUYER, HOSTESS, SINGER, TRADER, WORKER, FAN]:
 		# A two-finger grip. During the greeting the brass seal sits in the gap.
 		_cut(BLACK, [-2.6,2, -3.6,-2, -5,-4, -5.2,-7.4, -4,-7.2, -2,-5,
@@ -369,29 +412,47 @@ func _ribbon() -> void:
 					indices.append_array(PackedInt32Array([k,k+1,k+1+row, k,k+1+row,k+row]))
 
 
+func _seated_back() -> void:
+	# The seat of the trousers is continuous across the stool. Coat
+	# vents overlap the top of the thighs, even in the deepest bow.
+	_cut("1d1e39", [-19,2, 18,1, 21,11, 16,17, -13,17, -20,13], 4., BLACK)
+	_p("383152", [-18,9, -5,12, -12,14, -19,13])
+	_cut(_coat, [-24,-23, -21,-30, -8,-35, 8,-35, 20,-31, 24,-26, 21,-12,
+		18,-1, 21,11, 8,14, 2,13, 0,7, -1,14, -12,14, -21,12, -18,-2], 3.6, _dark)
+	_p(_dark, [24,-26, 21,-12, 18,-1, 20,10, 11,11, 15,8, 8,6, 16,4, 13,-1, 15,-18])
+	_p(_dark, [-23,-25, -13,-17, -15,-6, -10,2, -16,6, -11,11, -21,12, -18,-2])
+	_p("eb9459", [-23,-27, -19,-31, -7,-35, 7,-35, 21,-31, 23,-27, 18,-30,
+		6,-33, -7,-33, -17,-29], _coat)
+	_p("a86350", [24,-26, 20,-10, 21,-24, 16,-29])
+	_p(_dark, [-15,-9, 7,-2, -3,-3])
+	_p(_coat, [-15,6, 10,7, 1,9], _dark)
+	if id == CLERK:
+		_p("161329", [-14,-30, 13,-31, 0,-22])
+		_p("ffe7ba", [-11,-33, -9,-38, 9,-38, 12,-33, 3,-31, -5,-31], "ca7d56")
+		_p(_coat, [-14,-30, -10,-35, 11,-34, 15,-30, 1,-28], _dark)
+		_p("606081", [-15,-29, -3,-30, 12,-29, 3,-28])
+		_line("21162b", Vector2(0,-28), Vector2(0,7),.75)
+	elif id == PILOT:
+		_p(_dark, [-12,-32, -11,-39, 10,-38, 12,-33, 1,-28])
+		_p("e99554", [-12,-39, 9,-38, 7,-37, -11,-37])
+		_p("673039", [-16,-23, 17,-23, 8,-19, -6,-19])
+		_p("db8851", [-16,-24, 17,-24, 16,-23, -16,-23])
+		_p("301b32", [-19,8, -2,10, 20,8, 18,13, -12,14, -20,12])
+		_p("482037", [-6,-16, 0,-19, 6,-16, 4,-10, 0,-7, -4,-10])
+		_p("edaa6a", [-3,-15, 0,-17, 3,-15, 0,-12])
+	else:
+		_p("4e1a32", [-15,-30, 10,-35, 16,-28, 5,-23, -13,-17])
+		_cut("dc4e35", [-13,-33, -9,-39, 3,-38, 11,-39, 14,-32, 0,-26, -12,-28], 2., "6d1731")
+		_p("ffae59", [-11,-38, 0,-37, 10,-39, 3,-35, -5,-35])
+		_p("df482e", [15,-36, 14,-29, -11,-24, -14,-30, -5,-28], "851835")
+		_p("b52832", [-13,-29, -5,-27, -7,-9, -14,-12], "5f1733")
+		_p("f56c44", [-13,-28, -11,-25, -14,-12])
+
+
 func _jacket() -> void:
 	# Neck at -34, pelvis at +14.
-	if id in [GUEST,CLERK,PILOT]:
-		_cut(_coat, [-27,-26, -8,-34, 9,-34, 26,-26, 22,-15, 20,10, 8,13,
-			-15,14, -21,11, -20,-7], 2.2, _dark)
-		_p(_dark, [-26,-26, -14,-23, -9,-17, -13,-5, -16,9, -9,13, -21,11, -20,-9])
-		_p(_dark, [26,-26, 9,-21, 18,-18, 14,-5, 6,4, 16,-2, 16,9, 8,12, 19,10])
-		_p("fa885b", [-27,-26, -8,-34, 8,-34, 20,-29, 5,-31, -7,-31, -25,-24])
-		_p("752531", [-14,-29, -8,-37, 8,-37, 14,-29, 1,-23], _dark)
-		_p("f3a179", [-15,-27, 0,-22, 9,-26, 0,-20], _coat)
-		_p("cb744f", [0,-22, 16,-27, 9,-22, 5,-18], _coat)
-		_p(_dark, [-14,-10, 8,-1, -10,-5])
-		_p("3c1327", [-14,3, 6,9, -11,8])
-		_p(_dark, [11,-6, 2,4, 14,-2])
-		_p("bc6160", [-24,-26, -19,-28, -17,-27, -9,-19])
-		_p("57203b", [-14,10, 1,11, 14,10, -4,12])
-		_p("b45a4e", [20,-28, 26,-26, 22,-16, 23,-24])
-		if id == PILOT:
-			_line("c77850", Vector2(-15,-15), Vector2(14,-15), .76)
-			_p("452339", [-4,-17, 0,-19, 4,-17, 0,-13])
-		elif id == GUEST:
-			_p("df7851", [-12,-34, -5,-29, 13,-34, 9,-30, -6,-26])
-			_p("6b213e", [-13,-28, -7,-29, -12,-12, -14,-15])
+	if id in [GUEST, CLERK, PILOT]:
+		_seated_back()
 	elif id == HOSTESS:
 		_cut(_coat, [-15,-28, -5,-35, 6,-34, 15,-28, 17,-21, 11,-3, 13,5,
 			-13,7, -12,-8], 2., _dark)
@@ -497,15 +558,17 @@ func _jacket() -> void:
 
 
 func _head() -> void:
+	if id in [GUEST, CLERK, PILOT]:
+		_cut("31162b", [-6,6, -7,-14, 7,-14, 6,6], 2., BLACK)
+		_seated_head()
+		return
 	# One continuous blank profile, with small pool lights along the edge.
 	_cut("120c20", [-5,1, -3,-12, 4,-11, 5,0, 3,4], 1.5, BLACK)
 	_cut("060719", [-8,-12, -7,-18, -2,-22, 5,-21, 9,-17, 9,-12, 11,-9,
 		9,-8, 8,-5, 7,-4, 2,-5, -5,-7], .9)
 	_p("bd756b", [9,-14, 9,-12, 11,-9, 9,-8, 8,-5, 7,-4, 8,-8, 10,-9, 8.5,-12])
 	_p("613855", [5,-4.4, 8,-5, 7,-4, 5,-4])
-	if id in [GUEST, CLERK, PILOT]:
-		_seated_head()
-	elif id in [LADY, STUDENT, SINGER, HOSTESS]:
+	if id in [LADY, STUDENT, SINGER, HOSTESS]:
 		_coiffure()
 	else:
 		_hair()

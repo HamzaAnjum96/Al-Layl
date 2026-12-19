@@ -26,6 +26,8 @@ Try a run in which the first associate waits upstairs while the courier meets th
 
 [The cast](missions/tokyo/person.gd) has fifteen articulated adults. The courier walks the same side elevation as the stair flights without changing size. People can cross a boundary behind a jamb or walk offscreen. The same transformed triangles and clipping planes govern drawing and picking. Clear umbrella fabric lets a visible person take the hit first. The solid red canopy, the case and the hidden space under the counter have their own coverage.
 
+The three diners have a dedicated rear view. Their hips stay on the seats and their soles rest on the floor or the brass rungs. The first report sets one clock for the counter. Each diner takes cover on a different beat. The near forearm changes drawing order as it clears the shoulder. A second shot leaves the cover motion running. Keep the seat, rung and service lip aligned with [the counter](missions/tokyo/yatai.gd) when changing the furniture.
+
 ## Light and sound
 
 - The [rooms](missions/tokyo/inn.gd) separate interior depth, actors, glass, rails and the lit eaves. Warm shoji, crimson karaoke and cyan washers provide the three visual addresses. A lamp can go out independently of its glass.
@@ -81,7 +83,7 @@ godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
-The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, lamp circuits, the lantern landing, pane breakage and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
+The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, lamp circuits, the lantern landing, pane breakage, cover and refire at the counter, case grip through a turn and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
 
 ## Wet street and light checks
 

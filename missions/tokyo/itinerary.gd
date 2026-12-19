@@ -27,6 +27,7 @@ var pair := PackedInt32Array()
 var waypoints := PackedVector2Array()
 var times := PackedFloat64Array()
 var travel := PackedFloat64Array()
+var _pace := PackedFloat64Array()
 var meetings: Array[Vector2] = []
 var contact := 0
 var gesture := 0.
@@ -41,6 +42,21 @@ var _leg := 0
 
 static func floor_of(id: int) -> int:
 	return (id - 1) >> 1
+
+
+# A planted foot straddling a landing is partly on flat stone. Ease its
+# angle over the last half-step, including both ends of the bridge ramp.
+static func incline(at: Vector2) -> Vector2:
+	if at.x >= FLIGHT[0].x or at.x <= BRIDGE.x:
+		return Vector2.RIGHT
+	for i in FLIGHT.size():
+		var a: Vector2 = FLIGHT[i] if i < 5 else BRIDGE
+		var b: Vector2 = FLIGHT[i + 1] if i < 5 else FLIGHT[3]
+		if Geometry2D.get_closest_point_to_segment(at, a, b).distance_squared_to(at) < .01:
+			var span := minf(at.distance_to(a), at.distance_to(b))
+			var slope := (b - a).normalized() * signf(b.x - a.x)
+			return Vector2.RIGHT.lerp(slope, smoothstep(0., 18., span)).normalized()
+	return Vector2.RIGHT
 
 
 func plan(previous: Vector3i) -> void:
@@ -91,6 +107,15 @@ func plan(previous: Vector3i) -> void:
 		_append(waypoints[-1], travel[-1])
 		_walk(FLIGHT[_landing], 128.)
 		visit += 1
+	# A change of grade on the bridge or at a room threshold should
+	# carry momentum. Only a switchback or an actual visit needs a stop.
+	_pace.resize(waypoints.size())
+	_pace.fill(0.)
+	for i in range(1, waypoints.size() - 1):
+		var approach := waypoints[i] - waypoints[i - 1]
+		var departure := waypoints[i + 1] - waypoints[i]
+		if approach.x * departure.x > 0.:
+			_pace[i] = lerpf(53., 98., approach.normalized().dot(departure.normalized()))
 	advance(0.)
 
 
@@ -110,20 +135,34 @@ func _walk(to: Vector2, pace := 118.) -> void:
 	_append(to, travel[-1] + length)
 
 
+# Area under smoothstep on [0,1]. Distance and pace stay in lockstep
+# regardless of frame rate, even if a tick straddles a change of grade.
+static func _arc(u: float) -> float:
+	return u * u * u * (1. - .5 * u)
+
+
+func next_mark() -> Vector2:
+	return waypoints[_leg + 1]
+
+
 func advance(t: float) -> void:
 	while _leg + 2 < times.size() and times[_leg + 1] <= t:
 		_leg += 1
 	var duration := times[_leg + 1] - times[_leg]
 	var age := clampf(t - times[_leg], 0., duration)
-	# Short braking arcs at the turns. Derive the foot phase from actual
-	# distance so a pause or a different frame rate cannot drift the stride.
-	var ramp := .12
-	var a := minf(age, ramp)
-	var brake := maxf(0., age - duration + ramp)
-	var u := ((a * a - brake * brake) * .5 / ramp + age - a) / (duration - ramp)
-	feet = waypoints[_leg].lerp(waypoints[_leg + 1], u)
-	stride = lerpf(travel[_leg], travel[_leg + 1], u)
-	speed = (travel[_leg + 1] - travel[_leg]) / (duration - ramp) * (a - brake) / ramp
+	var length := travel[_leg + 1] - travel[_leg]
+	var enter := _pace[_leg]
+	var leave := _pace[_leg + 1]
+	# Solve for cruise speed rather than shifting the greeting times.
+	var ramp := minf(.27, duration * .32)
+	var cruise := (length - .5 * ramp * (enter + leave)) / (duration - ramp)
+	var a := minf(age / ramp, 1.)
+	var b := maxf(0., 1. - (duration - age) / ramp)
+	var distance := enter * minf(age, ramp) + cruise * maxf(0., age - ramp)
+	distance += ramp * ((cruise - enter) * _arc(a) + (leave - cruise) * _arc(b))
+	speed = lerpf(enter, cruise, smoothstep(0., 1., a)) + (leave - cruise) * smoothstep(0., 1., b)
+	feet = waypoints[_leg].lerp(waypoints[_leg + 1], distance / length) if length > 0. else waypoints[_leg]
+	stride = travel[_leg] + distance
 	var dx := waypoints[_leg + 1].x - waypoints[_leg].x
 	facing = signf(dx) if dx != 0. else 1.
 	contact = 0

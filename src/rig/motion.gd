@@ -28,6 +28,7 @@ var palms := PackedFloat32Array([0.,0.])
 var soles := PackedVector2Array([Vector2.ZERO,Vector2.ZERO])
 var rolls := PackedFloat32Array([0.,0.])
 var fold := 0.
+var kneel := 0.
 var tuck := 0.
 var dropped := 0.
 
@@ -41,6 +42,7 @@ func blend_from(last:RefCounted, weight:float) -> void:
 	gust = lerpf(last.gust,gust,weight)
 	spread = lerpf(last.spread,spread,weight)
 	fold = lerpf(last.fold,fold,weight)
+	kneel = lerpf(last.kneel,kneel,weight)
 	tuck = lerpf(last.tuck,tuck,weight)
 	dropped = lerpf(last.dropped,dropped,weight)
 	if weight < .44:
@@ -79,6 +81,7 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 	hand_shape = RELAX
 	rear_shape = RELAX
 	fold = 0.
+	kneel = 0.
 	tuck = 0.
 	dropped = 0.
 	if action in ["idle","look","wait","offer","receive"]:
@@ -146,47 +149,38 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			palms[1] = -.1+.16*u
 			hand_shape = PINCH
 		"startle":
+			# The chin recoils first. Sink on the planted leg and catch
+			# the weight on a short back step, then gather to push off.
+			var recoil := smoothstep(0.,.57,p)
+			var plant := smoothstep(.07,.84,p)
 			var flinch := sin(PI*u)
-			hip += Vector2(-6,7)*u+Vector2(-1.,3.)*flinch
-			lean -= .208*u+.08*flinch
-			nod += .31*u+.16*flinch
+			hip += Vector2(-8,9)*plant+Vector2(-2.,3.)*flinch
+			lean -= .20*recoil-.13*u
+			nod += .43*recoil-.23*u+.034*air
 			trim += .11*u-.054*flinch
-			soles[0].x -= 13.*u
-			hands[0] = hands[0].lerp(Vector2(-58,-96),u)
-			hands[1] = hands[1].lerp(Vector2(49,-165),u)
+			soles[0] += Vector2(-16.*plant,-6.*sin(PI*plant))
+			hands[0] = hands[0].lerp(Vector2(-56,-91),u)
+			hands[1] = hands[1].lerp(Vector2(47,-157),u)
+			hands[1] += Vector2(12.,-5.)*flinch
 			palms[0] = lerpf(.15,1.4,u)
 			palms[1] = lerpf(1.24,-.73,u)
 			hand_shape = OPEN
 			rear_shape = OPEN
 		"duck":
-			hip = hip.lerp(Vector2(-20,-47),u)
-			lean = lerpf(lean,.98,u)
-			nod = lerpf(nod,1.25,u)
-			soles[0].x -= 30.*u
-			soles[1].x += 8.*u
-			hands[0] = hands[0].lerp(Vector2(-12,-9),u)
-			hands[1] = hands[1].lerp(Vector2(50,-105),u)
-			palms[1] = lerpf(1.24,-1.85,u)
-			trim -= .34*u
-			skirt = Vector2(1.-.32*u,1.-.55*u)
-			fold = u
-			hand_shape = OPEN
+			_cover(p,air,sin(breath-.43))
 		"retrieve":
-			# Brace on the rear palm, reach down, grip, then stand back up.
+			# Keep the back knee loaded until the fingers find the letter.
+			# Sweep the covering hand past the face before reaching down.
 			var reach := smoothstep(0.,.50,p)
 			var lift := smoothstep(.525,1.,p)
 			var low := 1.-lift
-			hip = hip.lerp(Vector2(-20.+reach*5.,-47.),low)
-			lean = lerpf(.98+.14*reach,.21,lift)
-			nod = lerpf(1.25+.13*reach,.32,lift)
-			soles[0].x -= 30.*low
-			soles[1].x += 8.*low
-			hands[0] = hands[0].lerp(Vector2(-12,-9),low)
-			hands[1] = Vector2(50,-105).lerp(Vector2(30,-10),reach).lerp(Vector2(60,-106),lift)
-			palms[1] = lerpf(-1.85,1.04,reach)-1.14*lift
-			trim -= .34*low
-			skirt = Vector2(1.-.32*low,1.-.55*low)
-			fold = low
+			_cover(low,air,sin(breath-.43))
+			hip.x += 5.*reach*low
+			lean += .14*reach*low+.19*lift
+			nod += .13*reach*low+.32*lift
+			hands[1] = hands[1].lerp(Vector2(30,-10),reach).lerp(Vector2(60,-106),lift)
+			hands[1].x += 22.*sin(PI*reach)
+			palms[1] = lerpf(palms[1],1.04,reach)-1.14*lift
 			hand_shape = OPEN if p < .5 else PINCH
 		"board", "slump":
 			if action == "slump": p = 1.
@@ -233,6 +227,38 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 		palms[1] = -.19
 		hand_shape = GRIP
 
+func _cover(p:float,air:float,lag:float) -> void:
+	# Feet lock before the body has finished compressing. A lookout
+	# can peer up without dragging either foot or raising the back knee.
+	var step := smoothstep(.02,.62,p)
+	var plant := smoothstep(.04,.44,p)
+	var sink := smoothstep(.07,.82,p)
+	var shield := smoothstep(.0,.66,p)
+	var bend := smoothstep(.0,.95,p)
+	var low := smoothstep(.70,1.,p)
+	hip = hip.lerp(Vector2(-21,-49+.92*air),sink)
+	hip.y += 2.2*sin(PI*low)
+	lean = lerpf(lean,1.12+.024*lag,bend)
+	nod = lerpf(nod,1.36+.04*lag,shield)-.32*(1.-low)*sink
+	# The trailing shoe balances on its toe. Its foreshortened shin
+	# folds under the coat while the other shin remains nearly vertical.
+	rolls[0] = .91*step
+	soles[0] = soles[0].lerp(Vector2(-62,-20),step)
+	soles[0].y -= 9.*sin(PI*step)
+	soles[1] += Vector2(10.*plant,-3.*sin(PI*plant))
+	hands[0] = hands[0].lerp(Vector2(53,-5),smoothstep(.13,.90,p))
+	palms[0] = lerpf(.15,.72,sink)
+	var neck := hip + Vector2(3.,-68.).rotated(lean)
+	hands[1] = hands[1].lerp(neck+Vector2(23.,-22.).rotated(nod-1.36),shield)
+	hands[1].x += 18.*sin(PI*shield)
+	palms[1] = lerpf(1.24,-2.16,shield)
+	trim -= .39*sink
+	skirt = Vector2(1.-.31*sink,1.-.52*sink)
+	fold = sink
+	kneel = sink
+	hand_shape = OPEN
+	rear_shape = PALM
+
 func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 	var running := action=="run" or action=="sprint"
 	var stride := RUN_STEP if running else span
@@ -245,7 +271,7 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 	var beat := 2.*TAU*cycle
 	var impact := .5+.5*cos(beat-(1.65 if running else .96))
 	hip.x = (.91 if running else 1.6)*sin(beat-1.51)
-	hip.y = -100.4+11.1*impact if running else -98.4+(1.6+3.*pace)*impact
+	hip.y = -100.4+9.2*impact if running else -98.4+(1.6+3.*pace)*impact
 	lean += (.331 if running else .044)+(.036 if running else .021)*sin(TAU*(cycle-.05))
 	lean += (.033 if running else .014)*sin(beat-.46)
 	nod += (.15 if running else .054)+(.045 if running else .028)*sin(beat-1.23)
@@ -259,20 +285,30 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 	for i in 2:
 		var f := fposmod(cycle+.5*(1-i),1.)
 		var foot := Vector2(half-stride*f,-6)
+		# Roll around the heel on arrival and around the toe on release.
+		# Removing the pivot displacement keeps the loaded end of the
+		# shoe fixed in world space, including at a change of pace.
+		var contact := f/support
+		var heel := (1.-smoothstep(0.,.28,contact)) * (-.17 if running else -.11)
+		var toe := smoothstep(.59,1.,contact) * (.78 if running else .48)
 		if f>support:
 			var u := (f-support)/(1.-support)
-			# The swing begins and ends at the same ground speed as the
-			# support sweep. The trailing ankle lifts ahead of the toe.
 			var lift := sin(PI*u)
-			# The knee drives ahead after toe-off. Delay the heel until
-			# passing, then reach for the next contact before touchdown.
 			foot.x += stride*smoothstep(.0,1.,u)
 			if running:
-				foot.x -= 19.*sin(TAU*u)*lift
-			foot.y -= lift*((68.-58.*u) if running else (18.-12.*u)*(.54+.48*pace))
-			rolls[i] = lift*((2.06-3.15*u) if running else (1.02-1.68*u))
-			# The toe is the low point until the trailing boot lifts clear.
-			foot.y = minf(foot.y,-6.-21.*sin(maxf(rolls[i],0.)))
+				foot.x -= 15.*sin(TAU*u)*lift
+			# Recover the heel before the knee passes the hip. Release
+			# lift with zero vertical velocity at both contact points.
+			foot.y -= lift*lift*((52.-37.*u) if running else (14.-6.*u)*(.54+.48*pace))
+			toe *= 1.-smoothstep(.22,.76,u)
+			heel = (-.17 if running else -.11)*smoothstep(.57,.88,u)
+			rolls[i] += lift*lift*((.54-.74*u) if running else (.29-.38*u))
+		rolls[i] += heel+toe
+		# Both curves overlap in flight. Add their displacements
+		# independently so the pivot never snaps from toe to heel.
+		var tip := Vector2(21.,5.)
+		var back := Vector2(-4.,6.)
+		foot += tip-tip.rotated(toe)+back-back.rotated(heel)
 		# Slope moves a supporting sole along screen Y by exactly the
 		# inverse of the root motion, including the perspective of the quay.
 		foot.y += foot.x*slope
@@ -283,11 +319,11 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 		# An arm trails the opposite heel. Set the natural swing in
 		# shoulder space and let the arm solver recover the same wrist
 		# while it blends between gestures and locomotion.
-		var a := (-.35+1.06*wave) if running else (-.29+.66*wave*pace)
+		var a := (-.30+1.03*wave) if running else (-.29+.66*wave*pace)
 		# Elbow leads the returning hand, with a smaller arc on
 		# the back swing to keep the bent-arm silhouette clear.
 		var trail := cos(TAU*(cycle-.072+.5*i))
-		var b := (-.01-1.02*trail) if running else (1.19-.62*trail*pace)
+		var b := (.15-1.01*trail) if running else (1.19-.62*trail*pace)
 		palms[i] = b
 		var elbow := joint + Vector2(sin(a),cos(a))*34.7
 		hands[i] = elbow + Vector2.RIGHT.rotated(b)*48.7
@@ -297,8 +333,8 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 		else:
 			palms[i] += .15*sin(TAU*(cycle+.5*i))+.14
 	if running:
-		hand_shape = RELAX
-		rear_shape = RELAX
+		hand_shape = GRIP
+		rear_shape = GRIP
 	if action=="carry" or action=="sprint":
 		hands[1] = Vector2((65. if running else 50.)+1.6*swing,-109.+(hip.y+96.)*.52)
 		palms[1] = -.13

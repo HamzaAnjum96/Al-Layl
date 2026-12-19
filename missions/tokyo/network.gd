@@ -20,6 +20,8 @@ var magnification := 1.
 var evidence := 0.
 var elapsed := 0.
 var _from := Vector2.ZERO
+var _brake_span := 0.
+var _coast := 0.
 var _running_left := false
 var _held := 0
 var _departures := PackedFloat64Array()
@@ -85,9 +87,13 @@ func study(t: float, dt: float) -> void:
 
 
 func touching(id: int) -> float:
-	if rush < INF or (alarm < INF and elapsed - alarm < 1.1):
+	if id != 0 and id != trip.contact:
 		return 0.
-	return trip.gesture if (id == 0 or id == trip.contact) else 0.
+	# Let the raised hand come down before the flinch takes over. The
+	# evidence check still stops on the exact frame of the first shot.
+	var age := elapsed - alarm
+	var lift := 1. - smoothstep(.0, .12, age) + smoothstep(1.1, 1.31, age)
+	return trip.gesture * minf(lift, 1. - smoothstep(.0, .12, elapsed - rush))
 
 
 func report(victim: int) -> void:
@@ -105,8 +111,13 @@ func report(victim: int) -> void:
 			fact.emit("last." + ["lead", "middle", "tail"][kills.find(0)])
 			return
 	if known.size() == 2 and rush == INF:
-		_from = trip.feet
-		_running_left = _from.x >= DOOR + 32.
+		_running_left = trip.feet.x >= DOOR + 32.
+		# A late shot can catch the courier between meetings. Finish the
+		# planted step before crouching, never carrying past a turn.
+		var stop := trip.next_mark()
+		_brake_span = minf(.18, 2. * trip.feet.distance_to(stop) / maxf(.001, trip.speed))
+		_coast = trip.speed * _brake_span * .5
+		_from = trip.feet.move_toward(stop, _coast)
 		rush = elapsed
 		# Each runner passes behind the same jamb. The agent further from
 		# the stairs commits earlier. No second report can reset this clock.
@@ -133,17 +144,19 @@ func duck_steam(id: int, t: float) -> float:
 	return smoothstep(.03, .34, age) * (1. - smoothstep(1.34, 1.81, age))
 
 
-func _held_time(id: int, t: float) -> float:
-	# Integrate a short deceleration and acceleration. Position stays continuous
-	# even if the fitting is hit halfway through a dash.
-	var age := maxf(0., t - _braked[id])
+# Return the elapsed time and rate of the escape clock. Steam brakes
+# the gait as well as the position, then releases it on the same curve.
+func _escape_clock(id: int, t: float) -> Vector2:
+	var age := t - _braked[id]
 	const BRAKE := .22
-	if age < BRAKE:
-		return age * age / (2. * BRAKE)
-	if age <= HESITATION:
-		return age - .5 * BRAKE
-	var tail := maxf(0., HESITATION + BRAKE - age)
-	return HESITATION - tail * tail / (2. * BRAKE)
+	if age <= 0.:
+		return Vector2(t - rush, 1.)
+	if age >= HESITATION + BRAKE:
+		return Vector2(t - rush - HESITATION, 1.)
+	var a := minf(age / BRAKE, 1.)
+	var b := maxf(0., (age - HESITATION) / BRAKE)
+	var held := maxf(0., age - BRAKE) + BRAKE * (Journey._arc(a) - Journey._arc(b))
+	return Vector2(t - rush - held, 1. - smoothstep(0., 1., a) + smoothstep(0., 1., b))
 
 
 func seconds_left() -> float:
@@ -158,19 +171,23 @@ func at_door(id: int) -> bool:
 	return rush < INF and suspect(id) and (id != 0 or _running_left)
 
 
-func _exit_x(id: int, t: float, x: float) -> float:
-	# A brief duck, then an accelerating dash. Nearer runners hesitate
-	# longer so the first escape window stays fair on all routes.
-	t -= _held_time(id, t)
-	var exit_at := _departures[id] - (HESITATION if _braked[id] < INF else 0.)
+func _exit_motion(id: int, t: float, x: float) -> Vector2:
+	var clock := _escape_clock(id, t)
+	var duration := _departures[id] - rush - (HESITATION if _braked[id] < INF else 0.) - .78
 	var dist := x - (DOOR - 36.)
-	# Leave cover in two beats. Even a contact beside the door moves as
-	# soon as the initial flinch finishes, without a sprint in place.
+	# A guarded first step rolls into a sprint. Short approaches build
+	# speed later so every runner crosses the jamb at the authored time.
 	var first := minf(dist * .22, 46.)
-	var breakaway := smoothstep(rush + .78, rush + 2.36, t)
-	var span := clampf(dist / 125., 1.38, WINDOW - .72)
-	var u := clampf(1. + (t - exit_at) / span, 0., 1.05)
-	return first * breakaway + (dist - first) * u * u * (1.61 - .61 * u)
+	var u := clampf((clock.x - .78) / duration, 0., 1.)
+	var a := minf(1., u / .32)
+	var b := minf(1., u / .87)
+	var start := .6 * smoothstep(.0, 1., a) + .4 * smoothstep(.0, 1., b)
+	var rate := .6 * 6. * a * (1. - a) / .32 + .4 * 6. * b * (1. - b) / .87
+	var exponent := 2. + minf(5., 310. / dist)
+	var run := pow(u, exponent - 1.)
+	var distance := first * start + (dist - first) * run * u
+	var pace := first * rate + (dist - first) * exponent * run
+	return Vector2(distance, pace * clock.y / duration)
 
 
 func motion(id: int, t: float) -> Vector4:
@@ -182,11 +199,18 @@ func motion(id: int, t: float) -> Vector4:
 		if id == 0:
 			return Vector4(trip.feet.x, trip.feet.y, trip.stride, trip.speed)
 		return Vector4(at.x, at.y, 0., 0.)
-	if id == 0 and not _running_left:
-		return _stair_escape(t)
-	var run := _exit_x(id, t, at.x)
-	var pace := (run - _exit_x(id, t - .02, at.x)) * 50.
-	return Vector4(at.x - run, at.y, stride + run, pace)
+	if id == 0:
+		if t - rush < _brake_span:
+			var u := (t - rush) / _brake_span
+			var blend := 2. * (u - Journey._arc(u))
+			var foot := trip.feet.lerp(_from, blend)
+			var pace := trip.speed * (1. - smoothstep(0., 1., u))
+			return Vector4(foot.x, foot.y, stride + _coast * blend, pace)
+		if not _running_left:
+			return _stair_escape(t)
+		stride += _coast
+	var run := _exit_motion(id, t, at.x)
+	return Vector4(at.x - run.x, at.y, stride + run.x, run.y)
 
 
 func _stair_escape(t: float) -> Vector4:
@@ -212,7 +236,7 @@ func _stair_escape(t: float) -> Vector4:
 	var next := _from.move_toward(end, distance)
 	next.x += maxf(0., distance - climb)
 	var speed := total * u * (3. - 1.5 * u) / (WINDOW - .73)
-	return Vector4(next.x, next.y, trip.stride + distance, speed)
+	return Vector4(next.x, next.y, trip.stride + _coast + distance, speed)
 
 
 func right_edge(id: int) -> float:

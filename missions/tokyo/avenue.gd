@@ -5,6 +5,7 @@ const Person := preload("res://missions/tokyo/person.gd")
 const Journey := preload("res://missions/tokyo/itinerary.gd")
 const PAVEMENT := [0, 7, 8, 9, 11, 12, 13, 14]
 const DINERS := [Vector2(1020, 765), Vector2(1170, 765), Vector2(1290, 765), Vector2(1108, 743)]
+const REACTION := [Vector2(.12, .51), Vector2(.23, .58), Vector2(.055, .47), Vector2(.16, .55)]
 const LANES := [Vector2(263, 788), Vector2(1582, 782), Vector2(726, 778), Vector2(1988, 799)]
 const SPEED := [54., -61., 68., -48.]
 const BACK := [10, 7, 8, 9, 1, 2, 3, 4, 5, 6, 0]
@@ -212,11 +213,11 @@ func _inside(id: int) -> Vector4:
 		face = -1. if case.at_door(id) else 1.
 	actor.hide_left = case.DOOR if case.at_door(id) else -9999.
 	actor.hide_right = case.right_edge(id)
-	var gesture := greeting if greeting > 0. else _flinch(id)
+	var gesture := greeting + _flinch(id)
 	if case.rush < INF and clock - case.rush > 1.2:
 		gesture = 0.
 	if case.rush < INF and case.suspect(id):
-		gesture = minf(gesture, -case.duck_steam(id, clock))
+		gesture = lerpf(gesture, -1., case.duck_steam(id, clock))
 	if case.rush < INF and not case.suspect(id):
 		gesture = -smoothstep(case.rush + .05, case.rush + .49, clock)
 	_apply(id, m, face, gesture)
@@ -372,9 +373,8 @@ func present(drift: Vector2) -> void:
 	cast[0].mirror.visible = _poses[0].y >= 750.
 	for i in 4:
 		var at: Vector2 = DINERS[i]
-		var duck := _flinch(7 + i)
-		if case.alarm < INF:
-			duck = -smoothstep(case.alarm + .083 * i, case.alarm + .46 + .083 * i, clock)
+		var timing: Vector2 = REACTION[i]
+		var duck := -smoothstep(timing.x, timing.x + timing.y, clock - case.alarm)
 		_apply(
 			i + 7, Vector4(at.x, at.y, 0., 0.), 1. if i % 2 else -1., duck
 		)

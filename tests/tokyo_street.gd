@@ -1,6 +1,7 @@
 extends SceneTree
 ## Fire through the game, rather than calling prop callbacks in isolation.
 ## Runs with --headless and also against the packaged resources.
+const Cel = preload("res://missions/tokyo/cast_ink.gd")
 var game
 var stage
 var checks := 0
@@ -44,6 +45,8 @@ func run() -> void:
 	_train()
 	_lighting()
 	_counter()
+	_diners()
+	_turn()
 	_noren()
 	_steam()
 	_costumes()
@@ -346,6 +349,80 @@ func _counter() -> void:
 			expect(stage.kitchen._topple[0] < INF, "Empty stool falls")
 		else:
 			expect(stage.kitchen.counter == Vector3(1, 0, 1), "Separate counter lamps")
+
+
+func _diners() -> void:
+	game.reset()
+	wait_until(.65)
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	var heads := PackedVector2Array()
+	var previous := PackedVector2Array()
+	for id in range(7, 10):
+		var actor = stage.cast[id]
+		left.append(actor._bones[Cel.BACK_BOOT].origin)
+		right.append(actor._bones[Cel.BOOT].origin)
+		heads.append(actor._bones[Cel.PROFILE].origin)
+		previous.append(heads[-1])
+	shoot(Vector2(380, 838), "water")
+	var report: float = stage.case.alarm
+	var worst := 0.
+	var anchor := 0.
+	var contact := true
+	for frame in 76:
+		if frame == 21:
+			var still: PackedVector2Array = stage.cast[7].posed.duplicate()
+			game.pause(true)
+			game._process(.2)
+			expect(still == stage.cast[7].posed, "Pause holds the hand halfway to the head")
+			game.pause(false)
+		game._process(1. / 60.)
+		for i in 3:
+			var actor = stage.cast[7 + i]
+			var head: Vector2 = actor._bones[Cel.PROFILE].origin
+			worst = maxf(worst, previous[i].distance_to(head))
+			previous[i] = head
+			anchor = maxf(anchor, left[i].distance_to(actor._bones[Cel.BACK_BOOT].origin))
+			anchor = maxf(anchor, right[i].distance_to(actor._bones[Cel.BOOT].origin))
+			contact = contact and actor.pick(stage.DINERS[i] - Vector2(0, 41)) == "body"
+	expect(worst < 3., "Cover has no head snap at 60 Hz")
+	expect(anchor < .01 and contact, "Feet stay on the rung or street and hips stay on the stool")
+	for i in 3:
+		expect(previous[i].y - heads[i].y > 9., "Each diner bows behind the shoulders")
+	var hidden := true
+	for v in stage.cast[10].posed:
+		hidden = hidden and v.y >= 704.
+	expect(hidden, "Cook stays below the counter")
+	shoot(Vector2(380, 838), "water")
+	wait_until(report + 1.6)
+	expect(stage.case.alarm == report, "A second report does not reset cover")
+	for i in 3:
+		var actor = stage.cast[7 + i]
+		expect(previous[i].distance_to(actor._bones[Cel.PROFILE].origin) < 3., "Hold cover on refire")
+	wait_until(report + 2.35)
+	shoot(stage.cast[8].center(), "body")
+	expect(stage.case.hits[8] < INF, "A visible diner in cover remains hittable")
+
+
+func _turn() -> void:
+	game.reset()
+	var actor = stage.cast[0]
+	var feet := Vector2(1020, 458)
+	actor.reset()
+	actor.pose(0., feet, -1., 0., 0., 0., -1., Color.WHITE)
+	var area: float = absf(actor._bones[Cel.COAT].determinant())
+	var smallest := area
+	var jump := 0.
+	var slip := 0.
+	for frame in 20:
+		var last: Vector2 = actor.case_at
+		actor.pose((frame + 1.) / 60., feet, 1., 0., 0., 0., -1., Color.WHITE)
+		var handle: Vector2 = actor._bones[Cel.PROP] * Vector2(0, -22)
+		jump = maxf(jump, actor.case_at.distance_to(last))
+		slip = maxf(slip, handle.distance_to(actor._bones[Cel.GLOVE].origin))
+		smallest = minf(smallest, absf(actor._bones[Cel.COAT].determinant()))
+	expect(jump < 2. and slip < .01, "Case follows the wrist through a change of direction")
+	expect(smallest >= .95 * area, "Coat keeps its width through a pivot")
 
 
 func _noren() -> void:

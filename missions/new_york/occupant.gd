@@ -86,8 +86,10 @@ var _switch := false
 var _pickup := 0.
 var _drag_at := -INF
 var _last_pose := -INF
-var _interrupted := -INF
-var _interrupted_pose: Array[Transform2D] = []
+var _blend_time := .19
+var _guard_weight := 0.
+var _last_guard := 0.
+var _last_shoulder := 0.
 var _last_body := Transform2D.IDENTITY
 var _last_angle := 0.
 var _last_left := Vector2.ZERO
@@ -1133,21 +1135,21 @@ func _elbow(a: Vector2, b: Vector2, bend: float, length_px: float) -> Vector2:
 	return (a + b) * .5 + d.orthogonal().normalized() * bend * arc
 
 
-func _arm(start: int, root: Vector2, wrist: Vector2) -> void:
+func _arm(start: int, root: Vector2, wrist: Vector2, guard: float) -> void:
 	var bend := -1. if start == L_SLEEVE else 1.
 	# Keep the elbow down as hands turn inwards. The apparent arm
 	# length shortens at the turn instead of flipping the bend sign.
 	var d := wrist - root
+	# The arm can pass close to the shoulder when the fingers reach
+	# the temple. Ease into an elbow pole before the reach collapses.
+	var near := 1. - smoothstep(2., 9., d.length())
+	var up := 1. - smoothstep(0., 15., d.y)
+	var pole := V(.43, .91) if start == R_SLEEVE else V(-.91, .66)
 	var reach := d.orthogonal().normalized() * bend
-	var up := 1. - smoothstep(-1., 12., d.y)
-	var out := smoothstep(2., 8., d.x)
-	if start == R_SLEEVE:
-		var posed := _action in ["smoke", "match", "open", "phone", "sit"] or _switch
-		if _action == "idle" and _look not in [GUARD, SMOKER, USHER]:
-			posed = true
-		reach = reach.lerp(V(.43, .91), 1. if posed else up * out)
-	else:
-		reach = reach.lerp(V(-.91, .66), up * (1. - out))
+	reach = reach.lerp(pole, maxf(near, up))
+	# Shield with the near elbow forward, the far one outside the cheek.
+	var shield := V(.95, .32) if start == R_SLEEVE else V(-.88, .49)
+	reach = reach.lerp(shield.rotated(_joint[COAT].get_rotation()), guard)
 	var arc := sqrt(maxf(1.4, 10.7 * 10.7 - d.length_squared() * .25))
 	var joint := root + d * .5 + reach * arc
 	_bone(start, root, joint, 11.)
@@ -1156,7 +1158,7 @@ func _arm(start: int, root: Vector2, wrist: Vector2) -> void:
 	_bone(start + 2, wrist, wrist + hand, 1.)
 
 
-func _legs(pelvis: Vector2, stride: float, walk: bool, sink: float) -> void:
+func _legs(pelvis: Vector2, stride: float, walk: bool) -> void:
 	for i in 2:
 		var side := 1. if i == 0 else -1.
 		var hip := pelvis + V(side * 3., 0.)
@@ -1164,50 +1166,48 @@ func _legs(pelvis: Vector2, stride: float, walk: bool, sink: float) -> void:
 		var foot := V(side * 5., -1.)
 		if walk:
 			foot += V(step_pos * 9., -maxf(0., side * cos(stride)) * 5.)
-		foot.y += 27. * sink
 		var knee := _elbow(hip, foot, 1., 16.36)
 		var idx := i * 2
 		_bone(idx, hip, knee, 17.)
 		_bone(idx + 1, knee, foot, 16.6)
 
 
-func present(t: float, action: String, progress: float, light: Color, facing: float) -> void:
+func present(
+	t: float, action: String, progress: float, light: Color, facing: float, seat := 0.
+) -> void:
 	if _cuts.is_empty():
 		return
-	# Resuming a routine must not put a fallen object back
-	# into the hands. The guest can still walk or operate the sash.
+	# Keep the chair while releasing the prop. During a reaction the
+	# room supplies the interrupted routine's seat weight separately.
+	if action == "sit":
+		seat = progress
 	if _prop.dropped and action in ["idle", "sit", "reach"]:
 		action = "watchful"
 	# A short weight transfer between blocking marks. Use the scene clock
 	# so stopping time also stops the turn. A seek samples the new pose.
 	if action != _action:
-		# Keep the pose from the exact interruption, including a seated
-		# figure or a bent elbow. A later shot cannot reset this blend.
-		_interrupted = -INF
-		if (
-			_action != ""
-			and (action in ["shock", "die", "watchful"] or _action == "duck")
-			and t >= _time
-			and t - _time < .12
-		):
-			_interrupted_pose.assign(_joint)
-			_interrupted = _time
+		# Carry the trunk and wrists through an interruption. Solve the
+		# linked joints afterwards, so sleeves stay on the shoulders.
 		_last_pose = -INF
-		if (
-			_action != ""
-			and t > _time
-			and t - _time < .12
-			and (action == "walk" or _action == "walk")
-			and action not in ["shock", "duck", "die"]
-			and _action not in ["shock", "duck", "die"]
-		):
+		var continuous := (
+			(_action == "shock" and action == "duck")
+			or (_action == "match" and action == "smoke")
+		)
+		if _action != "" and not continuous and t >= _time and t - _time < .12:
 			_last_pose = _time
 			_last_body = _joint[COAT]
+			_last_guard = _guard_weight
+			_last_shoulder = 6.36 - (_last_body.affine_inverse() * _joint[R_SLEEVE].origin).x
 			_last_angle = _joint[HEAD].get_rotation()
 			_last_left = _joint[L_HAND].origin
 			_last_right = _joint[R_HAND].origin
+			_blend_time = .19
+			if action == "shock":
+				_blend_time = .12
+			elif _action == "duck":
+				_blend_time = .32
 	var settling := t - _last_pose
-	var turn := smoothstep(0., .18, settling) if settling >= 0. and settling < .18 else 1.
+	var turn := smoothstep(0., _blend_time, settling) if settling >= 0. else 1.
 	if action == "smoke" and _action != "smoke":
 		# After a match he transfers the cigarette from his lips to his
 		# fingers. Skips and direct seeks sample a normal smoking loop.
@@ -1237,8 +1237,11 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	var startle := action == "shock"
 	var phone := action == "phone" or _switch
 	var fall := smoothstep(.12, .92, u) if down else 0.
-	var crouch := smoothstep(.07, .85, u) if duck else 0.
-	var tense := sin(PI * u) if startle else 0.
+	# The room already eases height, including reversing mid-recovery.
+	var crouch := u if duck else 0.
+	var flinch := sin(PI * u) if startle else 0.
+	var guard := smoothstep(.12, .96, u) if startle else float(duck)
+	var brace := smoothstep(.36, 1., u) if startle else float(duck)
 	var recoil := (smoothstep(0., .13, u) * (1. - smoothstep(.15, .52, u))) if down else 0.
 	var stride := phase * 7.6
 	var rise := sin(phase * 2.31) * .36
@@ -1260,7 +1263,8 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		rise -= (.61 * _puff - .33 * release) * take
 	if walk:
 		lean = .145
-		rise = -absf(cos(stride)) * 1.6
+		rise = -.725 * (1. + cos(2. * stride))
+		nod -= .038 * sin(2. * stride - .55)
 		shoulder = sin(stride) * 1.78
 	elif action == "watchful":
 		# After cover, check the street over one shoulder.
@@ -1297,72 +1301,91 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 	if (_look == SMOKER or _look == GUARD) and (action == "open" or phone):
 		lean = .032 + .017 * sin(phase * .97)
 	if down:
-		lean = -.30 * recoil + 1.43 * smoothstep(.12, .76, u)
-		nod = -.27 * recoil + .47 * fall
-	elif duck:
-		lean = 1.16 * smoothstep(0., .69, u)
-		nod += .22
-	elif startle:
-		lean -= .23 * tense
-		nod += .16 * tense
-	var sink := fall + crouch
+		# Collapse from the struck pose, even if already under the sill.
+		var tilt := _last_body.get_rotation() if is_finite(_last_pose) else 0.
+		var jolt := recoil * (1. - smoothstep(.17, 1.12, tilt))
+		lean = lerpf(tilt, 1.43, smoothstep(.12, .76, u)) - .26 * jolt
+		nod = -.23 * jolt + .47 * fall
+	elif duck or startle:
+		# Recoil runs from the chin to the shoulders. Stay coiled at
+		# the end of the flinch and fold into the next beat from there.
+		lean = -.14 * flinch + .21 * brace + 1.06 * crouch
+		nod = .22 * flinch + .34 * guard - .12 * crouch
+		rise *= .34
 	var sway := .68 if _look in [SMOKER, GUARD] else 1.21
-	# Transfer weight to the chair in a small forward arc. The cutout
-	# remains at a fixed scale in the window, including during a startle.
-	var seat := u if action == "sit" else .0
-	if action == "sit":
-		var fold := sin(seat * PI)
-		lean += .43 * fold - .072 * seat
-		nod += (.09 + .11 * _activity) * seat
-		rise += 5.4 * seat
-		if _look == CAMERA:
-			nod += .26 - .56 * _camera_lift
-			lean += .14 * _camera_lift
+	# The hips settle back while the chest counterbalances over the
+	# knees. A held camera follows the gaze a fraction of a beat later.
+	if action == "sit" or (seat > 0. and action == "watchful"):
+		lean += .24 * sin(seat * PI) - .038 * seat
+		if action == "sit":
+			if _look == CAMERA:
+				nod += .24 - .39 * smoothstep(-.66, .31, sin(phase * 1.36 + .16))
+				lean += .13 * _camera_lift
+			elif _look == DANCER:
+				nod += (.056 - .19 * smoothstep(.36, 1., _activity)) * seat
+				lean += .075 * _activity
 	if action == "reach":
 		lean -= .08 * u
 		nod += (.04 - .16 * _activity) * u + .19 * (1. - u)
+	var hips := -34.35 + 5.1 * seat + 1.74 * flinch + 3.3 * brace
 	var pelvis := V(
-		sway * sin(phase * .72) - 4. * sink,
-		-34.35 + 54. * fall + 64. * crouch + tense * 6. + rise * .25
+		sway * sin(phase * .72) - 3.1 * seat - 5.8 * crouch,
+		lerpf(hips, -3., crouch) + rise * .25
 	)
-	_legs(pelvis, stride, walk, sink)
+	if down:
+		if is_finite(_last_pose):
+			pelvis = _last_body.origin
+		pelvis = pelvis.lerp(V(pelvis.x - 4., -2.), fall)
+		rise = 0.
 	var body := Transform2D(lean, pelvis + V(0., rise))
 	var angle := lean + nod
 	if turn < 1.:
 		body = _last_body.interpolate_with(body, turn)
 		angle = lerp_angle(_last_angle, angle, turn)
+		shoulder = lerpf(_last_shoulder, shoulder, turn)
+	_legs(body.origin, stride, walk)
 	_joint[COAT] = body
 	var neck := body * V(1.43, -26.68)
 	var head := Transform2D(angle, neck)
 	_joint[HEAD] = head
 	var mouth := head * V(4.1, -2.45)
-	var elbow_l := body * V((-7.47 if _look == SMOKER else -6.8) + shoulder, -19.3)
-	var elbow_r := body * V(6.36 - shoulder, -19.)
+	var shoulder_l := body * V((-7.47 if _look == SMOKER else -6.8) + shoulder, -19.3)
+	var shoulder_r := body * V(6.36 - shoulder, -19.)
 	var wrist_l := body * V(-6., -3.)
 	var wrist_r := body * V(11., .3)
 	var beat := _activity
 	_breath = 0.
 	if walk and (_prop.dropped or _look not in [VIOLINIST, HORN, READER, PORTER]):
-		wrist_l = elbow_l + V(-11.5 * sin(stride), 16.8 + 2.16 * cos(stride))
-		wrist_r = elbow_r + V(11.5 * sin(stride), 16.8 - 2.16 * cos(stride))
-	elif duck or down or startle:
-		wrist_l = elbow_l + V(-9. - recoil * 4., 15. - 16. * tense)
-		wrist_r = elbow_r + V(6. + recoil * 4., 14. - 22. * tense)
-		if duck:
-			wrist_l = elbow_l.lerp(neck + V(-8., -3.), smoothstep(0., .25, u))
-			wrist_r = elbow_r.lerp(neck + V(8., -3.), smoothstep(0., .33, u))
+		wrist_l = shoulder_l + V(-11.5 * sin(stride), 16.8 + 2.16 * cos(stride))
+		wrist_r = shoulder_r + V(11.5 * sin(stride), 16.8 - 2.16 * cos(stride))
+	elif down:
+		wrist_l = shoulder_l + V(-9. - recoil * 4., 15.)
+		wrist_r = shoulder_r + V(6. + recoil * 4., 14.)
+	elif duck or startle:
+		# One hand cups the nape first. The other sweeps outward on
+		# its way to the brow. Both ride the head below the sill.
+		var shield := smoothstep(.0, .82, u) if startle else 1.
+		var release_l := _last_left if is_finite(_last_pose) else shoulder_l + V(-5., 9.)
+		var release_r := _last_right if is_finite(_last_pose) else shoulder_r + V(8., 6.)
+		wrist_l = release_l.lerp(head * V(-5.1, -2.), shield)
+		wrist_r = release_r.lerp(head * V(6., -4.), guard)
+		wrist_l.x -= 4. * sin(PI * shield)
+		wrist_r.x += 5. * sin(PI * guard)
 	elif action == "watchful":
 		# Draw back from the glass, arms raised protectively.
 		wrist_l = body * V(3.42, -14. - beat * 4.)
 		wrist_r = body * V(13. + beat * 2., -8. - beat * 5.)
 	elif action == "sit":
 		if _look == DANCER:
-			wrist_r = body * V(15., -10.)
-			wrist_r = wrist_r.lerp(mouth + V(5.6, 7.8), .71 + .29 * beat)
-			wrist_l = body * V(6., -9.)
+			# Anchor the tilted lip of the glass, not its stem, to the mouth.
+			var rim := V(-5., -10.).rotated(-.31 * beat)
+			wrist_r = (body * V(17., -13.)).lerp(mouth - rim, beat)
+			wrist_r.x += 1.6 * sin(PI * beat)
+			wrist_l = body * V(4., -7.5)
 		elif _look == CAMERA:
-			wrist_r = (body * V(17., -14.)).lerp(head * V(10., -.3), _camera_lift)
-			wrist_l = wrist_r + V(-9., 1.75)
+			wrist_r = (body * V(17., -14.)).lerp(head * V(15., .6), _camera_lift)
+			wrist_r.x += 1.8 * sin(PI * _camera_lift)
+			wrist_l = wrist_r + V(-9., 1.75).rotated(.12 - .22 * _camera_lift)
 		else:
 			wrist_r = body * V(19., -16. - 3. * beat)
 			wrist_l = body * V(4., -13. - 3. * beat)
@@ -1379,7 +1402,8 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		wrist_r = wrist_r.lerp(body * V(15., -16.), release)
 		wrist_l = wrist_l.lerp(body * V(-7., -2.), release)
 	elif phone:
-		_pickup = 1. if _switch else smoothstep(0., .154, u) * (1. - smoothstep(.86, 1., u))
+		# Reach the cradle before lifting the receiver clear of the desk.
+		_pickup = 1. if _switch else smoothstep(.055, .19, u) * (1. - smoothstep(.86, 1., u))
 		var cradle := (
 			transform.affine_inverse() * V(76., 58.) if _look == SMOKER else body * V(-9.1, -.83)
 		)
@@ -1452,13 +1476,17 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 				wrist_r = (body * V(-4., -13.)).lerp(wrist_l + V(-3., 2.), beat)
 			SMOKER:
 				wrist_r = body * V(13., -5.6 - beat * 7.)
-	if turn < 1.:
-		if not phone and not _instrument:
-			wrist_l = _last_left.lerp(wrist_l, turn)
-		if action not in ["match", "smoke"] and not _instrument:
-			wrist_r = _last_right.lerp(wrist_r, turn)
-	_arm(R_SLEEVE, elbow_r, wrist_r)
-	_arm(L_SLEEVE, elbow_l, wrist_l)
+	if turn < 1. and not _instrument and not startle:
+		wrist_l = _last_left.lerp(wrist_l, turn)
+		var previous := wrist_r
+		wrist_r = _last_right.lerp(wrist_r, turn)
+		if action == "match":
+			_spark += wrist_r - previous
+		elif action == "smoke":
+			_tip += wrist_r - previous
+	_guard_weight = lerpf(_last_guard, guard, turn)
+	_arm(R_SLEEVE, shoulder_r, wrist_r, _guard_weight)
+	_arm(L_SLEEVE, shoulder_l, wrist_l, _guard_weight)
 	if action == "smoke":
 		# Index finger and thumb straddle the burning shaft. The ember
 		# stays at his lips until the hand has reached the cigarette.
@@ -1472,10 +1500,6 @@ func present(t: float, action: String, progress: float, light: Color, facing: fl
 		_bone(L_HAND, wrist_l, _bow.origin, 2.23)
 	elif action == "reach":
 		_bone(R_HAND, wrist_r, wrist_r + V(1., -2.), 2.4)
-	if t >= _interrupted and t < _interrupted + .12:
-		var lift := smoothstep(0., .12, t - _interrupted)
-		for i in JOINTS:
-			_joint[i] = _interrupted_pose[i].interpolate_with(_joint[i], lift)
 	_accessory(light)
 	queue_redraw()
 
@@ -1539,7 +1563,7 @@ func ignition_point() -> Vector2:
 
 
 func on_call() -> bool:
-	return visible and (_action == "phone" or _switch)
+	return visible and (_switch or (_action == "phone" and _pickup > 0.))
 
 
 func hit(local: Vector2) -> bool:
@@ -1566,7 +1590,7 @@ func _draw() -> void:
 	draw_set_transform_matrix(_reflect)
 	if smoking:
 		_cigarette()
-	elif _switch or _action == "phone":
+	elif on_call():
 		_telephone()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 

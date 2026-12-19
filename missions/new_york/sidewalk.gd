@@ -151,7 +151,12 @@ class Person:
 				var hinge := Vector2(14, 35)
 				var angle := lerpf(initial, PI * .5, smoothstep(.02, .54, elapsed))
 				angle -= .14 * sin(PI * smoothstep(.54, .83, elapsed))
-				bones[Cuts.OBJECT] = Transform2D(angle, drop_pose * hinge - hinge.rotated(angle))
+				# If he was lifting the case, the right corner starts above
+				# the pavement. Land that corner before pivoting onto its side.
+				var corner := drop_pose * hinge
+				corner.y = ground - 2. + 27. * minf(sin(angle), 0.)
+				corner.y += smoothstep(0., .36, elapsed)
+				bones[Cuts.OBJECT] = Transform2D(angle, corner - hinge.rotated(angle))
 			Cuts.READER:
 				var u := clampf(elapsed / 1.53, 0., 1.)
 				var reach := 80. + 44. * Breeze.pulse(released, point.x)
@@ -246,6 +251,11 @@ func present(t: float, _powered: bool, flash: float) -> void:
 	_clock = t
 	for i in 3:
 		var p := people[i]
+		if t >= p.alarm and p.released == NEXT:
+			# Sample the grip at the actual release instant, even on a
+			# dropped frame. A second shot cannot restart the throw.
+			_pose(p, i, p.alarm)
+			p.detach(p.alarm)
 		_pose(p, i, t)
 		# Keep the prop on its own trajectory after release. A hat, coat
 		# and hem take different amounts of light from the low cab beam.
@@ -339,10 +349,23 @@ func _limb(p: Person, index: int, a: Vector2, b: Vector2, unit: float) -> void:
 
 func _bend(a: Vector2, b: Vector2, side: float, r: float) -> Vector2:
 	var d := b - a
-	return (
-		a.lerp(b, .51)
-		+ side * d.orthogonal().normalized() * sqrt(maxf(.6, r * r - d.length_squared() * .25))
-	)
+	# Ease through full extension rather than popping the knee at lockout.
+	var flex := r * r - d.length_squared() * .25
+	var bend := sqrt(.55 + .5 * (flex + sqrt(flex * flex + 144.)))
+	return a.lerp(b, .51) + side * d.orthogonal().normalized() * bend
+
+
+# Return ankle displacement and shoe angle. The ground stroke is exactly
+# linear in distance. The airborne foot rolls off the toe and the heel
+# settles with zero vertical speed. Keep both ends position-continuous.
+func _stride(phase: float, length: float, sprint: bool) -> Vector3:
+	var stance := .415 if sprint else .5
+	var u := maxf(phase - stance, 0.) / (1. - stance)
+	var arc := sin(PI * u)
+	var lift := arc * arc * (1. + .38 * cos(PI * u))
+	var x := length * (stance * .5 - phase + smoothstep(0., 1., u))
+	var angle := (.29 + .58 * cos(PI * u)) * lift
+	return Vector3(x, -lift * (16. if sprint else 4.8), angle)
 
 
 func _pose(p: Person, i: int, now: float) -> void:
@@ -376,34 +399,34 @@ func _pose(p: Person, i: int, now: float) -> void:
 			d = -92. + 21. * (cycle - 55.) - 10. * pow(cycle - 55., 2)
 			pace = 1.
 		x += d
-		step = d * TAU / 67. - .18
-	if alert >= 0.:
-		if p.released >= NEXT:
-			p.detach(now)
-		x += dash * p.direction
-		pace = lerpf(pace, 1., run)
-		step += dash * TAU / 85.
+		# At the pause both feet are already in their resting positions.
+		step = (d - 86.5) * TAU / 40. + PI * .5
+	x += dash * p.direction
 	if down(i):
 		x = p.stopped
-	# The hips and shoulders turn through edge-on. Hold a sliver of
-	# width so every intermediate pose still has an invertible pick mask.
-	var turn := smoothstep(.025, .305, alert)
-	var yaw := lerpf(1., p.direction, turn)
-	var facing := -1. if yaw < 0. else 1.
-	var side_x := facing * maxf(.18, absf(yaw))
-	var mirror := Transform2D(V(side_x, 0.), Vector2.DOWN, Vector2.ZERO)
+	# Eyes lead the turn, then the shoulders, then the hips. Retain volume
+	# through the pivot. The spine never scales through zero.
+	var facing := -1. if i == Cuts.READER else 1.
+	var look := lerpf(facing, p.direction, smoothstep(.0, .206, alert))
+	var turn := smoothstep(.048, .324, alert)
+	var yaw := lerpf(facing, p.direction, turn)
+	var hips := lerpf(facing, p.direction, smoothstep(.11, .38, alert))
+	var travel := smoothstep(.15, .39, alert)
 	var at := V(x, BASE[i].y)
-	p.stride_speed = (.42 + .58 * run) * pace * (1. - fall)
+	p.stride_speed = lerpf(.42 * pace, 1., travel) * (1. - fall)
 	p.anchor = at
 	var walk := sin(step) * pace
+	var sprint := dash * TAU / 85. + (.36 if p.direction > 0. else -.14) * TAU
+	var pump := sin(sprint - .24)
+	var shift := lerpf(walk, p.direction * sin(sprint), travel)
 	var knees := smoothstep(.0, .65, fall)
 	var settle := smoothstep(.30, 1., fall)
 	var waver := sin(phi * 1.3)
 	var idle := 1. - maxf(fall, smoothstep(0., .27, alert))
 	var gust := Breeze.pulse(now, x)
 	p.gust = gust * (1. - fall)
-	p.hem_drag = side_x * p.gust
-	p.swing = (1. - fall) * (pace * (1.4 + run * .85) + 1.4 * run)
+	p.hem_drag = p.gust
+	p.swing = (1. - fall) * (1.4 * pace * idle + 3.65 * run * yaw)
 	# The porter tests the weight against one brass foot. His knees
 	# bend before the pull, with a second shorter dip as the case lands.
 	var port := fposmod(t + 1.1, 6.45)
@@ -419,8 +442,11 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var flick := smoothstep(4.89, 5.25, read) * (1. - smoothstep(5.25, 5.72, read)) * idle
 	p.rustle = 1.32 * flick + .44 * gust + .13 * sin(5. * t)
 
-	var offset_y := sin(phi * 2.) * .38 + 2.7 * pace * pow(sin(step), 2) + run * 3. + fear * 5.
-	var waist := at + V(facing * (2. * walk - 3. * recoil + 7. * settle), -52. + offset_y)
+	# Load weight on the support leg before pushing off. The shoulder
+	# swing and coat tail trail the contact by different amounts.
+	var bounce := lerpf(1.65 * walk * walk, 1.9 * cos(2. * (sprint + .23)), travel)
+	var offset_y := sin(phi * 2.) * .38 + bounce + run * 3. + fear * 5.
+	var waist := at + V(1.35 * shift + p.direction * (-3. * recoil + 7. * settle), -52. + offset_y)
 	if i == Cuts.PORTER:
 		waist += V(-1.6 * heave + 2.2 * dip, 3.75 * dip - 1.45 * heave)
 	elif i == Cuts.READER:
@@ -429,37 +455,42 @@ func _pose(p: Person, i: int, now: float) -> void:
 	for n in 2:
 		var side := -1. if n == 0 else 1.
 		var base := 0 if n == 0 else 3
-		var hip := waist + V(side * yaw * 3., 0.)
-		var spread := 8. if i != Cuts.LADY else 10.
-		# A planted shoe travels backwards at exactly the body's forward
-		# speed. Ease into the passing step, then roll forward onto the toe.
-		var phase := fposmod(step / TAU + (.25 if n == 0 else .75), 1.)
-		var stance := .5 - .08 * run
-		var swing := maxf(phase - stance, 0.) / (1. - stance)
-		p.contact[n] = clampf(phase / (.075 + .22 * run), 0., 1.)
-		var length := lerpf(67., 85., run)
-		var stride := length * (stance * .5 - phase + smoothstep(0., 1., swing))
-		var lift_max := sin(PI * swing)
-		var lift := (7. + run * 10.) * pace * lift_max
-		var foot := at + V(yaw * lerpf(side * spread, stride, pace), -3. - lift)
-		foot = foot.lerp(at + V(-facing * (29. + side * 7.), -3. - n * 3.), knees)
-		var knee := _bend(hip, foot, facing, 25.1)
-		knee = knee.lerp(at + V(facing * (-11. + side * 3.), -5. - n * 4.), settle)
+		var hip := waist + V(side * 3., 0.)
+		var spread := 10. if i == Cuts.LADY else 8.
+		var phase := fposmod(step / TAU + .25 + n * .5, 1.)
+		var stride := _stride(phase, 40., false)
+		stride = Vector3(side * spread, 0., 0.).lerp(stride, pace)
+		var push := fposmod(sprint / TAU + .25 + n * .5, 1.)
+		var bolt := _stride(push, 85., true)
+		bolt.x *= p.direction
+		bolt.z *= p.direction
+		stride = stride.lerp(bolt, travel)
+		p.contact[n] = clampf(lerpf(phase / .075, push / .295, travel), 0., 1.)
+		var foot := at + V(stride.x, -3. + stride.y)
+		foot = foot.lerp(at + V(-p.direction * (29. + side * 7.), -3. - n * 3.), knees)
+		var knee := _bend(hip, foot, hips, 25.1)
+		knee = knee.lerp(at + V(p.direction * (-11. + side * 3.), -5. - n * 4.), settle)
 		_limb(p, base, hip, knee, 26.)
 		_limb(p, base + 1, knee, foot, 23.)
-		var angle := (.29 + .49 * cos(PI * swing)) * lift_max * pace + fall * .31
-		p.bones[base + 2] = Transform2D(0., foot) * mirror * Transform2D(angle, Vector2.ZERO)
+		var angle := stride.z + p.direction * fall * .31
+		var toe := lerpf(facing, p.direction, smoothstep(.09 + n * .07, .33 + n * .07, alert))
+		var ankle := Transform2D(angle, foot)
+		p.bones[Cuts.FAR_HEEL + n] = ankle
+		p.bones[base + 2] = ankle * Transform2D(Vector2.RIGHT * toe, Vector2.DOWN, Vector2.ZERO)
 	var lean := .045 + .028 * sin(phi)
 	if i == Cuts.PORTER:
 		lean = .46 + .042 * sin(phi) + .105 * dip - .21 * heave
 	elif i == Cuts.READER:
 		lean = -.04 + .022 * sin(phi) + .085 * lower - .09 * flick
-	lean = lerpf(lean, .31, run) - .17 * fear - .25 * recoil
-	lean = lerpf(lean, 1.585, settle)
-	var body := Transform2D(0., waist) * mirror * Transform2D(lean, Vector2.ZERO)
+	lean = lerpf(lean, .31 * p.direction, run)
+	lean += -.14 * fear * facing - .25 * recoil * p.direction - .038 * shift
+	lean = lerpf(lean, 1.585 * p.direction, settle)
+	var breadth := 1. + .15 * (1. - yaw * yaw)
+	var shoulders := Transform2D(Vector2.RIGHT * breadth, Vector2.DOWN, Vector2.ZERO)
+	var body := Transform2D(lean, waist) * shoulders
 	p.bones[Cuts.TORSO] = body
-	var sway := .06 * sin(phi * 2.1) + walk * .11 + run * .26
-	sway = lerpf(sway, -.07, settle)
+	var sway := .06 * sin(phi * 2.1) + shift * .11 + run * p.direction * .23
+	sway = lerpf(sway, -.07 * p.direction, settle)
 	# Fold the coat under the body as it settles against the wet paving.
 	var fold := Transform2D(V(1. - .54 * settle, 0.), Vector2.DOWN, Vector2.ZERO)
 	p.bones[Cuts.HEM] = body * fold * Transform2D(sway, V(0., -9.)) * Transform2D(0., V(0., 9.))
@@ -468,22 +499,26 @@ func _pose(p: Person, i: int, now: float) -> void:
 		nod += (.082 + .084 * sin(phi) - .41 * heave + .12 * dip) * idle
 	if i == Cuts.READER:
 		nod += (-.23 - .054 * sin(phi * 1.95) + .38 * glance - .087 * flick) * idle
-	nod = lerpf(nod, .2 if i != Cuts.READER else -.17, settle)
-	p.bones[Cuts.HEAD] = body * Transform2D(nod, V(0., -37.))
-	if i == Cuts.READER:
-		# Start facing the fold, turn toward the escape if it is on his right.
-		var look := lerpf(-1., p.direction, smoothstep(.0, .23, alert))
-		var head_x := -1. if look >= 0. else 1.
-		p.bones[Cuts.HEAD] = (
-			Transform2D(0., body * V(0., -37.))
-			* Transform2D(V(head_x * maxf(.23, absf(look)), 0.), Vector2.DOWN, Vector2.ZERO)
-			* Transform2D(nod - lean, Vector2.ZERO)
-		)
-	if i == Cuts.LADY:
-		# The crosswind continues east to west even while she turns.
-		var length := lerpf(1., .61, run if facing < 0. else 0.)
+	nod += .11 * (look - yaw) - run * (.17 * look - .044 * pump)
+	nod = lerpf(nod, .2 * p.direction, settle)
+	var head := body * Transform2D(nod, V(1.8 * (look - yaw), -37.))
+	p.bones[Cuts.HEAD] = head
+	p.bones[Cuts.PROFILE] = head * Transform2D(Vector2.RIGHT * look, Vector2.DOWN, Vector2.ZERO)
+	var hat_shift := -.95 if i == Cuts.LADY else .68
+	p.bones[Cuts.CROWN] = (
+		head * Transform2D(.085 * (facing - look), V(hat_shift * (look - facing), 0.))
+	)
+	if i == Cuts.PORTER:
+		p.bones[Cuts.BRIM] = head * Transform2D(Vector2.RIGHT * look, Vector2.DOWN, Vector2.ZERO)
+	elif i == Cuts.LADY:
+		p.bones[Cuts.CHIGNON] = head * Transform2D(0., V(10. * (1. - look), 1.3 * fear))
+		# The silk first slackens, then trails behind as she outruns
+		# the crosswind. It passes behind the coat on the way down.
+		var trail := smoothstep(.16, .81, alert) if p.direction < 0. else 0.
+		var length := 1. - .24 * trail - .46 * sin(PI * trail)
+		var pitch := .045 * sin(phi * 2.3) + .16 * run - .14 * fall - 2.98 * trail
 		p.bones[Cuts.SCARF] = (
-			Transform2D(.045 * sin(phi * 2.3) + .16 * run - .14 * fall, body * V(-4., -32.))
+			Transform2D(pitch, body * V(-4. * yaw, -32.))
 			* Transform2D(V(length, 0.), Vector2.DOWN, Vector2.ZERO)
 		)
 	var front := body * V(14., -21.)
@@ -507,21 +542,28 @@ func _pose(p: Person, i: int, now: float) -> void:
 		p.bones[Cuts.OBJECT] = prop_pose
 	else:
 		p.drop(now)
-		var away := smoothstep(0., .23, t - p.released)
-		front = front.lerp(body * V(1. - 21. * walk, -8. - 8. * pace), away)
-		rear = rear.lerp(body * V(3. + 20. * walk, -10. - 9. * pace), away)
+	var away := smoothstep(0., .28, t - p.released)
 	for n in 2:
 		var far := n == 0
 		var start := Cuts.FAR_ARM if far else Cuts.ARM
 		var arm := -6. if i != Cuts.READER else 8.
 		var shoulder := body * V(-arm if far else arm, -28.)
 		var wrist := rear if far else front
-		wrist = wrist.lerp(at + V((31. + n * 16.) * facing, -4. - n * 4.), settle)
-		var bend := -facing if i != Cuts.READER else facing
-		var elbow := _bend(shoulder, wrist, bend, 16.7)
-		elbow = elbow.lerp(at + V((20. + n * 8.) * facing, -4. - n * 4.), settle)
+		var elbow := _bend(shoulder, wrist, -facing, 16.7)
+		# Let go, draw the hands in to brace, then drive the elbows
+		# opposite the knees. Keep both segments rigid while sprinting.
+		var beat := pump if far else -pump
+		var back := .36 - .98 * beat * run
+		var fore := lerpf(.58, 1.58 - back, run)
+		var swing := shoulder + V(-sin(back) * yaw, cos(back)) * 16.7
+		var glove := swing + V(sin(fore) * yaw, cos(fore)) * 15.6
+		glove.x += (-1. if far else 1.) * 11. * (1. - yaw * yaw)
+		elbow = elbow.lerp(swing, away)
+		wrist = wrist.lerp(glove, away)
+		wrist = wrist.lerp(at + V((31. + n * 16.) * p.direction, -4. - n * 4.), settle)
+		elbow = elbow.lerp(at + V((20. + n * 8.) * p.direction, -4. - n * 4.), settle)
 		_limb(p, start, shoulder, elbow, 17.)
 		_limb(p, start + 1, elbow, wrist, 15.)
 		if not far:
-			var grip := prop_pose.get_rotation() if p.released >= NEXT else .0
+			var grip := lerp_angle(prop_pose.get_rotation(), .0, away)
 			p.bones[Cuts.HAND] = Transform2D(grip, wrist)

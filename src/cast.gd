@@ -52,6 +52,8 @@ var _hip := Vector2.ZERO
 const LINKS := 6
 var _trail := PackedVector2Array()
 var _blend_time := .2
+var _launch_x := 0.
+var _clearance := 0.
 var _heading := 1
 var _first_step := 0
 var _pivot := 1.
@@ -128,6 +130,7 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 		_last = _stance
 		_stance = saved
 		_fade_started = t - minf(.0333,dt)
+		_launch_x = _ground.x
 		match action:
 			"startle","down","board": _blend_time = .15
 			"sprint","run": _blend_time = .214
@@ -148,6 +151,7 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 	_facing = 1 if _yaw>=0 else -1
 	_turn = 1.-absf(_yaw)
 	_impulse = 0.
+	_clearance = 0.
 	_stance.sample(role,action,t,progress,1.74*index,span,slope)
 	if action in ["offer","receive"]:
 		_stance.hands[1] += exchange_reach
@@ -162,6 +166,14 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 		if action in ["sprint","run"] and _last.rear_shape==Motion.OPEN:
 			_impulse = sin(PI*u)
 		_stance.blend_from(_last,u)
+		if _pivot >= 1. and action in ["walk","carry","run","sprint"]:
+			# The root already accelerates during a launch. Keep the
+			# departing pose on the ground in world space as it fades.
+			var advance := (ground.x-_launch_x)*_facing/ground_scale.x
+			for i in 2:
+				_stance.soles[i].x -= advance*(1.-u)
+		if action in ["walk","carry","run","sprint","duck","startle","idle","look","wait"]:
+			_clearance = 5.*sin(PI*u)
 	_assemble(dt,velocity_x)
 	queue_redraw()
 
@@ -287,8 +299,17 @@ func _leg(i:int) -> void:
 		var contact := lerpf(fixed.y,-6.,step)
 		ankle.y = lerpf(contact,ankle.y,settle)-8.*sin(PI*step)
 		roll *= settle
+	elif _clearance > 0.:
+		# Transfer weight rather than sliding both boots into the pose.
+		# Solve after blending as interpolated rolls can dip below ground.
+		var lift := smoothstep(4.,30.,absf(_last.soles[i].x-ankle.x))
+		ankle.y -= _clearance*lift
+		var heel_y := 6.*cos(roll)-4.*sin(roll)
+		var toe_y := 5.*cos(roll)+21.*sin(roll)
+		ankle.y = minf(ankle.y,-maxf(heel_y,toe_y))
 	_last_feet[i] = ankle * Vector2(_facing,1.)
-	var knee := _hinge(hip,ankle,46.5,1.-_turn)
+	var kneel := _stance.kneel if i==0 else 0.
+	var knee := _hinge(hip,ankle,46.5-5.*kneel,1.-_turn)
 	if _stance.dropped>0.:
 		knee = knee.lerp(Vector2(33,-39 if i==0 else -14),_stance.dropped)
 	var shoe := Transform2D(roll*(1.-_turn),ankle)
