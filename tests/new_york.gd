@@ -712,6 +712,32 @@ func check_corner(s) -> void:
 	)
 
 
+func check_seated_guest() -> void:
+	var room = preload("res://missions/new_york/room.gd").new()
+	root.add_child(room)
+	room.furnish(7, "", "guest")
+	var now := 4.
+	room.present(now, now, true, 0., 0.)
+	var guest = room.guest
+	check(guest._action == "sit", "Guest starts in the chair")
+	var last: Vector2 = guest.shadow_anchor()
+	var peak := 0.
+	for tick in 60:
+		now = 4. + tick / 60.
+		room.present(now, now, true, 0., 0.)
+		if tick in [0, 15, 33]:
+			var before: Vector2 = guest.shadow_anchor()
+			room.react(now, true)
+			room.present(now, now, true, 0., 0.)
+			check(before.distance_to(guest.shadow_anchor()) < .01, "Report preserves the current pose")
+		var head: Vector2 = guest.shadow_anchor()
+		peak = maxf(peak, last.distance_to(head))
+		last = head
+	check(peak < 3., "Guest ducks from the chair without standing first")
+	check(last.y > 88., "Guest stays behind the sill on refire")
+	room.free()
+
+
 func check_window_hits(s) -> void:
 	game.reset()
 	s.clock = 5.3
@@ -1285,6 +1311,7 @@ func main() -> void:
 	check(game.result == "timeout", "Hotel deadline")
 	Depth.new().verify(self)
 	check_window_hits(s)
+	check_seated_guest()
 	await check_district(s)
 	await check_kitchen(s)
 	await check_escape(s)

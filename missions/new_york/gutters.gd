@@ -31,6 +31,12 @@ func jar_sill(index: int, local_x: float, t: float) -> void:
 
 
 func _drain() -> void:
+	# At the apex some drops are a fraction of a pixel long. Their
+	# topology is known, so submit the triangles together without
+	# triangulating tiny polygons in hotel coordinates on every frame.
+	var points := PackedVector2Array()
+	var triangles := PackedInt32Array()
+	var tints := PackedColorArray()
 	for hit in _shocks:
 		var room = _rooms[int(hit.x)]
 		var frame: Transform2D = room.get_parent().transform
@@ -56,13 +62,22 @@ func _drain() -> void:
 			var tail := drop - trail
 			var alpha := force * (1. - smoothstep(.24, .60, t))
 			var side := trail.orthogonal().normalized() * (.14 + .09 * sin(i * 5.4))
-			spray.draw_polygon(
-				[drop + side, tail, drop - side],
-				[Color(color, .76 * alpha), Color(color, 0.), Color(color, .76 * alpha)]
-			)
+			var base := points.size()
+			points.append(drop + side)
+			points.append(tail)
+			points.append(drop - side)
+			triangles.append(base)
+			triangles.append(base + 1)
+			triangles.append(base + 2)
+			var lit := Color(color, .76 * alpha)
+			tints.append(lit)
+			tints.append(Color(color, 0.))
+			tints.append(lit)
 			if i % 3 == 1:
 				spray.draw_circle(drop, .26, Color(color, alpha * .79), true, -1, true)
 				spray.glass_glint(drop, 3.1, Color(color, alpha * .21))
+	if not triangles.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(spray.get_canvas_item(), triangles, points, tints)
 
 
 func present(t: float, rooms: Array, light: float, drift: Vector2) -> void:
