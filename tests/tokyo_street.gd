@@ -183,6 +183,9 @@ func _train() -> void:
 		game.refresh()
 		var amount := .5 if j == 0 else 0.
 		expect(stage._headlamp() == amount, "Light on the courier")
+		var shafts: PackedVector4Array = stage.shower.bank.material.get_shader_parameter("lenses")
+		expect(shafts[j].w == 0., "Broken lens no longer lights rain")
+		expect((shafts[1].w > 0.) == (j == 0), "Rain isolates the surviving lens")
 		var dim: Color = stage._courier_light(bridge, 2)
 		expect(lit.r - dim.r > .06, "Each lens contributes to the courier's warm rim")
 		expect(_costume(13) == sheltered, "Train light stops behind the stairwell")
@@ -221,6 +224,14 @@ func _lighting() -> void:
 		var expected := Vector3.ONE
 		expected[row] = 2. / 3.
 		expect(inn.power.is_equal_approx(expected), "Independent lamp " + str(i))
+		var row_lights := Vector3.ONE
+		row_lights[i % 3] = 0.
+		var rain = stage.shower.bank.material
+		var road = stage.street.surface
+		var bank: String = ["suite", "lounge", "wash"][row]
+		var puddle: String = ["suite", "club", "laundry"][row]
+		expect(rain.get_shader_parameter(bank) == row_lights, "Local power on the rain")
+		expect(road.get_shader_parameter(puddle) == row_lights, "Local power on the street")
 		var spill := Vector3.ONE
 		if i % 3 == 0:
 			spill[row] = 0.

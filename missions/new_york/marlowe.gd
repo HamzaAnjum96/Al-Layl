@@ -338,6 +338,32 @@ func _pool(x: float, y: float, radius: float, strength: float) -> Vector4:
 	return Vector4(w.x, w.y, 1. / radius, strength)
 
 
+# Project weather into the same view as the fixtures. The pharmacy
+# and street lamp keep their independent circuits in a hotel outage.
+func _avenue_rain(train: Rect2) -> void:
+	var wet = shower.bank.material
+	var dark: int = hotel.dark_lamps()
+	var side: Vector2 = alley.LAMP + alley.fixture.position
+	var door := P.wall(Escape.BULB.x, Escape.BULB.y, Escape.BULB.z)
+	door += drift * P.LENS * P.return_depth(Escape.BULB.x)
+	wet.set_shader_parameter("avenue_lamps", PackedVector4Array([
+		_pool(hotel.LAMPS[0], 547., 100., float((dark & 1) == 0)),
+		_pool(hotel.LAMPS[3], 547., 100., float((dark & 8) == 0)),
+		Vector4(side.x, side.y, 1. / 84., float(alley.lit)),
+		Vector4(door.x, door.y, 1. / 53., float(escape.exit_lit()))
+	]))
+	var sign_at: Vector2 = neighbour.position + neighbour._projected(Vector2(40, 235))
+	wet.set_shader_parameter(
+		"pharmacy", Vector4(sign_at.x, sign_at.y, 1. / 79., float(neighbour.sign_lit))
+	)
+	var lens: Vector2 = train.position + street.Local.HEAD * street.COACH_SCALE
+	wet.set_shader_parameter("express", Vector4(lens.x, lens.y, -1., float(street.headlight_on())))
+	var cab = street._cab
+	shower.headlamps(
+		cab.transform * cab.LENSES[0], cab.transform * cab.LENSES[1], 1., cab.lenses() * .64
+	)
+
+
 func present(lens_drift: Vector2) -> void:
 	drift = lens_drift
 	_stage_camera()
@@ -380,6 +406,7 @@ func present(lens_drift: Vector2) -> void:
 		if neighbour.shop_lit(i):
 			shops |= 1 << i
 	street.district(service.powered, hotel.spills, sweep, alley.lit, neighbour.sign_lit, shops)
+	street._street.set_library(hotel._active(hotel.FIRST_SHADE))
 	street.present(t, drift, flash)
 	pigeons.present(t)
 	var train: Rect2 = street.train_rect()
@@ -387,7 +414,7 @@ func present(lens_drift: Vector2) -> void:
 		train.position.x, train.end.x, float(street.headlight_on()), float(alley.lit)
 	)
 	escape.present(t, drift, flash, alley.lit, service.powered, express)
-	neighbour.present(t, drift, flash, train)
+	neighbour.present(t, drift, flash, train, street.headlight_on())
 	receiver.render_world(t, drift)
 	receiver.modulate = Color.WHITE if neighbour.shop_lit(0) else Color(.58, .59, .83)
 	alley.present(t, drift, flash, train)
@@ -400,10 +427,10 @@ func present(lens_drift: Vector2) -> void:
 	hotel.material.set_shader_parameter(
 		"exit_bulb", Vector4(bulb.x, bulb.y, bulb.z, float(escape.exit_lit()))
 	)
-	sidewalk.set_lighting(hotel.marquee_power, hotel.dark_lamps())
-	sidewalk.present(t, service.powered, flash)
 	bridge.present(t, drift, flash, express)
 	var at: Vector2 = bridge.lamp_at()
+	street.light_walkers(Vector3(at.x, at.y, float(bridge.lit)))
+	sidewalk.present(t, service.powered, flash)
 	shower.bank.material.set_shader_parameter(
 		"pools",
 		PackedVector4Array(
@@ -415,5 +442,6 @@ func present(lens_drift: Vector2) -> void:
 			]
 		)
 	)
+	_avenue_rain(train)
 	shower.render_world(t, drift)
 	gutters.present(t, rooms, hotel.marquee_power, drift)

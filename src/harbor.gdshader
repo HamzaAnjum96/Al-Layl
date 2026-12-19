@@ -16,6 +16,7 @@ uniform vec4 haze: source_color = vec4(.51,.541,.87,1.);
 uniform vec4 sky_fog : source_color = vec4(.62,.71,.95,.33);
 uniform vec4 channel_fog : source_color = vec4(.32,.46,.79,.19);
 uniform bool deck_light = true;
+uniform vec2 pier = vec2(127., 0.);
 uniform float horizon = 503.;
 uniform float squall = .28;
 // The near wall and deck occlude the rest of the channel. Extend these
@@ -131,7 +132,7 @@ vec3 water(vec2 p, float pixel) {
 	float colonnade = smoothstep(490.,573.,shore)*(1.-smoothstep(4.,74.,z));
 	sea += vec3(.044,.051,.071)*colonnade*(.59-smoothstep(.195,.41,arch));
 	sea += vec3(.136,.160,.25)*(.20+.96*moonlit)*((a.y-.53)*a.x + (b.y-.46)*b.x);
-	float amber = .63*exp(-abs(shore-638.-curve*.3)*.027)*colonnade + .57*exp(-abs(shore-128.+curve*.6)*.028);
+	float amber = .63*exp(-abs(shore-638.-curve*.3)*.027)*colonnade;
 	if (deck_light) {
 		amber += .56*exp(-abs(p.x-347.-mooring.x+curve*.39)*.055);
 		amber += .58*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
@@ -174,6 +175,15 @@ vec3 water(vec2 p, float pixel) {
 		hot += .88*max(0.,1.-abs(keel.x+111.+chop)*.026);
 		hot *= (1.-smoothstep(29.,124.,depth)) * reflected;
 		sea += vec3(.87,.385,.086)*glimmer*hot*(.12+.84*slice+.25*a.x);
+	}
+	// The foreground pier flame is attached to the crane, never to the
+	// far bank. Its glints widen only in the exposed near channel.
+	if (pier.y > 0.) {
+		float offset = abs(p.x - pier.x + .61*chop);
+		float pool = exp(-offset*.031);
+		float sliver = 1.-smoothstep(2.,14.,offset);
+		float energy = pier.y*smoothstep(6.,99.,z)*(.28+.72*slice);
+		sea += energy*(vec3(.68,.226,.05)*pool+vec3(.79,.52,.24)*sliver*lip.x);
 	}
 	// A shorter trail leads towards the yellow arcade lights.
 	float torch = max(0.,1.-abs(shore-639.+chop*.36)*.053);

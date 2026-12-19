@@ -39,6 +39,7 @@ const HEADLAMP := preload("res://src/vehicle/headlamps.svg")
 static var _opaque: BitMap
 var disabled := false
 var _clock := 0.
+var _pier_light := 0.
 var _load := 0.
 var _spin := 0.
 var _last_speed := 0.
@@ -165,6 +166,7 @@ func _paint_cab() -> void:
 func reflect_lamp(at: Vector2, intensity: float) -> void:
 	var local := (transform * _chassis.transform).affine_inverse() * at
 	var factor := smoothstep(100.,300.,-local.y)
+	_pier_light = intensity * factor * (1. - smoothstep(85., 335., absf(local.x - 48.)))
 	_paintwork.material.set_shader_parameter("pier",Vector2(local.x + 174.,intensity*factor))
 
 ## Rear limit of the body artwork, including the bumper's paint margin.
@@ -174,6 +176,12 @@ func rear_edge() -> float:
 func headlight_power() -> float:
 	return .5 * (float(_lamps[0].visible) + float(_lamps[1].visible))
 
+# Stage position includes the pitch as a tyre goes flat and the body
+# settling on the suspension. Each lens lights the road independently.
+func headlight_at(index: int) -> Vector2:
+	return transform * _chassis.transform * LIGHTS[index]
+
+
 func headlight_lit(index: int) -> bool:
 	return _lamps[index].visible
 
@@ -182,7 +190,9 @@ func headlight_lit(index: int) -> bool:
 ## shapes locked to the same suspension and tyre compression as the car.
 func draw_reflection(canvas: Node2D, surface: Transform2D) -> void:
 	canvas.draw_set_transform_matrix(surface * _chassis.transform * _paintwork.transform)
-	canvas.draw_texture_rect(BODY, _paintwork.get_rect(), false, paint)
+	var warmth := clampf(_pier_light + .35 * headlight_power(), 0., 1.)
+	var tint := Color(.55, .67, 1.).lerp(Color.WHITE, warmth)
+	canvas.draw_texture_rect(BODY, _paintwork.get_rect(), false, paint * tint)
 	for i in _axles.size():
 		var wheel := surface * _axles[i].transform
 		canvas.draw_set_transform_matrix(wheel * _tires[i].transform)
@@ -196,6 +206,10 @@ func _set_lights() -> void:
 	for i in _lamps.size():
 		_lamps[i].visible = headlights and not _out[i]
 		_rays[i].visible = _lamps[i].visible
+	if _lamps.size() == 2:
+		_paintwork.material.set_shader_parameter(
+			"lenses", Vector2(float(_lamps[0].visible), float(_lamps[1].visible))
+		)
 
 func update_scene(time: float, speed: float) -> void:
 	var dt := maxf(0.,time-_clock)

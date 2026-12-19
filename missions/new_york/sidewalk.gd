@@ -3,7 +3,6 @@ extends "res://src/ink.gd"
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
 const Breeze = preload("res://src/air/breeze.gd")
 const P = preload("res://missions/new_york/projection.gd")
-const Hotel = preload("res://missions/new_york/hotel.gd")
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
 const Wet = preload("res://missions/new_york/sidewalk.gdshader")
 const BASE := [Vector2(509, 776), Vector2(P.DOOR_X - 83., 765), Vector2(P.DOOR_X + 241., 773)]
@@ -34,6 +33,9 @@ class Person:
 	var hem_drag := 0.
 	var rustle := 0.
 	var swing := 0.
+	var key := Color(0., 0., 0., 0.)
+	var hem := Color(0., 0., 0., 0.)
+	var prop := Color(0., 0., 0., 0.)
 
 	func _init(who: int) -> void:
 		art = Cuts.new(who)
@@ -42,11 +44,6 @@ class Person:
 		for layer in [glass, paper]:
 			var mat := ShaderMaterial.new()
 			mat.shader = Wet
-			mat.set_shader_parameter("entry", P.DOOR_X)
-			var lamps := Vector4.ZERO
-			for i in 4:
-				lamps[i] = P.p(Hotel.LAMPS[i], 547.).x
-			mat.set_shader_parameter("lamps", lamps)
 			mat.set_shader_parameter("reflection", layer == glass)
 			mat.set_shader_parameter("floor_y", ground)
 			layer.material = mat
@@ -92,7 +89,7 @@ class Person:
 			point.y -= fold * (rustle * (1.8 + lip * 2.) + lip * .86 * sin(9. * time + x * .16))
 		return point
 
-	func show_pose(t: float, power: bool, flash: float) -> void:
+	func show_pose(t: float, flash: float) -> void:
 		time = t
 		mesh.clear()
 		for piece in Cuts.COUNT:
@@ -103,7 +100,9 @@ class Person:
 				mesh.append_array(bones[piece] * art.vertices[piece])
 		for layer in [glass, paper]:
 			layer.material.set_shader_parameter("clock", t)
-			layer.material.set_shader_parameter("power", float(power))
+			layer.material.set_shader_parameter("key", key)
+			layer.material.set_shader_parameter("hem", hem)
+			layer.material.set_shader_parameter("prop", prop)
 			layer.material.set_shader_parameter("flash", flash)
 			layer.queue_redraw()
 
@@ -168,9 +167,7 @@ class Person:
 
 var people: Array[Person] = []
 var _clock := 0.
-var _lights := true
-var _canopy := 1.
-var _dark_lamps := 0
+var incident := preload("res://missions/new_york/avenue_light.gd").new()
 
 
 func _init() -> void:
@@ -245,64 +242,37 @@ func scare(at: Vector2) -> void:
 		p.direction = 1. if p.anchor.x > at.x else -1.
 
 
-func set_lighting(canopy: float, dark_lamps: int) -> void:
-	if _canopy == canopy and _dark_lamps == dark_lamps:
-		return
-	_canopy = canopy
-	_dark_lamps = dark_lamps
-	for p in people:
-		for layer in [p.glass, p.paper]:
-			layer.material.set_shader_parameter("canopy", canopy)
-			layer.material.set_shader_parameter("dark_lamps", dark_lamps)
-
-
-func present(t: float, powered: bool, flash: float) -> void:
+func present(t: float, _powered: bool, flash: float) -> void:
 	_clock = t
-	_lights = powered
 	for i in 3:
 		var p := people[i]
 		_pose(p, i, t)
-		p.show_pose(t, powered, flash)
+		# Keep the prop on its own trajectory after release. A hat, coat
+		# and hem take different amounts of light from the low cab beam.
+		p.key = incident.sample(chest(i))
+		p.hem = incident.sample(p.anchor)
+		p.prop = incident.sample(prop(i))
+		p.show_pose(t, flash)
 	queue_redraw()
-
-
-# A nearer wall lamp can turn the cast shadow as a runner leaves
-# the lobby. Fade through the centre while the sources overlap.
-func _shadow_x(x: float) -> float:
-	if not _lights:
-		return 14.
-	var reach := 14.
-	var weight := 1.
-	var near := x - P.DOOR_X
-	var foyer := _canopy * 11. * (1. - smoothstep(65., 285., absf(near)))
-	reach += near * .32 * foyer
-	weight += foyer
-	for i in 4:
-		if (_dark_lamps & (1 << i)) != 0:
-			continue
-		var dx := x - P.p(Hotel.LAMPS[i], 547.).x
-		var influence := 6. * (1. - smoothstep(19., 128., absf(dx)))
-		reach += dx * .94 * influence
-		weight += influence
-	return reach / weight
 
 
 func _draw() -> void:
 	for p in people:
 		var x := p.anchor.x
 		var y := p.anchor.y
-		var offset := _shadow_x(x)
+		var shadow := lerpf(p.key.a, p.hem.a, .56)
+		var offset := 12. * (1. - p.key.r) - 71. * shadow
 		var fall := smoothstep(.08, .76, _clock - p.hit_at)
 		var space := clampf(781. + x * .004 - y, 2., 21.)
 		var reach := offset * (1. - fall) * space / 21.
 		if fall > 0.:
 			glow(V(x, y), 71., Color("030417ee") * Color(1., 1., 1., fall), .157)
-		p_shadow(V(x, y), reach, space)
+		p_shadow(V(x, y), reach, space, p.hem.r)
 		for n in 2:
 			var boot := p.bones[Cuts.FAR_SHOE + n * 3] * V(2., 3.)
 			var contact := 1. - smoothstep(.0, 8., absf(boot.y - y))
 			glow(V(boot.x, y), 19., Color("04051b", .85 * contact), .145)
-			_splash(V(boot.x, y), p.contact[n], p.stride_speed * contact)
+			_splash(V(boot.x, y), p.contact[n], p.stride_speed * contact, p.hem)
 		if p.art.person == Cuts.PORTER:
 			var base := p.bones[Cuts.OBJECT] * V(0., 17.)
 			glow(V(base.x, y), 36., Color("030417e3"), .164)
@@ -312,12 +282,12 @@ func _draw() -> void:
 			_runoff(p)
 
 
-func _splash(sole: Vector2, u: float, speed: float) -> void:
+func _splash(sole: Vector2, u: float, speed: float, key: Color) -> void:
 	if speed < .06 or u > .99:
 		return
 	var y := sole.y
 	var x := sole.x
-	var light := Color("97b3fc").lerp(Color("ffcf81"), float(_lights) * .6)
+	var light := Color("97b3fc").lerp(key.lightened(.24), key.r)
 	light.a = (.38 + .39 * speed) * (1. - u)
 	var w := 3. + (8. + 3. * speed) * u
 	l(light, [x - w, y, x - w * .7, y + u, x, y + 1.72 * u], .72)
@@ -334,7 +304,7 @@ func _runoff(person: Person) -> void:
 	if person.released < NEXT:
 		return
 	var brolly := person.bones[Cuts.OBJECT]
-	var tint := Color("adc7fd").lerp(Color("ffcf93"), float(_lights) * .5)
+	var tint := Color("adc7fd").lerp(person.prop.lightened(.34), person.prop.r)
 	var ends := [V(-50, -34), V(0, -33), V(50, -34)]
 	for i in ends.size():
 		var at: Vector2 = brolly * ends[i]
@@ -349,12 +319,12 @@ func _runoff(person: Person) -> void:
 			l(tint, [at.x + .12, at.y - a * 8., at.x, at.y], .64)
 
 
-func p_shadow(pos: Vector2, reach: float, space: float) -> void:
+func p_shadow(pos: Vector2, reach: float, space: float, strength: float) -> void:
 	glow(pos, 59., Color("030417d4"), .129)
 	var x := pos.x
 	var y := pos.y
 	g(
-		"030316cb",
+		Color("030316", .30 + .62 * strength),
 		"0b0b2000",
 		[x - 14, y, x + 14, y, x + reach + 18, y + space, x + reach - 19, y + space]
 	)

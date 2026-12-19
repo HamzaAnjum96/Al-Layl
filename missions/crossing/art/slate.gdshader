@@ -3,7 +3,6 @@ render_mode unshaded, blend_premul_alpha;
 uniform sampler2D grit : repeat_enable, filter_linear;
 uniform float seconds;
 uniform float drift;
-uniform vec3 jars;
 uniform vec4 west;
 uniform vec4 east;
 uniform vec3 hit;
@@ -49,12 +48,7 @@ void fragment() {
 	float gold = .31*pool((x-24.)/24.) + door;
 	vec3 amber = vec3(1.,.42,.083);
 	lights += mirror*(amber*gold*1.39 + vec3(.31,.58,1.35)*(.15+.72*pool((x-701.)/48.)));
-	// Warm bands reflected from the intact shoulders of the three jars.
-	vec3 pottery = (vec3(x)-vec3(225.,826.,1348.))/vec3(21.,34.,23.);
-	float jar = dot(jars,vec3(1.)-smoothstep(vec3(.67),vec3(1.18),abs(pottery)));
-	lights *= 1.-.85*jar;
-	lights += jar*amber*mirror*.47*pool((t-.36)*9.);
-	float shade = (.29+.23*wet.g+.28*jar)*plane;
+	float shade = (.29+.23*wet.g)*plane;
 	vec3 pavement = vec3(.014,.021,.095) + .066*vec3(.4,.6,1.)*island;
 	float curb = pool((p.y-726.+.36*ridge.b)*1.92);
 	lights += vec3(.18,.34,.68)*pool((p.y-717.)*1.5)*stone.g;

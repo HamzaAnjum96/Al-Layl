@@ -131,14 +131,14 @@ func _curtain(t: float) -> void:
 		_finish.set_shader_parameter("reaction", pose)
 
 
-func present(t: float, drift: Vector2, flash: float, train: Rect2) -> void:
+func present(t: float, drift: Vector2, flash: float, train: Rect2, headlamp := true) -> void:
 	_curtain(t)
 	position = ORIGIN + drift * P.LENS * P.SHOP_DEPTH
 	_finish.set_shader_parameter("clock", t)
 	_finish.set_shader_parameter("flash", flash)
 	_finish.set_shader_parameter("alley", float(alley_lit))
 	_finish.set_shader_parameter(
-		"carriage", Vector2(train.position.x - position.x, train.end.x - position.x)
+		"carriage", Vector3(train.position.x - position.x, train.end.x - position.x, float(headlamp))
 	)
 	_refresh()
 

@@ -268,7 +268,9 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		_pass, _alley, _sign, _powered, _shops, _train[0].lens_on, _train[-1].lens_on, kitchen_lit
 	)
 	_street.present(t, flash, drift)
-	_cab.tick(t, drift, flash, _street.marquee, river_lamp, nose if rolling else 10000.)
+	# The closest sconce lights the bonnet even after a marquee hit.
+	var wing := .65 * _street.marquee + .35 * float((_street.dark_lamps & 1) == 0)
+	_cab.tick(t, drift, flash, wing, river_lamp, _street._express)
 	_vapor.set_shader_parameter("clock", t)
 	_vapor.set_shader_parameter("draft", Vapor.profile(t, STEAM.x))
 	_vapor.set_shader_parameter("steam", _burst())
@@ -276,6 +278,10 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_plume.position = ground(STEAM)
 	_vapor.set_shader_parameter("flash", flash)
 	_mist.queue_redraw()
+
+
+func light_walkers(pendant: Vector3) -> void:
+	_walkers.incident.bind(_street, _cab, _street._express, pendant, _drift)
 
 
 func _burst() -> float:

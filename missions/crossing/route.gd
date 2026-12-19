@@ -56,18 +56,16 @@ func _ready() -> void:
 	yard = Vector2(245., 434.)
 	fx.light_map = light_map
 	_receivers.append(runner.rig.material)
-	for lamp in lamps:
-		var body := ShaderMaterial.new()
-		body.shader = Surface
-		body.set_shader_parameter("size", Vector2(110., 80.))
-		lamp._guard.material = body
-		_receivers.append(body)
 	for pot in pots:
+		pot.projected = true
 		pot.material = ShaderMaterial.new()
 		pot.material.shader = left.Reflect
 		_receivers.append(pot.material)
 	for receiver in _receivers:
 		receiver.set_shader_parameter("light_field", light_map.texture)
+	for lamp in lamps:
+		_receivers.append(lamp.post_light)
+	$Rain.reflect_props(pots, light_map.texture)
 	cast.draw.connect(_shadow)
 	set_notify_transform(true)
 	super()
@@ -114,12 +112,16 @@ func present(drift: Vector2) -> void:
 	light_map.clear()
 	light_map.pool($Arch.position - Vector2(0, 86), Vector2(222., 287.), Field.FLAME, .48)
 	for lamp in lamps:
-		if lamp.off:
+		if lamp.broken:
 			continue
-		var color := Field.LIME.lerp(Color(1., .24, .069), lamp._alert)
-		var end := Vector2(lamp.position.x + lamp.aim, lamp.deck)
+		var color: Color = lamp.emission()
 		light_map.pool(lamp.position, Vector2(179., 143.), color, .69)
-		light_map.cone(lamp.position, end, lamp.BEAM_RADIUS, color)
+		# A released yoke leaves a shrinking patch on its own masonry.
+		# The operator falling instantly releases the courier below.
+		var end := Vector2(lamp.position.x + lamp.aim, lamp.deck)
+		var slump: float = lamp.slump()
+		end.y = lerpf(end.y, lamp.position.y + 139., slump)
+		light_map.cone(lamp.position, end, lerpf(lamp.BEAM_RADIUS, 48., slump), color)
 	light_map.publish()
 	super(drift)
 
@@ -259,7 +261,7 @@ func aftermath(dt: float, t: float) -> void:
 			lamp.tick(dt, t, runner.position, _exposure)
 		elif not lamp.locked:
 			lamp.idle(t)
-	_glaze()
+	_relight()
 
 
 func _glaze() -> void:
@@ -305,7 +307,11 @@ func _relight() -> void:
 	_penumbra.set_shader_parameter("moon", 1. - smoothstep(-205., -61., threshold))
 	runner.rig.material.set_shader_parameter("incidence", beam)
 	runner.rig.material.set_shader_parameter("beam_side", side)
-	runner.rig.material.set_shader_parameter("exposure", _exposure)
+	# Exposure is a gameplay timer and can outlast a broken lamp.
+	var alert: float = maxf(
+		left._alert * left.reach(center), right._alert * right.reach(center)
+	)
+	runner.rig.material.set_shader_parameter("alert", alert)
 	runner.rig.material.set_shader_parameter("arch", _shelter)
 	cast.queue_redraw()
 

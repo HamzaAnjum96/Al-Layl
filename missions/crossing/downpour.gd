@@ -8,6 +8,9 @@ var paving := ShaderMaterial.new()
 var _image := ShaderMaterial.new()
 var _stone := Node2D.new()
 var _mirror := Node2D.new()
+var _glaze: Array[Node2D] = []
+var _pot_shadows := Node2D.new()
+var _profiles: Array[PackedVector2Array] = []
 var _last_foot := -1
 var _hit := Vector3(0., 0., -99.)
 var _prior := Vector3(0., 0., -99.)
@@ -23,14 +26,42 @@ func _ready() -> void:
 	for shader in [paving, _image]:
 		shader.set_shader_parameter("grit", Grain.aggregate())
 	add_child(_stone)
+	add_child(_pot_shadows)
 	add_child(_mirror)
 	move_child(_stone, 0)
-	move_child(_mirror, 1)
+	move_child(_pot_shadows, 1)
+	move_child(_mirror, 2)
+	_pot_shadows.draw.connect(_jar_shadows)
 	_stone.material = paving
 	_mirror.material = _image
 	_stone.draw.connect(_puddles)
 	_mirror.draw.connect(_runner_image)
 	set_notify_transform(true)
+	_sync()
+
+
+# Reuse the actual painted profiles. They draw once on construction and
+# share the same wet texture and light lookup as the courier.
+func reflect_props(pots: Array, light: Texture2D) -> void:
+	_image.set_shader_parameter("light_field", light)
+	var stage := get_parent()
+	_image.set_shader_parameter("lip", stage.get_node("Arch").position.x + stage.right_jamb)
+	for pot in pots:
+		var echo = pot.get_script().new()
+		_glaze.append(echo)
+		_profiles.append(pot.contour())
+		echo.glaze = pot.glaze
+		echo.projected = true
+		echo.urn = pot.urn
+		echo.material = _image.duplicate()
+		echo.material.set_shader_parameter("floor_y", pot.position.y)
+		echo.material.set_shader_parameter("compression", .32)
+		var lean: float = (800. - pot.position.x) * .00013
+		echo.material.set_shader_parameter("lean", lean)
+		echo.transform = Transform2D(
+			Vector2.RIGHT * pot.scale.x, Vector2(lean, -.32) * pot.scale.y, pot.position
+		)
+		_stone.add_child(echo)
 	_sync()
 
 
@@ -42,18 +73,69 @@ func _notification(what: int) -> void:
 func _sync() -> void:
 	var view := Vector3(global_position.x, global_position.y, 1. / global_transform.y.length())
 	_image.set_shader_parameter("view", view)
+	for echo in _glaze:
+		echo.material.set_shader_parameter("view", view)
 
 
 func _puddles() -> void:
 	_stone.draw_rect(Rect2(-352., 675., 2304., 67.), Color.WHITE)
 
 
+func _jar_shadows() -> void:
+	var stage := get_parent()
+	for i in _profiles.size():
+		var pot = stage.pots[i]
+		if pot.broken:
+			continue
+		var base: Vector2 = pot.position
+		var key: float = 0.
+		var angle := 0.
+		for lamp in stage.lamps:
+			var lit: float = lamp.reach(base - Vector2(0., 39.)) * lamp._pulse()
+			if lit > key:
+				key = lit
+				angle = clampf((base.x - lamp.position.x) * .0038, -1., 1.)
+		var threshold := smoothstep(1218., 1410., base.x)
+		angle = lerpf(angle, -1.17, threshold)
+		key = maxf(key, threshold)
+		var sky := clampf((base.x - 695.) * .002, -1.03, 1.03)
+		var stretch: float = absf(pot.scale.y)
+		# The slab receives the silhouette of the lid and shoulders, with
+		# separate directions for direct light and the overhead crescent.
+		_pot_shadows.draw_set_transform_matrix(
+			Transform2D(Vector2.RIGHT * stretch, Vector2(-sky, -.19) * stretch, base)
+		)
+		var moon := Color(.045, .04, .17, .47 * (1. - .72 * key))
+		_pot_shadows.draw_colored_polygon(_profiles[i], moon)
+		if key > .001:
+			_pot_shadows.draw_set_transform_matrix(
+				Transform2D(Vector2.RIGHT * stretch, Vector2(-angle, -.14) * stretch, base)
+			)
+			_pot_shadows.draw_colored_polygon(_profiles[i], Color(.05, .03, .12, .70 * key))
+	_pot_shadows.draw_set_transform(Vector2.ZERO)
+
+
+func _spray_color(at: Vector2) -> Color:
+	# Beads kicked up from the wet deck catch the alarm colour even when
+	# they are below the last row of texels in the watch light field.
+	var stage := get_parent()
+	var color := tint
+	for i in 2:
+		var pool := _pools[i]
+		var power := pool.w * (1. - smoothstep(32., 128., absf(at.x - pool.x)))
+		var hot := Color("ffdb7e").lerp(Color("ff4620"), stage.lamps[i]._alert)
+		color = color.lerp(hot, power)
+	return color.lerp(Color("ffb357"), .9 * (1. - smoothstep(49., 198., absf(at.x-1465.))))
+
+
 func _runner_image() -> void:
 	var runner = get_parent().runner
 	if not runner.visible:
 		return
-	var pose := Transform2D(Vector2(runner.scale.x, 0.), Vector2(-.046, -.27), runner.position)
-	runner.rig.draw_shadow(_mirror, pose, Color.WHITE)
+	var pose := Transform2D(
+		Vector2(runner.scale.x, 0.), Vector2(-.046, -.27) * runner.scale.y, runner.position
+	)
+	runner.rig.draw_costume(_mirror, pose)
 
 
 func begin_round() -> void:
@@ -116,10 +198,12 @@ func _impacts() -> void:
 func render_world(clock: float, drift: Vector2) -> void:
 	super(clock, drift)
 	var stage := get_parent()
-	var jars := Vector3.ZERO
-	for i in 3:
-		jars[i] = float(not stage.pots[i].broken)
-	paving.set_shader_parameter("jars", jars)
+	for i in _glaze.size():
+		var echo := _glaze[i]
+		echo.visible = not stage.pots[i].broken
+		if echo.visible:
+			echo.material.set_shader_parameter("seconds", clock)
+	_pot_shadows.queue_redraw()
 	paving.set_shader_parameter("hit", _hit)
 	paving.set_shader_parameter("prior", _prior)
 	paving.set_shader_parameter("drift", Breeze.drift(clock))

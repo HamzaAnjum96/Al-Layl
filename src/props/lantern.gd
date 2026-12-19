@@ -122,6 +122,18 @@ func _load_shadow(entry: Dictionary) -> void:
 	if rig.cut:
 		suspended = clampf((rig.floor_y - rig.at.y) / maxf(1., rig.floor_y - rig.position.y), 0., 1.)
 	var basket: bool = rig.kind == "basket"
+	# The high basket takes most of its key from the market side. Release
+	# the long shadow when that lantern is broken. Keep a short, blue
+	# contact shadow as the crate reaches the paving, even in darkness.
+	var direct := 0.
+	for source in _lamps:
+		var lamp = source.prop
+		if not lamp.visible or lamp.smashed:
+			continue
+		var reach: float = 1. - smoothstep(113., 429., absf(lamp.at.x - rig.at.x))
+		direct += reach * smoothstep(10., 85., lamp.floor_y - lamp.at.y)
+	var warm := clampf(direct, 0., 1.)
+	patch.modulate.a = lerpf(.35, .11, suspended) + warm * lerpf(.65, .89, suspended)
 	var contact_y: float = rig.floor_y if basket else rig.floor_y + 67. * rig.scale.y
 	var centre := V(rig.at.x, contact_y)
 	# A low light in the gate and a higher one in the market cast
@@ -134,6 +146,9 @@ func _load_shadow(entry: Dictionary) -> void:
 		centre += V(-109., 32.) * suspended
 	else:
 		centre += V(-136., 25.) * suspended + reach * .37
+	var contact := V(rig.at.x, contact_y)
+	centre = (contact + V(61., 12.) * suspended).lerp(centre, warm)
+	reach = V(47., 24.).lerp(reach, warm)
 	# Follow the swing in stage coordinates even while the cable is taut.
 	across *= rig.scale.x
 	across.y += rig.angle * across.x * .35

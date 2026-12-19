@@ -80,7 +80,8 @@ var _clock := 0.
 var _moon := Vector2(420.,177.)
 var _light_map
 var _drift := Vector2.ZERO
-var _neon := Vector3(-1.,0.,0.)
+var _ramen := -1.
+var _lenses := PackedVector4Array([Vector4.ZERO, Vector4.ZERO])
 
 
 var _shop := Vector4.ZERO
@@ -88,14 +89,22 @@ var _ceiling := Vector3.ZERO
 var _stairs := Vector4.ZERO
 
 
+# Both vehicle lenses move in the same coordinate system as the rain.
+# A broken lens still has a position, but contributes no light.
+func headlamps(a: Vector2, b: Vector2, direction: float, energy: Vector2) -> void:
+	_lenses[0] = Vector4(a.x, a.y, direction, energy.x)
+	_lenses[1] = Vector4(b.x, b.y, direction, energy.y)
+	bank.material.set_shader_parameter("lenses", _lenses)
+
+
 func neon(
-	levels: Vector3, lamp: Vector4, shop: Vector4, ceiling: Vector3, stairs: Vector4, blade: float
+	ramen: float, lamp: Vector4, shop: Vector4, ceiling: Vector3, stairs: Vector4, blade: float
 ) -> void:
 	# The road in Tokyo sits over the backdrop. Let the rings draw over
 	# that plane, then keep them below the foreground footfalls.
-	if _neon.x < 0.:
+	if _ramen < 0.:
 		_ground.z_index = 0
-	_neon = levels
+	_ramen = ramen
 	_shop = shop
 	_ceiling = ceiling
 	_stairs = stairs
@@ -105,7 +114,7 @@ func neon(
 	bank.material.set_shader_parameter("neon_blade", blade)
 	_pools[0] = lamp
 	bank.material.set_shader_parameter("pools",_pools)
-	bank.material.set_shader_parameter("signs",levels)
+	bank.material.set_shader_parameter("ramen", ramen)
 	var bleed := clampf((get_viewport_rect().size.y - extent.y)*.5,0.,350.)
 	bank.material.set_shader_parameter("sky_bleed",bleed)
 
@@ -119,11 +128,17 @@ func _pool_ink(at:Vector2) -> Color:
 	warm += .46 * _stairs.w * (1. - smoothstep(10., 104., absf(x - 813.)))
 	for i in 3:
 		warm += .68 * _ceiling[i] * (1. - smoothstep(31., 127., absf(x - 1018. - 120.*i)))
-	var red := .75 * _neon.x * (1. - smoothstep(12., 87., absf(x - 876.)))
+	var red := .75 * _ramen * (1. - smoothstep(12., 87., absf(x - 876.)))
 	var blue := 0.
 	for i in 2:
 		red += .69 * _shop[i] * (1. - smoothstep(12., 99., absf(x - 965. - 365.*i)))
 		blue += .85 * _shop[2 + i] * (1. - smoothstep(19., 101., absf(x - 1411. - 66.*i)))
+	if x < 535.:
+		# Ripples stay in road coordinates as the service passes.
+		for light in _lenses:
+			var spread := (x - light.x) * light.z
+			var gain := 1. - smoothstep(9., 46., absf(spread))
+			warm += .71 * light.w * gain * (1. - smoothstep(479., 534., x))
 	var gold := 1. - smoothstep(19., 119., absf(x - _pools[0].x))
 	color = color.lerp(Color("ffb171"), minf(1., warm))
 	color = color.lerp(Color("ff8757"), minf(1., red))
@@ -196,11 +211,9 @@ func _light_pools() -> void:
 	if _harbor and _harbor.stars:
 		_moon = _harbor.moon + _harbor.stars.position
 		bank.material.set_shader_parameter("crescent",_moon)
-	var headlights := Vector3.ZERO
-	if _suspension and _car.visible:
-		var origin: Vector2 = _car.transform * _suspension.transform * V(27,-60)
-		headlights = Vector3(origin.x,origin.y,_car.headlight_power())
-	bank.material.set_shader_parameter("headlights",headlights)
+	if _suspension:
+		var lenses := Vector2(float(_car.headlight_lit(0)), float(_car.headlight_lit(1)))
+		headlamps(_car.headlight_at(0), _car.headlight_at(1), -1., lenses * (.57 if _car.visible else 0.))
 	if not _quay:return
 	var slot := 0
 	for lamp in _quay.loads:
@@ -279,7 +292,7 @@ func _impacts() -> void:
 		var wave := floorf(phase+.29)
 		var u := fposmod(float(i)*.61803+wave*.2437,1.)
 		var site := wet_edge.lerp(far_edge,u)
-		if _neon.x >= 0.:
+		if _ramen >= 0.:
 			site.y = 844. + 46.*sin(i*2.7+wave*19.15)
 		else:
 			site.y += depth*sin(i*2.7+wave*19.15)
@@ -292,7 +305,7 @@ func _haze() -> void:
 		var u := fposmod(-Breeze.drift(_clock)*.119 + float(i)*.619,1.)
 		var at := mist_centers[i] + V(148.-296.*u, cos(phase)*9.) + _drift*V(14,4)
 		var density := (.083+.03*sin(phase))*intensity*smoothstep(0.,.19,u)*(1.-smoothstep(.81,1.,u))
-		if _neon.x >= 0.:
+		if _ramen >= 0.:
 			at.y = 838. + sin(phase)*15.
 			draw_set_transform(at,0.)
 			glow(Vector2.ZERO,345.,Color(_pool_ink(at),density*1.4),.095)
@@ -319,6 +332,11 @@ func _spray_color(at:Vector2) -> Color:
 	for pool in _pools:
 		var delta := (at-V(pool.x,pool.y))*V(1.,.39)*pool.z
 		warm += pool.w*(1.-smoothstep(.03,.87,delta.length_squared()))
+	if _light_map:
+		# The moving spotlight stain and the broken lattice illuminate a
+		# heel splash at its real contact, even after the foot moves on.
+		var sample: Color = _light_map.sample(at)
+		warm = maxf(warm, sample.r - .67 * sample.b)
 	return tint.lerp(Color("ffbd5c"),smoothstep(0.,.65,warm))
 
 func _runoff() -> void:
@@ -408,9 +426,9 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 	var lean := -wind * Breeze.flow(_clock, at.x) / .75
 	var lead := at+V(lean,1.)*minf(age,0.)*902.
 	var spray := _spray_color(lead)
-	if _neon.x >= 0.:
+	if _ramen >= 0.:
 		# The main drops already cover the street. Avoid a second
-		# foreground pass over the buyer, car and reflected lamps.
+		# foreground pass over pedestrians and reflected lamps.
 		if age < 0.:return
 		spray = _pool_ink(at)
 		strength *= .77

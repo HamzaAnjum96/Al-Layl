@@ -113,3 +113,19 @@ A custom shot picker that bypasses the default picker should return `report(poin
 Use `get_parent().publish("switch.open")` from a direct component to add a condition. See [the pennants](src/props/festoon.gd) for a self-contained example using the same links for drawing, picking and falling. Actors and props remain independent of the UI.
 
 For regression tests, instantiate the main scene, set `persistent = false`, add it to the tree, disable automatic processing and call `_process(1.0 / 60.0)` for each simulated frame. Check both intended and unintended shots. Use [the touch harness](tests/screen.gd) for magnification, simultaneous input and replay.
+
+## Checking light and rain
+
+Give each breakable fixture a single power state. Update the cast, shadow, wet image, air and rain before presenting the frame, including when the clock is paused. Use the same transformed centre as the visible lens. Keep shop, street, vehicle and hotel circuits independent. A moving ripple can distort what it reflects but must stay inside its surface.
+
+For a new mission, include a test at a fixed clock with one light removed. Check a nearby receiver and an area beyond the light’s reach. Repeat after reset. The Android workflow runs both pixel suites on Mesa OpenGL ES 3.0 at 1600 × 900. In a graphical Linux session, run them locally with the following commands.
+
+```sh
+godot --headless --script tests/ferry_light.gd
+for test in wet_lights tokyo_light; do
+  LIBGL_ALWAYS_SOFTWARE=1 MESA_GLES_VERSION_OVERRIDE=3.0 godot --audio-driver Dummy \
+    --rendering-driver opengl3_es --resolution 1600x900 --script "tests/$test.gd"
+done
+```
+
+Check the moving scene on a phone too. The software renderer can catch shader and lighting regressions, but cannot establish mobile frame pacing or thermal performance.

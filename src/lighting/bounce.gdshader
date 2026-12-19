@@ -9,12 +9,20 @@ uniform vec2 stance;
 uniform bool silhouette = false;
 uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform float cabin = 0.;
+uniform float arch = 0.;
+uniform bool mirrored = false;
 varying vec2 stage;
 varying vec4 ink;
 
 void vertex() {
 	ink = COLOR;
 	stage = ((MODEL_MATRIX * vec4(VERTEX, 0., 1.)).xy - view.xy) * view.z;
+	// Recover the original costume position for the small inverted strip.
+	// Otherwise the reflected coat samples the lights below the paving.
+	if (mirrored) {
+		float h = (stance.y-stage.y)/.39;
+		stage = vec2(stage.x-.013*h,stance.y+h);
+	}
 }
 
 void fragment() {
@@ -22,9 +30,9 @@ void fragment() {
 	// below give the highlights a softer transition than the silhouette.
 	COLOR = ink * texture(TEXTURE, UV, -.40);
 	vec2 dx = dFdx(UV) / view.z;
-	vec2 dy = dFdy(UV) / view.z;
+	vec2 dy = dFdy(UV) * (mirrored ? -.39 : 1.) / view.z;
 	vec3 spill = texture(light_field,stage/vec2(1600.,900.)).rgb;
-	float weight = smoothstep(.012,.69,spill.r);
+	float weight = 1.-exp(-2.14*spill.r);
 	vec3 ember = spill/max(.16,spill.r);
 	float side = source.y;
 	float height = clamp((stance.y-stage.y)*.005, 0., 1.);
@@ -57,9 +65,9 @@ void fragment() {
 	float gate = smoothstep(765.,779.,along)*(1.-smoothstep(1381.,1396.,along));
 	float cut = smoothstep(850.,859.,along)*(1.-smoothstep(899.,905.,along));
 	float silk = smoothstep(.12,.51,value);
-	float sky = (1.-gate)*(.6+.4*source.x);
+	float sky = (1.-gate*arch)*(.6+.4*source.x);
 	dye *= mix(vec3(1.),vec3(.78,.85,1.03),sky*silk);
-	dye += vec3(.17,.042,.009)*silk*source.z*gate*(1.-.91*cut);
+	dye += vec3(.17,.042,.009)*silk*source.z*gate*arch*(1.-.91*cut);
 	dye += vec3(.08,.39,.53)*moon*sky*(.12+.55*height);
 	// Narrow catches of colour on the wet side of the hems. A cool,
 	// dry hem stays violet when the lamp or gate is out.

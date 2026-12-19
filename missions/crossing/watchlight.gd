@@ -10,12 +10,14 @@ const HEARING := 391.
 const REACTION := .42
 const Breeze = preload("res://src/air/breeze.gd")
 const Beam = preload("res://missions/crossing/art/beam.gdshader")
+const Post = preload("res://missions/crossing/art/lamplight.gdshader")
 const Reflect = preload("res://missions/crossing/art/reflect.gdshader")
 const Tower = preload("res://missions/crossing/art/watchtower.gd")
 const Ink = preload("res://src/ink.gd")
 const Instrument = preload("res://missions/crossing/art/instrument.gd")
 const Watchman = preload("res://missions/crossing/art/watchman.gd")
 
+var post_light := ShaderMaterial.new()
 var broken := false
 var fallen := false
 var off: bool:
@@ -39,6 +41,10 @@ var _housing := Instrument.new()
 
 
 func _ready() -> void:
+	post_light.shader = Post
+	post_light.set_shader_parameter("origin", position)
+	for part in [_support, _guard, _housing]:
+		part.material = post_light
 	_shaft.material = ShaderMaterial.new()
 	_shaft.material.shader = Beam
 	_shaft.draw.connect(_air)
@@ -171,6 +177,8 @@ func resolve_shot(point: Vector2) -> String:
 
 
 func _refresh_art() -> void:
+	var light := emission()
+	post_light.set_shader_parameter("emission", Vector3(light.r, light.g, light.b))
 	_housing.broken = broken
 	var tilt := -atan2(aim, deck - position.y)
 	_housing.rotation = tilt*.58
@@ -183,6 +191,17 @@ func _refresh_art() -> void:
 	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()
+
+
+func slump() -> float:
+	return smoothstep(.0, .60, _fall)
+
+
+func emission() -> Color:
+	if broken:
+		return Color.BLACK
+	var hue := Color(1., .81, .415).lerp(Color(1., .24, .069), _alert)
+	return hue * (_pulse() * (1. - .76 * _fall))
 
 
 func _pulse() -> float:
@@ -198,7 +217,7 @@ func axis_gap(at: Vector2) -> float:
 
 func illuminate(surface: CanvasItem, origin: Vector2, axis: float) -> void:
 	var receiver: ShaderMaterial = surface.material
-	receiver.set_shader_parameter("spill", 0. if off else 1.)
+	receiver.set_shader_parameter("spill", 0. if off else _pulse())
 	if off:
 		return
 	var extent := Vector4(origin.x, origin.y, aim / axis, (deck - position.y) / absf(axis))
@@ -210,15 +229,15 @@ func illuminate(surface: CanvasItem, origin: Vector2, axis: float) -> void:
 func _air() -> void:
 	if broken:
 		return
-	var slump := smoothstep(.03,.6,_fall)
-	var length := lerpf(deck - position.y, 139., slump)
-	var base := lerpf(BEAM_RADIUS, 48., slump)
+	var drop := slump()
+	var length := lerpf(deck - position.y, 139., drop)
+	var base := lerpf(BEAM_RADIUS, 48., drop)
 	var shaft: ShaderMaterial = _shaft.material
 	shaft.set_shader_parameter("focus", V(aim, length))
 	shaft.set_shader_parameter("radius", base)
 	shaft.set_shader_parameter("alert", _alert)
 	shaft.set_shader_parameter("pulse", _pulse())
-	shaft.set_shader_parameter("slump", slump)
+	shaft.set_shader_parameter("slump", drop)
 	var width := base * 1.28
 	_shaft.p(Color.WHITE, [-24., 0., 24., 0., aim + width, length, aim - width, length])
 

@@ -8,7 +8,7 @@ uniform float clock;
 uniform float flash;
 uniform float alley;
 uniform float neon;
-uniform vec2 carriage;
+uniform vec3 carriage;
 uniform vec4 shop;
 uniform vec2 reaction; // Lamp intensity and the pull on the loose edge.
 varying vec3 facade;
@@ -93,7 +93,7 @@ void fragment(){
   float train=smoothstep(carriage.x-8.,carriage.x+4.,x)*(1.-smoothstep(carriage.y-10.,carriage.y+6.,x));
   float coach=fract((x-carriage.x)/440.);
   float streak=1.-smoothstep(0.,.14,abs(fract(coach*2.)-.54));
-  float head=1.-smoothstep(0.,145.,abs(x-carriage.x+32.));
+  float head=carriage.z*(1.-smoothstep(0.,145.,abs(x-carriage.x+32.)));
   c*=1.-.40*train*crossing;
   c+=vec3(.98,.46,.14)*crossing*shine*(.18*train*streak+.52*head);
   c+=vec3(.48,.62,1.)*flash*(.12+.44*shine);

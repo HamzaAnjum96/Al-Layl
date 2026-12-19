@@ -183,6 +183,11 @@ func reset() -> void:
 	_light()
 
 
+func bay_power(row: int) -> Vector3:
+	var n := 3 * row
+	return Vector3(_lamps[n], _lamps[n + 1], _lamps[n + 2])
+
+
 func _light() -> void:
 	if front.powered != (blade > 0.):
 		front.powered = blade > 0.
@@ -194,9 +199,9 @@ func _light() -> void:
 	_beams.set_shader_parameter("spots", _lit_spots)
 	_back_light.set_shader_parameter("spots", _lit_spots)
 	for mat in [_back_light, _front_light, _glass]:
-		mat.set_shader_parameter("panels", Vector3(_lamps[0], _lamps[1], _lamps[2]))
-		mat.set_shader_parameter("lounge", Vector3(_lamps[3], _lamps[4], _lamps[5]))
-		mat.set_shader_parameter("wash", Vector3(_lamps[6], _lamps[7], _lamps[8]))
+		mat.set_shader_parameter("panels", bay_power(0))
+		mat.set_shader_parameter("lounge", bay_power(1))
+		mat.set_shader_parameter("wash", bay_power(2))
 		mat.set_shader_parameter("blade", blade)
 
 

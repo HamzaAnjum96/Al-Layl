@@ -12,6 +12,7 @@ uniform vec4 weather; // clock, lightning, hotel marquee, river lantern
 uniform vec2 crush;
 uniform vec2 parked;
 uniform float passing;
+uniform vec2 marker;
 uniform float sign_light;
 varying vec2 xy;
 void vertex() { xy=VERTEX; }
@@ -67,6 +68,8 @@ void fragment() {
 		float river = weather.w*(1.-smoothstep(20.,172.,j));
 		reflection=steel*(vec3(.32,.4,.67)+vec3(.58,.36,.21)*(lamp+river+.5*passing));
 		reflection+=vec3(.72,.36,.09)*roof;
+		float glass = soften(car.y+68.,17.)*soften(j-109.,85.);
+		reflection+=glass*(marker.x*vec3(.55,.46,.28)+marker.y*vec3(.51,.046,.021));
 		reflection+=vec3(.32,.39,.61)*weather.y;
 		reflection*=.72+.36*chip;
 		float rake = .23+.44*wet+.28*chip-.29*nick;

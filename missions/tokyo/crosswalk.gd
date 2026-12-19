@@ -99,25 +99,21 @@ func sources(rail, gallery, pole, district, kitchen) -> void:
 	var source: Array = district.BACK.SPOTS
 	var ends: Vector3 = Vector3(source[0], source[1], source[2]) - Vector3.ONE * district._sweep * 80.
 	surface.set_shader_parameter("targets", ends)
-	var lit: PackedFloat32Array = district._lamps
-	for row in 3:
-		var i := row * 3
-		surface.set_shader_parameter(
-			["suite", "club", "laundry"][row], Vector3(lit[i], lit[i + 1], lit[i + 2])
-		)
+	surface.set_shader_parameter("suite", district.bay_power(0))
+	surface.set_shader_parameter("club", district.bay_power(1))
+	surface.set_shader_parameter("laundry", district.bay_power(2))
 	surface.set_shader_parameter("counter", kitchen.counter)
 	var a: Vector2 = kitchen._seats[0].transform.x
 	var b: Vector2 = kitchen._seats[1].transform.x
 	surface.set_shader_parameter("seats", Vector4(a.x, a.y, b.x, b.y))
 
 
-func present(t: float, fixtures: Vector4, power: Vector3, train_x: float, bar: Vector2) -> void:
+func present(t: float, fixtures: Vector4, train_x: float, bar: Vector2) -> void:
 	if _time < _flow_until:
 		_gutter.queue_redraw()
 	_time = t
 	surface.set_shader_parameter("seconds", t)
 	surface.set_shader_parameter("fixtures", fixtures)
-	surface.set_shader_parameter("levels", power)
 	surface.set_shader_parameter("signs", Vector3(lantern, ramen, blade))
 	surface.set_shader_parameter("bar", bar)
 	surface.set_shader_parameter("train", Vector2(train_x, direction))

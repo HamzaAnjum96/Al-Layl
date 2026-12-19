@@ -11,20 +11,24 @@ var _arch := 0.
 var _sky := Color("364eaf")
 var _silver := Color("818ade")
 var _moon_x := 420.
+var _harbor
 
 var _strip := SubViewport.new()
 var _wash := Ink.new()
-var _threshold := Control.new()
-var _passing := Node2D.new()
+var _figures: Array[Node2D] = []
+var _foreground := Ink.new()
+var _field
 
 
-func setup(crowd, wharf, sedan) -> void:
+func setup(crowd, wharf, sedan, field) -> void:
+	_field = field
 	name = "WetQuay"
 	_crowd = crowd
 	_wharf = wharf
 	_car = sedan
 	var harbor = wharf.get_node_or_null("../../Waterfront/Harbor")
 	if harbor:
+		_harbor = harbor
 		_sky = harbor.lapis
 		_silver = harbor.haze
 		_moon_x = harbor.moon.x
@@ -39,13 +43,21 @@ func setup(crowd, wharf, sedan) -> void:
 	_wash.position = -AREA.position * _wash.scale
 	_strip.add_child(_wash)
 	_wash.draw.connect(_paint)
-	# Keep the mirrored trailing foot on the same side of the jamb as
-	# the real one. Clip this costume only, leaving the other lanes free.
-	_threshold.clip_contents = true
-	_threshold.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wash.add_child(_threshold)
-	_threshold.add_child(_passing)
-	_passing.draw.connect(_paint_passing)
+	# Reuse the five pose display lists and the small shared irradiance
+	# texture. Clip and shade each costume in its real lane before ripples.
+	for actor in crowd.actors:
+		var layer := Node2D.new()
+		var fill := ShaderMaterial.new()
+		fill.shader = preload("res://src/lighting/bounce.gdshader")
+		fill.set_shader_parameter("light_field", _field.texture)
+		fill.set_shader_parameter("view", Vector3(_wash.position.x, _wash.position.y, 1. / _wash.scale.x))
+		fill.set_shader_parameter("mirrored", true)
+		layer.material = fill
+		_wash.add_child(layer)
+		layer.draw.connect(_mirror.bind(actor, layer))
+		_figures.append(layer)
+	_wash.add_child(_foreground)
+	_foreground.draw.connect(_paint_foreground)
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("res://src/lighting/puddles.gdshader")
 	# Three uncorrelated channels of tileable data. Linear filtering between
@@ -66,29 +78,36 @@ func _draw() -> void:
 	draw_texture_rect(_strip.get_texture(), AREA, false)
 
 
-func reflect(clock: float, arch: float) -> void:
+func reflect(clock: float, arch: float, lights: Array[Vector4]) -> void:
 	_arch = arch
+	if _harbor:
+		_moon_x = _harbor.moon.x + _harbor.stars.position.x
 	material.set_shader_parameter("clock", clock)
-	_threshold.hide()
-	for actor in _crowd.actors:
+	for i in _figures.size():
+		var actor = _crowd.actors[i]
+		var layer := _figures[i]
+		layer.visible = actor.visible and lights[i].w > 0.
+		if not layer.visible:
+			continue
 		var edge: float = _crowd.floor_limit(actor)
-		if actor.visible and is_finite(edge):
-			_threshold.size = Vector2(edge, AREA.end.y)
-			_threshold.show()
-			_passing.modulate = Color("6571ac").lerp(Color.WHITE,_crowd.outdoors(actor))
-			_passing.queue_redraw()
-			break
+		var fill := layer.material as ShaderMaterial
+		fill.set_shader_parameter("exit_jamb", edge if is_finite(edge) else 9999.)
+		fill.set_shader_parameter("source", lights[i])
+		fill.set_shader_parameter("stance", actor.position)
+		fill.set_shader_parameter("arch", arch)
+		layer.queue_redraw()
+	_foreground.queue_redraw()
 	_wash.queue_redraw()
 	_strip.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _streak(x: float, y: float, width: float, light: Color) -> void:
 	# A diffuse halo surrounds a narrower blade of reflected light.
-	_wash.glow(Vector2(x,y),width*6.,Color(light,light.a*.78),1.)
-	_wash.g(Color(light,0.),light,[x-width,y-85,x+width,y-85,x+width*1.6,y+57,x-width*1.5,y+57])
-	_wash.g(Color(light,.16*light.a), Color(light,.63*light.a),
+	_foreground.glow(Vector2(x,y),width*6.,Color(light,light.a*.78),1.)
+	_foreground.g(Color(light,0.),light,[x-width,y-85,x+width,y-85,x+width*1.6,y+57,x-width*1.5,y+57])
+	_foreground.g(Color(light,.16*light.a), Color(light,.63*light.a),
 		[x-width*2.25,y-38,x-width*1.56,y-29,x-width*.85,y+48,x-width*1.74,y+48])
-	_wash.g(Color("fff7b9",light.a),Color(light,light.a*.52),
+	_foreground.g(Color("fff7b9",light.a),Color(light,light.a*.52),
 		[x-width*.38,y-28,x+width*.38,y-28,x+width*.6,y+53,x-width*.62,y+53])
 
 
@@ -163,20 +182,23 @@ func _load_reflection(prop) -> void:
 	var cargo: bool = prop.kind == "cargo"
 	var floor_y: float = prop.floor_y + (67.*prop.scale.y if cargo else 0.)
 	var mirror := _plane(floor_y)
+	var power := clampf(_field.sample(prop.at).r * 1.7, 0., 1.)
+	var gold := Color("5567aa").lerp(Color("ffb84e"), power)
+	var oak := Color("33346b").lerp(Color("b05038"), power)
 	_wash.draw_set_transform_matrix(mirror * prop.transform * prop.get_node("Body").transform)
 	if cargo:
 		_wash.p("211336",[-104,-60,-75,-68,102,-67,104,55,80,67,-104,67])
 		_wash.g("7a3149","361736",[-102,-58,79,-58,79,65,-102,65])
-		_wash.p("bb5139",[-103,39,37,-55,73,-55,-72,51])
-		_wash.box("c86238",-103,47,181,14)
-		_wash.box("eb7538",-103,-58,181,9)
-		_wash.star("ffb84e",-15,1,18)
+		_wash.p(oak,[-103,39,37,-55,73,-55,-72,51])
+		_wash.box(oak.lightened(.07),-103,47,181,14)
+		_wash.box(oak.lightened(.15),-103,-58,181,9)
+		_wash.star(gold,-15,1,18)
 	else:
 		_wash.p("411537",[-51,-19,51,-20,34,27,-34,27])
-		_wash.box("eba949",-51,-21,102,6)
+		_wash.box(gold,-51,-21,102,6)
 		_wash.box("d16730",-37,16,74,7)
 		for x in [-29,0,26]:
-			_wash.dot("f48934",x,-24,13)
+			_wash.dot(gold.darkened(.22),x,-24,13)
 	_wash.draw_set_transform(Vector2.ZERO)
 
 
@@ -209,30 +231,27 @@ func _paint() -> void:
 			continue
 		_wash.draw_set_transform(jar.position,0.,jar.scale*Vector2(1.,-.49))
 		_wash.fill_shape(jar.contour(), Color("6d2640" if jar.glaze else "0b1542"))
-		_wash.box("eda45e" if jar.glaze else "518db4",-27,-50,54,6)
+		var warm := clampf(_field.sample(jar.position - Vector2(0, 23)).r * 1.5, 0., 1.)
+		var edge := Color("eda45e") if jar.glaze else Color("78cddd")
+		_wash.box(Color("405892").lerp(edge, warm),-27,-50,54,6)
 		_wash.draw_set_transform(Vector2.ZERO)
-	for actor in _crowd.actors:
-		if actor.visible and is_inf(_crowd.floor_limit(actor)) and _crowd.outdoors(actor) > 0.:
-			_mirror(actor,_wash)
+
+
+func _paint_foreground() -> void:
 	var staff = _crowd.staff
 	if staff.visible:
-		_wash.draw_set_transform_matrix(_plane(staff.position.y) * staff.transform)
-		_wash.box("101334",-2.3,-199.,4.6,200.)
-		_wash.p("758cc4",[-7,-196,0,-222,7,-196,0,-186])
-		_wash.draw_set_transform(Vector2.ZERO)
+		_foreground.draw_set_transform_matrix(_plane(staff.position.y) * staff.transform)
+		_foreground.box("101334",-2.3,-199.,4.6,200.)
+		_foreground.p("758cc4",[-7,-196,0,-222,7,-196,0,-186])
+		_foreground.draw_set_transform(Vector2.ZERO)
 	if _car.visible:
 		var at: Vector2 = _car.position
-		_car.draw_reflection(_wash,Transform2D(Vector2.RIGHT*_car.scale.x,Vector2(0.,-.55)*_car.scale.y,at))
+		_car.draw_reflection(_foreground,Transform2D(Vector2.RIGHT*_car.scale.x,Vector2(0.,-.55)*_car.scale.y,at))
 		for i in _car.LIGHTS.size():
 			if _car.headlight_lit(i):
-				_streak(at.x+_car.LIGHTS[i].x*_car.scale.x, at.y+37., 13., Color(1.,.65,.22,.91))
+				var lens: Vector2 = _car.headlight_at(i)
+				_streak(lens.x, at.y+.55*(at.y-lens.y), 13., Color(1.,.65,.22,.91))
 		_streak(at.x+346.*_car.scale.x,at.y+32.,10.,Color(1.,.06,.04,.32 if _car.disabled else .86))
-
-
-func _paint_passing() -> void:
-	for actor in _crowd.actors:
-		if actor.visible and is_finite(_crowd.floor_limit(actor)):
-			_mirror(actor,_passing)
 
 
 func _mirror(actor, canvas: Node2D) -> void:

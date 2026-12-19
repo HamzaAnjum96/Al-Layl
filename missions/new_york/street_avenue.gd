@@ -19,6 +19,9 @@ static var _grain: ImageTexture
 var marquee := 1.
 var blade := 1.
 var dark_lamps := -1
+var library := true
+var _kitchen := Vector2.ZERO
+var _panes := Vector3.ZERO
 var _wet := ShaderMaterial.new()
 var _detail := ShaderMaterial.new()
 var _pavement := Node2D.new()
@@ -77,21 +80,19 @@ func _place_reflections() -> void:
 	# during lens motion while the ripples stay on the asphalt.
 	_wet.set_shader_parameter("source_depth", Vector2(P.TRACK_DEPTH, P.SHOP_DEPTH))
 	var bulb := Escape.BULB
-	_wet.set_shader_parameter(
-		"kitchen", Vector2(P.wall(bulb.x, bulb.y, bulb.z).x, P.return_depth(bulb.x))
-	)
+	_kitchen = Vector2(P.wall(bulb.x, bulb.y, bulb.z).x, P.return_depth(bulb.x))
+	_wet.set_shader_parameter("kitchen", _kitchen)
 	for i in 4:
 		_lamp_x[i] = P.p(Hotel.LAMPS[i], 547.).x
-	var panes := Vector3.ZERO
 	for i in 3:
-		panes[i] = P.p(Hotel.SALONS[i], 551.).x
+		_panes[i] = P.p(Hotel.SALONS[i], 551.).x
 	_entry_x = P.point(Hotel.DRUM * V(450., 658.)).x
 	var entry := Vector3(_entry_x, P.p(276., 666.).x, P.p(624., 666.).x)
 	var uprights := Vector4.ZERO
 	for i in 4:
 		uprights[i] = P.point(Hotel.DRUM * V([381., 419., 492., 540.][i], 658.)).x
 	_wet.set_shader_parameter("lamp_x", _lamp_x)
-	_wet.set_shader_parameter("pane_x", panes)
+	_wet.set_shader_parameter("pane_x", _panes)
 	_wet.set_shader_parameter("entry", entry)
 	_wet.set_shader_parameter("uprights", uprights)
 	_wet.set_shader_parameter("piers", Vector4(PIERS[0], PIERS[1], PIERS[2], PIERS[3]))
@@ -180,8 +181,13 @@ func light(b: float, m: float, mask: int) -> void:
 		active[i] = float(mask >= 0 and not mask & (1 << i)) if mask >= 0 else blade
 	_wet.set_shader_parameter("lamps", active)
 	_wet.set_shader_parameter("lobby", marquee)
-	_wet.set_shader_parameter("hotel", float(b > .0 or m > .0))
 	queue_redraw()
+
+
+func set_library(lit: bool) -> void:
+	if library != lit:
+		library = lit
+		_wet.set_shader_parameter("library", float(lit))
 
 
 func district(

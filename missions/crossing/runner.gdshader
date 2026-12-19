@@ -2,7 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform float incidence = 0.;
-uniform float exposure = 0.;
+uniform float alert = 0.;
 uniform float arch = 0.;
 uniform float jamb = 99999.;
 uniform float beam_side = 0.;
@@ -34,7 +34,11 @@ void fragment() {
 	vec3 lit = mix(ground,lantern,warm) + .16*cloth*spill;
 	lit += mix(vec3(.34,.57,1.),vec3(1.,.43,.095),arch)*rim*(.35-.22*warm);
 	lit += beam*(.84*spill+vec3(.12,.07,.02)*incidence);
-	lit += vec3(1.,.15,.03)*exposure*.18;
+	// An alarm reddens only cloth still inside the beam. The remaining
+	// lock time is deliberately independent of this local colour.
+	float red = alert * facing;
+	lit *= mix(vec3(1.),vec3(1.08,.71,.70),red);
+	lit += vec3(.19,.021,.008)*red;
 	COLOR.rgb = lit * mix(vec3(1.),vec3(.24,.18,.29),arch);
 	if (projected.x >= jamb) discard;
 	if (silhouette) { COLOR.rgb = vec3(0.); }

@@ -2,6 +2,7 @@ extends "res://src/ink.gd"
 ## A bounded lighting pass for the people and objects on the dock. Emitters
 ## follow the existing lamp bodies, so falling or striking a lamp moves its
 ## bounce, the rim of the lit clothing and the projected shadows together.
+const GATE_REACH := 755.
 const Bounce = preload("res://src/lighting/bounce.gdshader")
 const Umbra = preload("res://src/lighting/umbra.gdshader")
 const Field = preload("res://src/lighting/light_map.gd")
@@ -11,6 +12,7 @@ var _props: Array[ShaderMaterial] = []
 var _crowd
 var _wharf
 var _pier
+var _hoist
 var _car
 var _shadow: ShaderMaterial
 var _materials: Array[ShaderMaterial] = []
@@ -18,7 +20,7 @@ var _materials: Array[ShaderMaterial] = []
 var _illumination: Array[Vector4] = []
 # Per emitter: position, strength, reach in stage coordinates.
 var _sources: Array[Vector4] = []
-var _beam := 0.
+var _harbor
 var _contacts: Node2D
 var _wet: Node2D
 var _spill := preload("res://src/lighting/spill.gd").new()
@@ -28,11 +30,13 @@ func setup(crowd, wharf, sedan, rain := false) -> void:
 	_crowd = crowd
 	_wharf = wharf
 	_pier = wharf.get_node_or_null("PierLight")
+	_hoist = wharf.get_node_or_null("GateHoist")
 	_car = sedan
+	_harbor = get_parent().get_node_or_null("Waterfront/Harbor")
 	if rain:
 		_wet = preload("res://src/lighting/wet_quay.gd").new()
 		add_child(_wet)
-		_wet.setup(crowd, wharf, sedan)
+		_wet.setup(crowd, wharf, sedan, light_map)
 	add_child(_spill)
 	_spill.setup(wharf, rain)
 	var effects = get_parent().get_node_or_null("Effects")
@@ -103,11 +107,14 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		if lamp.kind != "lamp" or not lamp.visible or lamp.smashed:
 			continue
 		var energy := lerpf(1., lamp.intensity(), .51)
-		light_map.pool(lamp.at, V(343, 445), Field.HONEY, .58 * energy)
-		light_map.pool(lamp.at, V(153, 175), Field.FLAME, .36 * energy)
+		# As the shade reaches the ground, the pool contracts around the
+		# broken glass. It no longer washes over the entire wall.
+		var reach := .45 + .55 * smoothstep(10., 141., lamp.floor_y - lamp.at.y)
+		light_map.pool(lamp.at, V(343, 445) * reach, Field.HONEY, .58 * energy)
+		light_map.pool(lamp.at, V(153, 175) * reach, Field.FLAME, .36 * energy)
 		var landing := V(lamp.at.x, lamp.floor_y)
-		light_map.pool(landing, V(247., 112.), Field.FLAME, .21 * energy)
-		_sources.append(Vector4(lamp.at.x, lamp.at.y, energy, 383.))
+		light_map.pool(landing, V(247., 112.) * reach, Field.FLAME, .21 * energy)
+		_sources.append(Vector4(lamp.at.x, lamp.at.y, energy, 383. * reach))
 	# Bounce from both sides of the arch. Cargo closes the lower half of
 	# this beam, though each surviving lantern still works independently.
 	var open: float = 1. - .78 * _wharf.obstruction
@@ -115,16 +122,16 @@ func render_world(clock: float, _drift: Vector2) -> void:
 	# afterglow can fade separately without tinting a face for extra frames.
 	var gate_power := 0.
 	for fixture in [_wharf.market_lamp, _wharf.gate_lamp]:
-		if fixture and fixture.visible and not fixture.smashed:
-			gate_power += .5
-	light_map.pool(
-		_crowd.gate.position - V(0, 104), V(648, 325), Field.FLAME, .32 * gate_power * open
-	)
-	_sources.append(
-		Vector4(
-			_crowd.gate.position.x, _crowd.gate.position.y - 104., .96 * open * gate_power, 755.
-		)
-	)
+		if not fixture or not fixture.visible or fixture.smashed:
+			continue
+		# Feed each jamb separately. Closing one side shifts the light
+		# on a moving sleeve and changes the bearing of its shadow.
+		var amount := .5 * smoothstep(0., 75., fixture.floor_y - fixture.at.y)
+		gate_power += amount
+		var jamb: Vector2 = _crowd.gate.position - V(0, 104)
+		jamb.x += clampf((fixture.at.x - jamb.x) * .42, -102., 102.)
+		light_map.pool(jamb, V(648, 325), Field.FLAME, .32 * amount * open)
+		_sources.append(Vector4(jamb.x, jamb.y, .96 * open * amount, GATE_REACH))
 	# The window shafts reach the near lane. Their highlights follow the
 	# surviving panes and the floor projection, independent of the lamps.
 	for pane in _wharf.panes:
@@ -135,12 +142,20 @@ func render_world(clock: float, _drift: Vector2) -> void:
 			_sources.append(Vector4(spot.x, spot.y - 74., .235, 109.))
 	if _pier:
 		var lit: bool = _pier.visible and not _pier.smashed
-		_car.reflect_lamp(_pier.at, _pier.intensity() if lit else 0.)
-	_beam = _car.headlight_power() if _car.visible else 0.
-	if _beam > 0.:
-		var lamp: Vector2 = _car.transform * V(23., -56.)
-		light_map.pool(lamp - V(54, 0), V(243, 85), Field.LIME, .61 * _beam)
-		_sources.append(Vector4(lamp.x, lamp.y, .78 * _beam, 163. * _car.scale.x))
+		var power: float = _pier.intensity() if lit else 0.
+		_car.reflect_lamp(_pier.at, power)
+		if _harbor:
+			# The channel is behind the lip of the quay. The reflection
+			# vanishes below the sill even before the glass hits the ground.
+			var visible_power := power * (1. - smoothstep(520., 599., _pier.at.y))
+			_harbor.sky.set_shader_parameter("pier", Vector2(_pier.at.x, visible_power))
+	if _car.visible:
+		for i in _car.LIGHTS.size():
+			if not _car.headlight_lit(i):
+				continue
+			var lamp: Vector2 = _car.headlight_at(i)
+			light_map.pool(lamp - V(54, 0), V(243, 85), Field.LIME, .31)
+			_sources.append(Vector4(lamp.x, lamp.y, .39, 163. * _car.scale.x))
 	light_map.publish()
 	for i in _crowd.actors.size():
 		var actor = _crowd.actors[i]
@@ -151,10 +166,11 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		_illumination[i] = light
 		var fill := _materials[i]
 		fill.set_shader_parameter("source", light)
+		fill.set_shader_parameter("arch", gate_power * open)
 		fill.set_shader_parameter("stance", actor.position)
 		fill.set_shader_parameter("cabin", 1. - light.w if _crowd.board > 0. else 0.)
 	if _wet:
-		_wet.reflect(clock, gate_power * open)
+		_wet.reflect(clock, gate_power * open, _illumination)
 	_spill.queue_redraw()
 	_contacts.queue_redraw()
 	_crowd.shadow.queue_redraw()
@@ -170,12 +186,19 @@ func _sample(at: Vector2) -> Vector4:
 		var dx := lamp.x - at.x
 		var d := V(dx, (lamp.y - at.y + 112.) * .54).length() / lamp.w
 		var weight := lamp.z * (1. - smoothstep(.04, 1., d))
+		if lamp.w == GATE_REACH and _hoist and _wharf.obstruction > 0.:
+			# The suspended box shields a narrow part of the gate. The
+			# guard on the raised lane still sees both sides of the arch.
+			var occluded: float = 1. - smoothstep(59., 117., absf(at.x - _hoist.at.x))
+			weight *= 1. - .54 * occluded * _wharf.obstruction * smoothstep(634., 676., at.y)
 		sum += weight
 		if lamp.w > 110.:
 			side += weight * dx / sqrt(dx * dx + 106. * 106.)
 			direct += weight
 		bounce += weight * clampf((lamp.y - at.y + 315.) / 260., .23, 1.22)
-	return Vector4(smoothstep(.0, 1.28, sqrt(sum)), side / maxf(direct, .015), minf(1., bounce), 1.)
+	# Roll off overlapping lamps gradually. Hard saturation made a second
+	# lamp impossible to see on a coat until the last wick went out.
+	return Vector4(1. - exp(-1.61 * sum), side / maxf(direct, .015), 1. - exp(-1.48 * bounce), 1.)
 
 
 func _draw() -> void:
@@ -196,13 +219,17 @@ func _draw() -> void:
 				[342, 11, 448, 5, 463, 9, 351, 17],
 				0
 			)
-		if _beam > 0.:
-			glow(V(-59., 0.), 173., Color(1., .64, .26, .42 * _beam), .24)
-			glow(V(-21., -2.), 128., Color(1., .75, .38, .35 * _beam), .08)
+		for i in _car.LIGHTS.size():
+			if not _car.headlight_lit(i):
+				continue
+			var at: Vector2 = _car.transform.affine_inverse() * _car.headlight_at(i)
+			draw_set_transform_matrix(_car.transform * Transform2D(0., at + V(0., 60.)))
+			glow(V(-86., 0.), 166., Color(1., .64, .26, .25), .22)
+			glow(V(-42., -2.), 110., Color(1., .75, .38, .21), .08)
 			if _wet:
-				var head := Color(1., .85, .47, .64 * _beam)
-				g(Color(head, 0.), head, [-185, 11, -27, 2, 4, 6, -91, 11], 0)
-				g(Color(head, 0.), head, [-109, 18, -51, 9, -25, 9, -60, 14], 0)
+				var head := Color(1., .85, .47, .39)
+				g(Color(head, 0.), head, [-205, 11, -47, 2, -16, 6, -111, 11], 0)
+				g(Color(head, 0.), head, [-129, 18, -71, 9, -45, 9, -80, 14], 0)
 		draw_set_transform(Vector2.ZERO)
 
 
@@ -243,12 +270,12 @@ func draw_cast(canvas: Node2D) -> void:
 		var edge := clampf((791. - .044 * at.x - at.y) / 212., .085, .36)
 		# Moonlight comes from the left. A warm source takes over as
 		# the actor walks into its pool, preserving a continuous bearing.
-		var key := smoothstep(.025, .67, light.x)
+		var key := smoothstep(.04, .91, light.x)
 		var x := lerpf(.98, -light.y * 1.44, key)
 		var y := minf(edge, .27 + .11 * light.x)
 		var right := V(actor.scale.x * actor.rig.scale.x, 0.)
 		var projected := Transform2D(right, V(-x, -y) * scale_y, at)
-		var opacity := (.73 + .18 * light.x) * light.w
+		var opacity := (.48 + .48 * light.x) * light.w
 		var ink := Color(1., light.x, clampf((at.y - 500.) / 300., 0., 1.)) * opacity
 		ink.a = 1.
 		actor.rig.draw_shadow(canvas, projected, ink)

@@ -1,12 +1,11 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform float entry;
-uniform vec4 lamps;
-uniform float canopy = 1.;
-uniform int dark_lamps = 0;
+// The fourth channel stores the signed direction to the light.
+uniform vec4 key;
+uniform vec4 prop;
+uniform vec4 hem;
 uniform float clock = 0.;
-uniform float power = 1.;
 uniform float flash = 0.;
 uniform float floor_y = 770.;
 uniform bool reflection = false;
@@ -31,33 +30,28 @@ void vertex() {
 
 void fragment() {
 	// Evaluate light at the real point, even when drawing its reflection.
-	// The street lamps and warm marquee have different switches.
-	vec4 live = vec4(float((dark_lamps&1)==0),float((dark_lamps&2)==0),
-		float((dark_lamps&4)==0),float((dark_lamps&8)==0));
-	vec4 delta = lamps-vec4(subject.x);
-	vec4 pool = live/(1.+delta*delta*.000142);
-	float lamp = dot(pool,vec4(1.));
-	float lobby = canopy/(1.+pow(abs(entry-subject.x)/157.,2.));
-	float source = power*min(1.,.8*lamp+.89*lobby);
-	float bias = power*clamp(dot(pool,clamp(delta/49.,vec4(-1.),vec4(1.)))+
-		lobby*clamp((entry-subject.x)/70.,-1.,1.),-1.,1.);
+	float rise = smoothstep(14.,98.,floor_y-subject.y);
+	vec4 incident = mix(hem,key,rise);
+	if(finish>.5 && finish<3.5) incident = prop;
+	float source = incident.r;
+	float bias = incident.a;
+	vec3 hue = incident.rgb / max(source,.01);
 	float luma = dot(COLOR.rgb,vec3(.30,.60,.10));
 	float edge = smoothstep(.58,.996,abs(side));
 	float slope = side * sign(dFdx(side));
 	float back = .5+.5*clamp(bias*slope*2.,-1.,1.);
 	float rim = edge*back;
-	float rise = smoothstep(14.,98.,floor_y-subject.y);
 	float frost = .23+.63*rise;
 	// Keep the middle of each coat dark. Brass and folded silk catch
 	// a much tighter rim than the matte front of the newspaper.
-	vec3 shade = COLOR.rgb*mix(vec3(.42,.55,.91),vec3(1.07,.875,.75),source);
+	vec3 shade = COLOR.rgb*mix(vec3(.42,.55,.91),vec3(.49,.30,.35)+hue*vec3(.67,.88,1.10),source);
 	float wet = pow(.5+.5*sin(subject.x*.145+subject.y*.087-clock*1.74),5.);
 	float bronze = smoothstep(.43,.86,COLOR.r)*(1.-smoothstep(.48,.83,COLOR.b));
 	float metal = step(1.5,finish)*(1.-step(2.5,finish));
 	float page = step(2.5,finish)*(1.-step(3.5,finish));
 	float gloss = (1.-.91*page)*(.44+.33*wet+.19*bronze+.24*metal);
-	shade += vec3(.248,.094,.018)*source*(.083+luma)*(.85+.47*rise);
-	shade += vec3(1.,.49,.115)*source*gloss*rim;
+	shade += vec3(.248,.136,.047)*incident.rgb*(.083+luma)*(.85+.47*rise);
+	shade += vec3(1.,.72,.34)*incident.rgb*gloss*rim;
 	shade += vec3(.145,.209,.425)*edge*(1.-back)*frost;
 	shade += vec3(.32,.46,.88)*flash*(.088+luma*.8+.35*edge);
 	shade += vec3(.033,.062,.14)*(.2+edge)*rise*(1.-source);

@@ -100,7 +100,7 @@ func _sag(age: float) -> float:
 
 func tick(
 	t: float, drift: Vector2, light: float, marquee := 1.,
-	river_lamp := true, train_nose := 10000.
+	river_lamp := true, train := Vector4.ZERO
 ) -> void:
 	_clock = t
 	for i in 2:
@@ -121,8 +121,19 @@ func tick(
 	_weather = Vector4(t, light, marquee, float(river_lamp))
 	# The wet side glass catches carriage windows while the elevated
 	# line crosses. Both puddle and paint go cold just behind its tail.
-	var distance := base.x + 113. - train_nose
-	var passing := smoothstep(-163., 91., distance) * (1. - smoothstep(2540., 2800., distance))
+	var distance := base.x + 113. - train.x
+	var passing := 0.
+	var glint := Vector3.ZERO
+	if train.y > train.x:
+		var tail := train.y - base.x - 113.
+		passing = smoothstep(-58., 91., distance) * smoothstep(-60., 92., tail)
+		# Separate the train's moving headlamp and red marker from the
+		# passenger windows so a broken lens leaves the carriages intact.
+		glint.x = train.z * (1. - smoothstep(3., 198., absf(distance + 41.)))
+		glint.y = train.w * (1. - smoothstep(3., 152., absf(tail)))
+	glint.z = float(topper)
+	_clearcoat.set_shader_parameter("glint", glint)
+	_pool.set_shader_parameter("marker", V(glint.x, glint.y))
 	_pool.set_shader_parameter("weather", _weather)
 	_pool.set_shader_parameter("passing", passing)
 	_pool.set_shader_parameter("sign_light", float(topper))
@@ -416,10 +427,15 @@ func _paint_glint() -> void:
 		_glint.glow(V(107, -78), 103., Color(.68, .8, 1., flash * .57), .24)
 
 
+func lenses() -> Vector2:
+	return V(float((_dark & 1) == 0), float((_dark & 2) == 0))
+
+
 func _update_lenses() -> void:
-	_clearcoat.set_shader_parameter("beams", V(float((_dark & 1) == 0), float((_dark & 2) == 0)))
+	var pair := lenses()
+	_clearcoat.set_shader_parameter("beams", pair)
 	_pool.set_shader_parameter(
-		"lenses", Vector3(float((_dark & 1) == 0), float((_dark & 2) == 0), float(_tail))
+		"lenses", Vector3(pair.x, pair.y, float(_tail))
 	)
 
 

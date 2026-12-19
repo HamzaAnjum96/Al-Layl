@@ -32,5 +32,7 @@ void fragment() {
 	gleam += .17 * smoothstep(61., 79., -local.y);
 	gleam *= step(local.y, -.1);
 	vec3 reflected = texture(light_field,stage/vec2(1600.,900.)).rgb;
-	COLOR.rgb += mix(glow*light,reflected*1.32,.61)*gleam;
+	float energy = min(1., max(light, reflected.r));
+	vec3 clay = COLOR.rgb * mix(vec3(.79,.82,1.06),vec3(1.07,1.,.91),energy);
+	COLOR.rgb = clay + mix(glow*light,reflected*1.32,.61)*gleam;
 }

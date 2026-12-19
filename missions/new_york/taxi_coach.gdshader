@@ -7,6 +7,7 @@ uniform vec4 weather;
 uniform vec2 beams;
 // Train distance from the cab, passing weight and camera drift.
 uniform vec3 track;
+uniform vec3 glint; // train headlamp, rear marker, roof sign
 uniform float lean;
 
 float soft(float d, float r) {
@@ -113,6 +114,14 @@ void fragment() {
 	coat += sky*(.29*rear_band + .22*front_band + .14*dome);
 	coat += white*lantern*(.83*soft(roll-23.,15.)*rear_band + .72*soft(roll-65.,27.)*dome);
 	coat += white*amber*(.79*soft(roll-170.,12.)*front_band + .61*blade + .19*dome);
+	// The marker crosses the lacquer in the opposite direction to the
+	// train. Its narrow image catches a rain bead on the rolled roof.
+	float stripe = .46*glass + .84*dome + .30*blade + .22*front_band + .36*rear_band;
+	float high = soft(roll - 108. + .37*(track.x+41.), 24.);
+	float red = soft(roll - 108. + .37*(track.x-2640.), 23.);
+	coat += white * stripe * glint.x * (.28 + .72*high);
+	coat += vec3(1.,.088,.04) * stripe * glint.y * (.23+.79*red);
+	coat += sugar * glint.z * soft(x-114.,34.) * (.31*dome + .11*glass*up);
 	float trim = soft(y+12.2+.019*(x-106.),.96)*soft(x-110.,41.);
 	coat += white * trim * (.12+.77*amber*soft(roll-120.,19.));
 	coat += sky * .12 * floor_fill;

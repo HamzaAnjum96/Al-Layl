@@ -22,7 +22,7 @@ uniform vec4 seats = vec4(1.,0.,1.,0.);
 uniform vec4 lantern; // centre, rotation axis
 uniform vec2 bar;
 uniform vec3 wake;
-uniform vec3 levels;
+#include "res://missions/tokyo/inn_power.gdshaderinc"
 uniform vec3 hit;
 varying vec2 world;
 
@@ -155,11 +155,10 @@ vec3 shop_lights(float x, float depth) {
 		float bar_front = strip(x-1148.,173.,26.);
 		float panes = strip(mod(x-960.,92.)-46.,39.,9.);
 		// Let the dark bay fall away locally before the room goes dark.
-		float wash = mix(mix(laundry.x,laundry.y,smoothstep(1050.,1176.,x)),laundry.z,smoothstep(1296.,1426.,x));
-		float lounge = mix(mix(club.x,club.y,smoothstep(1100.,1290.,x)),club.z,smoothstep(1352.,1424.,x));
-		float attic = mix(mix(suite.x,suite.y,smoothstep(1110.,1180.,x)),suite.z,smoothstep(1250.,1488.,x));
-		vec3 tint = mix(vec3(attic,lounge,wash),levels,.14);
-		vec3 neon = ice*tint.z*.28 + vec3(1.,.084,.32)*tint.y*.145 + amber*tint.x*.074;
+		float wash = bay_light(laundry,x,2);
+		float lounge = bay_light(club,x,1);
+		float attic = bay_light(suite,x,0);
+		vec3 neon = ice*wash*.28 + vec3(1.,.084,.32)*lounge*.145 + amber*attic*.074;
 		vec3 beam = vec3(shaft(x-targets.x,10.),shaft(x-targets.y,12.),shaft(x-targets.z,11.));
 		neon += vec3(.61,.056,.164)*dot(spots,beam)*smoothstep(.18,.84,depth);
 		light += neon*panes*strip(x-1180.,236.,42.)*depth;

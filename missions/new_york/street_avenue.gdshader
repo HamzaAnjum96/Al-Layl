@@ -7,7 +7,7 @@ uniform float clock;
 uniform sampler2D grit : filter_linear, repeat_enable;
 uniform vec3 impact = vec3(0.,0.,-2.);
 uniform float lobby;
-uniform float hotel;
+uniform float library = 1.;
 uniform float lightning;
 uniform vec4 lamps;
 uniform vec4 lamp_x;
@@ -51,7 +51,7 @@ float lamp(float x,float width){
 	return dot(lamps,a*a);
 }
 float windows(float x,float width){
-	return hotel*(pool(x,pane_x.x,width)+pool(x,pane_x.y,width)+pool(x,pane_x.z,width));
+	return district.z*(pool(x,pane_x.x,width)+pool(x,pane_x.y,width)+library*pool(x,pane_x.z,width));
 }
 vec3 amber(float a){
 	// Burnt sienna at the edges of a patch, pale amber at its core.
@@ -350,6 +350,13 @@ void fragment(){
 		// line is nearly overhead. Use the screen-aligned track centre.
 		float rail_x = x + travel.x + bend.x;
 		vec4 trail = rail_glow(rail_x,v,wet,film);
+		// Each column blocks the reflected train on the same sightline.
+		// The pier owns a dark broken streak even on an empty track.
+		vec4 dx = abs(vec4(x+travel.x-drift.x*lens.x*source_depth.x)-piers);
+		float pillar = min(min(dx.x,dx.y),min(dx.z,dx.w));
+		float obscured = strip(pillar,14.+4.*d);
+		trail *= 1.-obscured;
+		col *= 1.-.58*obscured*wet*film;
 		col*=1.-trail.a;
 		col+=trail.rgb*(1.-.49*min(col,vec3(1.)));
 		col *= .38+.62*smoothstep(792.,797.,y);

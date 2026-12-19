@@ -96,6 +96,31 @@ func _eaves() -> void:
 		var hang := smoothstep(.24, .86, u)
 		var v := maxf(0., u - .86) * 2.6
 		var end := V(x - v * 17., y + 2. * hang + v * v * 417.)
-		var hue := Color("a5d8ff") if n < 3 else PEARL
+		# A bead on the lip sees the nearest tube. A broken bulb leaves
+		# a cool pin of sky light on the wet tile, even during a blackout.
+		var key := _rim_key(n, x)
+		var hue := Color("7097e1").lerp(Color(key, 1.), key.a)
 		var strength := (1. - smoothstep(.91, 1., u)) * hang
-		draw_line(end, end + V(v * .89, -1.37 - 13. * v), Color(hue, strength * .71), 1.07, true)
+		var ink := Color(hue, strength * (.32 + .59 * key.a))
+		draw_line(end, end + V(v * .89, -1.37 - 13. * v), ink, 1.07, true)
+		if u > .57 and u < .86 and key.a > .1:
+			var arc := sin(PI * (u - .57) / .29)
+			glow(end, 9., Color(hue, .53 * arc * key.a), .24)
+
+
+func _rim_key(row: int, x: float) -> Color:
+	if row == 3:
+		var shop = _street.kitchen
+		var slot := clampi(roundi((x-1018.) / 120.), 0, 2)
+		var d := absf(x - shop.DOWNLIGHTS[slot])
+		return Color(PEARL, shop.counter[slot] * (1. - smoothstep(20., 89., d)))
+	var inn = _street.district
+	var nearest := INF
+	var slot := 3 * row
+	var local: float = x - inn._room.position.x
+	for i in range(slot, slot + 3):
+		var d := absf(local - inn.LAMPS[i].get_center().x)
+		if d < nearest:
+			slot = i
+			nearest = d
+	return Color(inn.PRACTICAL[slot], inn._lamps[slot] * (1. - smoothstep(26., 170., nearest)))

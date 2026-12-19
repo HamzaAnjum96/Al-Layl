@@ -340,9 +340,23 @@ func present(drift: Vector2) -> void:
 	riser.present(t, district.stair_light(), reduced)
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)
-	street.present(t, kitchen.fixtures(), district.power, rail.train_x, gallery.bar_light())
+	street.present(t, kitchen.fixtures(), rail.train_x, gallery.bar_light())
+	# The two lenses clear the stairwell at different times. Put each
+	# shaft on its own lens when a single housing is shot.
+	var cab = rail.coaches[0]
+	var lights: Vector2 = rail.headlights() if cab.visible else Vector2.ZERO
+	shower.headlamps(
+		cab.transform * (cab.HEADS[0] - Vector2(223, 0)),
+		cab.transform * (cab.HEADS[1] - Vector2(223, 0)),
+		rail.direction, .67 * lights
+	)
+	var rain = shower.bank.material
+	rain.set_shader_parameter("bays_offset", district._room.position)
+	rain.set_shader_parameter("suite", district.bay_power(0))
+	rain.set_shader_parameter("lounge", district.bay_power(1))
+	rain.set_shader_parameter("wash", district.bay_power(2))
 	shower.neon(
-		Vector3(kitchen.ramen, district.power.y, district.power.z),
+		kitchen.ramen,
 		Vector4(pole._at.x, pole._at.y, 1. / 168., pole.power),
 		kitchen.fixtures(),
 		kitchen.counter,
