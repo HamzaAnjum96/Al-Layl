@@ -165,8 +165,15 @@ jobs:
           sed -i "/^keystore\/debug_user/i keystore/debug=\"$HOME/.android/al-layl-debug.keystore\"" export_presets.cfg
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
           set -o pipefail
-          godot --headless --export-debug Android build/Al-Layl.apk 2>&1 | tee "$RUNNER_TEMP/export.log"
-          if grep -E 'SCRIPT ERROR:|^ERROR:|CanvasItem.*were leaked' "$RUNNER_TEMP/export.log"; then exit 1; fi
+          # Keep verbose signing output private. When the editor reports a
+          # resource still in use, include its path in the failure report.
+          export_log="$RUNNER_TEMP/export.log"
+          status=0
+          godot --headless --verbose --export-debug Android build/Al-Layl.apk >"$export_log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ] || grep -Eq 'SCRIPT ERROR:|^ERROR:|CanvasItem.*were leaked' "$export_log"; then
+            grep -E 'SCRIPT ERROR:|^ERROR:|^Resource still in use:|^Leaked instance:|CanvasItem.*were leaked' "$export_log" | head -100 || true
+            exit 1
+          fi
           "$ANDROID_HOME/build-tools/35.0.1/zipalign" -c -P 16 4 build/Al-Layl.apk
           "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --print-certs build/Al-Layl.apk | tee "$RUNNER_TEMP/check.txt"
           grep -F "certificate SHA-256 digest: $CERT" "$RUNNER_TEMP/check.txt"
