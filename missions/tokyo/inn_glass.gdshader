@@ -33,7 +33,9 @@ float shine(float a, float width) {
 vec2 rivulet(vec2 p) {
 	float col = floor(p.x/12.);
 	float seed = hash(vec2(col,15.));
-	float flow = clock*(7. + seed*28.) + 9.*sin(clock*1.7 + seed*37.);
+	float rate = 7. + seed*28.;
+	// Viscous creep can stall, but cannot climb back up the glass.
+	float flow = rate*(clock + .54*sin(clock*1.7 + seed*37.));
 	vec2 v = vec2(p.x, p.y - flow - seed*127.);
 	vec2 uv = mod(v,vec2(12.,93.));
 	float jitter = hash(floor(v / vec2(12.,93.)));
@@ -44,7 +46,14 @@ vec2 rivulet(vec2 p) {
 	float thread = smoothstep(8.+jitter*42.,62.,uv.y)*step(uv.y,62.);
 	thread *= 1. - smoothstep(.04,.64,abs(axis));
 	float lip = 1.-smoothstep(.18,1.14,r);
-	return vec2(lip*smoothstep(-.67,.4,bead.y)+.43*thread,lip+.19*thread);
+	// Fine mist collects between the running drops, especially under the hood.
+	vec2 mist = p/vec2(5.,9.);
+	float lens = hash(floor(mist)+vec2(2.,73.));
+	vec2 c = fract(mist)-.24-.52*vec2(lens,fract(lens*87.));
+	c *= vec2(5.,8.);
+	float beadlet = (1.-smoothstep(.026,.43,dot(c,c)))*smoothstep(.72,1.,lens);
+	float pin = beadlet*smoothstep(-.2,.15,c.y);
+	return vec2(lip*smoothstep(-.67,.4,bead.y)+.41*thread+pin*.87,lip+.19*thread+.71*beadlet);
 }
 
 vec3 reflection(vec2 coord, float height) {
@@ -57,7 +66,12 @@ vec3 reflection(vec2 coord, float height) {
 	float window = hash(floor(grid));
 	float pixel = 1. - smoothstep(.11,.38,max(d.x,d.y));
 	vec3 windows = mix(vec3(.32,.56,1.),vec3(1.,.53,.28),step(.91,window));
-	vec3 building = vec3(.04,.09,.29) + windows*pixel*step(.76,window)*.95;
+	// A few floors reflect banks of warm windows. Keep most of the
+	// silhouette quiet so the person behind the sheet still reads.
+	float active_window = step(.85,window);
+	float dark = step(.73,hash(vec2(floor(cell.x),87.)));
+	vec3 building = vec3(.04,.09,.29) + windows*pixel*active_window*(.71+.52*dark);
+	building += vec3(.21,.29,.62)*(1.-smoothstep(.24,1.35,abs(coord.y-roof-1.)));
 	vec3 sky = mix(vec3(.16,.25,.52),vec3(.28,.53,.99),height);
 	return mix(sky,building,shade);
 }
@@ -73,7 +87,9 @@ void fragment() {
 	float key = suite ? bay_light(panels,x,0) : (club ? bay_light(lounge,x,1) : bay_light(wash,x,2));
 	vec2 bead = rivulet(at);
 	float tilt = COLOR.r;
-	float left = at.x + drift.x*28. + 13.*tilt;
+	float edge_x = min(COLOR.g, 1.-COLOR.g)*COLOR.b*256.;
+	float seal = 1.-smoothstep(.25,12.,edge_x);
+	float left = at.x + drift.x*28. + 13.*tilt + .45*seal;
 	float angle = left + y*.36 + 11.*sin(y*.014);
 	float blue = shine(mod(angle,219.)-52.,17.);
 	float streak = shine(mod(angle,219.)-31.,1.5);
@@ -86,14 +102,25 @@ void fragment() {
 	float sheen = .056 + .052*tilt + .19*blue + .18*streak;
 	// Reflections dominate a dark interior. Backlit paper transmits
 	// much more than the recessed stage or an unlit room.
-	float transmission = key * (suite ? .64 : .32);
-	float alpha = sheen*(1.-transmission) + .135*edge + fog + .20*bead.y;
+	float transmission = key * (suite ? .73 : .36);
+	float alpha = sheen*(1.-transmission) + .135*edge + fog + .22*bead.y;
+	alpha += .095*(1.-key)*(.36+blue) + .22*seal;
 	vec3 col = tint * (.74 + .18*blue);
 	col += vec3(.23,.36,.62)*(blue+.51*streak);
 	col += vec3(.34,.58,.75)*fog;
 	col *= 1. - .62*edge;
+	// The two surfaces of the laminated pane separate the image of
+	// the moonlit roof opposite. A slit of cold sky peeks between them.
+	float cut = mod(angle,219.);
+	float silver = (1.-smoothstep(0.,1.5,abs(cut-29.)))
+		+ .41*(1.-smoothstep(.0,.83,abs(cut-24.)));
+	float fade = smoothstep(.01,.25,v)*(1.-smoothstep(.56,.93,v));
+	col += vec3(.28,.48,.84)*silver*fade;
+	col *= 1.-.66*seal;
+	float meniscus = shine(edge_x-4.7,.58);
+	col += vec3(.31,.48,.88)*meniscus*(.28+.75*blue+.13*sin(2.1*at.y));
 	// The red sign lies almost flush with the right edge of the window.
-	float red = blade * shine(left-1494.,6.)*shine(at.y-310.,94.);
+	float red = blade * (shine(left-1494.,6.) + .18*shine(left-1481.,2.))*shine(at.y-310.,94.);
 	col += vec3(1.,.16,.08)*red;
 	alpha += .19*red;
 	// The approaching train briefly skims the pane beside the washers.
@@ -106,7 +133,10 @@ void fragment() {
 		alpha += .26*pass;
 	}
 	vec3 rim = suite ? vec3(1.,.77,.38) : (club ? vec3(1.,.45,.53) : (at.x < 1350. ? vec3(.39,1.,.91) : vec3(1.,.66,.24)));
-	col += mix(vec3(.35,.54,.9),rim,key)*bead.x*1.65;
+	// Warm on the room side, cyan on the cold side. The broad shadow
+	// beneath each running bead stops the water disappearing on paper.
+	col *= 1.-.62*bead.y;
+	col += mix(vec3(.35,.54,.9),rim,key)*bead.x*1.86;
 	col += vec3(1.1)*bead.x*bead.x;
 	COLOR = vec4(col, clamp(alpha,0.,.69));
 }

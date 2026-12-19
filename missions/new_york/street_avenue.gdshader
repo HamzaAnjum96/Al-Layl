@@ -5,7 +5,6 @@ render_mode unshaded;
 // pools of light. Only standing water on the asphalt breaks the image.
 uniform float clock;
 uniform sampler2D grit : filter_linear, repeat_enable;
-uniform vec3 impact = vec3(0.,0.,-2.);
 uniform float lobby;
 uniform float library = 1.;
 uniform float lightning;
@@ -43,9 +42,7 @@ float pool(float x,float center,float width){
 	float span=(x-center)/width;
 	return max(0.,1.-span*span);
 }
-float strip(float delta,float width){
-	return 1.-smoothstep(width*.48,width,abs(delta));
-}
+#include "res://missions/new_york/asphalt.gdshaderinc"
 float lamp(float x,float width){
 	vec4 a=max(vec4(0.),1.-abs(vec4(x)-lamp_x)/width);
 	return dot(lamps,a*a);
@@ -219,44 +216,13 @@ void fragment(){
 		// relief, independent of the ripples travelling across the film.
 		float d = clamp((y - 792.) / 108., 0., 1.);
 		float lane = y + .005*x;
-		float track = strip(lane-826.,6.)+.74*strip(lane-884.,8.);
-		vec3 bed = texture(grit,p/vec2(5200.,1380.)).rgb;
-		vec3 mortar = texture(grit,p/vec2(980.,265.)).rgb;
-		float water = .58*bed.g+.25*rough+.17*mortar.r-.064*track;
+		vec3 bed, mortar;
+		float track, water;
+		float wet = road_water(p,rough,bed,mortar,track,water);
 		float pool_edge = strip(water-.406,.022);
-		float gutter = 1.-smoothstep(3.,12.,y-792.);
-		float wet = max(smoothstep(.393,.539,water),.78*gutter);
-		// Star-shaped splashes catch brief arcs of light. Their concentric
-		// wakes then refract whatever the puddle is reflecting underneath.
-		vec2 cell = p/vec2(86.,19.);
-		vec3 seed = texture(grit,(floor(cell)+.5)/64.).rgb;
-		vec2 delta = fract(cell)-.5 - .30*(seed.rg-.5);
-		float t = fract(clock*(.78+.69*seed.g)+seed.b);
-		float radius = .32*t;
-		float front = length(delta)-radius;
-		float pulse = smoothstep(.02,.13,t)*(1.-smoothstep(.15,.90,t));
-		float ring = (strip(front,.035)-.56*strip(front+.068,.039))*pulse;
-		float lip = ring*delta.y*5.;
-
-		// A glancing impact produces a broader wave across the same surface.
-		float age = clock-impact.z;
-		float wake = 0.;
-		if (age >= 0. && age < .86) {
-			float dist = length((p-impact.xy)*vec2(1.,4.4));
-			float phase = dist - 64.*(1.-exp(-age*1.72));
-			wake = (strip(phase,4.7)-.68*strip(phase+6.,4.3)) * (1.-smoothstep(.09,.85,age));
-		}
-		vec3 rip = texture(grit,p/vec2(1710.,146.)+vec2(.016,.009)*clock).rgb;
-		vec3 sliver = texture(grit,p/vec2(805.,77.)+vec2(-.013,.012)*clock).rgb;
-		float facet = smoothstep(.435,.525,mortar.b*.68+rip.r*.32);
-		float nick = smoothstep(.57,.66,sliver.r*.5+rip.b*.5);
-		float edge = strip(.55*rip.r+.45*mortar.g-.565,.049);
-		// Nearly still in deep puddles. A thin film breaks the mirror
-		// into jagged gold flecks and overlapping royal-blue brushstrokes.
-		vec2 bend = (rip.gb-.5)*vec2(15.,3.4) + (sliver.gb-.5)*vec2(11.,4.);
-		bend *= .29+.83*(1.-wet)+.46*facet;
-		bend += (mortar.gb-.5)*vec2(33.,4.)*nick;
-		bend += (ring*delta + .77*wake)*vec2(41.,11.);
+		vec3 rip, sliver;
+		float facet, nick, edge, lip, wake;
+		vec2 bend = road_wave(p, clock, mortar, wet, rip, sliver, facet, nick, edge, lip, wake);
 		// Sample the reflected image in the source's plane. Water,
 		// aggregate, trampling and impacts still use the road coordinates.
 		float ray_x = x + travel.x + bend.x - .028*d*(x-entry.x);

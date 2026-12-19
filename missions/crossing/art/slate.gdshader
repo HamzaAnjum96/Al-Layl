@@ -7,6 +7,8 @@ uniform vec4 west;
 uniform vec4 east;
 uniform vec3 hit;
 uniform vec3 prior;
+uniform vec3 heel;
+uniform vec3 toe;
 varying vec2 world;
 
 void vertex() { world = VERTEX; }
@@ -16,12 +18,26 @@ float pool(float d) {
 }
 
 vec3 reflection(vec4 beam, float x, float t, float chop) {
-	// The incandescent core travels over a wider, dimmer reflected shaft.
-	float d = x - beam.x - beam.y*t*.073;
-	float rim = .42*pool(d/82.)+.50*pool(d/40.) + 1.36*pool(d/13.);
-	float flare = pool(d/61.)*pool((t-.19)/.053);
-	vec3 tint = mix(vec3(1.,.83,.35),vec3(1.,.16,.045),beam.w);
-	return beam.z*(tint*rim*chop+vec3(1.,.91,.59)*.38*flare);
+	// The reflection tilts back toward the hinge. Keep the near pool
+	// centred on the playable footprint even at the ends of a sweep.
+	float d = x - beam.x + beam.y*(t-.12)*.081;
+	float rim = .36*pool(d/87.) + .58*pool(d/42.) + 1.55*pool(d/13.);
+	float flare = pool(d/61.)*pool((t-.19)/.052);
+	vec3 tint = mix(vec3(1.,.72,.218),vec3(1.,.14,.035),beam.w);
+	vec3 flame = mix(vec3(1.,.95,.68),vec3(1.,.38,.095),beam.w);
+	return beam.z*(tint*rim*chop+flame*.42*flare);
+}
+
+vec3 footprint(vec4 beam, vec2 p, float grain) {
+	// Broad radial spill, an amber bevel, then a fine glint along the
+	// front lip. Only the wet facets carry a bright specular.
+	vec2 q = (p-vec2(beam.x,684.5))/vec2(119.,10.6);
+	float r = dot(q,q);
+	float soft = .27*(1.-smoothstep(.02,1.08,r));
+	float edge = (1.-smoothstep(.034,.21,abs(r-.92))) * smoothstep(-.45,.22,q.y);
+	float glitter = edge * (.11 + grain*.37);
+	vec3 tint = mix(vec3(1.,.66,.19),vec3(1.,.14,.035),beam.w);
+	return beam.z*tint*(soft+glitter);
 }
 
 float wave(vec3 origin, vec2 p) {
@@ -34,15 +50,17 @@ float wave(vec3 origin, vec2 p) {
 void fragment() {
 	vec2 p = world;
 	float t = clamp((p.y-680.)/43.,0.,1.);
-	float plane = smoothstep(676.,688.,p.y)*(1.-smoothstep(717.,724.,p.y));
+	float plane = smoothstep(673.,686.,p.y)*(1.-smoothstep(717.,724.,p.y));
 	vec3 stone = texture(grit,p*vec2(.00135,.0048)).rgb;
 	vec3 wet = texture(grit,p*vec2(.00014,.00131)).rgb;
 	vec3 ridge = texture(grit,p*vec2(.00052,.0113)-vec2(drift*.00088,seconds*.0024)).rgb;
-	float drop = wave(hit,p)+wave(prior,p);
+	float drop = wave(hit,p)+wave(prior,p)+.54*(wave(heel,p)+wave(toe,p));
 	float x = p.x + (ridge.g-.5)*22.*t + (stone.g-.5)*3.2 + 17.*drop;
 	float island = smoothstep(.17,.62,.49*wet.r+.22*stone.b+.29*ridge.g);
 	float edge = (.065+.79*pow(ridge.r,2.)+.31*abs(drop))*(.32+.68*island);
-	float mirror = edge*(1.1-.52*t);
+	float mirror = edge*(1.19-.57*t);
+	vec2 ripple = p + vec2(1.3*stone.b-.65,ridge.r-.5) + drop*vec2(5.,.83);
+	vec3 pool_light = footprint(west,ripple,stone.r)+footprint(east,ripple,stone.r);
 	vec3 lights = reflection(west,x,t,mirror)+reflection(east,x,t,mirror);
 	float door = .58*pool((x-1491.+116.*t)/62.)+.73*pool((x-1432.+124.*t)/24.);
 	float gold = .31*pool((x-24.)/24.) + door;
@@ -52,5 +70,5 @@ void fragment() {
 	vec3 pavement = vec3(.014,.021,.095) + .066*vec3(.4,.6,1.)*island;
 	float curb = pool((p.y-726.+.36*ridge.b)*1.92);
 	lights += vec3(.18,.34,.68)*pool((p.y-717.)*1.5)*stone.g;
-	COLOR = vec4(shade*pavement+plane*lights+curb*ridge.r*vec3(.29,.41,.91),shade);
+	COLOR = vec4(shade*pavement+plane*lights+curb*ridge.r*vec3(.29,.41,.91)+pool_light,shade);
 }

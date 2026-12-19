@@ -4,13 +4,13 @@ render_mode unshaded;
 // Alpha on the incident light describes its direction, from left to right.
 uniform vec4 lamps = vec4(1.);
 uniform float pavement;
+uniform float covered;
 uniform float clock;
 uniform bool mirror;
 uniform bool enamel;
 uniform vec2 tears[5];
 uniform int punctures = 0;
 varying vec2 at;
-varying vec2 street;
 varying vec2 surface;
 varying flat float part;
 varying float panel;
@@ -22,13 +22,6 @@ void vertex() {
 	// Canopy and case UVs are measured in prop space, so rain and damage
 	// travel with the object through rotations, including the wet reflection.
 	surface = vec2(UV.x, fract(UV.y)*256.-100.);
-	if (mirror) {
-		float d = pavement - VERTEX.y;
-		VERTEX.y = pavement + d * 1.04;
-		float ripple = sin(VERTEX.y*.37 + clock*2.7 + sin(VERTEX.x*.092 + clock));
-		VERTEX.x += .02*d + ripple * smoothstep(0.,46.,d) * 1.78;
-	}
-	street = VERTEX;
 }
 
 void fragment() {
@@ -49,7 +42,7 @@ void fragment() {
 	vec2 axis = vec2(dFdx(surface.x), dFdy(surface.x));
 	axis /= max(length(axis), .0001);
 	float normal = surface.x * panel;
-	float key_side = normal * dot(axis, vec2((2.*lamps.a-1.)*.91,mirror ? .39 : -.39));
+	float key_side = normal * dot(axis, vec2((2.*lamps.a-1.)*.91,-.39));
 	float edge = smoothstep(.68,1.,abs(normal));
 	float light_wrap = smoothstep(-.13,.86,key_side);
 	float facing = .71+.27*key_side+.11*height;
@@ -94,42 +87,50 @@ void fragment() {
 				}
 			}
 			if (wound < 3.75) discard;
-			float pane = .5+.5*sin(at.x*.13 + at.y*.043 - clock*.63);
-			float peak = smoothstep(49.,82.,-surface.y);
+			// The reflected sign bends more steeply at the outer stays.
+			// The vinyl keeps its ribs as the source crosses panels.
+			float arc = clamp(surface.x/59.,-1.,1.);
+			float rise = -surface.y-36.;
+			float curve = rise + 30.*arc*arc;
+			float peak = smoothstep(42.,49.,curve);
+			float fold_x = fract(surface.x/31.+.11);
+			float rib = 1.-smoothstep(.0,.14,min(fold_x,1.-fold_x));
 			vec3 neon = mix(sky, key,.75);
 			// A broad canopy catches the lamp on its near ribs. The opposite
 			// edge stays cool enough to read as wet fabric.
 			float side = axis.x*surface.x*(lamps.a-.5);
 			float catch_light = smoothstep(-29.,29.,side);
 			cloth = COLOR.rgb * (.36+.24*energy+.20*exposed+(.15+.29*catch_light)*key);
-			float bands = smoothstep(.9,1.,pane);
-			cloth += neon * (.026 + .29*bands*peak);
+			float band = curve - 35. + .088*surface.x - 2.*rib;
+			float stripe = 1.-smoothstep(.26,2.7,abs(band));
+			float facing_arc = arc * axis.x;
+			float key_x = (lamps.a-.5)*2.52;
+			float lobes = 1.-smoothstep(.09,.54,abs(facing_arc-key_x));
+			float silver = 1.-smoothstep(.12,.91,abs(facing_arc+.69));
+			vec3 sheen = neon*(.48+.52*exposed)*lobes+vec3(.15,.28,.52)*silver;
 			cloth += neon*(.11+.22*catch_light)*peak*peak;
+			cloth += sheen*(.19*peak+.66*stripe+.14*rib)*smoothstep(5.,27.,rise);
+			cloth += vec3(.11,.21,.29)*(.24+.41*silver)*smoothstep(.86,.98,abs(arc));
 			if (wound < 4.7) {
 				cloth = fold < 0. ? vec3(.036,.014,.094) : mix(cloth, key, .66);
 				COLOR.a = 1.;
 			}
 		}
 	}
+	if (covered > .0 && part!=14.) {
+		// A hard colour break under the red canopy, a translucent one
+		// under clear vinyl. Lift the bounced colour along the wet hem.
+		float penumbra = smoothstep(61.,95.,pavement-at.y+(lamps.a-.5)*surface.x*.31);
+		cloth *= vec3(1.)-vec3(.15,.31,.26)*covered*penumbra;
+		cloth += key*(.06+.09*edge)*covered*contact*(1.-penumbra)*energy;
+	}
 	cloth *= .75+.25*contact;
 	if (mirror) {
-		float rise = street.y - pavement;
-		// The courier enters the wet plane from the last stair. His
-		// reflection begins on the pavement, never on the riser.
-		if (enamel) COLOR.a *= smoothstep(751.,758.,pavement) * smoothstep(756.,761.,street.y);
-		// A continuous cross swell breaks the echo apart. Evaluate
-		// in street space so the puddle stays put beneath moving feet.
-		float phase = street.x*.094 + .78*sin(street.y*.39 + clock*1.2);
-		float swell = sin(phase + clock*1.03) + .46*sin(phase*2.4 - clock*.94);
-		float y = street.y + .79*swell;
-		float chop = .57*sin(y*1.84 + clock*1.56)
-			+ .34*sin(y*3.37 - phase*.63 - clock*2.08)
-			+ .26*sin(y*6.21 + phase*.85);
-		float sheen = smoothstep(-.28,.57,chop + .21*swell);
-		float fade = smoothstep(0.,59.,rise);
-		COLOR.a *= mix(.84,.032+.54*sheen,fade) * (1.-smoothstep(109.,205.,rise));
-		cloth *= vec3(.76,.64,.79);
-		cloth += mix(sky,key,.68)*.051*sheen;
+		// This pass stores reflected ink only. Break it into ripples once,
+		// after all the cloth panels and joints have been composited.
+		float rise = pavement - at.y;
+		if (enamel) COLOR.a *= smoothstep(751.,758.,pavement);
+		COLOR.a *= 1.-smoothstep(111.,165.,rise);
 	}
 	// Keep the warm hue of ivory coats and brass even under a train lamp.
 	float peak = max(cloth.r,max(cloth.g,cloth.b));

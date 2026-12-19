@@ -2,8 +2,10 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D grit : repeat_enable, filter_linear;
 uniform float seconds;
-uniform vec2 train;
-uniform ivec3 dark_panes;
+uniform sampler2D silhouettes : filter_linear, repeat_disable;
+uniform vec4 mirror_bounds;
+uniform int step_count;
+uniform vec4 footprints[8];
 uniform vec3 beacon;
 uniform vec4 stairs = vec4(1.);
 uniform vec4 alley = vec4(1.);
@@ -55,6 +57,25 @@ vec2 wave(vec3 origin, vec2 p, float fold, float glint) {
 	return vec2((arc-trough)*sign(delta.x),.65*arc-.12*trough+flash)*fade;
 }
 
+// The heel compresses the water before the small droplets fall back.
+// Use the radius of the arc in splash.gd. Coordinates remain on the street
+// after the walk cycle has carried the boot clear of that patch.
+vec2 footsteps(vec2 p) {
+	vec2 delta = vec2(0.);
+	for (int i = 0; i < step_count; i++) {
+		vec4 heel = footprints[i];
+		vec2 d = p - heel.xy;
+		if (abs(d.x)>29. || abs(d.y)>6.) continue;
+		d.y *= 1./.211;
+		float power = min(1.4,heel.w);
+		float radius = 3.5+(11.+7.*power)*sqrt(heel.z);
+		float dist = length(d);
+		float crest = strip(dist-radius,1.85,1.54)-.83*strip(dist-radius+3.2,1.95,1.65);
+		delta += d/max(1.,dist)*crest*power*(1.-heel.z);
+	}
+	return delta;
+}
+
 // Long shutter streaks broken by the ripple field. Each parabolic column
 // has a coloured penumbra and a much smaller incandescent core.
 float shaft(float delta, float w) {
@@ -62,26 +83,7 @@ float shaft(float delta, float w) {
 	return a*(.37+.91*a)+.109*pool(delta, 2.3*w);
 }
 
-// Read the coach once in rail coordinates, for either direction. Return
-// the power behind the glass, and the shadow of the actual car body.
-// The pitch changes by a unit either side of the middle door.
-vec2 carriage(float source, float blur) {
-	float offset = (source-train.x)*train.y;
-	int car = int(clamp(floor(.5-offset/452.),0.,2.));
-	float local = offset + 452.*float(car) + 223.;
-	float bank = clamp(floor((local-21.)/114.),0.,3.);
-	float pane = local-bank*114.+float(bank==1.);
-	float right = step(76.5,pane);
-	int bit = min(6,int(bank*2.+right));
-	float bulb = float(1-((dark_panes[car] >> bit)&1));
-	float end = car == 0 ? 352. : 422.;
-	float row = smoothstep(22.,38.,local)*(1.-smoothstep(end-12.,end,local));
-	float window = strip(pane-57.-39.*right,15.,blur);
-	// Track-side edge of the stair tower. Test the light's origin as
-	// well as the receiving patch, before broadening it on wet stone.
-	float clear = 1.-smoothstep(480.,540.,source);
-	return vec2(row*bulb*window,strip(local-223.,216.,10.))*clear;
-}
+#include "res://missions/tokyo/carriage.gdshaderinc"
 
 // The camera sees a sliver of the street behind the bridge. These are
 // cobbles lit by the far windows. Only the much nearer water can return
@@ -276,7 +278,10 @@ void fragment() {
 	float fold = flake.r-.5+.41*(swell.g-.5)+.13*(stone.r-.5)+.24*(rake.r-.5);
 	vec2 ring = wave(hit,p,fold,flake.g)+wave(wake,p,fold,flake.g);
 	vec2 rain = drops(p,stone.g,distant)*(1.-.46*distant);
-	float x = p.x + fold*(5.+17.*depth) + ring.x*32. + rain.x*12.;
+	vec2 step_wave = vec2(0.);
+	if (step_count>0 && y>771. && y<806.) step_wave = footsteps(p);
+	float kick = ring.x*32. + rain.x*12. + step_wave.x*9.;
+	float x = p.x + fold*(5.+17.*depth) + kick;
 	float edge = y + .28*stone.r;
 	vec2 paint = crossing(vec2(p.x,edge),ponds.b,stone.gr,rake.b,distant);
 	vec3 floor_ink = mix(vec3(.042,.056,.131),vec3(.011,.016,.052),.61*wet+.23*depth);
@@ -334,6 +339,25 @@ void fragment() {
 	}
 	if (lantern.y>560. && abs(p.x-lantern.x)<102.) {
 		road = lamp_mirror(road,vec2(x,y),fold,chop);
+	}
+	if (y >= 754. && y < mirror_bounds.y + mirror_bounds.w) {
+		// The puddle reflects a continuous scene. Displace the finished
+		// ink with the same wavefronts as the train and shop signs. Ridges
+		// catch a sliver of the sky between dark facets of the silhouette.
+		float depth_mix = smoothstep(773.,863.,y);
+		vec2 shift = vec2((x-p.x)*(.31+.64*depth_mix)+.42*kick,
+			(flake.b-.5)*(.71+7.4*depth_mix)+step_wave.y*2.5+ring.y*7.);
+		vec2 uv = (p+shift-mirror_bounds.xy)/mirror_bounds.zw;
+		vec4 ink = texture(silhouettes,uv);
+		float shine = clamp(.15+.29*wet+.37*ridge+.23*line-.26*streak,.04,.91);
+		float coat = mix(.91,shine,smoothstep(781.,854.,y));
+		float bars = strip(mod(p.x+.34*edge,7.)-3.5,1.51,.47);
+		float iron = strip(mod(p.x,341.)-265.,25.,1.)*strip(edge-784.,2.86,.51);
+		coat *= (1.-iron*bars)*(1.-.15*paint.x)*(1.-.32*depth_mix);
+		// Godot stores a transparent viewport with premultiplied colour.
+		// Apply its alpha once, avoiding glowing transparent garment edges.
+		vec3 pigment = ink.rgb*vec3(.75,.64,.83)+ink.a*vec3(.012,.025,.051);
+		road += (pigment-road*ink.a)*coat;
 	}
 	road += (.41*lamps+vec3(.29,.369,.591))*(rain.x+1.63*rain.y)*(.37+.63*wet);
 	road += (lamps*.71+vec3(.27,.42,.56))*ring.y;

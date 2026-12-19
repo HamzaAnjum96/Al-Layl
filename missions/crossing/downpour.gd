@@ -2,6 +2,7 @@ extends "res://src/sky/rain.gd"
 ## The roof receives the same moving light that the sentries cast on the
 ## courier. Reflections stay on a narrow material strip under the shadow.
 const Grain := preload("res://missions/new_york/street_avenue.gd")
+const Citadel := preload("res://missions/crossing/art/citadel.gd")
 const Wet := preload("res://missions/crossing/art/slate.gdshader")
 const Echo := preload("res://missions/crossing/art/echo.gdshader")
 var paving := ShaderMaterial.new()
@@ -12,6 +13,8 @@ var _glaze: Array[Node2D] = []
 var _pot_shadows := Node2D.new()
 var _profiles: Array[PackedVector2Array] = []
 var _last_foot := -1
+var _heel := Vector3(0., 0., -99.)
+var _toe := Vector3(0., 0., -99.)
 var _hit := Vector3(0., 0., -99.)
 var _prior := Vector3(0., 0., -99.)
 
@@ -143,6 +146,8 @@ func begin_round() -> void:
 	_last_foot = -1
 	_hit = Vector3(0., 0., -99.)
 	_prior = _hit
+	_heel = _hit
+	_toe = _hit
 
 
 func on_report(at: Vector2, kind: String) -> void:
@@ -185,10 +190,41 @@ func _footfalls(clock: float) -> void:
 		var at: Vector2 = runner.transform * runner.rig.sole(foot)
 		_steps.append(Vector4(at.x, at.y, clock, 1.27))
 		_last_foot = foot
+		_toe = _heel
+		_heel = Vector3(at.x, at.y, clock)
+
+
+# A wet seam darkens down the bevel, then sheds two drops. Integrate
+# gravity and wind from release. The colour comes from the current pool,
+# so switching a lamp off also cuts the glint on moving beads.
+func _ledge() -> void:
+	for i in Citadel.FRONT_COURSE.size():
+		var lip := Citadel.front_corner(Citadel.FRONT_COURSE[i])
+		var age := fposmod(_clock + i*.732, 1.24 + .27*sin(i*3.24))
+		var ink := _spray_color(lip).lerp(Color.WHITE,.18)
+		var catch := smoothstep(.03,.38,age)*(1.-smoothstep(.47,.83,age))
+		_ground.draw_line(lip+V(1.,1.), lip+V(1.,21.), Color(.026,.03,.12,.47), 2.4)
+		_ground.draw_line(lip+V(-9.,-2.), lip+V(6.,-2.), Color(ink,.14+.51*catch), 1.1)
+		_ground.draw_line(lip+V(2.,3.), lip+V(2.,17.), Color(ink,.07+.32*catch), .95)
+		lip.y += 19.
+		var bead := smoothstep(0.,.45,age)*(1.-smoothstep(.46,.50,age))
+		_ground.draw_circle(lip, 1.54*bead, Color(ink,bead*.88), true, -1., true)
+		for j in 2:
+			var fall := age-.46-.069*j
+			if fall < 0. or fall > .49:
+				continue
+			var acceleration := V(wind*229.,808.)
+			var head := lip+acceleration*fall*fall
+			var tail := head-(2.*fall*acceleration)*(.028-.015*j)
+			var alpha := (.72-.28*j)*(1.-smoothstep(.10,.46,fall))
+			_ground.draw_line(tail,head,Color(ink,alpha*.65),1.47-.39*j,true)
+			_ground.draw_circle(head,1.45-.37*j,Color(ink,alpha),true,-1.,true)
 
 
 func _impacts() -> void:
 	super()
+	if intensity > .001:
+		_ledge()
 	for mark in [_prior, _hit]:
 		var age: float = _clock - mark.z
 		if age >= 0. and age < .39:
@@ -200,10 +236,15 @@ func render_world(clock: float, drift: Vector2) -> void:
 	var stage := get_parent()
 	for i in _glaze.size():
 		var echo := _glaze[i]
-		echo.visible = not stage.pots[i].broken
-		if echo.visible:
-			echo.material.set_shader_parameter("seconds", clock)
+		# When a jar shatters the mirrored shell gives way to shards.
+		# They use the same painted shape and catch the redirected beam.
+		if echo.broken != stage.pots[i].broken:
+			echo.broken = stage.pots[i].broken
+			echo.queue_redraw()
+		echo.material.set_shader_parameter("seconds", clock)
 	_pot_shadows.queue_redraw()
+	paving.set_shader_parameter("heel", _heel)
+	paving.set_shader_parameter("toe", _toe)
 	paving.set_shader_parameter("hit", _hit)
 	paving.set_shader_parameter("prior", _prior)
 	paving.set_shader_parameter("drift", Breeze.drift(clock))

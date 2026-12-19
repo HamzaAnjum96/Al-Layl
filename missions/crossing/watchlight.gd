@@ -9,6 +9,7 @@ const BEAM_RADIUS := 119.
 const HEARING := 391.
 const REACTION := .42
 const Breeze = preload("res://src/air/breeze.gd")
+const Grain = preload("res://missions/new_york/street_avenue.gd")
 const Beam = preload("res://missions/crossing/art/beam.gdshader")
 const Post = preload("res://missions/crossing/art/lamplight.gdshader")
 const Reflect = preload("res://missions/crossing/art/reflect.gdshader")
@@ -47,6 +48,8 @@ func _ready() -> void:
 		part.material = post_light
 	_shaft.material = ShaderMaterial.new()
 	_shaft.material.shader = Beam
+	_shaft.material.set_shader_parameter("grit", Grain.aggregate())
+	_shaft.material.set_shader_parameter("origin", position)
 	_shaft.draw.connect(_air)
 	_cone.draw.connect(_beam)
 	_guard.scale.x = -side
@@ -181,6 +184,7 @@ func _refresh_art() -> void:
 	post_light.set_shader_parameter("emission", Vector3(light.r, light.g, light.b))
 	_housing.broken = broken
 	var tilt := -atan2(aim, deck - position.y)
+	post_light.set_shader_parameter("pan", -tilt)
 	_housing.rotation = tilt*.58
 	_housing.scale = V(.55*cos(tilt*.69),.55-.08*_fall)
 	var recoil := smoothstep(.45,.88,_recoil) * (1.-smoothstep(.88,1.,_recoil))
@@ -238,7 +242,9 @@ func _air() -> void:
 	shaft.set_shader_parameter("alert", _alert)
 	shaft.set_shader_parameter("pulse", _pulse())
 	shaft.set_shader_parameter("slump", drop)
-	var width := base * 1.28
+	shaft.set_shader_parameter("wind", V(Breeze.drift(_time)*63., -_time*8.))
+	var width := base * 1.48 + absf(aim) * 9. / length
+	length += 9.
 	_shaft.p(Color.WHITE, [-24., 0., 24., 0., aim + width, length, aim - width, length])
 
 
@@ -249,54 +255,12 @@ func _beam() -> void:
 	var x := aim
 	var w := BEAM_RADIUS
 	var pulse := _pulse()
-	var color := Color("fff28d").lerp(Color("ff401f"), _alert)
-	var bright := Color("fffbd2").lerp(Color("ff7042"), _alert)
-	# The footprint flattens into an oval over the stone. Its tangent
-	# points stay on the two corners that locate the bottom of the cone.
-	_cone.g(
-		Color(color, .29 * pulse),
-		Color(color, .11 * pulse),
-		[
-			x - w,
-			length,
-			x + w,
-			length,
-			x + .86 * w,
-			length + 7.,
-			x + .46 * w,
-			length + 12.,
-			x - .47 * w,
-			length + 12.,
-			x - .89 * w,
-			length + 6.
-		]
-	)
-	_cone.p(
-		Color(bright, .48 * pulse),
-		[
-			x - .74 * w,
-			length + 8.,
-			x - .42 * w,
-			length + 7.,
-			x + .50 * w,
-			length + 8.,
-			x + .64 * w,
-			length + 9.,
-			x - .25 * w,
-			length + 11.
-		]
-	)
-	# The paving is polished along the direction of traffic. The
-	# reflection breaks at the two rows of chipped stone tile.
-	_cone.glow(V(x, length + 4.), w * 1.67, Color(color, .85 * pulse), .234)
-	_cone.glow(V(x, length + 9.), w * 1.25, Color(bright, .96 * pulse), .125)
-	for i in 2:
-		var y := length + 16. + 4. * i
-		var shift := x + (position.x + x - 711.) * y / 18200.
-		_cone.g(
-			Color(bright, (.54 - i * .21) * pulse), Color(color, .02),
-			[shift - 54., y, shift + 58., y - 2., shift + 37., y + 1., shift - 89., y + 3.]
-		)
+	var color := Color("ffc65f").lerp(Color("ff401f"), _alert)
+	var bright := Color("fff1b6").lerp(Color("ff7042"), _alert)
+	# Broad halation reaches the lower edge of the mist. The elliptical
+	# footprint and its broken speculars are drawn in slate.gdshader.
+	_cone.glow(V(x, length - 5.), w * 1.64, Color(color, .67 * pulse), .38)
+	_cone.glow(V(x, length + 4.), w * 1.17, Color(bright, .75 * pulse), .112)
 	# Sweep across the mist. The droplets travel with the gust even
 	# when the sentry reverses the lamp.
 	var air := Breeze.drift(_time + (position.x - 800.) * Breeze.TRAVEL)

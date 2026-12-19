@@ -33,6 +33,51 @@ func changes(a: Image, b: Image, area: Rect2i) -> int:
 	return count
 
 
+# Compare the wet handrail alone so a bright train behind a dark bar
+# cannot disguise a stale highlight after a window has been hit.
+func handrail() -> void:
+	stage.street.hide()
+	for actor in stage.cast:
+		actor.hide()
+	var rail = stage.rail
+	rail.front.show()
+	rail.present(1.6, Vector2.ZERO, false)
+	var cab = rail.coaches[0]
+	var lit := await frame()
+	var pane: Vector2 = cab.transform * Vector2(324 - 223, 23)
+	expect(rail.strike(pane) == "glass", "Coach window behind handrail")
+	rail.present(1.6, Vector2.ZERO, false)
+	var cut := await frame()
+	var behind := Rect2i(int(pane.x) - 16, 451, 32, 56)
+	expect(changes(lit, cut, behind) > 28, "Reflection dims on the handrail")
+	expect(changes(lit, cut, Rect2i(320, 451, 60, 56)) == 0, "Cab still lights deck")
+
+
+func rooms() -> void:
+	var inn = load("res://missions/tokyo/inn.gd").new()
+	root.add_child(inn)
+	root.add_child(inn.front)
+	inn.present(1.5, Vector2.ZERO, false)
+	var lit := await frame()
+	expect(inn.strike(Vector2(1291, 267)) == "glass", "Cut stage light")
+	var cut := await frame()
+	expect(changes(lit, cut, Rect2i(1140, 80, 375, 119)) == 0, "Room above unchanged")
+	expect(changes(lit, cut, Rect2i(1190, 265, 150, 78)) > 100, "Beam disappears")
+	expect(changes(lit, cut, Rect2i(1190, 365, 95, 14)) > 40, "Pool leaves lacquer")
+	expect(inn.strike(Vector2(1245, 305)) == "glass", "Break the pane")
+	inn.present(2.8, Vector2.ZERO, false)
+	var resting := await frame()
+	expect(inn.strike(Vector2(1324, 344)) == "glass", "Cut table lamp")
+	var dark := await frame()
+	expect(changes(resting, dark, Rect2i(1123, 378, 221, 12)) > 40, "Relight sill fragments")
+	inn.reset()
+	inn.present(1.5, Vector2.ZERO, false)
+	var replay := await frame()
+	expect(changes(lit, replay, Rect2i(1120, 251, 374, 133)) == 0, "Replay restores stage")
+	inn.front.free()
+	inn.free()
+
+
 func run() -> void:
 	stage = load("res://missions/tokyo/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -71,13 +116,42 @@ func run() -> void:
 	var walker = stage.cast[13]
 	for layer in stage.get_children():
 		if layer is CanvasItem:
-			layer.visible = layer == walker or layer == walker.mirror
+			layer.visible = layer == walker or layer == stage.street
+	# The road now composites a strip of reflected costumes. Leave the
+	# asphalt lights fixed and isolate the walker's ink on that strip.
+	for id in stage.PAVEMENT:
+		stage.cast[id].mirror.visible = id == 13
+	stage.street._strip.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var lit := await frame()
 	expect(stage.gallery.strike(Vector2(679,615)) == "lamp", "Hit stair light")
 	stage.present(Vector2.ZERO)
+	paint.set_shader_parameter("stairs", Vector4.ONE)
+	stage.cast[0].mirror.hide()
 	var dark := await frame()
 	expect(changes(lit, dark, Rect2i(660, 635, 132, 143)) > 75, "Coat loses stair light")
 	expect(changes(lit, dark, Rect2i(660, 779, 132, 110)) > 8, "Wet image loses stair light")
-	print("Tokyo lighting checks: ", checks, " failed: ", failed)
+	# Probe through a wet silhouette with and without the same impact.
+	# Subtract the change on bare asphalt so an unrelated lamp or the
+	# white crest alone cannot satisfy this check.
+	var shoe: Vector2 = walker._feet + Vector2(14.,52.)
+	stage.street.strike(shoe, stage.clock + stage.offset - .118)
+	var ring := await frame()
+	walker.mirror.hide()
+	stage.street._strip.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var wet := await frame()
+	paint.set_shader_parameter("hit", stage.street.DRY)
+	var bare := await frame()
+	var shifted := 0
+	for x in range(int(shoe.x)-57, int(shoe.x)+57):
+		for y in range(int(shoe.y)-13, int(shoe.y)+13):
+			var calm := dark.get_pixel(x,y)-bare.get_pixel(x,y)
+			var rough := ring.get_pixel(x,y)-wet.get_pixel(x,y)
+			if absf(calm.b-rough.b) > .035:
+				shifted += 1
+	expect(shifted > 12, "The wave breaks reflected cloth")
+	expect(changes(dark, ring, Rect2i(650, 620, 150, 156)) == 0, "A ripple stays below the pedestrian")
+	await handrail()
 	stage.free()
+	await rooms()
+	print("Tokyo lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed > 0))

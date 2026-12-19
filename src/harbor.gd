@@ -126,6 +126,11 @@ func update_scene(time:float, drift:Vector2) -> void:
 	sky.set_shader_parameter("mooring",swell)
 	sky.set_shader_parameter("arcade_shift",shore.position.x)
 	dhow.update_scene(time)
+	# The sail's inverse shear also locates its image on the water.
+	var yard := dhow._rig().y
+	sky.set_shader_parameter("pitch",pitch)
+	sky.set_shader_parameter("deck_flame",dhow.deck_flame())
+	sky.set_shader_parameter("yard",Vector2(-yard.x,1. / yard.y))
 	if startled < 0. or clock - startled < 3.:birds.queue_redraw()
 
 func alarm(at: Vector2) -> void:

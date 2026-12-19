@@ -8,6 +8,7 @@ const PERIOD := 14.
 const STEP := 452.
 const SPEED := 273.
 var train_x := 0.
+var lamps_out := Vector3i.ZERO
 var ambient := Vector2.ONE
 var direction := 1.
 var coaches: Array[Node2D] = []
@@ -62,7 +63,18 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	if total > 0.:
 		beam = train_x + direction * (184. * pair.x + 206. * pair.y) / (2. * total)
 	_shops.present(t, beam, reduced, total)
+	# Pack each coach's broken fluorescent tubes in one integer. Masks follow
+	# the carriage across the entire junction and reset on a new service.
+	lamps_out = Vector3i.ZERO
+	for coach in coaches:
+		for slot in coach.extinguished:
+			var index: int = 6 if slot == 381 else COACH.WINDOWS.find(slot)
+			lamps_out[coach.serial] |= 1 << index
 	front.gleam(beam, total, ambient)
+	front.material.set_shader_parameter("train", Vector2(train_x, direction))
+	front.material.set_shader_parameter("dark_panes", lamps_out)
+	front.material.set_shader_parameter("pair", pair)
+	front.material.set_shader_parameter("clock", t)
 
 
 # The flank vanishes behind the stair tower. Receivers use the actual
@@ -246,7 +258,9 @@ class Rail:
 			glow(V(0, 501), 94., "ffac6734", .18)
 			glow(V(0, 483), 61., "ffe18449", .047)
 
-	func _ready() -> void:
+	func _init() -> void:
+		material = ShaderMaterial.new()
+		material.shader = preload("res://missions/tokyo/viaduct_rail.gdshader")
 		add_child(_flame)
 
 	func gleam(x: float, power: float, spill: Vector2) -> void:

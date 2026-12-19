@@ -80,6 +80,15 @@ func ferry() -> void:
 	var restored := await frame()
 	expect(loss(restored, dark, pier) > 140, "Replay restores the gold on the water")
 	expect(changes(lit, restored, pier) == 0, "Replay matches the first pier reflection")
+	var vessel = stage.harbor.dhow
+	expect(stage.harbor.strike(vessel.transform * vessel.LAMP) == "lamp", "Deck lantern")
+	var unlit := await frame()
+	expect(loss(restored, unlit, Rect2i(288, 514, 130, 59)) > 35, "Deck light leaves the water")
+	# The edge of the boat's glow overlaps this patch of water. Check
+	# the pier by measuring its contribution with the boat already dark.
+	expect(stage.tackle.strike(stage.tackle.get_node("PierLight").at) == "lamp", "Cut pier last")
+	var neither := await frame()
+	expect(loss(unlit, neither, pier) > 140, "The pier stays lit after the deck lamp breaks")
 	stage.free()
 
 
@@ -169,10 +178,102 @@ func marlowe() -> void:
 	stage.free()
 
 
+# Freeze the runner and isolate the wet roof. Breaking the lens must
+# extinguish the light beyond its sprite. Clay stays in the reflection.
+func roof() -> void:
+	seed(97)
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	for step in 78:
+		stage.advance(1. / 60.)
+	var rain = stage.get_node("Rain")
+	isolate(stage, [rain, stage.runner, stage.left])
+	stage.runner.modulate.a = 0.
+	stage.left.modulate.a = 0.
+	isolate(rain, [rain._stone])
+	var lit := await frame()
+	var spot := Rect2i(roundi(stage.left.position.x + stage.left.aim) - 119, 674, 238, 48)
+	var echo := Rect2i(770, 681, 115, 28)
+	expect(rain._heel.z > .9, "Heel hits slate")
+	var held := await frame()
+	expect(changes(lit, held, spot) == 0, "Repeated presentation freezes the light")
+	expect(stage.shoot(stage.left.position) == "lamp", "West lens")
+	var dark := await frame()
+	expect(loss(lit, dark, spot) > 700, "Light on slate follows west lens")
+	expect(stage.shoot(stage.pots[1].position - Vector2(0, 38)) == "pot", "Lidded jar")
+	var broken := await frame()
+	expect(changes(dark, broken, echo) > 70, "Jar reflection changes shape")
+	rain._glaze[1].hide()
+	var gone := await frame()
+	expect(changes(broken, gone, echo) > 20, "Remaining shards are reflected")
+	rain._glaze[1].show()
+	stage.start()
+	stage.present(Vector2.ZERO)
+	expect(rain._heel.z < -90. and rain._toe.z < -90., "Replay clears boot prints")
+	expect(not rain._glaze[1].broken, "Replay restores the whole jar")
+	stage.free()
+
+
+func train() -> void:
+	seed(97)
+	stage = load("res://missions/new_york/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var road = stage.street
+	var cab = road._cab
+	isolate(stage, [road])
+	isolate(road, [cab, road._plume])
+	stage.offset = 14.83
+	stage.present(Vector2.ZERO)
+	var bank = stage.service
+	expect(stage._trigger(bank.transform * bank.box_at(1)) == "fuse", "Blackout")
+	road._vent = 14.25
+	var lit := await frame()
+	var head = road._train[0]
+	expect(road.strike(head.transform * head.HEAD) == "headlight", "Break train headlamp")
+	var dim := await frame()
+	expect(loss(lit, dim, Rect2i(919, 670, 116, 156)) > 120, "Steam loses amber shaft")
+	expect(loss(lit, dim, Rect2i(945, 850, 116, 50)) > 12, "Reflected steam loses shaft")
+	stage.offset = 15.72
+	var dark := await frame()
+	head.reset()
+	var glint := await frame()
+	expect(loss(glint, dark, Rect2i(191, 729, 197, 59)) > 60, "Train headlamp on taxi")
+	expect(loss(glint, dark, Rect2i(191, 829, 197, 60)) > 40, "Taxi reflects train on road")
+	stage.offset = 19.22
+	lit = await frame()
+	var tail = road._train[-1]
+	expect(road.strike(tail.transform * tail.TAIL) == "headlight", "Break tail marker")
+	dim = await frame()
+	expect(loss(lit, dim, Rect2i(191, 729, 197, 59)) > 40, "Red marker on taxi")
+	expect(loss(lit, dim, Rect2i(191, 829, 197, 60)) > 20, "Red marker reflected under taxi")
+	stage.offset = .4
+	var base := await frame()
+	road._street._time = .18
+	expect(road.strike(Vector2(381, 843)) == "stone", "Hit wet asphalt")
+	var impact := await frame()
+	expect(changes(base, impact, Rect2i(348, 819, 77, 50)) > 50, "Ring through reflected car")
+	expect(changes(base, impact, Rect2i(181, 715, 251, 100)) == 0, "Car above ring unchanged")
+	expect(road.strike(cab.transform * Vector2(184, -12)) == "wheel", "Puncture front tyre")
+	stage.offset = .81
+	var ripple := await frame()
+	expect(changes(impact, ripple, Rect2i(303, 813, 106, 14)) > 123, "Pressure wave under tyre")
+	var still := await frame()
+	expect(changes(ripple, still, Rect2i(170, 710, 298, 188)) == 0, "Hold settles taxi")
+	stage.start()
+	stage.offset = .4
+	await frame()
+	expect(road._street.impact.z < 0. and not cab.is_flat(1), "No impact on replay")
+	stage.free()
+
+
 func run() -> void:
 	seed(97)
 	await ferry()
 	await crossing()
 	await marlowe()
+	await roof()
+	await train()
 	print("Wet lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed > 0))

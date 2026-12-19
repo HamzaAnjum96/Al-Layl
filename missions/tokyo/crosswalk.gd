@@ -3,6 +3,11 @@ extends Node2D
 ## reflections of the passing train and the lamps lining the approach.
 const Grain := preload("res://missions/new_york/street_avenue.gd")
 const DRY := Vector3(0., 0., -10.)
+# Only the film below the curb needs a second image. The offscreen strip
+# holds ink with no distortion or scenery. One sample in the road material
+# bends the entire silhouette, including the gaps between arms and coat.
+const MIRROR := Rect2(-352., 752., 2304., 216.)
+var _strip := SubViewport.new()
 var surface := ShaderMaterial.new()
 var lantern := 1.
 var ramen := 1.
@@ -19,13 +24,43 @@ var _flow_until := -INF
 func _ready() -> void:
 	surface.shader = preload("res://missions/tokyo/asphalt.gdshader")
 	surface.set_shader_parameter("grit", Grain.aggregate())
+	_strip.name = "ReflectedCast"
+	_strip.size = Vector2i(2048, 192)
+	_strip.transparent_bg = true
+	_strip.disable_3d = true
+	_strip.gui_disable_input = true
+	_strip.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_strip)
+	var ratio := Vector2(_strip.size) / MIRROR.size
+	_strip.canvas_transform = Transform2D(Vector2.RIGHT * ratio.x, Vector2.DOWN * ratio.y, -MIRROR.position * ratio)
+	surface.set_shader_parameter("silhouettes", _strip.get_texture())
+	surface.set_shader_parameter("mirror_bounds", Vector4(MIRROR.position.x, MIRROR.position.y, MIRROR.size.x, MIRROR.size.y))
 	material = surface
 	add_child(_gutter)
 	_gutter.draw.connect(_draw_gutter)
 	reset()
 
 
+func reflect(ink: Node2D) -> void:
+	_strip.add_child(ink)
+
+
+func contacts(steps: PackedVector4Array) -> void:
+	# Each pedestrian can leave two distinct contacts. At most one foot
+	# per person is planted hard at walking pace, both during flight.
+	var active := PackedVector4Array()
+	for s in steps:
+		if s.w > 0. and s.z < 1. and s.x >= MIRROR.position.x and s.x < MIRROR.end.x:
+			active.append(s)
+	surface.set_shader_parameter("step_count", active.size())
+	if not active.is_empty():
+		active.resize(8)
+		surface.set_shader_parameter("footprints", active)
+	_strip.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func reset() -> void:
+	surface.set_shader_parameter("step_count", 0)
 	_last = DRY
 	_marks.clear()
 	_gutter.queue_redraw()
@@ -64,14 +99,7 @@ func sources(rail, gallery, pole, district, kitchen) -> void:
 		glow[i] = float(not rail._shops._broken.has(i))
 	var pair: Vector2 = rail.headlights()
 	var head := Vector3(pair.x, pair.y, float(not rail._shops._broken.has(4)))
-	# Pack each coach's broken fluorescent tubes in one integer. Masks follow
-	# the carriage across the entire junction and reset on a new service.
-	var lamps_out := Vector3i.ZERO
-	for coach in rail.coaches:
-		for slot in coach.extinguished:
-			var index: int = 6 if slot == 381 else coach.WINDOWS.find(slot)
-			lamps_out[coach.serial] |= 1 << index
-	surface.set_shader_parameter("dark_panes", lamps_out)
+	surface.set_shader_parameter("dark_panes", rail.lamps_out)
 	var slot := 0 if rail._signal._stop else 1
 	var light := Vector3(.94, .062, .036) if slot == 0 else Vector3(.23, .94, .46)
 	if slot in rail._signal.broken:

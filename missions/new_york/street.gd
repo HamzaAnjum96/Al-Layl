@@ -78,9 +78,13 @@ func _ready() -> void:
 	add_child(viaduct)
 	_cab.name = "Taxi"
 	add_child(_cab)
-	_plume.polygon = pts([-138, -287, 87, -287, 87, -83, 40, 4, -40, 4, -138, -170])
+	_plume.polygon = pts(
+		[-138, -287, 87, -287, 87, -83, 48, 4, 58, 59, -79, 59, -48, 4, -138, -170]
+	)
 	_plume.position = STEAM
 	_vapor.shader = PLUME
+	_vapor.set_shader_parameter("grit", Avenue.aggregate())
+	_vapor.set_shader_parameter("grate", STEAM)
 	_plume.material = _vapor
 	add_child(_plume)
 	_mist.draw.connect(_paint_water)
@@ -270,12 +274,18 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_street.present(t, flash, drift)
 	# The closest sconce lights the bonnet even after a marquee hit.
 	var wing := .65 * _street.marquee + .35 * float((_street.dark_lamps & 1) == 0)
-	_cab.tick(t, drift, flash, wing, river_lamp, _street._express)
+	_cab.tick(t, drift, flash, wing, river_lamp, _street._express, _street.impact)
 	_vapor.set_shader_parameter("clock", t)
 	_vapor.set_shader_parameter("draft", Vapor.profile(t, STEAM.x))
 	_vapor.set_shader_parameter("steam", _burst())
-	_vapor.set_shader_parameter("lamp", _street.marquee)
+	# The nearby east sconce and the canopy can be broken separately.
+	# Keep the steam, its reflection and the signal on the same train trip.
 	_plume.position = ground(STEAM)
+	var lamps := .52 * _street.marquee + .48 * float((_street.dark_lamps & 4) == 0)
+	var express := _street._express - Vector4(_plume.position.x, _plume.position.x, 0., 0.)
+	_vapor.set_shader_parameter("express", express)
+	_vapor.set_shader_parameter("impact", _street.impact)
+	_vapor.set_shader_parameter("lamp", lamps)
 	_vapor.set_shader_parameter("flash", flash)
 	_mist.queue_redraw()
 
@@ -290,6 +300,35 @@ func _burst() -> float:
 	return smoothstep(0., .3, _clock - _vent) * (1. - smoothstep(1.3, 3.3, _clock - _vent))
 
 
+# Tiny foreground splashes and tumbling leaves are drawn after the road.
+# Sample the live headlamps and the train here, at the point of contact.
+func _road_tint(at: Vector2, cold: Color, warm: Color) -> Color:
+	var x := at.x
+	var lit := _street.spill(x)
+	var red := 0.
+	if x > 354. and x < 673.:
+		var beams := _cab.lenses()
+		var reach := 1. - smoothstep(10., 72., absf(at.y - 835.))
+		var near := 1. - smoothstep(21., 129., absf(x - 514.))
+		var far := 1. - smoothstep(18., 104., absf(x - 490.))
+		lit += (.61 * beams.x * near + .52 * beams.y * far) * reach
+	if x > 1280.:
+		if _alley:
+			lit += .71 * (1. - smoothstep(5., 76., absf(x - 1455.)))
+		if _sign:
+			red = .72 * (1. - smoothstep(12., 82., absf(x - 1532.)))
+	if _pass.has_area():
+		var offset := P.project(at, _drift).x - _pass.position.x
+		if offset > 0. and offset < LENGTH:
+			lit += .33 * smoothstep(0., 42., absf(fposmod(offset + CAR * .5, CAR) - CAR * .5))
+		if _train[0].lens_on:
+			lit += .84 * (1. - smoothstep(14., 135., absf(offset + 22.)))
+		if _train[-1].lens_on:
+			red += .84 * (1. - smoothstep(11., 64., absf(offset - LENGTH + 8.)))
+	var tint := cold.lerp(warm, minf(lit, 1.))
+	return tint.lerp(Color(1., .24, .16), minf(red, 1.))
+
+
 func _paint_water() -> void:
 	var k := _burst()
 	# A glint at the crown, then two arcs that flatten and fade.
@@ -298,15 +337,18 @@ func _paint_water() -> void:
 		var u := fposmod(elapsed, 1.)
 		var lane := fposmod(i * 1479.38 + floorf(elapsed) * 291.56, Avenue.EAST - Avenue.WEST)
 		var across := 802. + fposmod(i * 541.81 - floorf(elapsed) * 23.44, 92.)
-		var at := ground(V(lane + Avenue.WEST, across))
+		var rest := V(lane + Avenue.WEST, across)
+		# The chassis shelters the asphalt. Avoid drawing a white splash
+		# over a tyre or the running board when the suspension compresses.
+		if rest.y < Taxi.PARKED.y + 5. and absf(rest.x - (Taxi.PARKED.x + 121.)) < 132.:
+			continue
+		var at := ground(rest)
 		var x := at.x
 		var y := at.y
 		var radius := 1. + sqrt(u) * (14. + 6. * sin(i * 7.))
 		var drop := (1. - smoothstep(.03, .96, u)) * (.58 + .14 * sin(i * 1.7))
 		var height := radius * .202
-		var color := Color(
-			Color("b7dafa").lerp(Color("fff4ac"), _street.spill(lane + Avenue.WEST)), drop
-		)
+		var color := Color(_road_tint(rest, Color("b7dafa"), Color("fff4ac")), drop)
 		if u < .19:
 			var side := sin(i * 2.7)
 			var lift := .45 + sin(u * 16.4) * (3.5 + side * 1.3)
@@ -351,8 +393,7 @@ func _leaves() -> void:
 		var phase := distance * .026 + i * 2.64
 		var turn := 2.6 * phase + .81 * sin(phase)
 		var lift := maxf(.0, sin(phase)) * (6. + 25. * Breeze.pulse(_clock, x))
-		var light := _street.spill(x)
-		var face := Color("a74932").lerp(Color("ffc05c"), light)
+		var face := _road_tint(V(x, y), Color("a74932"), Color("ffc05c"))
 		var glint := face.lerp(Color("fff0b8"), .21 + .19 * cos(turn))
 		var contact := 1. - smoothstep(.0, 23., lift)
 		_mist.draw_line(at - V(6., 0.), at + V(4., 0.), Color("05051b", .41 * contact), 1.72)

@@ -185,6 +185,9 @@ func _paint_plane() -> void:
 	p("202145",[322,308,327,306,342,486,331,486])
 	p("9898db",[322,307,324,307,332,452])
 	if released<0.:l("151639",[326,310,351,342],1.45)
+	_lateen()
+	# The lamp hangs on the near side of the mast. Keep it visible and
+	# shootable even when the loose canvas has settled onto the rail.
 	l(TAR,[331,438,352,438],2.2)
 	l(TAR,[347,438,347,448],1.6)
 	if lantern_on:
@@ -197,7 +200,6 @@ func _paint_plane() -> void:
 		p("412544",[346,449,348,449,348,461,346,461])
 		p("40233b",[341,460,353,460,353,462,341,462])
 		glow(LAMP,38.,"ffd766a4")
-	_lateen()
 	_cabin()
 	_hull()
 	for h in holes:
@@ -232,6 +234,18 @@ func _lateen() -> void:
 		p("fff0a8",[316,440,352,429,352,434])
 	else:p("cadbfc",[316,440,352,429,352,434])
 	l("ffe7b7" if lantern_on else "ceccff",[194,464,257,450,313,440,352,434],1.35)
+	# Once the spar drops to the rail, loop the slack canvas between ties.
+	var gather := smoothstep(.46,.8,slump)
+	if gather>0.:
+		for j in 4:
+			var a := BOOM.lerp(TIP,.24+.138*j)
+			var b := a+V(39.,-29.)
+			var belly := a.lerp(b,.54)+V(2.,69.+14.*sin(j*2.))
+			var dim := Color("273267",gather)
+			var fold := Color("bacdf4",gather)
+			shade_shape(PackedVector2Array([a,b,b.lerp(belly,.69),belly,a.lerp(belly,.77)]),
+				PackedColorArray([dim,dim,fold,dim,fold]))
+			fill_shape(PackedVector2Array([a,b,belly]),Color("c7d7ff",.38*gather))
 	for h in sail_holes:
 		place_matrix(rig.translated_local(h))
 		p("e9eaff",[-15,-2,-6,-4,-10,-9,5,-5,13,8,4,6,-2,12,-5,4])
@@ -247,16 +261,6 @@ func _canvas() -> void:
 	p("b5cffe",[199,462,311,378,266,416])
 	g("fff3e2","c7cdfc",[224,450,397,320,341,380,307,400])
 	p("fbf5d7",[237,435,243,434,258,416])
-	# A gentle catenary at each bolt's edge. Small breaks in the dark
-	# lines keep the broad body of the sail legible at normal scale.
-	for line in [[244,436,229,449,215,456],[280,408,265,432,246,449],[315,381,307,416,286,436],[348,356,348,393,322,427],[381,331,371,368,353,400]]:
-		var seam := pts(line)
-		var a := seam[0]
-		var b := seam[1]
-		var c := seam[2]
-		var d := a*.25 + b*.5 + c*.25
-		p("5b629d71",[a.x,a.y,d.x,d.y,c.x,c.y,d.x-1.7,d.y])
-		p("f9f8ffb5",[a.x,a.y,d.x+1.3,d.y,c.x,c.y,d.x,d.y])
 	# Wrapped lacing around the spar.
 	for i in 8:
 		var at := BOOM.lerp(TIP, .107+i*.12)
@@ -445,7 +449,128 @@ func _wash() -> void:
 		]),Color(glint,pulse*.64))
 
 
+# Six stitched panels between the fixed yard and the free hem. The crease
+# travels from the leech to the tack, with the body lagging the rope.
+# Keep the painted silhouette and hit contour fixed to the same spar.
+const HEAD := [Vector2(189,465),Vector2(244,426),Vector2(280,399),Vector2(315,372),
+	Vector2(348,347),Vector2(381,322),Vector2(419,290)]
+const FOOT := [Vector2(189,465),Vector2(230,455),Vector2(268,447),Vector2(312,439),
+	Vector2(351,433),Vector2(373,370),Vector2(419,290)]
+const NIGHT := Color("171844")
+const PEARL := Color("feffff")
+const HONEY := Color("ffae47")
+
+func _cloth_light() -> void:
+	var taut := 1.-smoothstep(.4,.74,slump)
+	if taut <= 0.: return
+	var rig := _rig()
+	crew.draw_set_transform_matrix(rig)
+	var gust := Breeze.pulse(clock, MASTHEAD.x)
+	var last: Vector2 = HEAD[0]
+	var last_lift := 0.
+	for i in range(1,HEAD.size()):
+		var a:Vector2 = HEAD[i]
+		var b:Vector2 = FOOT[i]
+		var phase := clock*3.34 + i*.88
+		var lift := (.44+.56*gust)*sin(phase)+.22*sin(phase*1.84+.4)
+		var pull := (1.+.67*lift)*taut
+		var waist := a.lerp(b,.57) + V(-.128,-.04)*a.distance_to(b)*pull
+		var far:Vector2 = HEAD[i-1]
+		var hem:Vector2 = FOOT[i-1]
+		# Paint the light and shade together so they share the curved seam
+		# even when the breeze runs against the falling spar.
+		var front := Color(PEARL,(.66+.28*last_lift)*taut)
+		var back := Color(NIGHT,(.26+.21*lift)*taut)
+		var top := Color(PEARL,.35*taut)
+		var base := Color(NIGHT,.12*taut)
+		if i==1:
+			crew.draw_polygon(PackedVector2Array([far,a,waist,b]),PackedColorArray([front,top,back,base]))
+		elif i==HEAD.size()-1:
+			crew.draw_polygon(PackedVector2Array([far,a,hem,last]),PackedColorArray([top,base,back,front]))
+		else:
+			crew.draw_polygon(PackedVector2Array([far,a,waist,b,hem,last]),PackedColorArray([top,top,back,base,base,front]))
+		if i<HEAD.size()-1:
+			var edge := V(1.68+.62*lift,0.)
+			crew.draw_colored_polygon(PackedVector2Array([a,waist+edge,b,waist]),Color(PEARL,.52*pull))
+			crew.draw_polyline(PackedVector2Array([a,waist,b]),Color(NIGHT,.29*taut),.64,true)
+			# A travelling lick of moonlight catches sewn bias tape.
+			var sheen := maxf(0.,.52+.48*sin(phase-.8))
+			var head := a.lerp(waist,.12+.58*sheen)
+			var tail := head.lerp(waist,.63)
+			crew.draw_colored_polygon(PackedVector2Array([
+				a,head+V(1.9,0.),tail,head-V(.35,0.)
+			]),Color(PEARL,taut*sheen))
+		last = waist
+		last_lift = lift
+	for spot in sail_holes:
+		# A split leaves two loose lips on the downwind side.
+		var flap := sin(14.*clock+.16*spot.x)*.85+sin(19.*clock)*.33
+		crew.draw_set_transform_matrix(rig.translated_local(spot))
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(-16,-2),V(-8,-3),V(-12,-8),V(3,-4),V(12,6),V(3,4),V(-3,8)
+		]),Color("20204b"))
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(4,-4),V(-4,-1),V(-18.-4.*flap,-7.+2.*flap)
+		]),Color("fff2db"))
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(4,3),V(-14.+3.*flap,10.+2.*flap),V(-3,1)
+		]),Color("a2b4ef"))
+	crew.draw_set_transform(Vector2.ZERO)
+
+
+# Broken rows of reflected sky skim across wet teak as the hull rocks.
+# These lights belong to the water side, not the deck lantern.
+func _caustics() -> void:
+	for i in 8:
+		var phase := clock*1.65 + i*1.39
+		var x := 247.+i*32.+11.*sin(phase)
+		var y := 525.-maxf(0.,x-331.)*.092 + 2.2*sin(phase*.67)
+		var pulse := .5+.5*cos(phase+1.7)
+		var rise := V(0,7.+14.*pulse)
+		var w := 8.+17.*pulse
+		var glint := Color("86c9ff",.055+.21*pulse)
+		var fade := Color(glint,0.)
+		crew.draw_polygon(PackedVector2Array([
+			V(x-w,y),V(x-6,y)-rise,V(x+5,y)-rise*.6,V(x+w,y-1.),V(x+2,y+1.)
+		]),PackedColorArray([fade,fade,fade,fade,glint]))
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(x-w,y+1.),V(x-1.,y-.9),V(x+w,y-2.),V(x-4.,y+.51)
+		]),glint)
+
+
+func deck_flame() -> float:
+	return .89+.08*sin(clock*4.36)+.06*cos(clock*8.92) if lantern_on else 0.
+
+
+func _brass() -> void:
+	if not lantern_on:return
+	var flame := deck_flame()
+	crew.draw_texture_rect(AURA,Rect2(LAMP-V(68,66),V(136,132)),false,Color(HONEY,.71*flame))
+	crew.draw_texture_rect(GLINT,Rect2(LAMP-V(41,6),V(82,12)),false,Color("ffda8b",.84*flame))
+	crew.draw_colored_polygon(PackedVector2Array([
+		LAMP+V(-1.,5.),LAMP+V(-1.3,-.4),LAMP+V(.6*sin(clock*9.),-5.*flame),
+		LAMP+V(1.3,-1.),LAMP+V(.7,5.)
+	]),Color("ffffcd"))
+	# Warm glint along the wet gilding.
+	var reflection := 324.+9.*sin(2.1*clock)
+	crew.draw_texture_rect(GLINT,Rect2(reflection-94.,466.,188.,15.),false,Color(HONEY,.66*flame))
+	for i in 6:
+		var x := 254.+22.*i
+		var y := 501.-(x-308.)*.032
+		var intensity := .49+.25*sin(clock*2.85+i*.73)
+		crew.draw_texture_rect(AURA,Rect2(x-21.,y-21.,42.,42.),false,Color(HONEY,intensity))
+	for i in 6:
+		var x := 254.+22.*i
+		var y := 501.-(x-308.)*.032
+		crew.draw_colored_polygon(PackedVector2Array([
+			V(x-1.6,y),V(x,y-1.9),V(x+1.6,y),V(x,y+1.3)
+		]),Color("fff6c4",flame))
+
+
 func _sailors() -> void:
+	_cloth_light()
+	_brass()
+	_caustics()
 	_wash()
 	for i in 2:
 		var home := _station(i)
@@ -454,6 +579,14 @@ func _sailors() -> void:
 		var rim := "fa9857" if lantern_on else "7981b6"
 		var coat := _coat(body,duck)
 		var seam := body*V(-2.,-.5)
+		# Keep feet grounded as each deckhand folds onto the rail.
+		var foot := home.origin+V(0.,.7+1.7*i)
+		var reach := (19.+i*4.)*(1.-.42*duck)
+		var cast := V(1.,-.18)*reach*(1. if lantern_on else -.61)
+		var edge := cast.normalized().orthogonal()
+		crew.draw_polygon(PackedVector2Array([
+			foot-edge*2.,foot+cast-edge*.8,foot+cast+edge*.8,foot+edge*2.
+		]),PackedColorArray([Color(TAR),Color(TAR,.05),Color(TAR,.15),Color(TAR,.84)]))
 		crew.draw_set_transform_matrix(home)
 		crew.draw_colored_polygon(coat,Color(TAR))
 		crew.draw_colored_polygon(PackedVector2Array([coat[0],coat[1],seam,V(-4.-5.*duck,-2.)]),Color("424575" if i==0 else rim))

@@ -89,7 +89,6 @@ vec3 club(vec3 ink) {
 		vec2 d = at - vec2(sources[slot],267.);
 		float lit = spots[slot];
 		float face = halo(d,vec2(7.1,2.1));
-		dye = mix(dye,vec3(.084,.038,.097),(1.-lit)*smoothstep(.025,.56,halo(d,vec2(12.,7.))));
 		dye += vec3(.87,.24,.116)*lit*(face + .56*halo(d,vec2(15.,9.)));
 	}
 	return shadow(dye,warm);

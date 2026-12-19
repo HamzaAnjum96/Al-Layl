@@ -100,7 +100,7 @@ func _sag(age: float) -> float:
 
 func tick(
 	t: float, drift: Vector2, light: float, marquee := 1.,
-	river_lamp := true, train := Vector4.ZERO
+	river_lamp := true, train := Vector4.ZERO, impact := Vector3(0., 0., -2.)
 ) -> void:
 	_clock = t
 	for i in 2:
@@ -111,6 +111,7 @@ func tick(
 			_compression[i] = fall
 			_under.queue_redraw()
 	_pool.set_shader_parameter("crush", _compression)
+	_pool.set_shader_parameter("puncture", _struck)
 	# Solve both axle heights together. Either tyre can go first. With two
 	# punctures the cab sits level again, lower by the full suspension travel.
 	var base := P.project(PARKED, drift)
@@ -135,7 +136,8 @@ func tick(
 	_clearcoat.set_shader_parameter("glint", glint)
 	_pool.set_shader_parameter("marker", V(glint.x, glint.y))
 	_pool.set_shader_parameter("weather", _weather)
-	_pool.set_shader_parameter("passing", passing)
+	_pool.set_shader_parameter("impact", impact)
+	_pool.set_shader_parameter("track", V(distance, passing))
 	_pool.set_shader_parameter("sign_light", float(topper))
 	_clearcoat.set_shader_parameter("weather", _weather)
 	_clearcoat.set_shader_parameter("track", Vector3(distance, passing, drift.x))

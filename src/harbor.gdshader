@@ -5,6 +5,9 @@ render_mode unshaded, blend_disabled;
 varying vec2 plate;
 uniform vec2 moon = vec2(420.,177.);
 uniform vec2 mooring = vec2(0.);
+uniform float deck_flame = 1.;
+uniform vec2 yard = vec2(0.,1.);
+uniform float pitch = 0.;
 uniform float arcade_shift = 0.;
 uniform float seconds = 0.;
 uniform float moon_size = 61.;
@@ -102,6 +105,67 @@ float rain_ring(vec2 p, float pixel) {
 	return (rim*arc + lens*max(0.,1.-age*13.))*life*(.29+.71*seed);
 }
 
+// Resolve in the rocking boat's own coordinates. Only the near channel
+// needs this work. The elevation of each feature above the keel determines
+// how far its inverted image reaches, even as the spar falls to the deck.
+vec3 dhow_image(vec3 sea, vec2 keel, float chop, float slope, float chop_lip, float pixel) {
+	float z = keel.y;
+	float open = smoothstep(.1,3.,z) * (1.-smoothstep(98.,147.,z));
+	open *= 1.-smoothstep(207.,242.,abs(keel.x-26.));
+	// Broad, nearly still facets next to the hull break up in the
+	// foreground. Rotate the inverted ray with the boat, not the waves.
+	float phase = z*1.23+keel.x*.036+seconds*2.14;
+	float shimmer = sin(phase)+.54*sin(phase*1.97+2.7*seconds);
+	float shear = chop*.79 + shimmer*7.2;
+	float x = keel.x + 345. + shear*smoothstep(-1.,41.,z);
+	float height = max(0.,z+keel.x*pitch) * 1.94;
+	height += (.27*chop+3.1*shimmer)*smoothstep(0.,16.,z);
+	x -= height*pitch;
+	float facets = clamp(.12+.77*slope+.26*shimmer,0.,1.);
+	float aa = max(1.,1.35*pixel);
+	// The gold rail curves up near the bow. The keel narrows at the stern.
+	float rail = 59.+max(0.,295.-x)*.084 + max(0.,x-314.)*.063
+			+ max(0.,x-423.)*.13 + max(0.,x-509.)*.46 + max(0.,x-550.)*.23;
+	float port = 230.-min(54.,height*.88);
+	float starboard = 465.+min(height,15.)*2.17+max(0.,height-15.)*.78;
+	float blur = 4.+min(24.,z*.73);
+	float side = smoothstep(port-blur,port+blur,x)*(1.-smoothstep(starboard-blur,starboard+blur,x));
+	float hull = side*(1.-smoothstep(rail-2.,rail+3.,height));
+	float rub = 1.-smoothstep(2.,4.+aa,abs(rail-height));
+	float hem = 1.-smoothstep(1.,2.+aa,abs(rail-height-15.));
+	vec3 reflected = vec3(.031,.048,.145) + vec3(.017,.042,.078)*smoothstep(30.,55.,height);
+	sea = mix(sea,reflected,open*hull*(.89-.49*facets-.18*chop_lip));
+	// Cool inverted sail, pinched down by the very same rotating yard.
+	// A shot cuts this silver fan short while leaving the hull in place.
+	vec2 cloth = vec2(x,534.-height);
+	vec2 q = cloth - vec2(177.,473.);
+	float v = -q.y * yard.y;
+	float u = q.x - v*yard.x;
+	float width = min((u*.755-v), v-.251*u);
+	width = min(width, 171.+.28*v-u);
+	float canvas = smoothstep(-aa,7.+aa,width) * (1.-smoothstep(128.,260.,height));
+	sea += vec3(.19,.29,.44)*canvas*open*(.11+.74*facets);
+	float trim = max(rub,.52*hem)*side;
+	vec3 glints = vec3(.17,.27,.53)*trim;
+	if (deck_light) {
+		float lantern = exp(-abs(x-347.)*.046)+.78*exp(-abs(x-234.)*.042);
+		float cabin = smoothstep(197.,207.,x)*(1.-smoothstep(257.,268.,x));
+		float window = (1.-smoothstep(7.,11.+aa,abs(height-69.)))*cabin;
+		float repeated = abs(fract((x-254.)/22.+.5)-.5)*22.;
+		float range_mask = smoothstep(239.,248.,x)*(1.-smoothstep(370.,378.,x));
+		float pin = max(0.,1.-repeated*.125) * range_mask;
+		float clearance = abs(height-33.-.032*(x-308.));
+		float ports = pin * (1.-smoothstep(2.,8.+aa,clearance));
+		float spill = pin * (1.-smoothstep(4.,39.,clearance));
+		float heat = (.20+.80*facets) * deck_flame;
+		sea += vec3(.9,.39,.083)*open*heat * lantern * (.14+.65*smoothstep(29.,72.,height));
+		glints = vec3(.96,.43,.11)*(trim*.93+window*.83+ports+.63*spill);
+		glints += vec3(.76,.49,.24)*(ports+.42*window)*facets;
+		glints *= deck_flame;
+	}
+	return sea + glints*open*(.09+.84*facets);
+}
+
 vec3 water(vec2 p, float pixel) {
 	float z = max(0.,p.y-horizon);
 	float t = seconds*.58;
@@ -134,8 +198,8 @@ vec3 water(vec2 p, float pixel) {
 	sea += vec3(.136,.160,.25)*(.20+.96*moonlit)*((a.y-.53)*a.x + (b.y-.46)*b.x);
 	float amber = .63*exp(-abs(shore-638.-curve*.3)*.027)*colonnade;
 	if (deck_light) {
-		amber += .56*exp(-abs(p.x-347.-mooring.x+curve*.39)*.055);
-		amber += .58*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
+		amber += deck_flame * (.56*exp(-abs(p.x-347.-mooring.x+curve*.39)*.055)
+				+ .58*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042));
 	}
 	sea += vec3(.68,.229,.08)*amber*(.184+.73*a.x+.42*b.x)*(1.-near*.76);
 	// A narrow trail of broken highlights crossing the open water,
@@ -156,25 +220,10 @@ vec3 water(vec2 p, float pixel) {
 	float bow = smoothstep(0.,.75, 1.-abs(abs(keel.x-7.)-133.)*.024);
 	sea += vec3(.172,.302,.48)*wake*(.22+.78*bow)*(a.x+.55*b.x);
 
-	// Translate and break up a compressed reflection of the hull.
-	// The long disturbance follows the same mooring offset as the boat.
-	float depth = max(0.,keel.y);
 	float chop = 11.*a.x - 18.*b.x + 12.*lip.x + curve*.76;
-	float hull = (1.-smoothstep(119.,166.,abs(keel.x+chop))) *
-			(1.-smoothstep(10.,53.,depth + chop*.18));
-	float reflected = smoothstep(-2.,4.,keel.y);
-	sea = mix(sea,vec3(.037,.058,.192),.65*hull*reflected*(1.-lip.x*.74));
-	// The blue edge of the bow and the golden rail catch opposite slopes.
 	float slice = smoothstep(.22,.72,lip.x + a.x*.37 + b.x*.22);
-	float rail = 1.-smoothstep(2.,10.,abs(depth-22.-chop*.27));
-	vec3 trim = deck_light ? vec3(.68,.286,.072) : vec3(.32,.37,.79);
-	sea += trim * hull*reflected*rail*slice;
-	if(deck_light) {
-		float glimmer = .93+.08*sin(seconds*4.);
-		float hot = max(0.,1.-abs(keel.x-2.+chop)*.030);
-		hot += .88*max(0.,1.-abs(keel.x+111.+chop)*.026);
-		hot *= (1.-smoothstep(29.,124.,depth)) * reflected;
-		sea += vec3(.87,.385,.086)*glimmer*hot*(.12+.84*slice+.25*a.x);
+	if (keel.y>0. && keel.y<147. && abs(keel.x-26.)<242.) {
+		sea = dhow_image(sea,keel,chop,slice,lip.x,pixel);
 	}
 	// The foreground pier flame is attached to the crane, never to the
 	// far bank. Its glints widen only in the exposed near channel.

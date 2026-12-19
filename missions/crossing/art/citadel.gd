@@ -377,6 +377,15 @@ func _bridge() -> void:
 	glow(V(1347,634),146,"090728f3",.85)
 
 
+# Shared with the runoff. Each lip is a chip in the front course, so a
+# drop and its chipped corner stay together under camera motion.
+const FRONT_COURSE := [-244.,-44.,71.,201.,366.,498.,674.,806.,950.,1120.,1276.,1492.,1724.,1896.]
+
+
+static func front_corner(x: float) -> Vector2:
+	return Vector2(x+(x-711.)*.038, 728.-x*.0024)
+
+
 func _stone() -> void:
 	g("151743","0b0925",[-370,685,1970,685,1970,975,-370,975])
 	for i in range(-2,9):
@@ -389,8 +398,20 @@ func _stone() -> void:
 		p("131139",[x+32,765,x+118,765,x+118,808])
 		p("383578",[x+34,771,x+45,771,x+74,817,x+57,805])
 		# Reflections off lamplight well below the walkway.
-		arch("1e1434",x+61.,870.,71.,111.,"fe7439")
-		glow(V(x+92.,933.),123.,"ed56226d",1.1)
+		# Set the lit room back behind a narrow reveal. Alternate shutters
+		# below the main deck to break the long row of repeated arches.
+		var top := 841. + 26.*sin(i*2.9)
+		arch("45244b",x+58.,top-5.,75.,159.,"b04437")
+		arch("161036",x+61.,top-2.,73.,155.)
+		arch("773042",x+62.,top,69.,149.,"ffbc60")
+		for bar in 4:
+			var bx := x+33.5+bar*18.
+			var by := top + (23. if bar == 0 or bar == 3 else 4.)
+			box("251334",bx,by,3.,top+149.-by)
+			p("311635",[bx-5,by+21,bx+1,by+9,bx+7,by+21,bx+1,by+33])
+		if i%3 == 0:
+			p("0b0c28",[x+25,top+37,x+55,top+7,x+56,top+144,x+22,top+144])
+		glow(V(x+63.,top+71.),133.,"f4623465",1.03)
 		# Lower openings stay in shade beneath a run of stone corbels.
 		p("0a0a23",[x+82,771,x+177,772,x+162,805,x+142,831,x+142,951,x+114,951,x+114,830,x+95,806])
 		p("17153c",[x+113,829,x+138,815,x+138,919,x+113,919])
@@ -400,6 +421,8 @@ func _stone() -> void:
 		p("0f0c2e",[x+127,805,x+152,785,x+140,816,x+127,835])
 		p("2d306d",[x+114,810,x+126,820,x+126,875])
 		l("6057a0",[x+113,807,x+126,820],1.5)
+		g("42204300","a04b51",[x+103,814,x+115,832,x+124,865,x+115,859,x+115,955,x+114,955])
+		g("e9865700","fd7541ab",[x+113,854,x+116,864,x+116,933,x+113,933])
 		p("0d0b24",[x-15,768,x+16,768,x+33,792,x+13,794,x-18,784])
 		p("24204a",[x-14,772,x+12,772,x+13,794,x-11,792])
 	p("0c0c2e",[-370,716,1970,716,1970,774,-370,785])
@@ -426,9 +449,10 @@ func _stone() -> void:
 		var dx: float = (x-711.)*.033
 		p("0a0f3962",[x,673,x+1.,673,x+dx+2.,698,x+dx,698])
 		p("bbd3f972",[x+1.,673,x+dx+4.,698,x+dx+2.,698])
-	for x in [-244.,-44.,71.,201.,366.,498.,674.,806.,950.,1120.,1276.,1492.,1724.,1896.]:
-		var dx: float = (x-711.)*.038
-		var y: float = 728.-x*.0024
+	for x in FRONT_COURSE:
+		var corner := front_corner(x)
+		var dx: float = corner.x-x
+		var y: float = corner.y
 		p("0c0a3586",[x,700,x+2.,700,x+dx+3.,y,x+dx,y])
 		p("a1bef280",[x+2.,700,x+dx+7.,y,x+dx+3.,y])
 		p("101339bf",[x+dx-5,y-1,x+dx+8,y-2,x+dx,y+15])

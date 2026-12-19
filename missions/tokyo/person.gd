@@ -43,6 +43,7 @@ var _gesture := 0.
 var _wind := 0.
 var _bound := Rect2()
 var _light := Color.WHITE
+var _covered := 0.
 
 
 func configure(id: int) -> void:
@@ -92,6 +93,10 @@ func center() -> Vector2:
 
 func lapel() -> Vector2:
 	return _bones[Cel.COAT] * V(7, -23)
+
+
+func umbrella() -> Transform2D:
+	return _bones[Cel.PROP]
 
 
 func _seated() -> bool:
@@ -212,6 +217,10 @@ func _mesh() -> void:
 	for layer in [self, mirror]:
 		if not is_instance_valid(layer) or not layer.is_inside_tree():
 			continue
+		# Mirror about each lane's actual foot line. Keeping this transform
+		# on the node lets the renderer cull against the narrow wet strip.
+		if layer == mirror:
+			layer.transform = Transform2D(Vector2.RIGHT, Vector2.UP, V(0., 2. * _feet.y))
 		layer.material.set_shader_parameter("lamps", _light)
 		layer.material.set_shader_parameter("clock", _clock)
 		layer.material.set_shader_parameter("pavement", _feet.y)
@@ -382,6 +391,11 @@ func pose(
 			_bones[Cel.PROFILE] * Transform2D(.17 * sin(step * TAU - .76), V(-5, -17))
 		)
 	_arms(root, axis, bob, gait, pace, run, knees, rest, duck)
+	if style >= Cel.LADY:
+		# The brim shades the shoulder until the fabric blows clear.
+		_covered = (1. if style == Cel.LADY else .42) * (1. - smoothstep(.0, .18, t - _release))
+		for layer in [self, mirror]:
+			layer.material.set_shader_parameter("covered", _covered)
 	_mesh()
 
 
@@ -587,8 +601,6 @@ func _draw() -> void:
 		var shade := 1. - smoothstep(10., 58., _floor - case_at.y)
 		glow(V(case_at.x, _floor), 30., Color(.014, .01, .06, .76 * shade), .14)
 	_render(self)
-	if style >= Cel.LADY and _release == INF:
-		_rain()
 	if style == Cel.COURIER and case_at.x >= hide_left and case_at.x <= hide_right:
 		for scar in _holes:
 			var at := _bones[Cel.PROP] * scar
@@ -617,17 +629,3 @@ func _draw() -> void:
 		)
 		dot("fff8d3", point.x, point.y, 1.15)
 		glass_glint(point, 24., Color(1., .84, .43, .47 * _gesture))
-
-
-# Droplets bead at the umbrella ribs, then fall clear of the fabric.
-func _rain() -> void:
-	for edge in [-59., -4., 31., 59.]:
-		var at := _bones[Cel.PROP] * V(edge, -36. - 7. * pow(edge / 59., 2.))
-		var u := fposmod(_clock * 1.79 + edge * .041 + style * .19, 1.)
-		var age := maxf(0., u - .48)
-		at += V(-18., 168.) * age * age
-		var sheen := _light.lerp(Color("dce4ff"), .44)
-		sheen.a = smoothstep(.0, .34, u) * (1. - smoothstep(.56, .90, u))
-		dot(sheen, at.x, at.y, .73)
-		if age > 0.:
-			l(sheen, [at.x, at.y, at.x + age, at.y - age * 11.], .52)

@@ -7,6 +7,7 @@ render_mode unshaded;
 uniform vec2 origin;
 uniform vec3 view;
 uniform vec3 emission;
+uniform float pan;
 varying vec2 lamp;
 
 void vertex() {
@@ -19,7 +20,12 @@ void fragment() {
 	vec2 p = lamp * vec2(.007,.011);
 	float direct = 1.-smoothstep(.15,1.12,length(p));
 	float top = 1.-smoothstep(38.,47.,lamp.y);
-	float coping = 1.-smoothstep(1.,5.,abs(lamp.y-40.));
+	// Grazing reflections move across the capstone as the yoke turns.
+	// The warm pinstripes follow the spill, the moonlit return stays put.
+	float coping = 1.-smoothstep(1.,5.,abs(lamp.y-41.));
+	float sweep = lamp.x-40.*pan;
+	float flare = 1./(1.+.0015*sweep*sweep);
+	float spec = 1.-smoothstep(.26,1.,abs(lamp.y-42.3+.022*abs(lamp.x)));
 	float key = direct * (.37+.63*top);
 	// A falloff across the head cloth and sleeve gives the guard a clear
 	// dark side without lifting any facial detail from the silhouette.
@@ -29,7 +35,9 @@ void fragment() {
 	vec3 shade = ink * vec3(.63,.78,1.04);
 	shade += lit * vec3(.018,.047,.12);
 	shade *= 1.-metal*.27;
-	vec3 warm = emission * (key*(.09+.45*lit+.47*metal)+coping*direct*.39);
+	vec3 warm = emission * (key*(.10+.58*lit+.61*metal)+coping*(.22*direct+.49*flare));
+	warm += emission*spec*flare*.58;
+	shade *= 1.-.19*coping*flare*emission.r;
 	shade += warm*(.24+.76*smoothstep(.05,.22,value));
 	COLOR.rgb = mix(ink,shade,mask);
 }

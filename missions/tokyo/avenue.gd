@@ -65,7 +65,7 @@ func _ready() -> void:
 	add_child(_projected)
 	_projected.draw.connect(_cast_shadows)
 	for i in PAVEMENT:
-		add_child(cast[i].mirror)
+		street.reflect(cast[i].mirror)
 	for id in BACK:
 		add_child(cast[id])
 		if id == 10:
@@ -296,7 +296,9 @@ func _walkers() -> void:
 			x += wrapf(x0, -590., 2190.) - x0
 		var step := Vector4(x, LANES[n].y, distance, pace + 148. * smoothstep(0., .36, delay))
 		_apply(id, step, signf(vel), 0.)
-		_footfalls.append_array(cast[id].ground_steps)
+		var walker := cast[id]
+		splash.collect(clock, n, walker.umbrella(), walker._release, step.y, walker._light)
+		_footfalls.append_array(walker.ground_steps)
 	splash.present(clock, _footfalls, _outside)
 
 
@@ -377,5 +379,6 @@ func present(drift: Vector2) -> void:
 			i + 7, Vector4(at.x, at.y, 0., 0.), 1. if i % 2 else -1., duck
 		)
 	_walkers()
+	street.contacts(_footfalls)
 	_projected.queue_redraw()
 	_badges.queue_redraw()

@@ -9,6 +9,7 @@ uniform vec2 beams;
 uniform vec3 track;
 uniform vec3 glint; // train headlamp, rear marker, roof sign
 uniform float lean;
+#include "res://missions/new_york/cab_glass.gdshaderinc"
 
 float soft(float d, float r) {
 	float t = d / r;
@@ -87,18 +88,16 @@ void fragment() {
 
 	// The elevated train moves left. Its warm rectangular reflections
 	// traverse the curved window and roll off the near enamel wing.
-	if (track.y > 0.) {
-		float train = track.x + (tilt-110.)*4.1;
-		float carriage = mod(train,440.);
-		float amber_row = smoothstep(12.,78.,carriage)*(1.-smoothstep(390.,425.,carriage));
-		// Soft light from each carriage sweeps once over the enamel.
-		// Keep the faster passing window pattern confined to dim highlights
-		// in the glass, avoiding rapid flashes over the entire cab.
-		float pulse = track.y*(.35+.65*amber_row);
-		float tile = soft(abs(fract(train/35.)-.5),.45);
-		float lamps = glass * soft(y+70.-.063*(x-110.),6.);
-		coat += sugar*pulse*(.31*lamps+.14*doors+.17*up);
-		coat += white*pulse*(.072*glass+.109*lamps*tile);
+	if (track.y > 0. || glint.x+glint.y > 0.) {
+		float phase = track.x+(tilt-113.)*4.1;
+		float carriage = mod(phase,440.);
+		float band = smoothstep(14.,72.,carriage)*(1.-smoothstep(396.,432.,carriage));
+		// As the steel passes it shuts out the high sky. The warm
+		// compartments replace it in the glass without bleaching the paint.
+		coat *= 1.-track.y*(.32*glass+.11*up);
+		vec3 car = carriage_image(vec2(roll,y),track.xy,glint.xy);
+		coat += car * glass * (.39+.29*soft(y+68.,9.));
+		coat += sugar*track.y*band*(.14*doors+.095*up);
 	}
 
 	// Long, narrow bands of reflected sky trace each wing. Their hot

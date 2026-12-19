@@ -73,10 +73,11 @@ var _front_light := ShaderMaterial.new()
 class Scar:
 	extends "res://src/batch/plane.gd"
 	var fracture: FRACTURE
+	var exposure := .8
 
 	func _paint_plane() -> void:
 		if fracture:
-			fracture.paint(get_canvas_item(), .8, .3)
+			fracture.paint(get_canvas_item(), exposure, .08 + .27 * exposure)
 		else:
 			star("ebbd9c", 0, 0, 4.)
 			dot("491c33", 0, 0, 2.7)
@@ -114,7 +115,10 @@ func _ready() -> void:
 
 
 func _light_bar() -> void:
-	_air.draw_rect(Rect2(1144, 263, 352, 106), Color.WHITE)
+	# Shade these once after the furniture, before the figures and the glass.
+	_air.draw_rect(Rect2(1264, 112, 42, 43), Color.WHITE)
+	_air.draw_rect(Rect2(1144, 254, 352, 134), Color.WHITE)
+	_air.draw_rect(Rect2(954, 487, 246, 50), Color.WHITE)
 
 
 func project(actors: Array) -> void:
@@ -137,6 +141,17 @@ func _project() -> void:
 		var key := smoothstep(.38, .99, maxf(lamp.r, maxf(lamp.g, lamp.b)))
 		var shear := (lamp.a - .5) * .79 * key
 		var base: float = FLOORS[row]
+		# A soft heel contact holds the figure down even between two pools.
+		# Keep its centre under the weight-bearing foot during a bow.
+		for layer in 2:
+			var span := (17. if layer == 0 else 10.) + 6. * key
+			var pos := Vector2(feet.x - shear * (8. - layer * 5.), base - 2.5)
+			var color := Color(.016, .009, .063, .16 + layer * .16)
+			RenderingServer.canvas_item_add_set_transform(
+				_shadows.get_canvas_item(), Transform2D(Vector2(span, 0), Vector2(0, 3.6 - layer * 1.8), pos)
+			)
+			RenderingServer.canvas_item_add_circle(_shadows.get_canvas_item(), Vector2.ZERO, 1., color)
+		RenderingServer.canvas_item_add_set_transform(_shadows.get_canvas_item(), Transform2D.IDENTITY)
 		var press := Transform2D(
 			Vector2.RIGHT, Vector2(shear, .174), Vector2(-shear * base, base * .826)
 		)
@@ -154,7 +169,16 @@ func _paint_glass() -> void:
 		if not _broken.has(sheet):
 			# Supply a stable reflection angle per sheet via its vertex colour.
 			var tilt := fposmod(sheet.position.x * .618033, 1.)
-			_glazing.draw_rect(sheet, Color(tilt, 1., 1.))
+			# Local distance to the gasket controls the wet return and the
+			# edge meniscus. All sheets still share a single material.
+			var a := sheet.position
+			var b := sheet.end
+			var side := Color(tilt, 0., sheet.size.x / 256.)
+			var far := Color(tilt, 1., side.b)
+			_glazing.draw_polygon(
+				PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]),
+				PackedColorArray([side, far, far, side])
+			)
 
 
 func _window(at: Vector2) -> Rect2:
@@ -195,8 +219,14 @@ func _light() -> void:
 	for i in 3:
 		power[i] = (_lamps[i * 3] + _lamps[i * 3 + 1] + _lamps[i * 3 + 2]) / 3.
 	fixtures.light(_lamps)
+	for sheet: Rect2 in _broken:
+		_broken[sheet].relight(LAMPS, _lamps, _glass_row(sheet), _room.position.x)
+	for sheet: Rect2 in _cracks:
+		_light_crack(_cracks[sheet], sheet)
 	_lit_spots = _spots * Vector3(_lamps[4], _lamps[4], _lamps[5])
 	_beams.set_shader_parameter("spots", _lit_spots)
+	_beams.set_shader_parameter("paper", bay_power(0))
+	_beams.set_shader_parameter("tubes", bay_power(2))
 	_back_light.set_shader_parameter("spots", _lit_spots)
 	for mat in [_back_light, _front_light, _glass]:
 		mat.set_shader_parameter("panels", bay_power(0))
@@ -220,9 +250,11 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_room.position = -drift * Vector2(4., 1.85)
 	_glass.set_shader_parameter("clock", now)
 	_beams.set_shader_parameter("clock", now)
+	_beams.set_shader_parameter("drift", drift)
 	_passing = Vector2.ZERO if reduced else _train
 	_sweep = .52 + .048 * sin(.46 * now)
 	_glass.set_shader_parameter("beam", _passing)
+	_beams.set_shader_parameter("beam", _passing)
 	_glass.set_shader_parameter("room_offset", _room.position)
 	_glass.set_shader_parameter("drift", drift)
 	_back_light.set_shader_parameter("clock", now)
@@ -294,6 +326,16 @@ func strike(at: Vector2) -> String:
 	return material_hit
 
 
+func _glass_row(sheet: Rect2) -> int:
+	return 0 if sheet.position.y < 220. else (1 if sheet.position.y < 400. else 2)
+
+
+func _light_crack(chip: Scar, sheet: Rect2) -> void:
+	var x := chip.position.x - _room.position.x
+	chip.exposure = BREAK.exposure(x, LAMPS, _lamps, _glass_row(sheet))
+	chip.queue_redraw()
+
+
 func _scar(at: Vector2, material_hit: String) -> void:
 	var sheet := _window(at) if material_hit == "glass" else Rect2()
 	if _broken.has(sheet):
@@ -304,8 +346,10 @@ func _scar(at: Vector2, material_hit: String) -> void:
 		_cracks[sheet].hide()
 		_cracks.erase(sheet)
 		var fall := BREAK.new()
-		var index := 0 if at.y < 220. else (1 if at.y < 400. else (2 if at.x < 1350. else 3))
+		var row := _glass_row(sheet)
+		var index := 3 if row == 2 and at.x >= 1350. else row
 		fall.set_up(sheet, at, _clock, TINT[index])
+		fall.relight(LAMPS, _lamps, row, _room.position.x)
 		_broken[sheet] = fall
 		_glazing.add_child(fall)
 		_glazing.queue_redraw()
@@ -319,6 +363,7 @@ func _scar(at: Vector2, material_hit: String) -> void:
 	if sheet.has_area():
 		_cracks[sheet] = chip
 		_glazing.add_child(chip)
+		_light_crack(chip, sheet)
 	else:
 		front.add_child(chip)
 	_marks.append(chip)

@@ -237,6 +237,21 @@ func _suite() -> void:
 func _screen_ink() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 225
+	# Block-printed sun and two bands of cloud run beneath the screen ribs.
+	# Use transparent pigment so individual lamps still model the paper.
+	oval("f1914661", 1232, 126, 17., 16.8)
+	oval("cf2929e4", 1232, 126, 14.6, 14.5)
+	oval("e84924b5", 1232, 125, 13.7, 13.8)
+	for x in [1165, 1220, 1279, 1386, 1451]:
+		var y := rng.randf_range(108., 127.)
+		box("ffeda374", x, y, rng.randf_range(18., 37.), 1.3)
+		box("ffdc9596", x-11, y + 2., rng.randf_range(10., 29.), .75)
+	# The fine ink of the cranes at left and right broadens into the
+	# much darker clusters of cedar needles on the near ridge.
+	for bird: Vector2 in [V(1151, 133), V(1166, 126), V(1406, 121), V(1418, 129), V(1430, 124)]:
+		var x := bird.x
+		var y := bird.y
+		p("78202bde", [x-5,y-1,x-1,y-1,x+1,y,x+4,y-4,x+6,y-5,x+1,y+2])
 	for layer in 2:
 		var y := 148. + 12. * layer
 		var path := [1112., 177.]
@@ -270,6 +285,16 @@ func _screen_ink() -> void:
 			]
 		)
 		box("83241ec8", 1208 - i, y + 3, 6 + 2 * i, 3.)
+	for group: int in [1132, 1160, 1183, 1251, 1432, 1452, 1492]:
+		for i in 5:
+			var x := group + rng.randf_range(-11., 11.)
+			var h := rng.randf_range(13., 31.)
+			var top := 177. - h
+			l("6f2027bb", [x, top, x, 177.], .78)
+			for tier in 5:
+				var y := top + h * (.06 + tier * .165)
+				var reach := (tier + 1.3) * .055 * h
+				p("6a19289a", [x,y-2, x-reach,y+3, x-reach*.45,y+2, x,y+3, x+reach,y+4, x+1.,y])
 	for i in 20:
 		var x := rng.randf_range(1130., 1470.)
 		box("ffed9869", x, rng.randf_range(143., 174.), rng.randf_range(7., 33.), .74)
@@ -314,6 +339,7 @@ func _lounge() -> void:
 	for x in [965, 1120, 1280, 1410]:
 		box("280f2b", x, 248, 3., 117)
 		box("ce3d5b8c", x + 3, 256, 1., 94)
+	_fans()
 	# The wall carries the colour behind each performer. Moving beams
 	# live in a separate layer above the furnishings.
 	glow(V(1342, 318), 155, "fa46665b", .73)
@@ -342,11 +368,18 @@ func _lounge() -> void:
 	box("220f28", 1150, 260, 323, 5)
 	box("cc354f", 1150, 261, 323, 1)
 	for x in SPOTS:
-		box("110c24", x, 247, 3, 15)
-		grad("100e24", "71203b", x - 3, 260, 9, 7, 0)
-		oval("f86956", x + 1, 267, 4.5, 1.8)
-		oval("ffecd6", x + 1, 267, 2.7, .91)
-		glow(V(x, 267), 18, "ff625fbe")
+		# Retain the barrel when a bulb breaks. The moving cone, bright
+		# aperture and its reflection are all supplied by the same pass.
+		box("110c24", x + 2, 251, 2.5, 9)
+		p("130f25", [x-6,265, x,255, x+11,255, x+6,267])
+		g("29122d", "952d47", [x-4,264, x+1,256, x+9,256, x+5,267], 0)
+		l("ff886c", [x+9,256,x+4,266], .74)
+		l("bf525c", [x-4,263,x+1,256], .53)
+		dot("1c142c", x+5, 259, 2.4)
+		dot("f79774", x+5.4, 258.6, .71)
+		oval("1a0c22", x, 266.4, 6., 2.2)
+		oval("8b3141", x, 267., 4.8, 1.6)
+		oval("30132c", x, 267., 4.2, 1.1)
 	for x in [983, 1048, 1365, 1430]:
 		_couch(x)
 	for x in [1054, 1324, 1438]:
@@ -357,6 +390,32 @@ func _lounge() -> void:
 	for i in 4:
 		oval("ad4c47", 1059, 250 + i * 3.4, 1.85, 1.6)
 		oval("401129", 1059, 250 + i * 3.4, .99, 1.1)
+
+
+# Inserted panels of lacquer and hammered brass. Alternating facets
+# put the folds in relief as the three moving lights cross the back wall.
+func _fans() -> void:
+	for leaf: Vector2 in [V(1029,335), V(1232,335), V(1415,335)]:
+		var span := 64. if leaf.x == 1232 else 51.
+		var height := 55. if leaf.x == 1232 else 46.
+		var prior := leaf + V(-span,0.)
+		for i in range(1, 21):
+			var angle := PI + PI * i / 20.
+			var next := leaf + Vector2.from_angle(angle)*V(span,height)
+			var hue := "521336b8" if i % 2 == 0 else "250d2c9e"
+			g(hue, "f9775924", [prior.x,prior.y, next.x,next.y, leaf.x,leaf.y])
+			l("ed795487", [prior.x,prior.y, next.x,next.y], .87)
+			l("f7866995" if i % 2 else "d8455358", [leaf.x,leaf.y,next.x,next.y], .64)
+			for r: float in [.54, .82, .88]:
+				var a := leaf.lerp(prior, r)
+				var b := leaf.lerp(next, r)
+				l("f2845774", [a.x,a.y,b.x,b.y], .52)
+			var stud := leaf.lerp(prior, .94)
+			oval("ffbc6da1", stud.x, stud.y, .76, .7)
+			prior = next
+		oval("461031", leaf.x, leaf.y, 8., 7.)
+		oval("f4a554bc", leaf.x, leaf.y-1., 5., 4.)
+		oval("671633", leaf.x, leaf.y, 4., 3.)
 
 
 func _velvet() -> void:
@@ -435,6 +494,10 @@ func _stage() -> void:
 	# Projected outline of the raised stage on the glossy floor.
 	g("43132d", "2d1335", [1191, 364, 1340, 364, 1352, 381, 1176, 381])
 	grad("fb45594b", "69133300", 1191, 365, 150, 15)
+	for i in 9:
+		var x := 1193 + 16 * i
+		l("120a2287", [x, 365, x + (x - 1265.) * .17, 381], .49)
+		l("fa8c7129", [x+1, 365, x + (x - 1265.) * .17 + 1, 381], .43)
 	grad("100a20", "25132a", 1176, 381, 176, 6)
 	box("fe844ba3", 1176, 381, 176, .87)
 	box("ffb49076", 1252, 381, 49, .98)
@@ -530,6 +593,14 @@ func _wash() -> void:
 		glow(V(x, 550), 90, "7beefdb2", .064)
 	for i in 6:
 		_machine(954 + 41 * i, 474)
+	# Painted service bands sit above the dials, below the reflection
+	# of the tile. Each wash is the same machine with a separate load.
+	for i in 6:
+		var x := 954 + 41 * i
+		box("192b4896", x + .5, 486.6, 38., 1.)
+		grad("57d8ca", "ffce80" if i % 2 else "5aaacd", x + .5, 487.6, 38., 1.2, 0)
+		box("112137", x + 26, 494., 7., 2.5)
+		box("efa559", x + 26, 494., 7., .52)
 	# Open shelving, detergent and folded linen.
 	g("0b273c83", "15274400", [1238, 466, 1295, 466, 1312, 494, 1242, 494])
 	g("0c243e83", "10294708", [1205, 504, 1344, 504, 1350, 540, 1213, 540])

@@ -35,12 +35,14 @@ var _express := Vector4.ZERO
 var _scuffs := PackedVector2Array()
 var _chips := PackedVector2Array()
 var _time := 0.
+var impact := Vector3(0., 0., -2.)
 
 
 func reset() -> void:
 	_scuffs.clear()
 	_chips.clear()
-	_wet.set_shader_parameter("impact", Vector3(0., 0., -2.))
+	impact = Vector3(0., 0., -2.)
+	_wet.set_shader_parameter("impact", impact)
 	queue_redraw()
 
 
@@ -244,7 +246,8 @@ func strike(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, _outline):
 		_chips.append(at)
 		if at.y > 792. + .004 * at.x:
-			_wet.set_shader_parameter("impact", Vector3(at.x, at.y, _time))
+			impact = Vector3(at.x, at.y, _time)
+			_wet.set_shader_parameter("impact", impact)
 		queue_redraw()
 		return "stone"
 	if at.x >= WEST and at.x < BANK_END:

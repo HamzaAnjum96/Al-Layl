@@ -49,10 +49,10 @@ phase = 3.14159
 
 [node name="Rain" parent="." instance=ExtResource("9")]
 script = ExtResource("10")
-drops = 650
+drops = 825
 wind = -0.37
 speed = 0.84
-intensity = 0.93
+intensity = 1.04
 tint = Color(0.56, 0.69, 1, 1)
 wet_edge = Vector2(-238, 701)
 far_edge = Vector2(1838, 701)

@@ -10,10 +10,13 @@ uniform sampler2D grit : filter_linear, repeat_enable;
 uniform vec3 lenses;
 uniform vec4 weather; // clock, lightning, hotel marquee, river lantern
 uniform vec2 crush;
+uniform vec2 puncture;
 uniform vec2 parked;
-uniform float passing;
+uniform vec2 track; // leading car distance at the roof sign, passing weight
 uniform vec2 marker;
 uniform float sign_light;
+#include "res://missions/new_york/asphalt.gdshaderinc"
+#include "res://missions/new_york/cab_glass.gdshaderinc"
 varying vec2 xy;
 void vertex() { xy=VERTEX; }
 
@@ -34,21 +37,32 @@ void fragment() {
 	float shadow=min(.96,.87*chassis+.76*feet);
 	float dist=max(0.,y);
 	vec2 p = xy + parked;
-	vec3 rip = texture(grit,p/vec2(1710.,146.)+vec2(.016,.009)*weather.x).rgb;
-	vec3 sliver = texture(grit,p/vec2(805.,77.)+vec2(-.013,.012)*weather.x).rgb;
-	vec3 mortar = texture(grit,p/vec2(980.,265.)).rgb;
-	float depth = texture(grit,p/vec2(5200.,1380.)).g;
-	float wet = smoothstep(.31,.54,depth*.58+mortar.r*.17+sliver.g*.25);
+	vec3 bed, mortar;
+	float rut, water;
+	float rough = texture(grit,p/vec2(2070.,458.)).b;
+	float wet = road_water(p,rough,bed,mortar,rut,water);
+	vec3 rip, sliver;
+	float facet, nick, ridge, lip, wake;
+	vec2 bend = road_wave(p, weather.x, mortar, wet, rip, sliver, facet, nick, ridge, lip, wake);
 	float chip = smoothstep(.46,.58,rip.r*.54 + sliver.g*.46);
-	float nick = smoothstep(.55,.64,sliver.r*.5+rip.b*.5);
-	vec2 bend = (rip.gb-.5)*vec2(13.,3.5) + (sliver.gb-.5)*vec2(7.,1.8);
-	bend *= .66+.45*(1.-wet);
-	bend += (mortar.gb-.5)*vec2(29.,6.)*nick;
+	// Air leaves before the spring lands. The footprint then pushes
+	// two diminishing crests through the puddle. Either wheel may go
+	// first. Only its nearby patch of water is disturbed.
+	float compression_wave = 0.;
+	float hit = x < 112. ? puncture.x : puncture.y;
+	float age = weather.x-hit-.13;
+	if (hit >= 0. && age >= 0. && age < .99 && y > 0.) {
+		vec2 delta = vec2(x-(x < 112. ? 47. : 184.), y*4.25);
+		float phase = length(delta)-10.-51.*(1.-exp(-2.41*age));
+		float pulse = smoothstep(.0,.16,age)*(1.-smoothstep(.22,.95,age));
+		compression_wave = (soften(phase,6.2)-.74*soften(phase+8.,5.6))*pulse;
+		bend += delta*vec2(.41,.125)*compression_wave;
+	}
 	bend *= smoothstep(0.,14.,dist);
 	float j = x+bend.x+.064*dist;
 	float h = dist+bend.y;
 	float sheen = .25+.75*wet;
-	float glimmer = .33+.70*chip+.63*nick;
+	float glimmer = (.32+.69*chip+.58*nick+.25*ridge)*(1.-.26*facet);
 	float opacity=0.;
 	vec3 reflection=vec3(0.);
 	if (x<275. && y>0.) {
@@ -66,14 +80,20 @@ void fragment() {
 		float roof = soften(max(0.,abs(j-114.)-12.),5.)*soften(car.y+87.,6.)*sign_light;
 		float lamp = weather.z*smoothstep(0.,200.,j);
 		float river = weather.w*(1.-smoothstep(20.,172.,j));
-		reflection=steel*(vec3(.32,.4,.67)+vec3(.58,.36,.21)*(lamp+river+.5*passing));
+		reflection=steel*(vec3(.32,.4,.67)+vec3(.58,.36,.21)*(lamp+river+.36*track.y));
 		reflection+=vec3(.72,.36,.09)*roof;
 		float glass = soften(car.y+68.,17.)*soften(j-109.,85.);
-		reflection+=glass*(marker.x*vec3(.55,.46,.28)+marker.y*vec3(.51,.046,.021));
+		if (track.y > 0. || marker.x+marker.y > 0.) {
+			vec3 image = carriage_image(car, track, marker);
+			reflection += image*glass*1.1;
+		}
+		// A wheel's undercut stays dark even when a carriage is overhead.
+		float axle = soften(abs(wheel.x),22.)*soften(car.y+10.,19.);
+		reflection *= 1.-.44*axle;
 		reflection+=vec3(.32,.39,.61)*weather.y;
 		reflection*=.72+.36*chip;
-		float rake = .23+.44*wet+.28*chip-.29*nick;
-		float edge = smoothstep(0.,3.,dist)*(1.-smoothstep(23.,74.,dist));
+		float rake = .19+.52*wet+.27*chip-.23*nick-.14*facet;
+		float edge = smoothstep(0.,3.,dist)*(1.-smoothstep(32.,79.,dist));
 		opacity = clamp(rake,.06,.79)*max(mask,roof)*edge;
 	}
 
@@ -91,14 +111,30 @@ void fragment() {
 	float a=soften(f-105.+crush.y*14.,141.)*soften(y-14.-f*.065-crush.y*2.,12.+max(f,0.)*.068);
 	float b=soften(f-82.+crush.y*14.,115.)*soften(y-3.-f*.038-crush.y*2.,9.+max(f,0.)*.032);
 	float pool=dot(vec2(a,b),lenses.xy)*(.25+.4*glimmer+.21*mortar.b);
-	float bright=min(1.,pool*.77+gleam*.8);
+	// Film clings to the grooves between the tyres. A wave lifts a thin
+	// crest of warm light, then cuts a dark return into the same beam.
+	float crest = lip + wake + compression_wave;
+	float cut = 1.-.51*clamp(-crest,0.,1.);
+	float bright=min(1.,(pool*.77+gleam*.84)*cut);
+	reflection *= cut;
+	reflection += vec3(.27,.37,.54)*max(0.,crest)*wet;
 	float alpha=clamp(opacity+shadow+bright+tail*.63,0.,1.);
 	vec3 rgb=vec3(.021,.023,.066)*shadow+reflection*opacity*(1.-shadow);
 	// Cool white light catches the puddle at each contact, broken by
 	// the rubber exactly where the tyre visibly flattens against it.
 	float pressure_lost = x<112. ? crush.x : crush.y;
 	float heel = soften(w,26.)*(1.-soften(w,8.+11.*pressure_lost));
-	rgb += vec3(.18,.27,.39)*heel*soften(y-.88,1.27)*shadow;
+	vec3 contact = vec3(.18,.27,.39)+vec3(.41,.28,.10)*(marker.x+.3*track.y)
+		+vec3(.51,.061,.018)*marker.y;
+	rgb += contact*heel*soften(y-.88,1.27)*shadow;
+	// Broken meniscus beside the rubber. Its wings move outwards as
+	// the footprint spreads, but the hot edge never paints the tyre.
+	float rim = abs(w-(10.+10.*pressure_lost)-.8*rip.r);
+	float feather = soften(rim,7.)*soften(y-1.5,1.64)*shadow;
+	rgb += contact*feather*(.34+.74*chip);
+	float ring = abs(compression_wave)*(.13+.34*wet);
+	rgb += contact*max(0.,compression_wave)*(.42+.29*chip);
+	alpha += (1.-alpha)*ring;
 	if (x>228. && y<30.) {
 		// The wet air in a pair of headlight beams. Taper each cone
 		// separately so the distant one can survive the other going out.
