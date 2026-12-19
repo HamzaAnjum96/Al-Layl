@@ -79,7 +79,9 @@ var session: RoundSession
 var controls := Controls.new()
 var photo: Photo
 var profile := preload("res://src/runtime/record.gd").new()
-var haptics := preload("res://src/runtime/haptics.gd").new()
+# Load once with the game. A typed preload keeps the motor script
+# referenced at shutdown in Godot 4.6.1 bytecode exports.
+var haptics = load("res://src/runtime/haptics.gd").new()
 var impact := preload("res://src/runtime/impact.gd").new()
 var _landing := Vector2.INF
 var _depth_plate
