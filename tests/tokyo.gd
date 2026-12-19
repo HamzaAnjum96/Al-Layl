@@ -248,9 +248,13 @@ func main() -> void:
 	check(s.lens.distance == s.lens.SKY, "Tower in focus")
 	await snap("tower")
 	replay()
-	shot(Vector2(234, 764), "water")
+	# At the start of this gust the ivory coat covers the old aim point.
+	# A visible hem takes a hit. Its reflection on the wet road cannot.
+	check(s.cast[11].pick(Vector2(234, 764)) == "body", "Wind-blown hem is still hittable")
+	var puddle := Vector2(234, 813)
+	shot(puddle, "water")
 	step(.6)
-	shot(Vector2(234, 764), "water")
+	shot(puddle, "water")
 	check(
 		g.result == "" and s.case.known.is_empty(), "Clear puddle on both shots, no free identities"
 	)
