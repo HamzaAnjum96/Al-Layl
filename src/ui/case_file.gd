@@ -4,6 +4,8 @@ extends "res://src/ui/drawing.gd"
 const PORTRAITS = preload("res://src/ui/plates/witnesses.svg")
 const STEEL := Color("a3bcde")
 const LACQUER := Color("070b22")
+# The dossier uses stable room colours, even after a player cuts power.
+const TOKYO_ROOMS := [Color("ffbc6a"), Color("ff528e"), Color("54e7ff")]
 const SHELL := Rect2(75, 142, 1450, 461)
 
 
@@ -269,7 +271,7 @@ func tokyo_notes(stage) -> void:
 			_emblem("tokyo")
 			_pose()
 		else:
-			var light: Color = stage.LIGHT[trail.Journey.floor_of(id)]
+			var light: Color = TOKYO_ROOMS[trail.Journey.floor_of(id)]
 			glow(V(157, y), 45, Color(light, .7))
 			diamond(V(157, y), 23, tint)
 		var name_tag: String = trail.Journey.PEOPLE[id] if id >= 0 else "Contact %d" % i
