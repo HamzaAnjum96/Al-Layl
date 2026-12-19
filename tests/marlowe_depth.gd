@@ -3,6 +3,7 @@ extends RefCounted
 ## Keep the lens and the drift independent here. A fast pan can put a room
 ## on one side of the scope while foreground layers still move the other way.
 const P = preload("res://missions/new_york/projection.gd")
+const Escape = preload("res://missions/new_york/fire_escape.gd")
 const AXIS := [-1., 0., 1.]
 var suite
 var game
@@ -181,20 +182,26 @@ func _impacts() -> void:
 			var at := P.project(edge, stage.drift)
 			suite.check(stage._trigger(at) == "neon", "Lit pier at %s" % at)
 			suite.check(stage._trigger(at) == "metal", "Burnt pier at %s" % at)
-	var rail: Vector2 = stage.street.viaduct.position + Vector2(1324., 499.)
+	# The alley return carries no glass. The elevated rail still crosses
+	# it, and its doors, ironwork and kitchen bulb follow the lens.
+	var rail: Vector2 = stage.street.viaduct.position + Vector2(P.wall(150., 0.).x, 499.)
 	suite.check(stage._trigger(rail) == "metal", "Steel over return")
-	var wall = stage.hotel
-	var door := P.project(P.point(wall.EXIT_DOOR.get_center()), stage.drift)
-	suite.check(stage._trigger(door) == "metal" and wall.exit_marks.size() == 1, "Steel exit")
-	if not wall.exit_marks.is_empty():
-		var dent := P.project(P.point(wall.exit_marks[-1]), stage.drift)
-		suite.check(dent.distance_to(door) < .01, "Exit dent under reticle")
-	var grille := P.project(P.point(wall.VENT), stage.drift)
-	suite.check(stage.exhaust.position.distance_to(grille) < .01, "Steam at kitchen vent")
-	suite.check(stage._trigger(grille) == "metal", "Kitchen grille %s" % stage.drift)
-	var bulb := P.project(P.point(wall.EXIT_BULB), stage.drift)
-	suite.check(stage._trigger(bulb) == "lamp" and not wall.exit_lit(), "Exit bulb")
-	suite.check(stage._trigger(bulb) == "metal", "Empty wire cage")
+	var d: Vector2 = stage.drift
+	for deck in Escape.DECKS:
+		var door: Vector2 = suite._door_face(Escape.DOOR, deck - Escape.DOOR_HEIGHT, deck)
+		var dents: int = stage.hotel._dents.size()
+		suite.check(
+			door != Vector2.INF and stage._trigger(door) == "metal",
+			"Door at %d past the ironwork at %s" % [deck, d]
+		)
+		suite.check(stage.hotel._dents.size() == dents + 1, "Dent on door %d at %s" % [deck, d])
+	var exit: Vector2 = suite._door_face(Escape.EXIT, Escape.EXIT_TOP, Escape.STEP_TOP)
+	suite.check(stage._trigger(exit) == "metal", "Kitchen door at %s" % d)
+	var stile: Vector2 = suite._iron(10.9, 480., 5.)
+	suite.check(stage._trigger(stile) == "metal", "Fixed ladder at %s" % d)
+	stage.escape.reset()
+	var bulb: Vector2 = suite._iron(Escape.BULB.x, Escape.BULB.y, Escape.BULB.z)
+	suite.check(stage._trigger(bulb) == "lamp", "Kitchen bulb at %s" % d)
 	for entry in [[0, "fixture", "lamp"], [0, "poster", "wood"], [6, "cage", "metal"]]:
 		var room = stage.rooms[entry[0]]
 		var radius: float = {"fixture": 6.6, "poster": 9.8, "cage": 10.8}[entry[1]]

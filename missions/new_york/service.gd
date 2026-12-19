@@ -11,6 +11,8 @@ const LINE := 2
 const LINK := Rect2(13, -14, 11, 32)
 const PLINTH := Rect2(-24, 20, 88, 21)
 const BACK := Rect2(-23, -33, 84, 53)
+# The feeds leave the wall from a pull box beside the kitchen step.
+const PULL := Rect2(-41, -20, 16, 20)
 const IRON := "090b1b"
 const COPPER := "a76440"
 var wall_lit := true:
@@ -28,8 +30,8 @@ var connected := true
 var reduced := false
 var scars: Array[Vector2] = []
 var _feeds: Array[PackedVector2Array] = [
-	pts([-78, -13, -40, -13, -36, -17, -36, -42, -32, -46, 26, -46, 32, -40, 32, -27]),
-	pts([-78, -6, -33, -6, -29, -10, -29, -35, -25, -39, -11, -39, -5, -33, -5, -27]),
+	pts([-36, -20, -36, -42, -32, -46, 26, -46, 32, -40, 32, -27]),
+	pts([-29, -20, -29, -35, -25, -39, -11, -39, -5, -33, -5, -27]),
 ]
 var _fault := Vector2.ZERO
 var _age := 8.
@@ -61,7 +63,7 @@ func lookup(point: Vector2) -> int:
 		if absf(d.x) <= 15. and d.y >= -27. and d.y < 22.:
 			return i
 	var local := point - BOX
-	if LINK.has_point(local) or Rect2(-85, -19, 11, 18).has_point(local):
+	if LINK.has_point(local) or PULL.has_point(local):
 		return 0
 	for path in _feeds:
 		for k in range(1, path.size()):
@@ -154,24 +156,30 @@ func _vault() -> void:
 		box(IRON, 9, y, 19., 5.)
 		g(rim, trim, [9, y, 28, y, 28, y + 3., 9, y + 3.])
 		l("fee3ba", [13, y, 19, y], .54)
-	# The feeds run under the sill, with a riser up the back edge of the frame.
-	box(IRON, -85, -19, 11., 18.)
-	g("63516a", "231a35", [-84, -18, -75, -18, -75, -2, -84, -2])
-	l(trim, [-85, -1, -85, -19, -75, -19], 1.1)
-	for y in [-13, -6]:
-		dot(IRON, -79, y, 3.18)
+	# The feeds rise from a cast pull box beside the frame.
+	var pull := PULL
+	box(IRON, pull.position.x, pull.position.y, pull.size.x, pull.size.y)
+	g("63516a", "231a35", [-40, -19, -26, -19, -26, -1, -40, -1])
+	l(trim, [-41, 0, -41, -20, -25, -20], 1.1)
+	box("0c0a1c", -39, -15, 12, 1.)
+	box("8a7a92", -39, -15.8, 12, .6)
+	for at in [Vector2(-38, -17), Vector2(-28, -17), Vector2(-38, -3), Vector2(-28, -3)]:
+		dot(IRON, at.x, at.y, 1.)
+		dot(rim, at.x - .2, at.y - .3, .45)
 	for j in _feeds.size():
 		var path := _feeds[j]
 		draw_polyline(path, Color("080619"), 4., true)
 		draw_polyline(path, Color("675569" if j else "594159"), 2.05, true)
 		draw_polyline(path, Color("9a96b7" if j else "ce895f"), .66, true)
 	# Cast iron collars, insulated ties and strain relief at the wall.
-	for x in [-74., -51., 15.]:
-		var y := -46. if x > 0. else -13.
-		box("17132a", x - 2., y - 3., 5., 7. if x > 0. else 14.)
-		box(trim, x - .53, y - 3., 2.9, 5. if x > 0. else 13.)
-		box(rim, x - .45, y - 3., 2.8, 1.)
-		dot("080819", x + .8, y + .31, .8)
+	box("17132a", 13., -49., 5., 7.)
+	box(trim, 14.47, -49., 2.9, 5.)
+	box(rim, 14.55, -49., 2.8, 1.)
+	dot("080819", 15.8, -45.69, .8)
+	for x in [-36., -29.]:
+		box("17132a", x - 3., -26., 7., 4.)
+		box(trim, x - 3., -25.4, 7., 1.3)
+		box(rim, x - 3., -26., 7., .7)
 	box(IRON, -39, -28, 13, 3)
 	box(trim, -39, -28, 13, 1)
 	dot(rim, -32.5, -27, .8)

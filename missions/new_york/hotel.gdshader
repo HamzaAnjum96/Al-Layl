@@ -8,15 +8,22 @@ uniform float hand;
 uniform float lightning;
 uniform float clock;
 uniform float mains = 1.;
-uniform float exit_light = 1.;
-uniform vec2 exit_bulb;
 uniform vec2 rotor;
 // Front axle, tail, headlamp circuit, service alley light.
 uniform vec4 express;
 varying vec2 avenue;
 varying vec3 facade;
 varying float masonry;
+varying float coat;
 varying float inked;
+// The fire escape on the alley return, in wall units (fire_escape.gd).
+uniform vec4 escape_span;
+uniform vec4 escape_flight;
+uniform vec4 escape_hatch;
+uniform vec3 escape_decks;
+uniform vec3 escape_brackets;
+uniform vec3 alley_shade;
+uniform vec4 exit_bulb;
 
 #include "res://missions/new_york/depth.gdshaderinc"
 uniform mat3 front_camera;
@@ -30,7 +37,8 @@ void vertex(){
  // already use world positions and only take the lateral camera offset.
  inked=step(1.5,UV.x);
  float part = floor((UV.y+64.)/1024.);
- masonry = (part == 1. || part >= 10.) ? part : 0.;
+ masonry = (part == 1. || part == 10. || part == 11.) ? part : 0.;
+ coat = (part == 12. || part == 13.) ? part : 0.;
  vec2 p = UV-vec2(160.,part*1024.);
  if(part >= 2. && part <= 5.) {
   // The revolving wings project from the centre post of the cylinder.
@@ -81,7 +89,7 @@ void vertex(){
   }
   float beam=1.-smoothstep(27.,152.,abs(VERTEX.x-hand+.24*(VERTEX.y-450.)));
   ink+=vec3(.43,.56,1.)*(lightning*.79+beam*.24)*(.06+raised*.64);
-  if(p.x>901. && masonry<.5)ink*=mix(vec3(.56,.57,.75),vec3(.98,.9,.88),smoothstep(.4,.82,ink.r));
+  if(p.x>901. && masonry<.5 && coat<.5)ink*=mix(vec3(.56,.57,.75),vec3(.98,.9,.88),smoothstep(.4,.82,ink.r));
   COLOR.rgb=ink;
  }
 }
@@ -136,6 +144,7 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  float web = 70.-edge;
  float moon = 1.-smoothstep(76.,843.,p.x);
  float pier = 1.-smoothstep(14.,19.,web);
+ float shadow = 0.;
  // A wide diagonal of moonlight crosses several bays. As clouds
  // pass, its boundary travels over the projecting piers first.
  float air=sin(clock*.264+.006*p.x)*22.+sin(clock*.56-.006*p.y)*9.;
@@ -144,7 +153,7 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  float beam_band=smoothstep(143.,158.,raked)*(1.-smoothstep(299.,313.,raked));
  float break_up=smoothstep(214.,218.,raked)*(1.-smoothstep(233.,238.,raked));
  beam_band*=1.-.83*break_up;
- float veil=(1.-smoothstep(350.,845.,p.x))*beam_band;
+ float veil=(1.-smoothstep(350.,845.,p.x))*beam_band*(1.-shadow);
  veil*=1.-.89*pier*smoothstep(42.,71.,h);
  ink *= mix(vec3(.81,.84,.93),vec3(.95,1.07,1.24),veil);
  ink += vec3(.045,.104,.179)*veil*(.16+1.31*value+.35*sunken);
@@ -154,7 +163,7 @@ vec3 relief_light(vec2 p, vec3 ink, float value) {
  float ledge = (1.-smoothstep(5.,26.,h))*(.29+.71*(1.-pier));
  float jamb = smoothstep(46.,49.,bay)*(1.-smoothstep(53.,62.,bay));
  float pocket = (1.-smoothstep(38.,48.,edge))*smoothstep(24.,30.,h)*(1.-smoothstep(38.,53.,h));
- float cast = max(pocket*.68,.53*ledge);
+ float cast = max(pocket*.68,max(.53*ledge,.72*shadow));
  ink *= 1.-vec3(.74,.71,.54)*cast;
  ink *= mix(vec3(1.),vec3(.56,.66,.91),cross_street);
  ink *= 1.-.48*jamb*smoothstep(40.,66.,h);
@@ -249,47 +258,167 @@ vec3 vestibule(vec2 p, vec3 ink) {
  ink += vec3(.026,.038,.09)*wall*(.72+floor_light);
  return ink;
 }
-// The alley lamp projects the two flights upward and toward the corner.
-// Recover the stair coordinates before cutting the treads out of the light.
-float escape_shadow(vec2 p) {
- vec2 q=vec2(p.x+50.-p.y*.04,(p.y+26.)/1.045);
- float rise=abs(q.y-275.);
- float flight=1144.-rise*(140./142.);
- float width=abs(q.x-flight);
- float tread=abs(mod(q.y-133.+71./15.,142./15.)-71./15.);
- float rail=abs(q.x-1144.+abs(q.y-243.)*(140./142.));
- float slope=(1.-smoothstep(141.,145.,rise))*(1.-smoothstep(8.,16.,width));
- float iron=(1.-smoothstep(2.,5.,rail))*(1.-smoothstep(136.,147.,abs(q.y-243.)));
- float edge=abs(mod(q.y+80.,142.)-71.);
- float end=q.y<204.?1.-smoothstep(1016.,1021.,q.x):q.y<346.?smoothstep(1048.,1052.,q.x):1.;
- float landing=(1.-smoothstep(3.,9.,edge))*end;
- float deck=landing*smoothstep(943.,950.,q.x)*(1.-smoothstep(1204.,1212.,q.x));
- return max(deck,max(.73*iron,slope*(1.-.59*smoothstep(1.9,4.8,tread))));
+// Soft coverage of [lo, hi] with a penumbra of half-width s.
+float cover(float x, float lo, float hi, float s) {
+ return smoothstep(lo-s,lo+s,x)-smoothstep(hi-s,hi+s,x);
 }
 
-vec3 alley_light(vec2 p, vec3 ink) {
- // A soft, amber rake over blue stone, occluded by the projected ironwork.
- if(express.w>.0){
-  float blocked=p.y<431.?escape_shadow(p):0.;
-  vec2 d=(p-vec2(1120.,536.))/vec2(244.,413.);
-  float pool=max(0.,1.-dot(d,d)*.62);
-  float light=(.12+.88*pool*pool)*(1.-blocked);
-  ink+=vec3(.52,.235,.088)*light*(.135+ink.r);
-  ink*=1.-vec3(.54,.46,.28)*blocked;
+// Distance from q to the nearest of a row of bars spaced `pitch` apart.
+float row(float q, float start, float pitch) {
+ return abs(fract((q-start)/pitch+.5)-.5)*pitch;
+}
+
+// Coverage of a bar that runs from a to b in a band [lo, hi] measured
+// square to its length, held between the planes n0 and n1 off the brick.
+// Sweeping the ray through the bar's depth widens the band exactly.
+float bar(vec2 w, vec3 to, vec2 a, vec2 b, float n0, float n1, float lo, float hi) {
+ const vec2 K = vec2(.914,1.);
+ vec2 run = (b-a)*K;
+ float len = length(run);
+ vec2 dir = run/len;
+ vec2 side = vec2(-dir.y,dir.x);
+ if(side.y<0.) side = -side;
+ float t0 = n0/to.z;
+ float t1 = n1/to.z;
+ float tm = (t0+t1)*.5;
+ vec2 h = (w+tm*to.xy-a)*K;
+ vec2 ray = to.xy*K*(t1-t0)*.5;
+ float sweep = abs(dot(ray,side));
+ float reach = abs(dot(ray,dir));
+ float s = .25+4.*tm;
+ return cover(dot(h,dir),-reach,len+reach,s)*cover(dot(h,side),lo-sweep,hi+sweep,s);
+}
+
+// How much of the alley shade a point on the return cannot see past the
+// fire escape. Each part is tested where the ray crosses its own plane,
+// with a penumbra that widens the further the steel stands off the brick.
+float escape_shadow(vec2 w) {
+ vec3 to = alley_shade-vec3(w,0.);
+ if(to.x<=0.) return 0.;
+ float u0 = escape_span.x;
+ float u1 = escape_span.y;
+ float deep = escape_span.z;
+ float crown = escape_decks.x-escape_hatch.z;
+ float sole = escape_decks.z+34.;
+ // The ray leaves the brick at w and clears the ironwork at the outer
+ // railing. Brick whose ray never crosses the steel's box needs no test.
+ vec2 reach = w+deep/to.z*to.xy;
+ vec2 lo = min(w,reach);
+ vec2 hi = max(w,reach);
+ if(hi.x<u0-3. || lo.x>u1+9. || hi.y<crown-4. || lo.y>sole+2.) return 0.;
+ float shade = 0.;
+ // Outer railing: one plane for the rails and balusters of all three.
+ float t = (deep-1.)/to.z;
+ vec2 q = w+t*to.xy;
+ float soft = .25+4.*t;
+ float along = cover(q.x,u0,u1,soft);
+ if(along>0. && q.y>crown-4. && q.y<escape_decks.z+2.) {
+  float baluster = 1.-smoothstep(.5-soft,.5+soft,row(q.x,u0+2.,escape_span.w));
+  for(int k=0;k<3;k++) {
+   float deck = escape_decks[k];
+   float top = deck-escape_hatch.z;
+   float rails = max(cover(q.y,top-1.6,top+.4,soft),cover(q.y,deck-6.,deck-4.6,soft));
+   float bars = cover(q.y,top,deck,soft)*baluster;
+   shade = max(shade,along*max(rails,bars));
+  }
  }
- // The local bulb grazes only the exit. No pass on the transformers.
- if(exit_light>0. && p.y>415. && p.x<1094.) {
-  vec2 q=p-exit_bulb;
-  float cone=smoothstep(0.,24.,q.y)*(1.-smoothstep(35.,162.,q.y));
-  float drop=max(0.,q.y);
-  float edge=1.-smoothstep(22.+drop*.17,27.+drop*.31,abs(q.x));
-  float fall=1.-smoothstep(31.,59.,max(abs(q.x),-q.y));
-  vec2 d=q*vec2(.029,.038);
-  float pool=fall/(1.+dot(d,d));
-  float intensity=(.75*pool+.38*cone*edge)*(.2+ink.r);
-  ink+=vec3(1.,.419,.098)*intensity;
+ // The decks: a solid frame round flat bars on edge. Between the bars
+ // the shade shows through when it is steep enough to see past them.
+ float slope = abs(to.z/to.y);
+ float gap = clamp(2.3-2.6*slope,0.,2.3);
+ float sway = abs(to.x/to.y)*2.6;
+ for(int k=0;k<3;k++) {
+  float deck = escape_decks[k];
+  float td = (deck-w.y)/to.y;
+  if(td<=0. || td>=1.) continue;
+  vec2 hit = vec2(w.x+td*to.x,td*to.z);
+  float s = .25+4.*td;
+  float area = cover(hit.x,u0,u1,s)*cover(hit.y,0.,deep,s);
+  if(area<=0.) continue;
+  float f = mod(hit.y-3.4,3.2);
+  float open = smoothstep(.9-s,.9+s,f)*(1.-smoothstep(.9+gap-s,.9+gap+s,f));
+  open *= step(3.4,hit.y)*step(hit.y,deep-2.2);
+  float bearer = 1.-smoothstep(1.+.5*sway-s,1.+.5*sway+s,row(hit.x+.5*sway*sign(to.x),30.,35.5));
+  float frame = 1.-cover(hit.x,u0+2.,u1-2.,s);
+  float grate = max(max(frame,bearer),1.-open);
+  if(k<2) {
+   float hatch = cover(hit.x,escape_hatch.x,escape_hatch.y,s)
+                *cover(hit.y,escape_flight.z-1.5,escape_flight.w+1.,s);
+   grate *= 1.-hatch;
+  }
+  shade = max(shade,area*grate);
  }
- return ink;
+ // Diagonal braces from the anchor plates to the outer bearer.
+ for(int j=0;j<3;j++) {
+  float tb = (escape_brackets[j]-w.x)/to.x;
+  if(tb<=0. || tb>=1.) continue;
+  vec2 b = vec2(w.y+tb*to.y,tb*to.z);
+  if(b.y>deep-3.) continue;
+  float s = .25+4.*tb;
+  float depth = cover(b.y,0.,deep-5.,s);
+  for(int k=0;k<3;k++) {
+   float d = ((b.x-escape_decks[k]-33.)*33.+b.y*28.6)/43.67;
+   shade = max(shade,cover(d,0.,2.6,s)*depth);
+  }
+ }
+ // End railings stand square to the brick at each end of the landings.
+ for(int e=0;e<2;e++) {
+  float plane = e==0 ? u0+1. : u1-1.;
+  float te = (plane-w.x)/to.x;
+  if(te<=0. || te>=1.) continue;
+  vec2 h = vec2(w.y+te*to.y,te*to.z);
+  if(h.y>deep+2. || h.x<crown-4. || h.x>escape_decks.z+2.) continue;
+  float s = .25+4.*te;
+  float span = cover(h.y,0.,deep,s);
+  float pickets = 1.-smoothstep(.5-s,.5+s,row(h.y,1.,escape_hatch.w));
+  for(int k=0;k<3;k++) {
+   float deck = escape_decks[k];
+   float top = deck-escape_hatch.z;
+   float rails = max(cover(h.x,top-1.6,top+.4,s),cover(h.x,deck-6.,deck-4.6,s));
+   shade = max(shade,span*max(rails,cover(h.x,top,deck,s)*pickets));
+  }
+ }
+ // Each flight: two channel stringers, the treads between them and a
+ // handrail on posts along the open side. Their bands widen through the
+ // steel's depth, so the shade runs a little past the flight's own box.
+ float inner = escape_flight.z;
+ float outer = escape_flight.w;
+ vec2 near = w+inner/to.z*to.xy;
+ vec2 far = w+(outer+2.)/to.z*to.xy;
+ vec2 low = min(near,far);
+ vec2 high = max(near,far);
+ if(high.x<escape_flight.y-12. || low.x>escape_flight.x+30.) return shade;
+ for(int k=0;k<2;k++) {
+  vec2 head = vec2(escape_flight.x,escape_decks[k]);
+  vec2 foot = vec2(escape_flight.y,escape_decks[k+1]);
+  if(high.y<head.y-40. || low.y>foot.y+18.) continue;
+  vec2 ha = head+vec2(0.,1.);
+  vec2 fb = foot-vec2(0.,1.);
+  shade = max(shade,bar(w,to,ha,fb,inner,inner+1.,0.,7.));
+  shade = max(shade,bar(w,to,ha,fb,outer-1.,outer,0.,7.));
+  shade = max(shade,bar(w,to,head,foot,inner+1.,outer-1.,-2.6,2.7));
+  vec2 rail = vec2(0.,-31.);
+  shade = max(shade,bar(w,to,head+vec2(4.,0.)+rail,foot-vec2(2.,0.)+rail,outer+.4,outer+1.8,0.,1.6));
+  float tp = (outer+.4)/to.z;
+  vec2 at = w+tp*to.xy;
+  float s = .25+4.*tp;
+  for(int j=0;j<3;j++) {
+   float f = j==0 ? .08 : j==1 ? .5 : .92;
+   vec2 post = mix(head,foot,f);
+   shade = max(shade,cover(at.x,post.x-.6,post.x+.6,s)*cover(at.y,post.y-31.,post.y+1.,s));
+  }
+ }
+ return shade;
+}
+
+// The enamel reflector over the caged bulb throws its light down. The
+// brick above the shade stays dark beyond a sharp curved edge.
+float reflector_shadow(vec2 w, vec3 bulb) {
+ float rise = bulb.y-w.y;
+ if(rise<4.7) return 0.;
+ float s = 4.7/rise;
+ float spread = s*abs(w.x-bulb.x);
+ return (1.-smoothstep(3.8,5.4,spread))*(1.-smoothstep(.38,.5,s));
 }
 
 void fragment(){
@@ -299,14 +428,28 @@ void fragment(){
   float footprint = max(fwidth(p.x),fwidth(p.y));
   vec2 dx=dFdx(p);
   vec2 dy=dFdy(p);
-  if(masonry>11.5) {
-   // Old cream paint breaks where mortar has flaked beneath it.
-   vec2 uv=(p-vec2(corner,0.))*COURSE_SCALE;
-   vec4 clay_ink=textureGrad(clay,uv,dx*COURSE_SCALE,dy*COURSE_SCALE);
-   float polish=.62*clay_ink.a+.38*clay_ink.b;
-   COLOR.a*=.54*smoothstep(.21,.63,polish);
-  }else if(masonry>.5) {
+  if(masonry>.5) {
    c=stone_surface(p,c,masonry,dx,dy);
+  } else if(coat>.5) {
+   // Paint and stains lie in the brick. The old sign lifts first along
+   // the joints and in broad flakes. Stains run down the courses.
+   vec2 uv=(p-vec2(corner,0.))*COURSE_SCALE;
+   vec2 gx=dx*COURSE_SCALE;
+   vec2 gy=dy*COURSE_SCALE;
+   vec4 relief=textureGrad(clay,uv,gx,gy);
+   float keep;
+   if(coat<12.5) {
+    vec2 k=vec2(.41,.63);
+    float flake=textureGrad(clay,uv*k+vec2(.37,.11),gx*k,gy*k).a;
+    float joint=.5+.5*smoothstep(.34,.6,relief.b);
+    keep=joint*smoothstep(.13,.27,flake+.22*(relief.a-.5))*(.72+.28*smoothstep(.2,.8,relief.a));
+   } else {
+    vec2 k=vec2(1.7,.16);
+    float streak=textureGrad(clay,uv*k+vec2(.6,.2),gx*k,gy*k).a;
+    keep=.3+.7*smoothstep(.3,.72,streak);
+   }
+   c=stone_surface(p,c,1.,dx,dy);
+   COLOR.a*=keep;
   }
   if(p.x>=0. && p.x<=900.) {
    if (p.y<434.) c=ashlar(p,c,footprint);
@@ -326,7 +469,33 @@ void fragment(){
    ribbon*=.62+.38*cos(lead*.143);
    c+=vec3(1.,.62,.27)*(beam*falloff*.65+ribbon*.136*falloff)*(.17+c.r*1.4);
   }
-  if(p.x>corner) c=alley_light(p,c);
+  if(p.x>corner) {
+   // The alley shade washes the return and throws the fire escape's
+   // shadow up the brick. Decks block the sky for the courses below.
+   vec2 w=vec2(p.x-corner,p.y);
+   if(express.w>.01) {
+    vec3 to=alley_shade-vec3(w,0.);
+    vec3 d=to*vec3(.914,1.,1.);
+    float r2=dot(d,d);
+    float facing=pow(max(0.,d.z*inversesqrt(r2)),.6);
+    float wash=facing/(1.+r2/84100.)*1.16*express.w;
+    wash*=1.-escape_shadow(w);
+    c+=vec3(.55,.246,.052)*wash*(.13+1.45*c.r);
+   }
+   float under=0.;
+   for(int k=0;k<3;k++) {
+    float below=w.y-escape_decks[k];
+    under=max(under,smoothstep(0.,5.,below)*(1.-smoothstep(8.,56.,below)));
+   }
+   c*=1.-.28*under*cover(w.x,escape_span.x,escape_span.y,5.);
+   // The caged bulb over the kitchen door, on the hotel circuit.
+   vec3 e=exit_bulb.xyz-vec3(w,0.);
+   e.x*=.914;
+   float b2=dot(e,e);
+   float bulb=(.35+.65*sqrt(max(0.,e.z*inversesqrt(b2))))/(1.+b2/2500.);
+   bulb*=1.-reflector_shadow(w,exit_bulb.xyz);
+   c+=vec3(1.,.55,.22)*bulb*exit_bulb.w*(.12+2.2*c.r);
+  }
   // A wash of cool air over the river end of the facade.
   float mist=1.-smoothstep(0.,320.,p.x);
   c+=vec3(.055,.078,.17)*mist*.63;

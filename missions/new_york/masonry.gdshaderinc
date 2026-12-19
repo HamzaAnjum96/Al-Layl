@@ -3,6 +3,7 @@
 uniform sampler2D clay : repeat_enable, filter_linear_mipmap;
 const vec2 COURSE_SCALE = vec2(1./240.,14./2840.);
 const vec3 SKY_KEY = vec3(.55,.72,1.);
+const vec3 TUNGSTEN = vec3(1.,.435,.19);
 
 vec3 stone_surface(vec2 p, vec3 ink, float material_id, vec2 dx, vec2 dy) {
  bool bricks = material_id == 1.;
@@ -52,7 +53,7 @@ vec3 stone_surface(vec2 p, vec3 ink, float material_id, vec2 dx, vec2 dy) {
  }
  if (side) {
   // Low, raking blue light from the cross street. The higher cornice
-  // shields the top of each storey. A broad cast shadow cuts the brick.
+  // shields the top of each storey.
   float height = mod(p.y,142.);
   float skyline = smoothstep(42.,85.,p.y-.74*(p.x-corner));
   float low = smoothstep(365.,668.,p.y);
