@@ -22,6 +22,99 @@ var dropped: bool:
 var _released := -INF
 var _last := Transform2D.IDENTITY
 
+# Only a shot replays the ink as geometry. The same cutouts, line widths
+# and nested transforms work before the first rendered frame and in a pause.
+const SURFACES := ["", "wood", "metal", "metal", "paper", "glass", "metal", "metal", "metal", "paper"]
+var _sampling := false
+var _point := Vector2.ZERO
+var _local := Vector2.ZERO
+var _ink := ""
+var _contact := ""
+
+
+func surface(at: Vector2) -> String:
+	if not visible or kind == EMPTY:
+		return ""
+	_point = transform.affine_inverse() * at
+	_local = _point
+	_contact = ""
+	_ink = SURFACES[kind]
+	_sampling = true
+	_illustrate()
+	_sampling = false
+	return _contact
+
+
+func struck(t: float, material_name: String) -> void:
+	# Durable pieces leave the grip once. Fragile ones give way to the
+	# stage's shards or scraps and cannot be hit again in empty air.
+	release(t, true)
+	if material_name in ["glass", "paper"]:
+		hide()
+
+
+func _pose(at: Transform2D) -> void:
+	if _sampling:
+		_local = at.affine_inverse() * _point
+	else:
+		draw_set_transform_matrix(at)
+
+
+func fill_shape(poly: PackedVector2Array, tint: Color) -> void:
+	if not _sampling:
+		super(poly, tint)
+	elif Geometry2D.is_point_in_polygon(_local, poly):
+		_contact = _ink
+
+
+func shade_shape(poly: PackedVector2Array, colors: PackedColorArray) -> void:
+	if not _sampling:
+		super(poly, colors)
+	elif Geometry2D.is_point_in_polygon(_local, poly):
+		_contact = _ink
+
+
+func box(c: Variant, x: float, y: float, w: float, h: float) -> void:
+	if not _sampling:
+		super(c, x, y, w, h)
+	elif Rect2(x, y, w, h).has_point(_local):
+		_contact = _ink
+
+
+func _disc(center: Vector2, radius: float, tint: Color) -> void:
+	if not _sampling:
+		draw_circle(center, radius, tint)
+	elif center.distance_squared_to(_local) <= radius * radius:
+		_contact = _ink
+
+
+func dot(c: Variant, x: float, y: float, r: float) -> void:
+	if _sampling:
+		_disc(V(x, y), r, DARK)
+	else:
+		super(c, x, y, r)
+
+
+func _stroke(a: Vector2, b: Vector2, tint: Color, width: float, aa := false) -> void:
+	if not _sampling:
+		draw_line(a, b, tint, width, aa)
+		return
+	var edge := b - a
+	var extent := edge.length_squared()
+	var along := edge.dot(_local - a)
+	if extent > 0. and along >= 0. and along <= extent:
+		if _local.distance_squared_to(a + edge * (along / extent)) <= .25 * width * width:
+			_contact = _ink
+
+
+func l(c: Variant, a: Array, w := 1.5) -> void:
+	if not _sampling:
+		super(c, a, w)
+		return
+	var line := pts(a)
+	for i in range(1, line.size()):
+		_stroke(line[i - 1], line[i], DARK, w)
+
 
 func hold(at: Transform2D, item: int, t: float, key: Color) -> void:
 	kind = item
@@ -58,7 +151,7 @@ func release(t: float, startled: bool) -> void:
 # Stained maple with a dark cutaway waist. Bridge, scroll and bow are
 # anchored in fiddle coordinates even when the player moves the lens.
 func _violin() -> void:
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+	_pose(Transform2D.IDENTITY)
 	p(
 		DARK,
 		[
@@ -157,13 +250,15 @@ func _violin() -> void:
 	# Curve fingers over the neck. The bow crosses the strings along
 	# its own axis, the frog reached by the sleeve in the foreground.
 	if not is_finite(_released):
+		_ink = "body"
 		var peg := secondary.origin
 		for i in 3:
 			var h := peg.x - 1.32 + i * 1.09
 			var tap := .43 * sin(clock * 9.81 + i * 1.74)
 			l(DARK, [h + .29, .42, h - .29, -1.68 + tap, h + .12, -2.1 + tap], .87)
 			dot("84668a", h + .12, -2.1 + tap, .26)
-	draw_set_transform_matrix(bow)
+	_ink = "wood"
+	_pose(bow)
 	p(DARK, [-2., -1.38, 25., -1.16, 29., -1.84, 28.9, -.34, -1.87, -.54])
 	p("463149", [-1., -1.35, 21., -1.08, 29., -1.84, 23., -.94])
 	l("ffce82", [1., .13, 28.35, .13, 28.72, -1.2], .34)
@@ -174,14 +269,17 @@ func _violin() -> void:
 func _mirror() -> void:
 	l(DARK, [0, 1.56, 0, -6.1], 1.61)
 	l(BRASS, [.4, 1.22, .4, -5.8], .38)
-	draw_circle(V(0, -9.8), 5.05, DARK)
-	draw_circle(V(0, -9.8), 4.56, Color("ac6849"))
-	draw_circle(V(0, -9.8), 4.16, Color("260e27"))
-	draw_circle(V(0, -9.8), 3.81, Color("656794"))
+	_ink = "glass"
+	_disc(V(0, -9.8), 5.05, DARK)
+	_disc(V(0, -9.8), 4.56, Color("ac6849"))
+	_disc(V(0, -9.8), 4.16, Color("260e27"))
+	_disc(V(0, -9.8), 3.81, Color("656794"))
 	p("b5bbcc", [-3.45, -11.18, -1.2, -13.31, 2., -12.95, -2.48, -7.09, -3.7, -8.95])
 	l("e9d1bb", [-1.2, -6.39, 3.05, -11.94], .44)
-	draw_arc(V(0, -9.8), 4.63, -2.89, -1.21, 8, PALE, .51, true)
-	draw_set_transform_matrix(secondary)
+	if not _sampling:
+		draw_arc(V(0, -9.8), 4.63, -2.89, -1.21, 8, PALE, .51, true)
+	_ink = "metal"
+	_pose(secondary)
 	box("1c0923", -.82, -2.91, 1.91, 3.32)
 	box(BRASS, -.68, -3.38, 1.61, 1.32)
 	p("ea3444", [-.52, -3.36, -.47, -4.56, .8, -5.08, .76, -3.36])
@@ -200,18 +298,19 @@ func _camera() -> void:
 	box(DARK, 1.98, -6.63, 2.93, 7.96)
 	box("786369", 2.16, -6.39, .63, 6.47)
 	box("acc8d7", 4.13, -5.52, .47, 4.46)
-	draw_line(V(-2, -7), V(-1.5, -10), DARK, 1.1)
-	draw_circle(V(-1.34, -11.45), 4.14, DARK)
-	draw_circle(V(-1.34, -11.45), 3.62, Color("8889a3"))
-	draw_arc(V(-1.34, -11.45), 3.42, -2.93, -1.01, 8, PALE, .57, true)
+	_stroke(V(-2, -7), V(-1.5, -10), DARK, 1.1)
+	_disc(V(-1.34, -11.45), 4.14, DARK)
+	_disc(V(-1.34, -11.45), 3.62, Color("8889a3"))
+	if not _sampling:
+		draw_arc(V(-1.34, -11.45), 3.42, -2.93, -1.01, 8, PALE, .57, true)
 	p("c4beae", [-.93, -11.39, -3.53, -14., -2.37, -14.88])
 	p("585376", [-.94, -10.98, 1.87, -12.9, 2.05, -10.51, .68, -8.72])
-	draw_circle(V(-1.34, -11.45), 1.18, Color("f6e6cc"))
+	_disc(V(-1.34, -11.45), 1.18, Color("f6e6cc"))
 	dot(DARK, -7.91, -4., 1.84)
 	dot("b89468", -7.91, -4., 1.23)
 	dot("574363", -7.91, -4., .77)
 	var catch := smoothstep(.48, .86, lift)
-	if catch > 0.:
+	if not _sampling and catch > 0.:
 		glass_glint(V(4.53, -4.05), 7.32, Color("b1daff", catch * .48))
 
 
@@ -240,14 +339,19 @@ func _paper() -> void:
 			PackedVector2Array([spine, corner, corner + fold * 2.1, spine + fold * .58]),
 			Color("b08964")
 		)
-		draw_line(spine, corner, Color("f9da98"), .27, true)
+		_stroke(spine, corner, Color("f9da98"), .27, true)
 	if not is_finite(_released):
+		_ink = "body"
 		# Gloved thumbs reading the bottom edge.
 		p(DARK, [.19, .71, -1.96, -.25, -2.57, -1.48, -1.76, -2.01, .24, -1.27])
 		l("704d59", [-1.87, -1.74, -.25, -1.16], .32)
 
 
 func _draw() -> void:
+	_illustrate()
+
+
+func _illustrate() -> void:
 	var now := activity
 	match kind:
 		VIOLIN:
@@ -272,9 +376,9 @@ func _draw() -> void:
 			dot("825454", dial.x, dial.y, 1.92)
 			dot("dfb374", dial.x, dial.y, 1.52)
 			dot("1c1529", dial.x, dial.y, 1.14)
-			draw_line(dial, dial + V(.48, -.83), PALE, .24)
+			_stroke(dial, dial + V(.48, -.83), PALE, .24)
 			var glint := pow(now, 8.) * maxf(0., accent)
-			if glint > .02:
+			if not _sampling and glint > .02:
 				glass_glint(dial, 5.91, Color(rim, glint * .69))
 		TRAY:
 			p(DARK, [-12, -2, 12, -2, 9, .62, -9, .62])
@@ -346,9 +450,10 @@ func _draw() -> void:
 			l("ffe3a0", [4, -1.95, 8.55, -1.4, 13.31, 11.42], .34)
 			for i in 6:
 				var at := V(8.73 + .87 * i, 3.56 + 2.26 * i)
-				draw_circle(at, 1.18, DARK)
-				draw_circle(at, .65, BRASS)
+				_disc(at, 1.18, DARK)
+				_disc(at, .65, BRASS)
 			if not is_finite(_released):
+				_ink = "body"
 				p(DARK, [8, 6.1, 6.8, 5.2, 8.21, 3.88, 10.1, 5.14, 9.45, 6.44])
 				p(DARK, [10.92, 12.44, 10.21, 10.66, 13.51, 10.42, 14.12, 11.88, 13.16, 13.44])
 		FAN:
@@ -356,11 +461,11 @@ func _draw() -> void:
 			for i in 7:
 				var a := Vector2.from_angle(-2.81 + i * sector) * 12.
 				var b := a.rotated(sector + .013)
-				draw_colored_polygon(
+				fill_shape(
 					PackedVector2Array([Vector2.ZERO, a, b]),
 					Color("aa3347") if i % 2 else Color("67194a")
 				)
-				draw_line(a, b, BRASS, .55, true)
-				draw_line(a * .87, b * .87, BRASS, .29, true)
-				draw_line(a * .04, a * .98, Color("390f32"), .36, true)
-				draw_circle((a + b) * .31, .53, BRASS)
+				_stroke(a, b, BRASS, .55, true)
+				_stroke(a * .87, b * .87, BRASS, .29, true)
+				_stroke(a * .04, a * .98, Color("390f32"), .36, true)
+				_disc((a + b) * .31, .53, BRASS)

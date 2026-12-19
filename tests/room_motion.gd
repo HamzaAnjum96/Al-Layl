@@ -143,6 +143,71 @@ func test_grip(event: String, now: float) -> void:
 	room.free()
 
 
+func ready_guest(index: int) -> Room:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(index, "suite" if index == 8 else "", "guard" if index == 8 else "guest")
+	var now := fposmod(7. - room._shift, 24.)
+	room.present(now, now, true, 0., 0., Vector2(.51, -.38))
+	return room
+
+
+func prop_point(room: Room, point: Vector2) -> Vector2:
+	var actor = room.guest
+	return room._cast_layer.position + actor.transform * actor._prop.transform * point
+
+
+func test_accessory(index: int, local: Vector2, material_name: String, bow := false) -> void:
+	var room := ready_guest(index)
+	var actor = room.guest
+	var prop = actor._prop
+	if bow:
+		local = prop.bow * local
+	var point := prop_point(room, local)
+	var fatal := material_name in ["body", "decoy"]
+	check(room.is_visible_at(actor, point) == fatal, "Skin takes priority over held items")
+	check(room.strike(point) == material_name, "Material at %s in room %d" % [local, index])
+	check((room._dead == actor) == fatal, "Only the guest's silhouette counts as a body shot")
+	if not fatal:
+		var start: float = prop._released
+		var now := room._now
+		room.react(now, true)
+		room.present(now, now, true, 0., 0.)
+		check(prop.dropped and actor._action == "shock", "Exposed prop releases into cover")
+		if material_name in ["glass", "paper"]:
+			check(not prop.visible and prop.surface(prop.transform * local) == "", "No ghost shards")
+		else:
+			room.present(now + .08, now + .08, true, 0., 0.)
+			check(prop.visible, "The released prop is visible")
+			check(prop.surface(prop.transform * local) == material_name, "Pick the falling shape")
+			prop.struck(now + .08, material_name)
+			check(prop._released == start, "A second hit cannot restart the fall")
+		room.present(now + 1., now + 1., true, 0., 0.)
+		check(not prop.visible and prop._released == start, "Clear the sill only once")
+	room.free()
+
+
+func test_occlusion() -> void:
+	var room := ready_guest(12)
+	var actor = room.guest
+	var flash := Vector2(-1.34, -11.45)
+	var point := prop_point(room, flash)
+	# The flash is round. Its bounding square has empty corners.
+	check(room._contact(actor, prop_point(room, flash + Vector2(3.8, -3.8))) == "", "Empty corner")
+	actor.hide()
+	check(room._contact(actor, point) == "", "Hidden guest")
+	actor.show()
+	for blocked in [Vector2(4., 54.), Vector2(55., 87.), Vector2(55., 91.)]:
+		actor.position += blocked - prop_point(room, flash)
+		check(room._contact(actor, blocked) == "", "Masked point %s" % blocked)
+	room.free()
+	room = ready_guest(7)
+	room.open = 1.
+	var drink := prop_point(room, Vector2(1.3, -8.4))
+	check(room.strike(drink) == "glass" and room.glass.marks.is_empty(), "Break only the glass")
+	room.free()
+
+
 func run() -> void:
 	test_sash()
 	for event in ["exit", "study", "hit", "power"]:
@@ -151,5 +216,19 @@ func run() -> void:
 	test_grip("match", 5.)
 	test_grip("smoke", 8.)
 	test_grip("type", 6.)
+	test_accessory(3, Vector2(0., -9.8), "glass") # Mirror
+	test_accessory(3, Vector2(0., -4.), "metal") # Handle
+	test_accessory(4, Vector2(4., -6.), "metal") # Serving tray
+	test_accessory(5, Vector2(22., 13.), "metal") # Horn
+	test_accessory(7, Vector2(1.3, -8.4), "glass") # Coupe
+	test_accessory(10, Vector2(23., -1.1), "wood") # Violin
+	test_accessory(10, Vector2(24., -.84), "wood", true) # Moving bow
+	test_accessory(11, Vector2(-2., -6.), "paper") # Newspaper
+	test_accessory(12, Vector2(-1.34, -11.45), "metal") # Flash
+	test_accessory(7, Vector2(0., -2.), "body") # Thumb over stem
+	test_accessory(8, Vector2(0., 8.23), "decoy") # Cuff under watch
+	test_accessory(10, Vector2(13., -2.), "body") # Fingering a string
+	test_accessory(11, Vector2(-2., -1.), "body") # Gloved thumb
+	test_occlusion()
 	print("Marlowe room motion checks: ", checks, " failed: ", failed)
 	quit(int(failed != 0))

@@ -1630,15 +1630,25 @@ func off_hook() -> bool:
 
 
 func hit(local: Vector2) -> bool:
+	return contact(local) == "body"
+
+
+func strike_accessory(material_name: String) -> void:
+	_prop.struck(_time, material_name)
+
+
+func contact(local: Vector2) -> String:
 	if _cuts.is_empty() or not visible:
-		return false
+		return ""
 	var point := _reflect.affine_inverse() * local
 	for i in JOINTS:
 		var q := _joint[i].affine_inverse() * point
 		for poly in _collision[i]:
 			if Geometry2D.is_point_in_polygon(q, poly):
-				return true
-	return false
+				return "body"
+	# The fingers in front of the bow, paper and horn belong to the
+	# guest too. Only the exposed portion of a prop can spare them.
+	return _prop.surface(local)
 
 
 func _draw() -> void:

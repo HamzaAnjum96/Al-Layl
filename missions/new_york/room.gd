@@ -429,28 +429,50 @@ func present(
 	glass.paint_window(open, lit, sweep, flash, _flare, _now)
 
 
-func is_visible_at(actor: Node2D, point: Vector2) -> bool:
-	return (
-		actor.visible
-		and Rect2(Vector2.ZERO, SIZE).has_point(point)
-		and not drape.covers(point)
-		and actor.hit(actor.transform.affine_inverse() * (point - _cast_layer.position))
+func _contact(actor: Node2D, point: Vector2) -> String:
+	if not actor or not actor.visible or not Rect2(Vector2.ZERO, SIZE).has_point(point):
+		return ""
+	if drape.covers(point):
+		return ""
+	var material_name: String = actor.contact(
+		actor.transform.affine_inverse() * (point - _cast_layer.position)
 	)
+	if material_name.is_empty() or material_name == "body":
+		return material_name
+	# Keep small objects hidden by the solid stops and moving bars
+	# of the sash out of the pick. Clear glass still lets a shot pass.
+	if point.y >= 85.9:
+		return ""
+	var y: float = point.y + glass._rise
+	if glass._rise > .1 and y >= 85. and y <= 88.2:
+		return ""
+	if glass.index in [1, 5, 8, 11, 12, 17, 18, 20, 21] and y >= 27. and y <= 30.1:
+		return ""
+	return material_name
+
+
+func is_visible_at(actor: Node2D, point: Vector2) -> bool:
+	return _contact(actor, point) == "body"
 
 
 func strike(point: Vector2) -> String:
 	var kind := "glass"
 	var prop: Vector2 = point - interior.offset
-	if mark and is_visible_at(mark, point):
+	var target := _contact(mark, point)
+	var tenant := _contact(guest, point)
+	if target == "body":
 		_dead = mark
 		kind = "mark"
-	elif is_visible_at(guest, point):
+	elif tenant == "body":
 		_dead = guest
 		kind = "decoy" if role in ["guard", "target"] else "body"
 	elif glass.cut_cord(point, _now):
 		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
+	elif not tenant.is_empty():
+		kind = tenant
+		guest.strike_accessory(kind)
 	elif not broken and interior.hits_lamp(prop):
 		broken = true
 		kind = "lamp"
@@ -462,7 +484,7 @@ func strike(point: Vector2) -> String:
 		kind = "wood"
 	if _dead and _down < 0.:
 		_down = _now
-	if kind == "glass" and point.y >= 88. - open * Glass.LIFT:
+	if kind == "glass" and tenant.is_empty() and point.y >= 88. - open * Glass.LIFT:
 		kind = "wood"
 	if point.y < 88. - open * Glass.LIFT:
 		glass.crack(point)
