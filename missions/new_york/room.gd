@@ -223,8 +223,10 @@ func advance(now: float) -> void:
 func _enter(t: float) -> void:
 	var elapsed := _now - reveal_at
 	if _now - _door < 1.52:
-		# Let the sash coast shut as he pulls away from the desk.
-		open = _closing_from * (1. - smoothstep(.15, .87, _now - _door))
+		# A released half-raised sash returns immediately. Only a fully
+		# lifted pane needs a moment to come off its upper stop.
+		var delay := .15 * smoothstep(.78, 1., _closing_from)
+		open = _closing_from * (1. - smoothstep(delay, .87, _now - _door))
 		var run := smoothstep(0., 1.5, _now - _door)
 		mark.visible = run < 1.
 		mark.position = Vector2(lerpf(_depart, EXIT, run), FLOOR_LINE)
@@ -262,6 +264,8 @@ func _enter(t: float) -> void:
 			_flare = .12 + .04 * sin(t * 2.5)
 	mark.position = Vector2(x, FLOOR_LINE)
 	mark.draft = draft * open
+	mark.answering = route == "phone"
+	mark.sash_offset = _cast_layer.position
 	mark.sash_height = Glass.LIFT * open + _cast_layer.position.y
 	mark.present(t, action, u, _edge().lerp(Color("ffd373"), _flare), direction)
 
@@ -362,6 +366,7 @@ func _tenant(t: float) -> void:
 		)
 	guest.position = Vector2(x, FLOOR_LINE)
 	_heading = side
+	guest.sash_offset = _cast_layer.position
 	guest.sash_height = Glass.LIFT * open + _cast_layer.position.y
 	guest.present(t, action, phase, _edge(), side, seat)
 
@@ -444,7 +449,7 @@ func _contact(actor: Node2D, point: Vector2) -> String:
 	if point.y >= 85.9:
 		return ""
 	var y: float = point.y + glass._rise
-	if glass._rise > .1 and y >= 85. and y <= 88.2:
+	if glass.blocks_rail(point):
 		return ""
 	if glass.index in [1, 5, 8, 11, 12, 17, 18, 20, 21] and y >= 27. and y <= 30.1:
 		return ""

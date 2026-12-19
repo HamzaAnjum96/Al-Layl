@@ -152,6 +152,40 @@ func _blinds(cold: Color) -> void:
 		p("ffefbd", [x - 2, 59, x, 54, x, 61])
 
 
+const PULLS := [45., 67.]
+
+
+func blocks_rail(point: Vector2) -> bool:
+	var y := point.y + _rise - 88.
+	if _rise <= .1:
+		return false
+	if not high_blinds:
+		return y >= -3. and y <= .2
+	if y >= -1. and y <= .2:
+		return true
+	for x in PULLS:
+		if absf(point.x - x) < 3.5 and y >= -2.8 and y <= .3:
+			return true
+	return minf(point.x, 108. - point.x) <= 10. and y >= -3. and y <= .2
+
+
+func _suite_rail(cut: float) -> void:
+	# Shallow brass channel on the suite pane. Keep its weight at the
+	# jambs so the rail can pass a profile without masking the gesture.
+	box("12132b", 0., cut - 1., 108., 1.2)
+	box("a9c3ec9e", 0., cut - 1.15, 108., .36)
+	for side in 2:
+		var x := 0. if side == 0 else 98.
+		box("0c091d", x, cut - 3., 10., 3.)
+		box("45619e", x, cut - 3., 10., .62)
+		box("83654c", x + 2., cut - 2.2, 6., 1.4)
+	var trim := Color("f8c177") if _lit else Color("889cdb")
+	for x in PULLS:
+		box("151229", x - 3.5, cut - 2.8, 7., 3.1)
+		box(trim.darkened(.51), x - 3., cut - 2.75, 6., 1.41)
+		box(trim, x - 3., cut - 2.75, 6., .6)
+
+
 func _draw() -> void:
 	var blue := Color("7fc4ff")
 	var glass := Color(blue, .014 + .05 * _glint)
@@ -196,7 +230,9 @@ func _draw() -> void:
 	if index % 3 == 1 and index not in [2, 20]:
 		l("160b28a1", [102, 1, 102, 48], .85)
 		dot("120d2c", 102, 48, 1.6)
-	if cut < 87.9:
+	if high_blinds and cut < 87.9:
+		_suite_rail(cut)
+	elif cut < 87.9:
 		box("0a091c", 0, cut - 3, 108, 3.2)
 		box("45619e", 0, cut - 3, 108, .65)
 		box("ca9c67", 48, cut - 5, 12, 1.5)

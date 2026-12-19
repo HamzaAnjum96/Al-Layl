@@ -83,6 +83,9 @@ var draft := 0.
 var _puff := 0.
 var _drag_cycle := 0.
 var sash_height := 0.
+var sash_offset := Vector2.ZERO
+var answering := false
+const KNUCKLES := [-3.65, .8, -2.2, -1.35, -.6, -1.94, 1.4, -1.53, 1.69, 1.4, -.2, 2.7, -2.8, 2.47]
 const GRIP := Vector2(2.6, -.4)
 const DOCK := .21
 const RELEASE := .41
@@ -95,6 +98,7 @@ var _pickup := 0.
 var _drag_at := -INF
 var _last_pose := -INF
 var _blend_time := .19
+var _uncurl_time := .12
 var _guard_weight := 0.
 var _last_guard := 0.
 var _last_shoulder := 0.
@@ -1221,9 +1225,14 @@ func present(
 			_last_left = _joint[L_HAND]
 			_last_right = _joint[R_HAND]
 			_blend_time = .19
-			if action == "shock":
+			_uncurl_time = .24 if _action == "phone" or action == "phone" else .12
+			if _action == "phone" and action in ["die", "smoke"]:
+				_blend_time = .29
+			elif action == "phone":
+				_blend_time = .26
+			elif action == "shock":
 				_blend_time = .12
-			elif _action == "duck":
+			if _action == "duck":
 				_blend_time = .32
 	var settling := t - _last_pose
 	var turn := smoothstep(0., _blend_time, settling) if settling >= 0. else 1.
@@ -1334,10 +1343,16 @@ func present(
 		nod += .13 + .085 * typing - .29 * slide
 		rise -= .85 * slide
 	elif phone:
-		nod = -.04 + .18 * sin(t * 3.83)
-		lean += (-.21 if _study else .2) * (1. - _pickup)
+		# Listen, give a pair of uneven nods, then lean back to hang up.
+		var answer := sin(PI * smoothstep(.35, .47, u))
+		answer += .64 * sin(PI * smoothstep(.5, .58, u))
+		nod = lerpf(.13, -.09 + .17 * answer + .022 * _accent, _pickup)
+		lean += lerpf(-.21 if _study else .2, -.064 + .038 * answer, _pickup)
 	if (_look == SMOKER or _look == GUARD) and action == "open":
-		lean = .032 + .017 * sin(phase * .97)
+		var weight := 1. - smoothstep(.16, .78, u)
+		lean = .022 + .085 * weight + .017 * sin(phase * .97)
+		nod += .15 * weight
+		rise += 1.58 * weight - .6 * sin(PI * u)
 	if down:
 		# Collapse from the struck pose, even if already under the sill.
 		var tilt := _last_body.get_rotation() if is_finite(_last_pose) else 0.
@@ -1445,12 +1460,16 @@ func present(
 		var frame := (transform * _reflect).affine_inverse()
 		var reach := 1. - smoothstep(39., 71., sash_height)
 		var rail := 88. - minf(sash_height, 49.)
-		wrist_r = (body * V(15., -16.)).lerp(frame * V(54. + mirror * 13., rail), reach)
-		wrist_l = (body * V(-7., -2.)).lerp(frame * V(54. - mirror * 9., rail), reach)
+		wrist_r = (body * V(15., -16.)).lerp(frame * V(56. + mirror * 11. - sash_offset.x, rail), reach)
+		# Carry the near hand towards the desk as it clears the latch.
+		var loose := frame * V(56., 66.) if answering else body * V(-7., -2.)
+		wrist_l = loose.lerp(frame * V(56. - mirror * 11. - sash_offset.x, rail), reach)
 	elif phone:
 		var cradle := (transform * _reflect).affine_inverse() * desk - GRIP
-		wrist_l = cradle.lerp(head * V(-2.99, -2.48), _pickup)
-		wrist_l.y -= 4.2 * sin(PI * _pickup)
+		# Rotate around the ear so the speaking cup stays clear of the
+		# chin. Delay the final inward sweep until it clears the collar.
+		var ear := head * V(2.84, -5.56) - GRIP
+		wrist_l = cradle.lerp(ear, _pickup) + V(1.26, -3.2) * sin(PI * _pickup)
 		wrist_r = body * V(13. + 5. * beat, -8. - _pickup * (3. + 10. * beat))
 	elif action == "match":
 		var lift := smoothstep(.25, .49, u) * (1. - smoothstep(.72, 1., u))
@@ -1550,11 +1569,16 @@ func present(
 		_bone(L_HAND, wrist_l, _bow.origin, 2.23)
 	elif action == "reach":
 		_bone(R_HAND, wrist_r, wrist_r + V(1., -2.), 2.4)
+	if phone or hanging_up:
+		var free := _joint[L_HAND]
+		_bone(L_HAND, wrist_l, wrist_l + GRIP, 2.47)
+		if hanging_up:
+			_joint[L_HAND] = _joint[L_HAND].interpolate_with(free, smoothstep(DOCK, RELEASE, returning))
 	# The hand turns independently of the cuff when striking a match
 	# or pressing the keys. Uncurl that grip from the last drawn angle
 	# while keeping each wrist attached to the newly solved arm.
-	if settling >= 0. and settling < .12:
-		var uncurl := smoothstep(0., .12, settling)
+	if settling >= 0. and settling < _uncurl_time:
+		var uncurl := smoothstep(0., _uncurl_time, settling)
 		_joint[L_HAND] = _last_left.interpolate_with(_joint[L_HAND], uncurl)
 		_joint[R_HAND] = _last_right.interpolate_with(_joint[R_HAND], uncurl)
 		_joint[L_HAND].origin = wrist_l
@@ -1646,6 +1670,10 @@ func contact(local: Vector2) -> String:
 		for poly in _collision[i]:
 			if Geometry2D.is_point_in_polygon(q, poly):
 				return "body"
+	if on_call() and Geometry2D.is_point_in_polygon(
+		_receiver_pose().affine_inverse() * point, pts(KNUCKLES)
+	):
+		return "body"
 	# The fingers in front of the bow, paper and horn belong to the
 	# guest too. Only the exposed portion of a prop can spare them.
 	return _prop.surface(local)
@@ -1945,7 +1973,7 @@ func _receiver_pose() -> Transform2D:
 		at.y = minf(103., at.y + 288. * dt * dt)
 		at.x += (8. if _study else -8.) * dt
 		return local * Transform2D(_fallen_from.get_rotation() + 4.1 * dt, at)
-	var angle := _pickup * (.92 + _joint[HEAD].get_rotation())
+	var angle := _pickup * (.57 + _joint[HEAD].get_rotation())
 	var grip := _joint[L_HAND].origin + GRIP
 	local.origin = grip
 	return local.rotated_local(angle)
@@ -1956,8 +1984,8 @@ func _telephone() -> void:
 	var plug := (transform * _reflect).affine_inverse() * (V(42., 64.) if _study else V(86., 62.))
 	var hand := handset * V(9., 4.)
 	var slack := 1. if is_finite(_fallen_at) else smoothstep(0., .4, _pickup)
-	var a := hand + V(3., 9. + 21. * _pickup) * slack
-	var b := plug + V(9., 11.) * slack
+	var a := hand + V(4., 9. + 20. * _pickup) * slack
+	var b := plug + V(8., 12.) * slack
 	var coil := PackedVector2Array()
 	for i in 145:
 		var u := i / 144.
@@ -1967,15 +1995,28 @@ func _telephone() -> void:
 		coil.append(
 			q + .56 * tangent.orthogonal() * sin(angle_at) + .28 * tangent * cos(angle_at)
 		)
-	draw_polyline(coil, Color(DARK, slack), .38, true)
+	# Thin brass and lacquer pick up the same light as the cuff. The
+	# rim goes cold when the room loses power, including during a toss.
+	var warm := smoothstep(.4, .76, _rim.r)
+	var metal := Color("7989b9").lerp(Color("e9a451"), warm)
+	var shine := Color("adc4f4").lerp(Color("ffdea3"), warm)
+	draw_polyline(coil, Color(DARK, slack), .54, true)
 	draw_set_transform_matrix(_reflect * handset)
 	p(DARK, [-11, 5, -10, 1, -5, -1, 5, -1, 10, 1, 11, 5, 6, 5, 5, 2, -5, 2, -6, 5])
-	p("51405a", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
-	l("c39661", [-10, 1, -5, -1, 4, -1], .48)
-	for end in [-1., 1.]:
-		draw_line(V(end * 6., 4.6), V(end * 11., 4.6), Color("b76e3b"), .5)
+	p("48446b", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
+	l(metal, [-10, 1, -5, -1, 5, -1, 9, .68], .61)
+	for side in [-1., 1.]:
+		draw_set_transform_matrix(_reflect * handset.scaled_local(V(side, 1.)))
+		p(DARK, [5.86, .67, 10., .73, 11.48, 4.91, 11., 5.8, 5.66, 5.8, 5.1, 4.91])
+		p(metal.darkened(.44), [5.86, .67, 9.43, .73, 10.84, 4., 5.57, 4.])
+		p("18142c", [6.53, 1.39, 9.43, 1., 10.53, 3.97, 6.99, 3.96])
+		l(metal, [5.83, .63, 9.53, .68, 10.01, 1.51], .5)
+		l(shine, [5.51, 4.03, 10.93, 4.03], .54)
+		l("523a53", [6.12, 5.32, 10.65, 5.32], .54)
 	if not is_finite(_fallen_at):
-		# Bent fingers overlap the lacquered stem.
-		p("15152d", [-4, .6, -2, -1.8, 1, -1.6, 1.2, 2., -3., 3.])
-		l("997464", [-2.4, -.9, -2, -1.8, .78, -1.6], .42)
+		draw_set_transform_matrix(_reflect * handset)
+		p("14132b", KNUCKLES)
+		l(shine, [-2.96, -.3, -2.21, -1.33, -.61, -1.92, 1., -1.56], .43)
+		l(metal.darkened(.34), [-1.29, -1.59, -1.64, -.28, -1.29, .51], .37)
+		l(metal.darkened(.39), [.24, -1.69, -.03, -.33], .35)
 	draw_set_transform_matrix(_reflect)

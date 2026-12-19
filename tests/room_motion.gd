@@ -39,14 +39,46 @@ func test_sash() -> void:
 			continue
 		var rail: float = 88. - room.glass._rise
 		for joint in [actor.L_HAND, actor.R_HAND]:
-			var y: float = wrist(actor, joint).y + room._cast_layer.position.y
-			check(absf(y - rail) < .1, "Both wrists follow the moving rail at 4×")
+			var at: Vector2 = wrist(actor, joint) + room._cast_layer.position
+			check(absf(at.y - rail) < .1, "Both wrists follow the moving rail at 4×")
+			check(room.glass.blocks_rail(at - Vector2(0., 2.)), "Grip meets the brass pull")
+		check(not room.glass.blocks_rail(Vector2(54., rail - 2.)), "Centre of pane is clear")
 		contacts += 1
 	check(contacts >= 10, "Sustained contact while opening")
 	var rise: float = room.glass._rise
 	room.react(room._now, true)
 	room.present(room._now, room._now, true, 0., 0., view)
 	check(room.glass._rise == rise, "No instant snap on a report halfway up")
+	room.free()
+
+
+func test_handset() -> void:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(8, "suite", "target")
+	room.draw_out(0., "phone")
+	var actor = room.mark
+	var previous := Vector2.INF
+	var peak := 0.
+	var held := 0
+	for frame in range(188, 468):
+		var now := frame / 60.
+		room.present(now, now, true, 0., 0., Vector2(.58, -.24))
+		var finger: Vector2 = actor.transform * actor._joint[actor.L_HAND] * Vector2(-1., 4.4)
+		if previous.is_finite():
+			peak = maxf(peak, previous.distance_to(finger))
+		previous = finger
+		if actor._pickup < .995:
+			continue
+		var head: Transform2D = actor.transform * actor._joint[actor.HEAD]
+		var chin := head * Vector2(4., .1)
+		var speaker := receiver(actor) * Vector2(8.5, 3.)
+		check(speaker.x > chin.x + 2. and absf(speaker.y - chin.y) < 1., "Clear the jaw")
+		var grip: Vector2 = receiver(actor).origin + room._cast_layer.position
+		check(room.is_visible_at(actor, grip), "Knuckles around the receiver are hittable")
+		held += 1
+	check(held == 127, "Keep the original answer window at 60 Hz")
+	check(peak < 5., "Continuous hand arc from latch to cradle and release")
 	room.free()
 
 
@@ -210,6 +242,7 @@ func test_occlusion() -> void:
 
 func run() -> void:
 	test_sash()
+	test_handset()
 	for event in ["exit", "study", "hit", "power"]:
 		test_call(event)
 	test_clerk()
