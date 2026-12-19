@@ -9,6 +9,10 @@ uniform float clock = 0.;
 uniform float flash = 0.;
 uniform float floor_y = 770.;
 uniform bool reflection = false;
+// Underside tips of a held canopy in street space, and how much of it is
+// still over the carrier. Zero for anyone without an umbrella.
+uniform vec4 canopy = vec4(0.);
+uniform float covered = 0.;
 varying vec2 xy;
 varying vec2 subject;
 varying float finish;
@@ -55,6 +59,24 @@ void fragment() {
 	shade += vec3(.145,.209,.425)*edge*(1.-back)*frost;
 	shade += vec3(.32,.46,.88)*flash*(.088+luma*.8+.35*edge);
 	shade += vec3(.033,.062,.14)*(.2+edge)*rise*(1.-source);
+	if (covered > 0. && (finish < .5 || finish > 3.5)) {
+		// The silk blocks the lamps overhead. Trace each point up toward
+		// the light to find whether it reaches the canopy. The shade then
+		// fades down the coat as the shop windows fill it in. Light through
+		// the red panels keeps a warm cast in the shade.
+		vec2 tip = canopy.xy;
+		vec2 span = canopy.zw - tip;
+		vec2 down = normalize(vec2(-span.y, span.x));
+		down *= sign(down.y + .0001);
+		float depth = dot(subject - tip, down);
+		vec2 toward = subject + vec2(bias * .34 * depth, 0.) - tip;
+		float along = dot(toward, span) / max(dot(span, span), 1.);
+		float under = smoothstep(-.06, .07, along) * (1. - smoothstep(.93, 1.06, along));
+		under *= smoothstep(-3., 3., depth) * (1. - smoothstep(20., 48., depth));
+		float veil = covered * under;
+		shade *= mix(vec3(1.), vec3(.6, .5, .56), veil);
+		shade += vec3(.06, .008, .014) * veil * (.35 + luma);
+	}
 	if(finish>3.5 && finish<4.5) {
 		// Dark silhouette under a brim. No facial marks.
 		shade *= .79+.21*smoothstep(.02,.19,luma);

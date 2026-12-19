@@ -116,7 +116,18 @@ class Person:
 						mesh[j].y = ground - 36. / (12. + depth)
 					else:
 						mesh[j].y = minf(mesh[j].y, ground)
+		# The held canopy shades her head and shoulders. The shade lifts
+		# away with it once the wind takes the umbrella.
+		var covered := 0.
+		var canopy := Vector4.ZERO
+		if art.person == Cuts.LADY:
+			covered = 1. - smoothstep(0., .18, t - released)
+			var near: Vector2 = bones[Cuts.OBJECT] * RIBS[0]
+			var far: Vector2 = bones[Cuts.OBJECT] * RIBS[2]
+			canopy = Vector4(near.x, near.y, far.x, far.y)
 		for layer in [glass, paper]:
+			layer.material.set_shader_parameter("covered", covered)
+			layer.material.set_shader_parameter("canopy", canopy)
 			layer.material.set_shader_parameter("clock", t)
 			layer.material.set_shader_parameter("key", key)
 			layer.material.set_shader_parameter("hem", hem)

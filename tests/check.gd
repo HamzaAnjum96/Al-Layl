@@ -1455,9 +1455,20 @@ func test_umbrella() -> void:
 	var walk = city.sidewalk
 	var lady = walk.people[walk.Cuts.LADY]
 	var held: Vector2 = walk.prop(walk.Cuts.LADY)
+	var silk: ShaderMaterial = lady.paper.material
+	var tilt: Vector4 = silk.get_shader_parameter("canopy")
+	var tip: Vector2 = lady.bones[walk.Cuts.OBJECT] * walk.RIBS[2]
+	check(
+		silk.get_shader_parameter("covered") == 1.
+		and lady.glass.material.get_shader_parameter("covered") == 1.
+		and Vector2(tilt.z, tilt.w).is_equal_approx(tip)
+		and walk.people[walk.Cuts.PORTER].paper.material.get_shader_parameter("covered") == 0.,
+		"The held canopy shades only its carrier and follows its tilt"
+	)
 	shoot(walk.transform * held, "metal")
 	city.advance(1.)
 	game.refresh()
+	check(silk.get_shader_parameter("covered") == 0., "The shade leaves with the umbrella")
 	var flying: Vector2 = walk.prop(walk.Cuts.LADY)
 	game.pause(true)
 	tick(3)
@@ -1480,3 +1491,4 @@ func test_umbrella() -> void:
 	check(right + 32. < west, "The umbrella and its reflection clear the widest screen")
 	game.reset()
 	check(walk.prop(walk.Cuts.LADY) == held, "Retry restores the umbrella to its owner")
+	check(silk.get_shader_parameter("covered") == 1., "Retry restores the canopy's shade")
