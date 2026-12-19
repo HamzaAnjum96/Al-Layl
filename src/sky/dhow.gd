@@ -4,7 +4,7 @@ extends "res://src/batch/plane.gd"
 ## furling, and loose cable motion are local to this moving node.
 const Breeze := preload("res://src/air/breeze.gd")
 const Pennant := preload("res://src/actors/pennant.gd")
-var pennant := Pennant.new(Vector2(324.,310.), true)
+@onready var pennant := Pennant.new(Vector2(324.,310.), true)
 const TAR := "10132e"
 const LAMP := Vector2(347,456)
 const MASTHEAD := Vector2(326,311)

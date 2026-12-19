@@ -21,3 +21,9 @@ static func drift(t: float) -> float:
 		+ (.155 / 1.72) * (cos(t * 1.72 - .65) - cos(.65))
 		+ (.095 / 3.01) * (cos(t * 3.01 + .46) - cos(.46))
 	)
+
+
+# Distance travelled by a free particle since it left its emitter.
+static func displacement(t: float, age: float, x: float) -> float:
+	var local := t + (x - 800.) * TRAVEL
+	return drift(local) - drift(local - age)

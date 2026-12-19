@@ -324,11 +324,19 @@ func check_squall() -> void:
 		check(flag.knot == drift, "Pause holds the severed silk")
 		game.pause(false)
 		var cut: float = flag.released
-		stage.shoot(tie)
+		var muzzle: Vector2 = game.front._smoke
+		var fired: float = game.front._shot
+		game.fire(tie)
+		check(
+			game.front._shot > fired
+			and game.front._previous_plume == Vector3(muzzle.x, muzzle.y, fired),
+			"New flash leaves the first plume in flight"
+		)
 		tick(8)
 		check(flag.released == cut and flag.knot.y > drift.y, "Repeat shot leaves silk in flight")
 		game.reset()
 		check(flag.released < 0. and flag.knot == flag.tether, "Retry ties the pennant")
+		check(game.front._previous_plume.z < 0., "Retry clears lingering smoke")
 
 	var roof = game.stage
 	var rain = roof.get_node("Rain")

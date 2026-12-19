@@ -1,6 +1,8 @@
 extends "res://src/ink.gd"
 ## Each foreground layer is a cached batch of cut-paper shapes. Move the
 ## cutouts as units. A handful of beads and recoil accents follow the steel.
+const Breeze := preload("res://src/air/breeze.gd")
+
 class Cutout extends "res://src/batch/plane.gd":
 	var illustrate: Callable
 
@@ -46,6 +48,7 @@ var _shoulder := 0.
 var _focus := 0.
 var _shot := -10.
 var _smoke := Vector2.ZERO
+var _previous_plume := Vector3(0., 0., -10.)
 const RifleAction := preload("res://src/rig/action.gd")
 var _action: RifleAction
 var _cutouts: Node2D
@@ -117,10 +120,12 @@ func update_scene(time:float, drift:Vector2, kick:float, zoom:float) -> void:
 	var previous := _clock - _shot
 	if time < _clock:
 		_shot = -10.
+		_previous_plume.z = -10.
 	# A heavy crate landing also shakes the view. Only a fresh shot
 	# gets a muzzle flash and a spent casing.
 	if _fired:
 		_fired = false
+		_previous_plume = Vector3(_smoke.x, _smoke.y, _shot)
 		_shot = time
 		_smoke = _stock() + TIP.rotated(_pitch())
 	_clock = time
@@ -145,7 +150,7 @@ func _pose_frame() -> void:
 	if tokyo:
 		return
 	if _sky == CITY: return
-	var gust := sin(_clock*.91)*.66 + sin(_clock*2.32)*.21 + sin(_clock*.31)*.45
+	var gust := 2.1 * Breeze.pulse(_clock - .27, CROWN.x) - .87
 	var base := CROWN + shift
 	_high.position = base
 	_high.rotation = -.026*gust
@@ -370,10 +375,10 @@ func _beads() -> void:
 
 # Trailing threads break into separate strokes as the initial gas
 # jet fans out. The recoil of the barrel never drags old smoke with it.
-func _curl(u: float, opacity: float) -> void:
+func _curl(origin: Vector2, carry: float, u: float, opacity: float) -> void:
 	if opacity<.01: return
 	var height := (1.-exp(-4.*u))*69.
-	draw_set_transform(_smoke+Vector2(-101.*u*u,-93.*u))
+	draw_set_transform(origin+Vector2(.80*carry,-93.*u))
 	for band in 2:
 		var a := PackedVector2Array()
 		var b := PackedVector2Array()
@@ -390,7 +395,23 @@ func _curl(u: float, opacity: float) -> void:
 		draw_colored_polygon(a,Color("d3d8ff",opacity*(.29-.14*band)))
 
 
+func _plume(origin: Vector2, age: float) -> void:
+	var u := age/1.16
+	var fade := smoothstep(.01,.18,u)*(1.-smoothstep(.22,1.,u))
+	var carry := 145. * u * Breeze.displacement(_clock, age, origin.x)
+	_curl(origin,carry,u,fade)
+	var shift := Vector2(carry, -115.*u)
+	draw_set_transform(origin+shift, .34*sin(5.*u), Vector2.ONE*(.49+u*1.18))
+	p(Color(.92,.72,.75,.235*fade),[-15,17,12,4,16,-14,51,-36,16,-4,21,6,2,17,-36,22])
+	p(Color(.99,.78,.74,.206*fade),[23,-25,62,-38,84,-64,76,-43,54,-34])
+	p(Color(1.,.76,.59,.11*fade),[-26,25,-8,-2,9,-3,30,-39,71,-66,40,-34,33,-4])
+
 func _blast() -> void:
+	# The bolt can cycle before the gas has cleared. Keep the previous
+	# wisp at its own origin, without replaying sparks or the flash.
+	var prior := _clock - _previous_plume.z
+	if prior > 0. and prior < 1.16:
+		_plume(Vector2(_previous_plume.x, _previous_plume.y), prior)
 	var age := _clock-_shot
 	if age < 0. or age > 1.16:
 		return
@@ -409,14 +430,7 @@ func _blast() -> void:
 		p(Color("ff8128"),[-4,6,3,1,-15,-48,31,-15,127,-47,66,-11,163,0,50,13,100,38,19,18,4,38])
 		p(Color("fff39b"),[1,-7,19,-5,83,-27,52,-5,111,1,26,9,5,21])
 		p(Color("fff8df"),[0,-5,52,1,0,6])
-	var u := age/1.16
-	var fade := smoothstep(.01,.18,u)*(1.-smoothstep(.22,1.,u))
-	_curl(u,fade)
-	var shift := Vector2(-126.*u*u, -115.*u)
-	draw_set_transform(_smoke+shift, .34*sin(5.*u), Vector2.ONE*(.49+u*1.18))
-	p(Color(.92,.72,.75,.235*fade),[-15,17,12,4,16,-14,51,-36,16,-4,21,6,2,17,-36,22])
-	p(Color(.99,.78,.74,.206*fade),[23,-25,62,-38,84,-64,76,-43,54,-34])
-	p(Color(1.,.76,.59,.11*fade),[-26,25,-8,-2,9,-3,30,-39,71,-66,40,-34,33,-4])
+	_plume(_smoke, age)
 	if age > .01 and age < .35:
 		var a := age/.35
 		draw_set_transform(_smoke)

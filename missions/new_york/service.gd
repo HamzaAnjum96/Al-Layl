@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## The power bank is mounted in the right-hand alley. Its two tanks
 ## share one circuit. The switchboard remains on a separate line.
+const Breeze := preload("res://src/air/breeze.gd")
 const TEXT = preload("res://art/Text.ttf")
 const BOX := Vector2(1360, 704)
 const BELL := Vector2(1239, 700)
@@ -40,6 +41,7 @@ var _feeds: Array[PackedVector2Array] = [
 ]
 var _fault := Vector2.ZERO
 var _age := 8.
+var _wind_time := 0.
 
 
 func reset() -> void:
@@ -53,7 +55,8 @@ func reset() -> void:
 	queue_redraw()
 
 
-func present(_t: float, dt: float) -> void:
+func present(t: float, dt: float) -> void:
+	_wind_time = t
 	if _age < 3.2:
 		_age += dt
 		queue_redraw()
@@ -499,6 +502,7 @@ func _short() -> void:
 		if life <= 0. or life > 1.:
 			continue
 		var drift := sin(i * 2.25 + life * 5.) * (2. + life * 6.)
-		var at := _fault + V(drift - life * 26., -69. * life)
+		var carry := Breeze.displacement(_wind_time, life * 1.6, _fault.x)
+		var at := _fault + V(drift + carry * 25., -69. * life)
 		var a := .44 * (1. - smoothstep(.06, 1., life))
 		glow(at, 9. + 27. * life, Color(.37, .4, .51, a), 1.55)

@@ -33,7 +33,7 @@ var _pick_up := false
 
 const Wireless := preload("res://src/props/wireless.gd")
 var receiver := Wireless.new()
-var pennant := preload("res://src/actors/pennant.gd").new()
+@onready var pennant := preload("res://src/actors/pennant.gd").new()
 var lens := preload("res://src/runtime/shore_focus.gd").new()
 
 
