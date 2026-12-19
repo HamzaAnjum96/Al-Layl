@@ -3,7 +3,8 @@ render_mode unshaded;
 #define NIGHT_GLASS
 // Godot blurs the screen copy down a mip chain. Diffuse highlights from
 // this exact frame so a smashed lamp or a passing train cuts the halo too.
-// Only the New York lens asks the renderer for these extra surfaces.
+uniform sampler2D depth_field : hint_default_black, filter_linear, repeat_disable;
+uniform vec2 focus_pull;
 uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 
 // Warm lights affect wet brick even when small in the field. Blue sources
@@ -19,6 +20,14 @@ vec3 night_print(vec3 col, vec2 uv, float edge, vec2 pixel, vec2 canvas) {
 	vec3 close_light = textureLod(scene,uv,max(.8,1.8+lod)).rgb;
 	vec3 middle = textureLod(scene,uv,max(1.5,3.6+lod)).rgb;
 	vec3 veil = textureLod(scene,uv,max(2.4,5.1+lod)).rgb;
+	// A passing train changes the plane at the reticle, even at rest.
+	// Scatter and defocus share the existing exposures of this exact frame.
+	if (focus_pull.y > 0.) {
+		float error_z = abs(texture(depth_field,uv).r - focus_pull.x);
+		float iris = smoothstep(.10, .47, error_z) * focus_pull.y;
+		vec3 disc = mix(close_light, middle, .09 + .39 * iris);
+		col = mix(col, disc, .83 * iris);
+	}
 	vec3 haze = .46*scatter(close_light) + .42*scatter(middle) + .33*scatter(veil);
 	// Preserve the saturated reds of a shade or awning. Lift only the
 	// scattered blue channel on the black end of the curve.

@@ -26,11 +26,15 @@ Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse t
 | Replay or mute | Pause menu | R or M |
 | Change mission | Contracts or the side arrows | Left and right arrows during briefing |
 
-Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Contracts** ask before discarding a paused attempt.
+At 2× and 4× the lens follows the depth of the subject under the reticle. Moving people and vehicles cross the focal plane. The wide view and Photo mode keep the whole scene sharp. Zoom slows the action for precision. Pause holds the current shot, aim, magnification, weather, actors and soundtrack. Tap the same corner again or choose **Resume**. Switching apps pauses a live round until you resume. **Restart** and **Contracts** ask before discarding a paused attempt.
 
 A red cross warns of a protected person at the harbor or on the rooftops. In New York the reticle stays neutral. Use the case file, observe the guests and check the cigarette. Visible people can be hit, including the deckhands and passengers behind glass. A wrong shot shows the reaction before the failure screen. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
 
 After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions, preferences and Grey’s last room locally. Each replay puts him at a different window. On the next launch it opens the first uncleared contract, or the book if all four are clear. No account or network connection is needed.
+
+### Listen for the music
+
+The market steps, the ledge under the striped awning and the pharmacy display each have a working radio. Pan past one while zoomed in and listen for the direction of the melody. A hit stops the music and draws the same attention as a shot into the scenery. The weather and the pursuit rhythm carry on. In Tokyo, look for the turntable on the ramen counter.
 
 ## Make a mission
 

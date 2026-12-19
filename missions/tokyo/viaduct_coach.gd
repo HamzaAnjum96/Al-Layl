@@ -3,6 +3,17 @@ extends "res://src/batch/plane.gd"
 ## shares the same moving transform for the enamel, the rain and the hits.
 const INK := "080d25"
 const WINDOWS := [39, 78, 152, 191, 267, 306]
+const FRACTURE := preload("res://missions/new_york/fracture.gd")
+const DOORS := [4, 117, 231, 345]
+const FRONT := [377, 0, 414, 0, 431, 5, 438, 15, 444, 42, 446, 71, 438, 80, 377, 80]
+const SCREENS := [
+	[397, 19, 416, 19, 420, 46, 396, 46],
+	[419, 19, 431, 19, 438, 46, 423, 46]
+]
+const WIPERS := [[413, 44, 404, 31], [412, 41, 407, 28], [428, 44, 430, 32], [429, 40, 430, 28]]
+const BOARD := Rect2(396., 10., 33., 7.7)
+const HEADS := [Vector2(407, 53), Vector2(429, 53)]
+var _cracks := {}
 var serial := 0
 var holes := PackedVector2Array()
 var dark := 0
@@ -20,6 +31,7 @@ func reset() -> void:
 	extinguished.clear()
 	route_lit = true
 	holes.clear()
+	_cracks.clear()
 	queue_redraw()
 
 
@@ -31,35 +43,150 @@ func move(center: float, direction: float, clock: float, ambient := Vector2.ONE)
 		material.set_shader_parameter("spill", ambient)
 
 
+func headlight_power() -> float:
+	return .5 * (float((dark & 1) == 0) + float((dark & 2) == 0))
+
+
+func _covers(q: Vector2) -> bool:
+	if q.y < 0.:
+		for x in [72., 247.]:
+			if Geometry2D.is_point_in_polygon(q, pts(_cooler(x))):
+				return true
+		return false
+	if Rect2(-8., 18., 19., 56.).has_point(q) or Rect2(9., 73., 412., 13.).has_point(q):
+		return true
+	if serial == 0 and q.x >= 377.:
+		return Geometry2D.is_point_in_polygon(q, pts(FRONT))
+	return q.x >= 0. and q.x < 446. and q.y < 78. and q.y >= maxf(0., 5. - q.x * .625)
+
+
+func _cooler(x: float) -> Array:
+	return [x, -1, x + 7, -6, x + 82, -6, x + 89, 0, x + 89, 3, x, 3]
+
+
+func _rect(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array(
+		[r.position, V(r.end.x, r.position.y), r.end, V(r.position.x, r.end.y)]
+	)
+
+
+func _cab_glass(q: Vector2) -> PackedVector2Array:
+	if BOARD.has_point(q) and route_lit:
+		return _rect(BOARD)
+	for j in HEADS.size():
+		var center: Vector2 = HEADS[j]
+		if (dark & (1 << j)) == 0 and center.distance_to(q) <= 4.2:
+			var lens := PackedVector2Array()
+			for k in 16:
+				lens.append(center + Vector2.from_angle(TAU * k / 16.) * 4.2)
+			if Geometry2D.is_point_in_polygon(q, lens):
+				return lens
+	var slot := Rect2(379., 16., 10., 30.)
+	if slot.has_point(q):
+		return _rect(slot)
+	for blade in WIPERS:
+		var ends := pts(blade)
+		if q.distance_to(Geometry2D.get_closest_point_to_segment(q, ends[0], ends[1])) <= .5:
+			return PackedVector2Array()
+	for screen in SCREENS:
+		var shape := pts(screen)
+		if Geometry2D.is_point_in_polygon(q, shape):
+			return shape
+	return PackedVector2Array()
+
+
+# Each light strip sits behind a separate pair of panes. Stop cracks
+# at the center mullion, the bevels and the steel around the door.
+func _pane_at(q: Vector2) -> PackedVector2Array:
+	if q.y < 10. or q.y > 58.:
+		return PackedVector2Array()
+	if serial == 0 and q.x >= 377.:
+		return _cab_glass(q)
+	for door in DOORS:
+		for j in 2:
+			var opening := Rect2(door + 3. + j * 15., 19., 10., 27.)
+			if opening.has_point(q):
+				return _rect(opening)
+	var x := _window_at(q.x)
+	if x >= 0:
+		var shape := PackedVector2Array()
+		if q.x < x + 16.:
+			shape = pts([x, 20, x + 3, 17, x + 16, 17, x + 16, 49, x, 49])
+		elif q.x >= x + 17.56:
+			shape = pts([x + 17.56, 17, x + 33, 17, x + 36, 20, x + 36, 49, x + 17.56, 49])
+		if not shape.is_empty() and Geometry2D.is_point_in_polygon(q, shape):
+			return shape
+	return PackedVector2Array()
+
+
+func _window_at(u: float) -> int:
+	for x in WINDOWS:
+		if u >= x and u < x + 36:
+			return x
+	if serial > 0 and u >= 381. and u < 417.:
+		return 381
+	return -1
+
+
+# The same splinter mesh as the Marlowe, in carriage space. Shorten
+# each ray at the first edge of its convex pane once, when hit.
+func _fracture(q: Vector2, pane: PackedVector2Array) -> RefCounted:
+	var crack := FRACTURE.new(q, serial)
+	for i in crack._vertices.size():
+		var ray: Vector2 = (crack._vertices[i] - q) * .73 / FRACTURE.ASPECT
+		var length := 1.
+		for j in pane.size():
+			var edge := pane[j] - pane[j - 1]
+			var rate := edge.cross(ray)
+			if rate < 0.:
+				var distance := maxf(0., edge.cross(q - pane[j - 1]))
+				length = minf(length, distance / -rate)
+		crack._vertices[i] = q + ray * length
+	return crack
+
+
 func strike(at: Vector2) -> String:
 	if not visible:
 		return ""
 	var q := transform.affine_inverse() * at
 	q.x += 223.
-	if not Rect2(0, 0, 446, 81).has_point(q):
+	if not _covers(q):
 		return ""
-	var glass := q.y > 17 and q.y < 51
-	# The paired light strips sit just above each bank of seats. A lower
-	# strike breaks only the glass, leaving the passenger lights on.
-	if q.y >= 16. and q.y <= 24.:
-		for x in WINDOWS:
-			if q.x >= x and q.x < x + 36:
-				extinguished[x] = true
-		if serial > 0 and q.x >= 381. and q.x < 417.:
-			extinguished[381] = true
-	if serial == 0 and q.x > 391:
-		if q.x > 423 and q.y < 15:
-			return ""
-		if Rect2(396., 9., 34., 10.).has_point(q):
+	var pane := _pane_at(q)
+	if not pane.is_empty():
+		_cracks[holes.size()] = _fracture(q, pane)
+		var x := _window_at(q.x)
+		if x >= 0 and q.y >= 17. and q.y <= 24.:
+			extinguished[x] = true
+		if serial == 0 and BOARD.has_point(q):
 			route_lit = false
-			glass = true
-		for j in 2:
-			if q.distance_to(V(407 + 22 * j, 53)) < 6.:
-				dark |= (1 << j)
-				glass = true
+		for j in HEADS.size():
+			if serial == 0 and q.distance_to(HEADS[j]) <= 4.2:
+				dark |= 1 << j
 	holes.append(q)
 	queue_redraw()
-	return "glass" if glass else "metal"
+	return "metal" if pane.is_empty() else "glass"
+
+
+func _damage() -> void:
+	for i in holes.size():
+		var q := holes[i]
+		if _cracks.has(i):
+			_flush()
+			var x := _window_at(q.x)
+			var warm := q.x < 377. or x == 381
+			_cracks[i].paint(get_canvas_item(), float(warm and not extinguished.has(x)), .19)
+			continue
+		var u := q.x
+		var v := q.y
+		dot("141631ce", u, v, 2.76)
+		p("a0b5df", [u - 3., v, u - 1., v - 2.6, u + 1., v - 2., u, v - 1.5])
+		p("f4d195", [u, v + 2.4, u + 1.52, v + 1.3, u + 3., v - .7, u + 1.9, v + 2.1])
+		dot("070923", u, v, 1.51)
+	# Keep the blades in front of the fractured windscreen.
+	if serial == 0:
+		for i in WIPERS.size():
+			l("151931" if i % 2 == 0 else "0d182e", WIPERS[i], 1. if i % 2 == 0 else .82)
 
 
 func _paint_plane() -> void:
@@ -70,7 +197,7 @@ func _paint_plane() -> void:
 		box("344974", -8 + i * 3, 19, 1.3, 47)
 	box(INK, 9, 73, 412, 13)
 	for x in [72, 247]:
-		g("455782", "182046", [x, -1, x + 7, -6, x + 82, -6, x + 89, 0, x + 89, 3, x, 3])
+		g("455782", "182046", _cooler(x))
 		for j in 16:
 			box("131c41", x + 13 + 4 * j, -4, 2., 4.)
 		box("7389c3", x + 6, -6, 73, .86)
@@ -107,7 +234,7 @@ func _paint_plane() -> void:
 		box("637096", x + 34, 52., .69, 24.)
 	for x in WINDOWS:
 		_pane(x)
-	for j in [4, 117, 231, 345]:
+	for j in DOORS:
 		_door(j)
 	if serial == 0:
 		_cab()
@@ -116,15 +243,7 @@ func _paint_plane() -> void:
 		box("7283b3", 427, 9, 3, 52)
 		box("22335a", 430, 12, 12, 46)
 		box("122041", 433, 17, 5, 31)
-	for v in holes:
-		if v.y > 17. and v.y < 51.:
-			for i in 6:
-				var d := Vector2.from_angle(i * 1.047 + v.x)
-				var u := v + d * 4. + d.orthogonal()
-				var w := v + d * (8. + 3. * sin(i * 5. + v.y))
-				l("fff2c592", [v.x, v.y, u.x, u.y, w.x, w.y], .52)
-		star("d9d8bb", v.x, v.y, 3.6)
-		dot("101327", v.x, v.y, 2.27)
+	_damage()
 
 
 func _pane(x: int) -> void:
@@ -204,7 +323,7 @@ func _door(x: int) -> void:
 
 
 func _cab() -> void:
-	g("7885a2", "2c3050", [377, 0, 414, 0, 431, 5, 438, 15, 444, 42, 446, 71, 438, 80, 377, 80])
+	g("7885a2", "2c3050", FRONT)
 	# Recess the side door behind a rolled lip. Carry the shoulder
 	# highlight continuously around the curve of the stainless nose.
 	g("6e7695", "17213f", [377, 0, 414, 0, 431, 5, 438, 15, 426, 12, 377, 12])
@@ -224,8 +343,8 @@ func _cab() -> void:
 	box("472739", 380, 70, 7, 2.)
 	box("f4933d", 381, 70.2, 5, .56)
 	p("131737", [393, 9, 428, 10, 435, 16, 442, 43, 441, 59, 393, 59])
-	g("152046", "4f668c", [397, 19, 416, 19, 420, 46, 396, 46])
-	g("24315b", "496590", [419, 19, 431, 19, 438, 46, 423, 46])
+	g("152046", "4f668c", SCREENS[0])
+	g("24315b", "496590", SCREENS[1])
 	p("f0cb923e", [397, 36, 404, 19, 409, 19, 399, 46, 397, 46])
 	p("a0dcff4f", [428, 19, 431, 19, 432, 23, 425, 46, 423, 46, 422, 41])
 	for k in 3:
@@ -234,11 +353,7 @@ func _cab() -> void:
 	l("0a132e", [397, 19, 431, 19, 437, 44], .86)
 	l("9ac5ee", [397, 19, 397, 42], .72)
 	l("869cc7", [419, 19, 423, 42], .62)
-	# Brushed steel nose, antenna, two wipers and the amber route board.
-	l("151931", [413, 44, 404, 31], 1.)
-	l("0d182e", [412, 41, 407, 28], .82)
-	l("172244", [428, 44, 430, 32], 1.)
-	l("111d3c", [429, 40, 430, 28], .8)
+	# Brushed steel nose and amber route board.
 	l("8f9cad", [397, 47, 436, 47], .71)
 	l("515577", [393, 59, 440, 59], .93)
 	box("080e24", 396, 10, 33., 7.7)
@@ -262,7 +377,7 @@ func _cab() -> void:
 	box("0e142a", 414, 74., 8, 3.5)
 	box("5d687e", 415, 74., 6, .88)
 	for j in 2:
-		var x := 407 + j * 22
+		var x: float = HEADS[j].x
 		dot(INK, x, 53, 5.4)
 		dot("734c49", x, 53, 4.2)
 		if dark & (1 << j):
@@ -272,7 +387,10 @@ func _cab() -> void:
 		dot("ffefb0", x, 53, 3.7)
 		dot("fffbe4", x, 53, 2.4)
 		l("ffefa675", [x - 14, 53, x + 33, 53], .81)
-	if dark != 3:
-		g("ffce7850", "ffdf9400", [440, 48, 563, 37, 563, 82, 440, 58], 0)
-		g("ffe69741", "ffbf5800", [438, 51, 525, 53, 525, 62, 438, 55], 0)
-		glow(V(464, 60), 63., "ffc36c46", .25)
+	var power := headlight_power()
+	if power > 0.:
+		var beam := Color("ffce78", .31 * power)
+		var core := Color("ffe697", .25 * power)
+		g(beam, "ffdf9400", [440, 48, 563, 37, 563, 82, 440, 58], 0)
+		g(core, "ffbf5800", [438, 51, 525, 53, 525, 62, 438, 55], 0)
+		glow(V(464, 60), 63., Color("ffc36c", .27 * power), .25)

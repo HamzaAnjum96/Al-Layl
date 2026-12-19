@@ -13,7 +13,16 @@ var _engine := false
 @onready var fx = $Effects
 
 
+const Wireless := preload("res://src/props/wireless.gd")
+var receiver := Wireless.new()
+var lens := preload("res://src/runtime/shore_focus.gd").new()
+
+
 func _ready() -> void:
+	add_child(lens)
+	receiver.fit(Vector2(908, 568), Wireless.Finish.INLAY, 43.)
+	add_child(receiver)
+	move_child(receiver, $Rigging.get_index())
 	yard = Vector2(1152., 408.)
 	var lights := Lighting.new()
 	lights.name = "Bounce"

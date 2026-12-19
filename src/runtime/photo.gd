@@ -26,9 +26,7 @@ func _init(host) -> void:
 	game.front.hide()
 	if game.contract.motif == "tokyo":
 		game.stage._badges.hide()
-	var clean := {"scope": 0., "flash": 0., "strike": Vector4.ZERO}
-	if game.contract.motif == "tokyo":
-		clean["focus_pull"] = Vector2.ZERO
+	var clean := {"scope": 0., "flash": 0., "strike": Vector4.ZERO, "focus_pull": Vector2.ZERO}
 	for key in clean:
 		_lens[key] = game.film.get_shader_parameter(key)
 		game.film.set_shader_parameter(key, clean[key])

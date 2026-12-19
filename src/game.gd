@@ -18,6 +18,7 @@ const RESULTS_AT := 1.12
 const MATERIALS := {
 	"cabinet": "metal",
 	"needle": "metal",
+	"radio": "metal",
 	"tank": "water",
 	"gate": "metal",
 	"tyre": "metal",
@@ -45,6 +46,7 @@ const MATERIALS := {
 const FEEDBACK := {
 	"cabinet": "Circuit cut",
 	"needle": "Needle lifted",
+	"radio": "Radio silent",
 	"tank": "Tank breached",
 	"gate": "Crossing jammed",
 	"tyre": "Tyre hit",
@@ -79,6 +81,8 @@ var photo: Photo
 var profile := preload("res://src/runtime/record.gd").new()
 var impact := preload("res://src/runtime/impact.gd").new()
 var _landing := Vector2.INF
+var _depth_plate
+var _wireless
 var _impact_flash := false
 var persistent := true
 var lead := 0.
@@ -240,6 +244,10 @@ func load_contract(definition: Contract, briefing := true) -> void:
 	film.set_shader_parameter("view_size", view_size)
 	stage = contract.stage.instantiate()
 	$World.add_child(stage)
+	_depth_plate = stage.get("lens")
+	_wireless = stage.get("receiver")
+	film.set_shader_parameter("depth_field", null)
+	film.set_shader_parameter("focus_pull", Vector2.ZERO)
 	_can_inspect = stage.has_method("sight")
 	_danger = stage.has_method("exposure_fraction")
 	stage.fact.connect(_on_fact)
@@ -415,8 +423,10 @@ func fire(at: Vector2) -> String:
 	var surface: String = stage.impact_material(at, kind, MATERIALS.get(kind, kind))
 	if kind == "cabinet":
 		_cue("breaker", at)
-	elif kind == "needle":
+	elif kind in ["needle", "radio"]:
 		_cue("needle", at)
+		if kind == "radio":
+			_cue("glass" if contract.motif == "city" else "metal", at)
 	elif kind == "tyre" or (kind == "wheel" and contract.motif == "city"):
 		_cue("puncture", at)
 	else:
@@ -587,12 +597,16 @@ func refresh(frame := 0.) -> void:
 	stage.present(drift)
 	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
 	sound.focus(zoom)
-	if contract.motif == "tokyo":
+	if _depth_plate:
 		var visible_area: Rect2 = $World.transform.affine_inverse() * Rect2(Vector2.ZERO, view_size)
-		stage.lens.adjust(film, aim, zoom, frame, visible_area)
+		_depth_plate.adjust(film, aim, zoom, frame, visible_area)
+	if contract.motif == "tokyo":
 		sound.neon(stage.district.blade)
 		var source := screen(stage.kitchen.turntable.SOURCE)
 		sound.radio(stage.kitchen.turntable.alive, clampf(source.x / view_mid.x - 1., -1., 1.))
+	elif _wireless:
+		var centre: Vector2 = _wireless.to_global(_wireless.CENTRE)
+		sound.radio(_wireless.alive, centre.x / view_mid.x - 1.)
 	front.cycle(cycle_age, contract.recovery, zoom, field)
 	front.update_scene(time, drift, shake, zoom)
 	front.raise = smoothstep(0., 1., lead) * (1. - smoothstep(.44, 1.24, finish))

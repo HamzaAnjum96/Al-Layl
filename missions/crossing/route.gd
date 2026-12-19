@@ -31,7 +31,17 @@ var _shelter := 0.
 var _pick_up := false
 
 
+const Wireless := preload("res://src/props/wireless.gd")
+var receiver := Wireless.new()
+var lens := preload("res://src/runtime/shore_focus.gd").new()
+
+
 func _ready() -> void:
+	lens.rooftop = true
+	add_child(lens)
+	receiver.fit(Vector2(74, 649), Wireless.Finish.BLUE, 56.)
+	add_child(receiver)
+	move_child(receiver, $West.get_index())
 	yard = Vector2(245., 434.)
 	fx.light_map = light_map
 	_receivers.append(runner.rig.material)

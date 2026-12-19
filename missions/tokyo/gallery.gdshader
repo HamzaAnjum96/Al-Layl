@@ -5,6 +5,7 @@ render_mode unshaded;
 // remain in the elevation so reflections cannot follow the scope.
 uniform vec4 next_door = vec4(1.);
 uniform float train=-1000.;
+uniform float headlights=1.;
 uniform vec4 bulbs = vec4(1.);
 uniform vec2 fixtures[4];
 uniform vec2 bar;
@@ -39,7 +40,7 @@ void fragment() {
 	float moon = 1.-smoothstep(131.,522.,p.y);
 	float alley = 1.-smoothstep(478.,596.,p.x);
 	ink += vec3(.12,.29,.66)*alley*(.18+.56*edge);
-	float headlight=pool((p-vec2(train+42.,456.))/vec2(123.,58.));
+	float headlight=headlights*pool((p-vec2(train+42.,456.))/vec2(123.,58.));
 	ink += vec3(.49,.74,.91)*headlight*(.18+.53*edge)*(1.-smoothstep(480.,681.,p.x));
 	ink += vec3(.31,.47,.76)*moon*(.033+.31*edge*shine);
 	// Lightbox, wall sconces and paper screens. The shaft from each lamp

@@ -57,7 +57,8 @@ func present(t: float, _drift: Vector2, reduced: bool) -> void:
 	_light.set_shader_parameter("seconds", 0. if reduced else t)
 
 
-func neighbours(levels: Vector3, ramen: float, train := -1000.) -> void:
+func neighbours(levels: Vector3, ramen: float, train := -1000., power := 1.) -> void:
+	_light.set_shader_parameter("headlights", power)
 	_light.set_shader_parameter("train", train)
 	_light.set_shader_parameter("next_door", Vector4(levels.x, levels.y, levels.z, ramen))
 

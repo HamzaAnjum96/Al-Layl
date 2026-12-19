@@ -195,6 +195,59 @@ func check_lens() -> void:
 	check(game.screen(mark).distance_to(game.MID) < .01, "Scoped pan settles on the hit point")
 
 
+func check_depth_and_sound() -> void:
+	# Use the signed game's normal refresh path. The stage, camera and
+	# cast should not advance while we rack focus on a frozen exposure.
+	var far := [Vector2(420, 177), Vector2(800, 96), Vector2(251, 302)]
+	var middle := [Vector2(1253, 433), Vector2(510, 256), Vector2(850, 255)]
+	var near := [Vector2(127, 329), Vector2(826, 624), Vector2.ZERO]
+	for i in 3:
+		game.selection = i
+		game.load_contract(game.catalog[i], false)
+		var s = game.stage
+		var receiver = s.receiver
+		var label: String = game.contract.id
+		if i == 2:
+			near[i] = s.bridge.lamp_at()
+		check(game.film.get_shader_parameter("focus_pull") == Vector2.ZERO, label + " sharp at 1×")
+		check(receiver.alive and game.sound._record_alive, label + " music starts")
+		game.power = 4
+		game.zoom = 4.
+		game.lead = 1.
+		var held: float = s.clock
+		var previous := -1.
+		for p in [far[i], middle[i], near[i]]:
+			game.aim = p
+			for frame in 15:
+				game.refresh(1. / 60.)
+			var pull: Vector2 = game.film.get_shader_parameter("focus_pull")
+			check(pull.y == 1. and pull.x > previous, label + " focus order " + str(pull))
+			check(is_equal_approx(pull.x, s.lens.subject), label + " settles within 250 ms")
+			previous = pull.x
+			if i == 2:
+				await snap("nyc-focus-" + ("near" if p == near[i] else "middle" if p == middle[i] else "far"))
+		check(s.clock == held, label + " focus is optical only")
+		var frozen: Vector2 = game.film.get_shader_parameter("focus_pull")
+		game.pause(true)
+		game.command("photo")
+		check(game.film.get_shader_parameter("focus_pull") == Vector2.ZERO, label + " clean photo")
+		game.pause(false)
+		check(game.film.get_shader_parameter("focus_pull") == frozen, label + " restore pull")
+		game.aim = game.unproject(receiver.to_global(receiver.CENTRE))
+		for frame in 15:
+			game.refresh(1. / 60.)
+		await snap(label + "-wireless")
+		var target: Vector2 = game.unproject(receiver.to_global(receiver.CENTRE))
+		check(game.fire(target) == "radio", label + " radio can be hit")
+		check(not receiver.alive and not game.sound._record_alive, label + " music cut")
+		check(game.result == "" and not game.session.shots.is_empty(), label + " no free solution")
+		game.sound._process(.22)
+		check(not game.sound._music.playing and game.sound._location.playing, label + " keep ambience")
+		check(s.shoot(target) == "metal", label + " single cut")
+		game.reset()
+		check(receiver.alive and game.sound._music.playing, label + " music on retry")
+
+
 func main() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	game = load("res://main.tscn").instantiate()
@@ -537,6 +590,7 @@ func main() -> void:
 	check(game.record["new_york"].is_empty(), "New York starts with no inherited seals")
 	await snap("first-six")
 	check_lens()
+	await check_depth_and_sound()
 	print("Touch checks: ", checks - failed, " passed, ", failed, " failed")
 	game.sound.mute(true)
 	game.queue_free()

@@ -57,8 +57,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	for j in coaches.size():
 		coaches[j].move(train_x - j * direction * STEP, direction, t, ambient)
 	var beam := train_x + direction * 205.
-	var dark: int = coaches[0].dark
-	var headlights := .5 * (float((dark & 1) == 0) + float((dark & 2) == 0))
+	var headlights: float = coaches[0].headlight_power()
 	_shops.present(t, beam, reduced, headlights)
 	front.gleam(beam, headlights)
 
@@ -89,6 +88,7 @@ func strike(at: Vector2) -> String:
 class Trestle:
 	extends "res://src/batch/plane.gd"
 	const STEEL := "101b3e"
+	const POSTS := [-253, 55, 411]
 	var marks := PackedVector2Array()
 
 	func strike(at: Vector2) -> String:
@@ -98,8 +98,12 @@ class Trestle:
 			or (at.y >= 371. and at.y < 375.)
 			or absf(372. - cross - at.y) < 1.83
 		)
-		var post := at.y > 342. and absf(at.x - 411.) < 5.
-		if not (span or post):
+		var post := false
+		for x in POSTS:
+			if Rect2(x - 4., 350., 8.2, 144.).has_point(at):
+				post = true
+				break
+		if not (span or post or Rect2(409., 342., 4., 12.).has_point(at)):
 			return ""
 		marks.append(at)
 		queue_redraw()
@@ -118,7 +122,7 @@ class Trestle:
 					)
 				)
 			stroke(line, Color("050d28dc"), 2.92 if j == 0 or j == 5 else 1.35)
-		for i in [-253, 55, 411]:
+		for i in POSTS:
 			box(STEEL, i - 4, 350, 8, 144)
 			box("5271aa", i + 3, 351, 1.2, 130)
 			box("233760", i - 9, 362, 19, 5)

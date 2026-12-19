@@ -1,3 +1,7 @@
+#ifndef NIGHT_GLASS
+uniform sampler2D depth_field : hint_default_black, filter_linear, repeat_disable;
+uniform vec2 focus_pull;
+#endif
 uniform vec2 view_size;
 uniform vec2 centre;
 uniform float scope;
@@ -20,6 +24,22 @@ float luminance(vec3 rgb) {
 // texel so that even a 45-degree staircase gets some cross-edge coverage.
 vec3 smooth_edge(vec2 uv, vec2 dx) {
 	vec3 center = read_scene(uv);
+#ifndef NIGHT_GLASS
+	// No screen mip generation on the quay or bridge. In a defocused
+	// region, spend the edge filter's five reads on a soft diagonal disc.
+	if (focus_pull.y > 0.) {
+		float separation = abs(texture(depth_field, uv).r - focus_pull.x);
+		float iris = smoothstep(.10,.46,separation) * focus_pull.y;
+		if (iris > .01) {
+			vec2 offset = max(dx*.8, vec2(.72+iris*1.56)/view_size);
+			vec2 a = offset * vec2(.93,.42);
+			vec2 b = offset * vec2(-.42,.93);
+			vec3 average = (read_scene(uv+a) + read_scene(uv-a)
+				+ read_scene(uv+b) + read_scene(uv-b)) * .25;
+			return mix(center, average, .22 + .56*iris);
+		}
+	}
+#endif
 	vec2 r = dx * .68;
 	vec3 nw = read_scene(uv - r);
 	vec3 ne = read_scene(uv + vec2(r.x,-r.y));

@@ -34,7 +34,17 @@ var reduced := false
 var drift := Vector2.ZERO
 
 
+const Wireless := preload("res://src/props/wireless.gd")
+var receiver := Wireless.new()
+var lens := preload("res://missions/new_york/focus.gd").new()
+
+
 func _ready() -> void:
+	add_child(lens)
+	receiver.fit(neighbour._projected(Vector2(41, 714)), Wireless.Finish.BAKELITE, 43.)
+	# The pharmacy owns the lighting circuit and its own projected motion.
+	receiver.scale.y *= .90
+	neighbour.add_child(receiver)
 	fx.scale = Vector2.ONE * .25
 	fx.ground_y = 775. / fx.scale.x
 	fx.mote_count = 0
@@ -99,6 +109,7 @@ func reserve(remaining: Array[int], previous: int) -> void:
 
 func start() -> void:
 	super()
+	receiver.begin_round()
 	pigeons.reset()
 	gutters.reset()
 	for r in rooms:
@@ -196,6 +207,11 @@ func _trigger(at: Vector2) -> String:
 	if material != "":
 		return material
 	material = neighbour.strike(at)
+	if material == "glass":
+		var local: Vector2 = at - neighbour.position
+		var radio := receiver.resolve_shot(receiver.transform.affine_inverse() * local)
+		if not radio.is_empty():
+			return radio
 	if material != "":
 		return material
 	material = escape.strike(at)
@@ -372,6 +388,8 @@ func present(lens_drift: Vector2) -> void:
 	)
 	escape.present(t, drift, flash, alley.lit, service.powered, express)
 	neighbour.present(t, drift, flash, train)
+	receiver.render_world(t, drift)
+	receiver.modulate = Color.WHITE if neighbour.shop_lit(0) else Color(.58, .59, .83)
 	alley.present(t, drift, flash, train)
 	hotel.material.set_shader_parameter("express", express)
 	# The moving reflection belongs to the street. The drops stay on the

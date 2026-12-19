@@ -41,6 +41,7 @@ func run() -> void:
 	_glass()
 	_circuit()
 	_landing()
+	_train()
 	_lighting()
 	_counter()
 	_steam()
@@ -125,6 +126,70 @@ func _landing() -> void:
 	shoot(stage.pole._at, "metal")
 	game.reset()
 	expect(stage.shower._pools[0].w == 1., "Lantern lights the rain again")
+
+
+# Keep a hit on the same local point in both directions, independently
+# of the courier who can pass in front of the train.
+func _coach_shot(coach, q: Vector2, expected: String) -> void:
+	var at: Vector2 = coach.transform * (q - Vector2(223, 0))
+	var actual: String = coach.strike(at)
+	expect(actual == expected, "Coach %s at %s, got %s" % [expected, q, actual])
+
+
+func _train() -> void:
+	game.reset()
+	var rail = stage.rail
+	for x in [-253., 55., 411.]:
+		expect(rail.strike(Vector2(x, 382)) == "metal", "Trestle post %s" % x)
+	expect(rail.strike(Vector2(84, 382)) == "", "Unobstructed gap between posts")
+	var cab = rail.coaches[0]
+	for face in [-1., 1.]:
+		cab.reset()
+		cab.move(237., face, 1.)
+		_coach_shot(cab, Vector2(54, 30), "glass")
+		if cab._cracks.has(0):
+			var inside := true
+			for pt in cab._cracks[0]._vertices:
+				if pt.x < 38.99 or pt.x > 55.01 or pt.y < 16.99 or pt.y > 49.01:
+					inside = false
+			expect(inside, "Fracture stays inside the left half of the sash")
+		else:
+			expect(false, "Missing window fracture")
+		_coach_shot(cab, Vector2(56, 20), "metal")
+		_coach_shot(cab, Vector2(36, 34), "metal")
+		_coach_shot(cab, Vector2(19, 36), "metal")
+		_coach_shot(cab, Vector2(10, 34), "glass")
+		_coach_shot(cab, Vector2(404, 31), "metal")
+		_coach_shot(cab, Vector2(413, 24), "glass")
+		_coach_shot(cab, Vector2(422, 24), "glass")
+		_coach_shot(cab, Vector2(426, 13), "glass")
+		_coach_shot(cab, Vector2(426, 13), "metal")
+		_coach_shot(cab, Vector2(444, 4), "")
+		expect(not cab.route_lit and cab.extinguished.is_empty(), "Cab panel only")
+		_coach_shot(cab, Vector2(46, 19), "glass")
+		expect(cab.extinguished.size() == 1 and cab.extinguished.has(39), "One strip out")
+	game.reset()
+	stage.offset = 1.6
+	game.refresh()
+	for j in 2:
+		var at: Vector2 = cab.transform * (cab.HEADS[j] - Vector2(223, 0))
+		expect(rail.strike(at) == "glass", "Lens breaks")
+		game.refresh()
+		var amount := .5 if j == 0 else 0.
+		expect(stage._headlamp() == amount, "Light on the courier")
+		expect(stage.district._train.y == amount, "Reflection in inn glass")
+		var stairs: float = stage.gallery._light.get_shader_parameter("headlights")
+		expect(stairs == amount, "Glint on the stairs")
+		expect(rail.strike(at) == "metal", "Spent lens leaves a steel housing")
+	game.pause(true)
+	var held: Transform2D = cab.transform
+	game._process(.12)
+	expect(held == cab.transform and cab.dark == 3, "Damaged cab frozen during pause")
+	game.pause(false)
+	stage.offset += rail.PERIOD
+	game.refresh()
+	expect(cab.holes.is_empty() and cab._cracks.is_empty(), "New service has clean windows")
+	expect(stage._headlamp() == 1. and cab.route_lit, "Both lamps and route board restored")
 
 
 func _lighting() -> void:

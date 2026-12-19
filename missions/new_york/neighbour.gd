@@ -525,6 +525,11 @@ func _shop_window(i: int) -> void:
 	else:
 		# Stoppered bottles alternate between the display and the rear shelf.
 		for j in 3:
+			# Clear the bottom shelf in the first bay for the radio.
+			if i == 0 and j == 2:
+				box("1a0b22", x, 714., w, 4.)
+				box("cf7b49" if lit else "35345c", x, 714., w, .9)
+				continue
 			var row := 654. + j * 30.
 			for m in floori(w / 10.):
 				var a := x + 5. + m * 10.
@@ -563,8 +568,9 @@ func _shop_window(i: int) -> void:
 			box("f5be67" if lit else "515374", x, row, w, .98)
 		for j in 3:
 			var a := x + j * w * .5
-			box("251228", a - 1.5, y + 25, 3, b - y - 25)
-			box("a86d48" if lit else "454460", a - 1.41, y + 25, .9, b - y - 25)
+			var sill := 656. if i == 0 and j == 1 else b
+			box("251228", a - 1.5, y + 25, 3, sill - y - 25)
+			box("a86d48" if lit else "454460", a - 1.41, y + 25, .9, sill - y - 25)
 		g("07081e", "4a2c37", [x - 1, b, x + w + 1, b, x + w + 1, b + 20, x - 1, b + 20])
 		box("92654b" if lit else "37405c", x - 1, b, w + 2, 1.4)
 	g("829bc34a", "8ea2ca00", [x, y + 25, x + w * .45, y + 25, end, b - 29, end, b])

@@ -207,7 +207,7 @@ func _inside(id: int) -> Vector4:
 				light = light.lerp(
 					Color("ffeba4"), on * (1. - smoothstep(14., 164., absf(m.x - nose)))
 				)
-				light.a = smoothstep(-64., 64., nose - m.x) if on > 0. else .2
+				light.a = lerpf(.2, smoothstep(-64., 64., nose - m.x), on)
 			else:
 				light.a = gallery.key_side(feet)
 	var face := case.trip.facing if id == 0 else (-1. if id % 2 == 0 or greeting > 0. else 1.)
@@ -242,7 +242,7 @@ func _train_nose() -> float:
 
 
 func _headlamp() -> float:
-	return float((rail.coaches[0].dark & 3) != 3)
+	return rail.coaches[0].headlight_power()
 
 
 func _outside(at: Vector2) -> Color:
@@ -343,7 +343,7 @@ func present(drift: Vector2) -> void:
 	district.train(_train_nose(), _headlamp())
 	district.present(t, drift, reduced)
 	kitchen.present(t, drift, reduced)
-	gallery.neighbours(district.power, kitchen.ramen, _train_nose() if _headlamp() else -1400.)
+	gallery.neighbours(district.power, kitchen.ramen, _train_nose(), _headlamp())
 	riser.present(t, district.power, reduced)
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)

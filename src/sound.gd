@@ -166,6 +166,7 @@ func _ready() -> void:
 	AudioServer.set_bus_send(index, _weather)
 	AudioServer.add_bus_effect(index, _panner)
 	_music = _bed(OUD)
+	_music.bus = _shop
 	_location = _bed(HARBOR, true)
 	_drums = _bed(PURSUIT)
 	_rain = _bed(RAIN, true)
@@ -237,7 +238,6 @@ func set_rooftop(active: bool, city := false, tokyo := false) -> void:
 	if _music.stream != score:
 		_music.stop()
 		_music.volume_db = -80.
-		_music.bus = _shop if tokyo else _bus
 		_music.stream = score
 		_fade = 0.
 		if _started:
@@ -339,14 +339,14 @@ func _process(delta: float) -> void:
 	ambient -= 6. * _focus
 	if _focus > 0.:
 		_breath.volume_db = linear_to_db(maxf(.0001, _focus * _fade)) + 1.5 - 6. * _duck
+	# Only the source in the scene goes quiet. The weather, pursuit
+	# percussion and timed reactions must survive a broken set.
+	_record_volume = move_toward(_record_volume, float(_record_alive), delta * 6.)
+	_panner.pan = move_toward(_panner.pan, _record_pan * .57, delta * 4.)
+	_music.volume_db += linear_to_db(maxf(.0001, _record_volume)) - 5. * _focus
+	if _record_volume == 0. and _music.playing:
+		_music.stop()
 	if _location.stream == TOKYO:
-		# The stylus lifts under the scratch. The small speaker stays audible
-		# through the opposite ear when the shop slides outside the scope.
-		_record_volume = move_toward(_record_volume, float(_record_alive), delta * 6.)
-		_panner.pan = move_toward(_panner.pan, _record_pan * .57, delta * 4.)
-		_music.volume_db += linear_to_db(maxf(.0001, _record_volume)) - 5. * _focus
-		if _record_volume == 0. and _music.playing:
-			_music.stop()
 		_glow = move_toward(_glow, _neon, delta * 6.)
 		_hum.volume_db = ambient + linear_to_db(maxf(_glow, .0001))
 	_location.volume_db = ambient - (4. if _wet else 1.)
