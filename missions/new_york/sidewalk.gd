@@ -29,6 +29,8 @@ class Person:
 	var stopped := 0.
 	var direction := 1.
 	var drop_pose := Transform2D.IDENTITY
+	# Sleeve and cuff vectors at release, relative to the two shoulders.
+	var grip := PackedVector2Array()
 	var gust := 0.
 	var hem_drag := 0.
 	var rustle := 0.
@@ -93,11 +95,22 @@ class Person:
 		time = t
 		mesh.clear()
 		for piece in Cuts.COUNT:
+			var first := mesh.size()
 			if flexible(piece):
 				for point in art.vertices[piece]:
 					mesh.append(bones[piece] * fold_point(piece, point))
 			else:
 				mesh.append_array(bones[piece] * art.vertices[piece])
+			# Land on the paving before meeting the reflected outline.
+			# Spread soft fabric into folds, leave the loose prop alone.
+			if t > hit_at + .08 and piece != Cuts.OBJECT:
+				var soft := piece == Cuts.HEM or piece == Cuts.SCARF
+				for j in range(first, mesh.size()):
+					var depth := mesh[j].y - ground
+					if soft and depth > -6.:
+						mesh[j].y = ground - 36. / (12. + depth)
+					else:
+						mesh[j].y = minf(mesh[j].y, ground)
 		for layer in [glass, paper]:
 			layer.material.set_shader_parameter("clock", t)
 			layer.material.set_shader_parameter("key", key)
@@ -121,6 +134,10 @@ class Person:
 	func detach(now: float) -> void:
 		if released == NEXT:
 			drop_pose = bones[Cuts.OBJECT]
+			grip.clear()
+			for arm in [Cuts.FAR_ARM, Cuts.ARM]:
+				grip.append(bones[arm].y * 17.)
+				grip.append(bones[arm + 1].y * 15.)
 			released = now
 
 	func drop(now: float) -> void:
@@ -145,7 +162,10 @@ class Person:
 				point.x -= dx
 				point.y -= lift * (51. + 26. * pressure + 13. * ripple)
 				var tilt := -1.96 + .39 * ripple + .14 * sin(elapsed * 8.4)
-				bones[Cuts.OBJECT] = Transform2D(lerpf(initial, tilt, lift), point)
+				# The hook clears her hat before the wind turns the canopy over.
+				point.y -= 18. * sin(PI * smoothstep(0., .68, elapsed))
+				var roll := smoothstep(.24, .89, elapsed)
+				bones[Cuts.OBJECT] = Transform2D(lerpf(initial, tilt, roll), point)
 			Cuts.PORTER:
 				# Pivot over the lower right brass corner.
 				var hinge := Vector2(14, 35)
@@ -158,7 +178,7 @@ class Person:
 				corner.y += smoothstep(0., .36, elapsed)
 				bones[Cuts.OBJECT] = Transform2D(angle, corner - hinge.rotated(angle))
 			Cuts.READER:
-				var u := clampf(elapsed / 1.53, 0., 1.)
+				var u := smoothstep(0., 1.53, elapsed)
 				var reach := 80. + 44. * Breeze.pulse(released, point.x)
 				point += Vector2(-reach * u + 15. * sin(u * TAU * 1.5), -16. * sin(u * PI))
 				point.y = lerpf(point.y, ground - 1.8, u)
@@ -382,21 +402,24 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var step := 0.
 	var x: float = BASE[i].x
 	if i == Cuts.LADY:
-		var cycle := fposmod(minf(t, p.alarm) + 3., 55.)
+		var cycle := fposmod(minf(t, p.alarm) + 3., 66.)
 		var d := 0.
 		if cycle < 9.:
 			d = 21. * cycle - 92. - pow(maxf(0., cycle - 8.), 2) * 10.5
 			pace = 1. - smoothstep(8., 9., cycle)
 		elif cycle < 17.:
 			d = 86.5
-		elif cycle < 46.:
+		elif cycle < 48.:
 			var u := cycle - 17.
 			# Clear both extended edges, including the trailing scarf,
 			# before the loop returns to the river end of the sidewalk.
 			d = 86.5 + 48. * (u - .46 * (1. - exp(-u / .46)))
 			pace = smoothstep(0., .67, u)
 		else:
-			d = -92. + 21. * (cycle - 55.) - 10. * pow(cycle - 55., 2)
+			# Match the eastbound pace on re-entry. Ease to 21 units/s
+			# over the final two seconds before the first frame repeats.
+			var lead := 66. - cycle
+			d = -92. - 48. * lead + 27. * (1. - pow(maxf(0., 1. - lead * .5), 2))
 			pace = 1.
 		x += d
 		# At the pause both feet are already in their resting positions.
@@ -448,7 +471,8 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var offset_y := sin(phi * 2.) * .38 + bounce + run * 3. + fear * 5.
 	var waist := at + V(1.35 * shift + p.direction * (-3. * recoil + 7. * settle), -52. + offset_y)
 	if i == Cuts.PORTER:
-		waist += V(-1.6 * heave + 2.2 * dip, 3.75 * dip - 1.45 * heave)
+		# Squat over the handhold so his weight takes the load.
+		waist += V(3. * idle - 1.6 * heave + 2.2 * dip, 3.5 * idle + 3.75 * dip - .7 * heave)
 	elif i == Cuts.READER:
 		waist += V(2.5 * lower - 1.7 * flick, .57 * sin(phi)) * idle
 	waist.y = lerpf(waist.y, at.y - 12., knees)
@@ -469,7 +493,9 @@ func _pose(p: Person, i: int, now: float) -> void:
 		var foot := at + V(stride.x, -3. + stride.y)
 		foot = foot.lerp(at + V(-p.direction * (29. + side * 7.), -3. - n * 3.), knees)
 		var knee := _bend(hip, foot, hips, 25.1)
-		knee = knee.lerp(at + V(p.direction * (-11. + side * 3.), -5. - n * 4.), settle)
+		knee = knee.lerp(at + V(p.direction * (-11. + side * 3.), -6. - n * 4.), settle)
+		# The forward knee catches the fall before the coat settles.
+		knee.y = minf(knee.y, at.y - 6.)
 		_limb(p, base, hip, knee, 26.)
 		_limb(p, base + 1, knee, foot, 23.)
 		var angle := stride.z + p.direction * fall * .31
@@ -479,7 +505,7 @@ func _pose(p: Person, i: int, now: float) -> void:
 		p.bones[base + 2] = ankle * Transform2D(Vector2.RIGHT * toe, Vector2.DOWN, Vector2.ZERO)
 	var lean := .045 + .028 * sin(phi)
 	if i == Cuts.PORTER:
-		lean = .46 + .042 * sin(phi) + .105 * dip - .21 * heave
+		lean = .53 + .042 * sin(phi) + .092 * dip - .16 * heave
 	elif i == Cuts.READER:
 		lean = -.04 + .022 * sin(phi) + .085 * lower - .09 * flick
 	lean = lerpf(lean, .31 * p.direction, run)
@@ -537,16 +563,19 @@ func _pose(p: Person, i: int, now: float) -> void:
 	else:
 		front = body * V(-2.8 - 2.3 * lower, -13. + sin(phi) * 1.17 + 8.4 * lower - 3.54 * flick)
 		prop_pose = Transform2D(.027 + .049 * sin(phi * 1.4) - .27 * lower + .154 * flick, front)
-		rear = prop_pose * V(-30., -6.)
+		rear = prop_pose * V(-30. + 8. * lower, -6.)
 	if p.released >= NEXT:
 		p.bones[Cuts.OBJECT] = prop_pose
 	else:
 		p.drop(now)
-	var away := smoothstep(0., .28, t - p.released)
+	var away := smoothstep(0., .27, now - p.released)
+	var uncurl := smoothstep(.032, .30, now - p.released)
 	for n in 2:
 		var far := n == 0
 		var start := Cuts.FAR_ARM if far else Cuts.ARM
 		var arm := -6. if i != Cuts.READER else 8.
+		if i == Cuts.PORTER:
+			arm = lerpf(5., arm, away)
 		var shoulder := body * V(-arm if far else arm, -28.)
 		var wrist := rear if far else front
 		var elbow := _bend(shoulder, wrist, -facing, 16.7)
@@ -555,15 +584,33 @@ func _pose(p: Person, i: int, now: float) -> void:
 		var beat := pump if far else -pump
 		var back := .36 - .98 * beat * run
 		var fore := lerpf(.58, 1.58 - back, run)
-		var swing := shoulder + V(-sin(back) * yaw, cos(back)) * 16.7
-		var glove := swing + V(sin(fore) * yaw, cos(fore)) * 15.6
-		glove.x += (-1. if far else 1.) * 11. * (1. - yaw * yaw)
-		elbow = elbow.lerp(swing, away)
-		wrist = wrist.lerp(glove, away)
+		var spread := (1. - yaw * yaw) * (-.70 if far else .70)
+		var swing := shoulder + Vector2.DOWN.rotated(back * yaw) * 16.7
+		var glove := swing + Vector2.DOWN.rotated(-fore * yaw - spread) * 15.6
+		if away >= 1. and uncurl >= 1.:
+			elbow = swing
+			wrist = glove
+		elif p.released < NEXT:
+			# Blending joint positions pinches sleeves shut. Rotate the
+			# two links from the actual grip, with the wrist trailing.
+			elbow = shoulder + p.grip[2 * n].slerp(swing - shoulder, away)
+			wrist = elbow + p.grip[2 * n + 1].slerp(glove - swing, uncurl)
 		wrist = wrist.lerp(at + V((31. + n * 16.) * p.direction, -4. - n * 4.), settle)
 		elbow = elbow.lerp(at + V((20. + n * 8.) * p.direction, -4. - n * 4.), settle)
 		_limb(p, start, shoulder, elbow, 17.)
 		_limb(p, start + 1, elbow, wrist, 15.)
 		if not far:
-			var grip := lerp_angle(prop_pose.get_rotation(), .0, away)
+			var grip := prop_pose.get_rotation()
+			if p.released < NEXT:
+				grip = lerpf(p.drop_pose.get_rotation(), .0, uncurl)
 			p.bones[Cuts.HAND] = Transform2D(grip, wrist)
+			# The last fingertips brush the departing object, then fold
+			# inward as the arm tightens into a sprint.
+			var open := sin(PI * smoothstep(0., .32, now - p.released))
+			var release_angle := -.29 if i == Cuts.LADY else .57
+			if i == Cuts.READER:
+				release_angle = 1.13
+			p.bones[Cuts.FINGERS] = (
+				p.bones[Cuts.HAND] * Transform2D(release_angle, Vector2.ZERO)
+				* Transform2D(Vector2.RIGHT, Vector2.DOWN * open, Vector2.ZERO)
+			)

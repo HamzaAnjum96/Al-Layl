@@ -25,6 +25,7 @@ enum {
 	CUFF,
 	OBJECT,
 	HAND,
+	FINGERS,
 	COUNT
 }
 const NAVY := "07081c"
@@ -98,6 +99,10 @@ func _init(who: int) -> void:
 				prop_limit = index.size()
 			HAND:
 				_glove()
+			FINGERS:
+				# Two tapered gloved fingers sharing the palm pivot.
+				_p(NAVY, [-2., 1., 2., 1., 1.7, 6., .65, 6.6, .14, 3., -.6, 7., -1.6, 6.5])
+				_p("ec9a69", [1.36, 1.6, 2., 1., 1.7, 6., 1.25, 5.7])
 
 
 func _p(hue: String, points: Array, low: String = "") -> void:

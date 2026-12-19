@@ -55,6 +55,7 @@ var _heading := 1.
 var _depart := 0.
 var _guard_exit := SHUT
 var _door := -100.
+var _closing_from := 0.
 var _dark_at := SHUT
 var _shift := 0.
 var _flare := 0.
@@ -197,6 +198,7 @@ func react(now: float, close: bool) -> void:
 		return
 	_take_cover(now)
 	if close and mark and mark.visible and now - _door > 1.52:
+		_closing_from = open
 		_door = now
 		_depart = mark.position.x
 		reveal_at = SHUT
@@ -221,6 +223,8 @@ func advance(now: float) -> void:
 func _enter(t: float) -> void:
 	var elapsed := _now - reveal_at
 	if _now - _door < 1.52:
+		# Let the sash coast shut as he pulls away from the desk.
+		open = _closing_from * (1. - smoothstep(.15, .87, _now - _door))
 		var run := smoothstep(0., 1.5, _now - _door)
 		mark.visible = run < 1.
 		mark.position = Vector2(lerpf(_depart, EXIT, run), FLOOR_LINE)
@@ -239,7 +243,7 @@ func _enter(t: float) -> void:
 		action = "walk"
 	if elapsed >= 1.4:
 		var beat := elapsed - 1.4
-		open = maxf(open, smoothstep(0., .88, beat) * (1. - smoothstep(9.6, 10.35, beat)))
+		open = maxf(open, smoothstep(.12, .88, beat) * (1. - smoothstep(9.6, 10.35, beat)))
 		if beat < .85:
 			action = "open"
 			u = beat / .85
@@ -258,6 +262,7 @@ func _enter(t: float) -> void:
 			_flare = .12 + .04 * sin(t * 2.5)
 	mark.position = Vector2(x, FLOOR_LINE)
 	mark.draft = draft * open
+	mark.sash_height = Glass.LIFT * open + _cast_layer.position.y
 	mark.present(t, action, u, _edge().lerp(Color("ffd373"), _flare), direction)
 
 
@@ -291,6 +296,9 @@ func _tenant(t: float) -> void:
 				x = 65.
 			13:
 				x = 66.
+			19:
+				x = 55.
+				side = 1.
 			9, 16:
 				x = 49. if _set_id == 9 else 53.
 				side = 1.
@@ -330,9 +338,10 @@ func _tenant(t: float) -> void:
 	elif _set_id == 13:
 		# The reader glances over the top of his newspaper.
 		action = "idle"
-	elif _set_id == 19 and role == "guest" and cycle < 9.:
-		action = "phone"
-		phase = (cycle - 3.) / 6.
+	elif _set_id == 19 and role == "guest":
+		# Give the clerk a full line, a carriage return and a glance up.
+		action = "type"
+		phase = cycle - 3.
 	elif _set_id not in [4, 12] and (_set_id % 2 == 0 or _set_id % 5 == 1) and cycle > 9.:
 		open = smoothstep(9., 10.4, cycle) * (1. - smoothstep(14.5, 16., cycle))
 		if cycle < 10.4 or cycle > 14.5:
@@ -353,6 +362,7 @@ func _tenant(t: float) -> void:
 		)
 	guest.position = Vector2(x, FLOOR_LINE)
 	_heading = side
+	guest.sash_height = Glass.LIFT * open + _cast_layer.position.y
 	guest.present(t, action, phase, _edge(), side, seat)
 
 
@@ -386,6 +396,9 @@ func present(
 	var mains := power and now < _dark_at
 	lit = mains and not broken
 	_flare = 0.
+	# The pane is in front of the guest. Position the cast plane before
+	# solving the reaching hands so they stay under the rail at 4×.
+	_cast_layer.position = view * Vector2(3.6, 2.25)
 	if _dead:
 		_dead.present(
 			t,
@@ -399,15 +412,12 @@ func present(
 		_tenant(t)
 		if mark:
 			_enter(t)
-	# Guest, furniture and back wall are at successively greater distances
-	# from the glass. Only the lens moves them relative to the jambs.
-	_cast_layer.position = view * Vector2(3.6, 2.25)
 	var actor = mark if mark and mark.visible else guest
 	var anchor := Vector2(-200., -200.)
 	if actor.visible:
 		anchor = actor.shadow_anchor() + _cast_layer.position
 	interior.depth(view, anchor)
-	interior.handset(guest.on_call() or (mark != null and mark.on_call()), _now - _bell)
+	interior.handset(guest.off_hook() or (mark != null and mark.off_hook()), _now - _bell)
 	# Carry the light from the striking hand to the cigarette. Use the
 	# same local coordinates for the wall bounce and the rain on the sash.
 	if _flare > 0.:

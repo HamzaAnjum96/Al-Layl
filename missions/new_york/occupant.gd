@@ -82,7 +82,15 @@ var _breath := 0.
 var draft := 0.
 var _puff := 0.
 var _drag_cycle := 0.
-var _switch := false
+var sash_height := 0.
+const GRIP := Vector2(2.6, -.4)
+const DOCK := .21
+const RELEASE := .41
+var _fallen_at := -INF
+var _fallen_from := Transform2D.IDENTITY
+var _return_at := -INF
+var _return_lift := 0.
+var _return_grip := Vector2.ZERO
 var _pickup := 0.
 var _drag_at := -INF
 var _last_pose := -INF
@@ -92,8 +100,8 @@ var _last_guard := 0.
 var _last_shoulder := 0.
 var _last_body := Transform2D.IDENTITY
 var _last_angle := 0.
-var _last_left := Vector2.ZERO
-var _last_right := Vector2.ZERO
+var _last_left := Transform2D.IDENTITY
+var _last_right := Transform2D.IDENTITY
 var _fiddle := Transform2D.IDENTITY
 var _fingerboard := Vector2.ZERO
 var _bow := Transform2D.IDENTITY
@@ -1186,6 +1194,17 @@ func present(
 	# A short weight transfer between blocking marks. Use the scene clock
 	# so stopping time also stops the turn. A seek samples the new pose.
 	if action != _action:
+		# If startled mid-call, carry the receiver back from the last
+		# visible grip. Keep the trajectory in room space during an exit.
+		if _pickup > 0. and t >= _time and t - _time < .12:
+			if action == "die":
+				_fallen_from = transform * _reflect * _receiver_pose()
+				_fallen_at = _time
+				_return_at = -INF
+			elif _action == "phone":
+				_return_at = _time
+				_return_lift = _pickup
+				_return_grip = transform * _reflect * _joint[L_HAND].origin
 		# Carry the trunk and wrists through an interruption. Solve the
 		# linked joints afterwards, so sleeves stay on the shoulders.
 		_last_pose = -INF
@@ -1199,8 +1218,8 @@ func present(
 			_last_guard = _guard_weight
 			_last_shoulder = 6.36 - (_last_body.affine_inverse() * _joint[R_SLEEVE].origin).x
 			_last_angle = _joint[HEAD].get_rotation()
-			_last_left = _joint[L_HAND].origin
-			_last_right = _joint[R_HAND].origin
+			_last_left = _joint[L_HAND]
+			_last_right = _joint[R_HAND]
 			_blend_time = .19
 			if action == "shock":
 				_blend_time = .12
@@ -1224,7 +1243,6 @@ func present(
 	# durations differ, so neighbouring residents never perform in unison.
 	var phase := t + _offset
 	_activity = smoothstep(-.14, .87, sin(phase * (.67 + _look * .023)))
-	_switch = action == "idle" and not _study and _look == CLERK
 	# Each action has a held silhouette and a second, quicker beat.
 	# The quick beat travels from the wrist into the neck and shoulders.
 	_accent = sin(phase * 3.95) * .79 + sin(phase * 7.9) * .21
@@ -1235,7 +1253,22 @@ func present(
 	var duck := action == "duck"
 	var down := action == "die"
 	var startle := action == "shock"
-	var phone := action == "phone" or _switch
+	var phone := action == "phone"
+	var desk := V(33., 60.) if _study else V(77., 58.)
+	var returning := t - _return_at
+	var hanging_up := returning >= 0. and returning < RELEASE and not phone
+	_pickup = 0.
+	if phone:
+		_pickup = smoothstep(.08, .23, u) * (1. - smoothstep(.8, .97, u))
+		# When a guest resurfaces mid-call, reach the cradle again first.
+		_pickup *= smoothstep(_blend_time, _blend_time + .45, settling) if _last_guard > 0. else 1.
+	elif hanging_up:
+		_pickup = _return_lift * (1. - smoothstep(0., DOCK, returning))
+	# Alternate uneven pairs of keystrokes, sweep the carriage across
+	# and steal a look at the page in the pause between lines.
+	var line := fposmod(progress, 4.7) if action == "type" else 0.
+	var typing := smoothstep(0., .41, line) * (1. - smoothstep(2.83, 3.14, line))
+	var slide := smoothstep(3.14, 3.48, line) * (1. - smoothstep(3.76, 4.4, line))
 	var fall := smoothstep(.12, .92, u) if down else 0.
 	# The room already eases height, including reversing mid-recovery.
 	var crouch := u if duck else 0.
@@ -1296,9 +1329,14 @@ func present(
 		elif _look == DIVA:
 			nod = .13 * _accent
 			lean = -.11 + .058 * _activity
+	elif action == "type":
+		lean = .19 + .08 * typing + .13 * slide
+		nod += .13 + .085 * typing - .29 * slide
+		rise -= .85 * slide
 	elif phone:
 		nod = -.04 + .18 * sin(t * 3.83)
-	if (_look == SMOKER or _look == GUARD) and (action == "open" or phone):
+		lean += (-.21 if _study else .2) * (1. - _pickup)
+	if (_look == SMOKER or _look == GUARD) and action == "open":
 		lean = .032 + .017 * sin(phase * .97)
 	if down:
 		# Collapse from the struck pose, even if already under the sill.
@@ -1365,8 +1403,8 @@ func present(
 		# One hand cups the nape first. The other sweeps outward on
 		# its way to the brow. Both ride the head below the sill.
 		var shield := smoothstep(.0, .82, u) if startle else 1.
-		var release_l := _last_left if is_finite(_last_pose) else shoulder_l + V(-5., 9.)
-		var release_r := _last_right if is_finite(_last_pose) else shoulder_r + V(8., 6.)
+		var release_l := _last_left.origin if is_finite(_last_pose) else shoulder_l + V(-5., 9.)
+		var release_r := _last_right.origin if is_finite(_last_pose) else shoulder_r + V(8., 6.)
 		wrist_l = release_l.lerp(head * V(-5.1, -2.), shield)
 		wrist_r = release_r.lerp(head * V(6., -4.), guard)
 		wrist_l.x -= 4. * sin(PI * shield)
@@ -1394,22 +1432,25 @@ func present(
 		wrist_l = (body * V(-2., -10.)).lerp(
 			mouth + V(1.1, 4.2) + V(1., .18) * _accent, u * smoothstep(-.62, .32, sin(phase * 1.42))
 		)
+	elif action == "type":
+		var keys := (transform * _reflect).affine_inverse()
+		var tap := line * 17.7 + .63 * sin(line * 6.)
+		var key_r := keys * V(88. + 3.2 * sin(8.24 * line) * typing, 63. + 2.1 * typing * sin(tap))
+		var key_l := keys * V(77. + 2.1 * cos(6.15 * line) * typing, 64. - 1.8 * typing * sin(tap + .34))
+		wrist_r = key_r.lerp(keys * V(91. - 12. * smoothstep(3.46, 3.84, line), 56.), slide)
+		wrist_l = key_l - V(1.5, .7) * slide
 	elif action == "open":
-		var push := smoothstep(.01, .72, u)
-		var release := smoothstep(.72, 1., u)
-		wrist_r = body * V(14., lerpf(-10., -38., push))
-		wrist_l = body * V(8., lerpf(-9., -31., push))
-		wrist_r = wrist_r.lerp(body * V(15., -16.), release)
-		wrist_l = wrist_l.lerp(body * V(-7., -2.), release)
+		# Follow the bottom rail until the counterweight takes over.
+		# The rail is in opening coordinates, independent of facing.
+		var frame := (transform * _reflect).affine_inverse()
+		var reach := 1. - smoothstep(39., 71., sash_height)
+		var rail := 88. - minf(sash_height, 49.)
+		wrist_r = (body * V(15., -16.)).lerp(frame * V(54. + mirror * 13., rail), reach)
+		wrist_l = (body * V(-7., -2.)).lerp(frame * V(54. - mirror * 9., rail), reach)
 	elif phone:
-		# Reach the cradle before lifting the receiver clear of the desk.
-		_pickup = 1. if _switch else smoothstep(.055, .19, u) * (1. - smoothstep(.86, 1., u))
-		var cradle := (
-			transform.affine_inverse() * V(76., 58.) if _look == SMOKER else body * V(-9.1, -.83)
-		)
-		if _study:
-			cradle = transform.affine_inverse() * V(37., 61.)
-		wrist_l = cradle.lerp(head * V(-4., -2.), _pickup)
+		var cradle := (transform * _reflect).affine_inverse() * desk - GRIP
+		wrist_l = cradle.lerp(head * V(-2.99, -2.48), _pickup)
+		wrist_l.y -= 4.2 * sin(PI * _pickup)
 		wrist_r = body * V(13. + 5. * beat, -8. - _pickup * (3. + 10. * beat))
 	elif action == "match":
 		var lift := smoothstep(.25, .49, u) * (1. - smoothstep(.72, 1., u))
@@ -1477,13 +1518,19 @@ func present(
 			SMOKER:
 				wrist_r = body * V(13., -5.6 - beat * 7.)
 	if turn < 1. and not _instrument and not startle:
-		wrist_l = _last_left.lerp(wrist_l, turn)
+		wrist_l = _last_left.origin.lerp(wrist_l, turn)
 		var previous := wrist_r
-		wrist_r = _last_right.lerp(wrist_r, turn)
+		wrist_r = _last_right.origin.lerp(wrist_r, turn)
 		if action == "match":
 			_spark += wrist_r - previous
 		elif action == "smoke":
 			_tip += wrist_r - previous
+	if hanging_up:
+		var dock := smoothstep(0., DOCK, returning)
+		var frame := transform * _reflect
+		var goal := desk - frame.basis_xform(GRIP)
+		var hand := _return_grip.lerp(goal, dock) - V(0., 3.6 * sin(PI * dock))
+		wrist_l = (frame.affine_inverse() * hand).lerp(wrist_l, smoothstep(DOCK, RELEASE, returning))
 	_guard_weight = lerpf(_last_guard, guard, turn)
 	_arm(R_SLEEVE, shoulder_r, wrist_r, _guard_weight)
 	_arm(L_SLEEVE, shoulder_l, wrist_l, _guard_weight)
@@ -1495,11 +1542,23 @@ func present(
 	elif action == "match":
 		_bone(R_HAND, wrist_r, _spark + V(0., 1.76), 3.29)
 		_bone(L_HAND, wrist_l, wrist_l + V(1.53, -2.86), 3.1)
+	elif action == "type":
+		_bone(R_HAND, wrist_r, wrist_r + V(1., 2.8), 2.74)
+		_bone(L_HAND, wrist_l, wrist_l + V(1.6, 2.6), 2.9)
 	elif _instrument:
 		_bone(R_HAND, wrist_r, _fingerboard, 2.76)
 		_bone(L_HAND, wrist_l, _bow.origin, 2.23)
 	elif action == "reach":
 		_bone(R_HAND, wrist_r, wrist_r + V(1., -2.), 2.4)
+	# The hand turns independently of the cuff when striking a match
+	# or pressing the keys. Uncurl that grip from the last drawn angle
+	# while keeping each wrist attached to the newly solved arm.
+	if settling >= 0. and settling < .12:
+		var uncurl := smoothstep(0., .12, settling)
+		_joint[L_HAND] = _last_left.interpolate_with(_joint[L_HAND], uncurl)
+		_joint[R_HAND] = _last_right.interpolate_with(_joint[R_HAND], uncurl)
+		_joint[L_HAND].origin = wrist_l
+		_joint[R_HAND].origin = wrist_r
 	_accessory(light)
 	queue_redraw()
 
@@ -1563,7 +1622,11 @@ func ignition_point() -> Vector2:
 
 
 func on_call() -> bool:
-	return visible and (_switch or (_action == "phone" and _pickup > 0.))
+	return visible and _pickup > 0.
+
+
+func off_hook() -> bool:
+	return visible and (_pickup > 0. or is_finite(_fallen_at))
 
 
 func hit(local: Vector2) -> bool:
@@ -1590,7 +1653,7 @@ func _draw() -> void:
 	draw_set_transform_matrix(_reflect)
 	if smoking:
 		_cigarette()
-	elif on_call():
+	if off_hook():
 		_telephone()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 
@@ -1862,39 +1925,47 @@ func _plume() -> void:
 			_ribbon(i == 0, _tip + V(x, y), V(width, .13 * width * cos(angle)), Color(lit, alpha))
 
 
+func _receiver_pose() -> Transform2D:
+	# The lacquered handset retains the cradle's width and thickness.
+	var local := (transform * _reflect).affine_inverse()
+	if is_finite(_fallen_at):
+		# A direct hit lets it fall to the limit of its spring cord.
+		var dt := clampf(_time - _fallen_at, 0., .6)
+		var at := _fallen_from.origin
+		at.y = minf(103., at.y + 288. * dt * dt)
+		at.x += (8. if _study else -8.) * dt
+		return local * Transform2D(_fallen_from.get_rotation() + 4.1 * dt, at)
+	var angle := _pickup * (.92 + _joint[HEAD].get_rotation())
+	var grip := _joint[L_HAND].origin + GRIP
+	local.origin = grip
+	return local.rotated_local(angle)
+
+
 func _telephone() -> void:
-	var hand := _joint[L_HAND].origin
-	var angle := lerpf(-.91, _joint[HEAD].get_rotation(), _pickup)
-	var receiver := Transform2D(angle, hand + V(4., 2.).rotated(angle))
-	draw_set_transform_matrix(_reflect * receiver)
-	p(
-		DARK,
-		[-8, -7, -5, -9, -3, -8, -3, -5, -5, -4, -3, .4, -1, .4, 1, 3, -1, 4.5, -5, 3.1, -8, -2]
-	)
-	p("483952", [-7.76, -6.97, -5.13, -8.74, -3.28, -7.8, -5.26, -7.51, -7.21, -5.56])
-	l("997464", [-7.71, -6.7, -5.62, -8.43, -4.01, -8.12], .42)
-	l("756179", [-7, -5.65, -6, -2.8, -3.5, 1], .54)
-	l("cc8954", [-1, .63, .94, 2.92, -.22, 3.83], .44)
+	var handset := _receiver_pose()
+	var plug := (transform * _reflect).affine_inverse() * (V(42., 64.) if _study else V(86., 62.))
+	var hand := handset * V(9., 4.)
+	var slack := 1. if is_finite(_fallen_at) else smoothstep(0., .4, _pickup)
+	var a := hand + V(3., 9. + 21. * _pickup) * slack
+	var b := plug + V(9., 11.) * slack
+	var coil := PackedVector2Array()
+	for i in 145:
+		var u := i / 144.
+		var q := hand.bezier_interpolate(a, b, plug, u)
+		var tangent := hand.bezier_derivative(a, b, plug, u).normalized()
+		var angle_at := 16. * TAU * u
+		coil.append(
+			q + .56 * tangent.orthogonal() * sin(angle_at) + .28 * tangent * cos(angle_at)
+		)
+	draw_polyline(coil, Color(DARK, slack), .38, true)
+	draw_set_transform_matrix(_reflect * handset)
+	p(DARK, [-11, 5, -10, 1, -5, -1, 5, -1, 10, 1, 11, 5, 6, 5, 5, 2, -5, 2, -6, 5])
+	p("51405a", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
+	l("c39661", [-10, 1, -5, -1, 4, -1], .48)
+	for end in [-1., 1.]:
+		draw_line(V(end * 6., 4.6), V(end * 11., 4.6), Color("b76e3b"), .5)
+	if not is_finite(_fallen_at):
+		# Bent fingers overlap the lacquered stem.
+		p("15152d", [-4, .6, -2, -1.8, 1, -1.6, 1.2, 2., -3., 3.])
+		l("997464", [-2.4, -.9, -2, -1.8, .78, -1.6], .42)
 	draw_set_transform_matrix(_reflect)
-	hand = receiver * V(-5., -1.)
-	if _look == SMOKER or _study:
-		# The plug stays on the desk when the receiver is lifted. Wrap
-		# the coil around its tangent so each turn reads at 4×.
-		var plug := transform.affine_inverse() * (V(28., 69.) if _study else V(85., 66.))
-		var a := hand + V(-4., 11. + 23. * _pickup)
-		var b := plug + V(-8., 11.)
-		var coil := PackedVector2Array()
-		for i in 145:
-			var u := i / 144.
-			var q := hand.bezier_interpolate(a, b, plug, u)
-			var tangent := hand.bezier_derivative(a, b, plug, u).normalized()
-			var angle_at := 16. * TAU * u
-			coil.append(
-				q + .56 * tangent.orthogonal() * sin(angle_at) + .28 * tangent * cos(angle_at)
-			)
-		draw_polyline(coil, DARK, .29, true)
-		return
-	for i in 10:
-		var a := V(sin(float(i) * PI * .5) * 1.8, i * 2.17)
-		var b := V(sin(float(i + 1) * PI * .5) * 1.8, 2.17 + i * 2.17)
-		draw_line(hand + a, hand + b, DARK, .74, true)

@@ -121,10 +121,10 @@ jobs:
             godot --audio-driver Dummy --rendering-method gl_compatibility \
             --resolution 1600x900 --script tests/new_york.gd 2>&1 | tee "$RUNNER_TEMP/new_york.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/new_york.log"; then exit 1; fi
-      - name: Check Tokyo pursuit and street interactions
+      - name: Check hotel gestures, Tokyo pursuit and street interactions
         run: |
           set -euo pipefail
-          for test in tokyo_street tokyo_routes; do
+          for test in room_motion tokyo_street tokyo_routes; do
             timeout 120s godot --headless --script "tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
             if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/$test.log"; then exit 1; fi
           done

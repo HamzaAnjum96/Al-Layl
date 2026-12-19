@@ -1195,6 +1195,7 @@ func main() -> void:
 	game.reset()
 	await check_street(s)
 	check_pedestrians(s)
+	check_sidewalk_motion(s)
 	await _check_lobby(s)
 	_check_blinds(s)
 	await check_corner(s)
@@ -1331,3 +1332,68 @@ func main() -> void:
 		await process_frame
 	await create_timer(.65).timeout
 	quit(int(failed > 0))
+
+
+func check_sidewalk_motion(s) -> void:
+	var walk = s.sidewalk
+	var cuts = walk.Cuts
+	# Catch a lifted suitcase, a lowered paper and an umbrella mid-step.
+	for i in 3:
+		var start: float = [1.58, 1.58, 3.2][i]
+		var p = walk.people[i]
+		for direction in [-1., 1.]:
+			walk.reset()
+			walk.present(start, true, 0.)
+			var before: Vector2 = p.bones[cuts.HAND].origin
+			p.alarm = start
+			p.direction = direction
+			walk.present(start, true, 0.)
+			check(before.distance_to(p.bones[cuts.HAND].origin) < .001, "Grip at release %d" % i)
+			var lengths_ok := true
+			var max_step := 0.
+			for frame in range(1, 22):
+				walk.present(start + frame / 60., true, 0.)
+				for arm in [cuts.FAR_ARM, cuts.ARM]:
+					var sleeve: float = p.bones[arm].y.length() * 17.
+					var cuff: float = p.bones[arm + 1].y.length() * 15.
+					lengths_ok = lengths_ok and sleeve > 15. and cuff > 14. and sleeve + cuff < 35.
+				var hand: Vector2 = p.bones[cuts.HAND].origin
+				max_step = maxf(max_step, before.distance_to(hand))
+				before = hand
+				if frame == 10:
+					var tip: Vector2 = p.bones[cuts.FINGERS] * Vector2(-1., 5.5)
+					check(walk.visible_at(tip) == i, "Opening glove stays exposed %d" % i)
+			check(lengths_ok and max_step < 9., "No shrunken cuffs or wrist pops %d" % i)
+			walk.reset()
+			p.alarm = start
+			p.direction = direction
+			walk.present(start + .35, true, 0.)
+			check(before.distance_to(p.bones[cuts.HAND].origin) < .001, "Skipped release frames %d" % i)
+			walk.present(start + 1.25, true, 0.)
+			walk.strike(walk.chest(i))
+			walk.present(start + 1.73, true, 0.)
+			var deepest := 0.
+			for pt in p.mesh:
+				deepest = maxf(deepest, pt.y - p.ground)
+			check(walk.down(i) and deepest < .2, "Landing meets the reflected outline %d" % i)
+
+	walk.reset()
+	var lady = walk.people[cuts.LADY]
+	walk.present(44.99, true, 0.)
+	var left := INF
+	for pt in lady.mesh:
+		left = minf(left, pt.x)
+	walk.present(45., true, 0.)
+	var right := -INF
+	for pt in lady.mesh:
+		right = maxf(right, pt.x)
+	var half_width: float = game.MAX_WIDTH * .5
+	check(
+		left > game.MID.x + half_width and right + 32. < game.MID.x - half_width,
+		"Whole scarf and wet reflection clear the widest screen before looping"
+	)
+	walk.present(49., true, 0.)
+	var last: Vector2 = lady.anchor
+	walk.present(49.25, true, 0.)
+	check(last.distance_to(lady.anchor) < 13., "Walk back into frame without sprinting")
+	walk.reset()
