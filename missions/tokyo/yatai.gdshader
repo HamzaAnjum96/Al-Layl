@@ -33,10 +33,17 @@ void fragment() {
 	float grain = hash(floor(at*1.65))-.5;
 	float deep = smoothstep(565.,606.,at.y);
 	float light = dot(ink,vec3(.31,.62,.07));
+	// The lip of the roof sees the same strip as the bar below.
+	float path = smoothstep(592.,706.,at.y);
+	vec3 q = (at.x-vec3(1018.,1138.,1258.))/(48.+path*35.);
+	vec3 beam = 1. / (1.+q*q*1.34);
+	beam *= mix(vec3(.24),vec3(1.),beam);
+	float watt = dot(beam,counter)/dot(beam,vec3(1.));
 	if (outside && at.y<584.) {
 		float mirror = .25 + .48*light + .28*hash(floor(at*vec2(.26,.75)));
 		float blue = pool((at-vec2(1455.,568.))/vec2(181.,17.));
-		float gold = pool((at-vec2(1118.,580.))/vec2(178.,12.));
+		float gold = pool((at-vec2(1118.,580.))/vec2(178.,12.))*watt;
+		blue *= .33 + .67*mix(fixtures.z, fixtures.w, smoothstep(1408.,1474.,at.x));
 		// A raised tile catches the moon where a bead breaks against the glaze.
 		vec2 tile = vec2((at.x-913.)/14.2,(at.y-557.)/7.);
 		vec2 cell = floor(tile);
@@ -54,16 +61,12 @@ void fragment() {
 	float interior = smoothstep(924.,960.,at.x) * (1.-smoothstep(1321.,1366.,at.x));
 	// Three hoods cast separate cones. Retain a little bounce from neighbours
 	// in a broken circuit but let the pool directly underneath drop to night.
-	float path = smoothstep(592.,706.,at.y);
-	vec3 q = (at.x-vec3(1018.,1138.,1258.))/(48.+path*35.);
-	vec3 beam = 1. / (1.+q*q*1.34);
-	beam *= mix(vec3(.24),vec3(1.),beam);
-	float watt = dot(beam,counter)/dot(beam,vec3(1.));
 	float spill = min(1.,dot(beam,counter));
-	float switched = interior*(1.-watt)*smoothstep(579.,607.,at.y);
+	float switched = interior*(1.-watt)*smoothstep(575.,589.,at.y);
 	// Lanterns survive a blown strip. Their spill reaches the screen at
 	// the back but falls off rapidly under the dark edge of the counter.
-	vec3 dusk = vec3(.052,.052,.146) + vec3(.53,.232,.051)*lit;
+	float screen = 1.-smoothstep(695.,728.,at.y);
+	vec3 dusk = vec3(.036,.042,.119) + vec3(.53,.232,.051)*lit*(.24+.76*screen);
 	ink = mix(ink, ink*vec3(.105,.158,.53)+dusk, switched);
 	float kanji = pool((at-vec2(876.,646.))/vec2(61.,112.));
 	ink += ramen*kanji*vec3(.295,.02,.108);

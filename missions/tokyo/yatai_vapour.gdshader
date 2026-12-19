@@ -50,10 +50,10 @@ void fragment() {
 	float volume = veil*(.64+.63*mist) + .19*threads*(.45+.47*curl);
 	// The brightest steam crosses the downlights just above the cook.
 	float beam = smoothstep(.07,.34,h)*(1.-smoothstep(.43,.69,h));
-	volume += .26*beam*edge*mist;
+	volume += .26*beam*edge*mist*lamp;
 	float density = available*smoothstep(.0,.056,h)*(1.-smoothstep(.26,1.,h));
-	vec3 silk = mix(vec3(.46,.46,.61),vec3(1.,.86,.72),lamp);
-	vec3 colour = silk+vec3(.16,.145,.14)*(.62*threads+fine*.64+beam*.64);
+	vec3 silk = mix(vec3(.24,.32,.54),vec3(1.,.86,.72),lamp);
+	vec3 colour = silk+lamp*vec3(.16,.145,.14)*(.62*threads+fine*.64+beam*.64);
 	density *= (1.-smoothstep(1.47,1.85,abs(x)/w))*(1.-smoothstep(47.,59.,abs(local.x)));
 	COLOR = vec4(colour,density*volume);
 }

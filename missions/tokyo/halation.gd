@@ -44,15 +44,23 @@ func _draw() -> void:
 		_haze(pos, AMBER, 76., .27 * veil, .54)
 		glow(pos + V(0, 27), 23., "ff8e3920", 2.41)
 	_haze(lamps.signboard.position, AMBER, 109., .17 if lamps.signboard.lit else 0.)
-	var train := float(_street._train_nose())
-	var mask := (1. - smoothstep(423., 518., train)) * float(_street._headlamp())
-	if train > -430. and mask > .0:
-		_haze(V(train, 469), PEARL, 84., .28 * mask, 1.6)
-		var along := float(_street.rail.direction)
+	var rail = _street.rail
+	var along := float(rail.direction)
+	var bulbs: Vector2 = rail.headlights()
+	for i in 2:
+		if bulbs[i] <= .0:
+			continue
+		var x: float = rail.train_x + along * (rail.COACH.HEADS[i].x - 223.)
+		if x < -430.:
+			continue
+		var mask := (1. - smoothstep(413., 519., x)) * bulbs[i]
+		_haze(V(x, 464), PEARL, 67., .19 * mask, 1.6)
+		# Do not paint the far end of the beam across the stair wall.
+		var end := minf(x + along * 127., 532.)
 		g(
-			Color(PEARL, .12 * mask if along > 0. else 0.),
-			Color(PEARL, .12 * mask if along < 0. else 0.),
-			[train, 467, train, 475, train + along * 127., 495, train + along * 127., 442],
+			Color(PEARL, .063 * mask if along > 0. else 0.),
+			Color(PEARL, .063 * mask if along < 0. else 0.),
+			[x, 461, x, 469, end, 492, end, 442],
 			0
 		)
 	# The lights behind glass scatter horizontally along wet frames.

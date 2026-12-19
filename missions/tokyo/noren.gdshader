@@ -69,6 +69,7 @@ void fragment() {
 	gild = max(gild,crest(vec2(p.x-23.,p.y))*float(i==3.));
 	dye = mix(dye,vec3(1.,.775,.392)*(.68+.41*roll),gild);
 	dye *= vec3(.53,.59,.82)+vec3(.40,.34,.18)*light;
+	dye *= mix(vec3(.53,.64,.81),vec3(1.),smoothstep(0.,.76,light+.46*red));
 	dye += red*vec3(.33,.116,.044)*(.4+stripe);
 	dye += light*vec3(.133,.069,.018)*v*v*v;
 	for (int j=0; j<tear_count; j++) {

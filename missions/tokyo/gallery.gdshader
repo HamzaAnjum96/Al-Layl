@@ -46,14 +46,24 @@ void fragment() {
 	// Lightbox, wall sconces and paper screens. The shaft from each lamp
 	// falls below its globe, extending the reach along the wet cladding.
 	float light = 0.;
+	float loss = 0.;
 	for (int i=0;i<4;i++) {
 		vec2 v = p-fixtures[i];
 		float down = clamp(v.y, 0., 72.);
+		// Replace the painted brass gleam by moonlight under a dead
+		// wall lamp. Leave the independent screen lights in the recess.
+		vec2 d = (v - vec2(0.,23.)) / vec2(87.,96.);
+		loss = max(loss,(1.-bulbs[i])*(1.-smoothstep(.09,1.,dot(d,d))));
 		float beam = 1.-smoothstep(5.+.38*down,13.+.52*down,abs(v.x));
 		float bottom = pool((v-vec2(2.,38.))/vec2(39.,44.));
 		light += bulbs[i]*(.86*pool(v/vec2(44.,52.))+
 		    (.18+.49*beam)*bottom);
 	}
+	// Protect the more saturated transmitted amber of the screens.
+	float chroma = COLOR.r-COLOR.b;
+	float bronze = smoothstep(-.065,.13,chroma)*(1.-smoothstep(.45,.56,chroma));
+	float trimmed = smoothstep(608.,630.,p.x) * (1.-smoothstep(813.,859.,p.x));
+	ink = mix(ink,ink.bgr*vec3(.56,.61,.92),bronze*loss*trimmed);
 	light += pool((p-bar)/vec2(63.,79.))*.87;
 	light += pool((p-vec2(590.,294.))/vec2(46.,52.))*.58;
 	light += pool((p-vec2(848.,164.))/vec2(66.,69.))*.74;

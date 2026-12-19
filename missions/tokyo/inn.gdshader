@@ -31,14 +31,11 @@ float halo(vec2 offset,vec2 radius) {
 	return (1.-smoothstep(.9,4.,r))/(1.+r*1.35);
 }
 
-float falloff(vec3 lights, float x, vec2 transitions, float feather) {
-	vec2 f = smoothstep(transitions-feather, transitions+feather,vec2(x));
-	return mix(mix(lights.x,lights.y,f.x),lights.z,f.y);
-}
+#include "res://missions/tokyo/inn_power.gdshaderinc"
 
 vec3 shadow(vec3 ink,float lit) {
 	float tone = dot(ink,vec3(.32,.56,.12));
-	vec3 moon = vec3(.043,.061,.13)+vec3(.11,.18,.27)*tone;
+	vec3 moon = vec3(.043,.061,.13)+vec3(.09,.136,.211)*tone;
 	return mix(moon,ink,lit);
 }
 
@@ -51,7 +48,7 @@ vec3 cedar(vec3 ink) {
 	if (front) return ink + vec3(.19,.067,.008)*practical;
 
 	float paper = smoothstep(.27,.74,ink.r);
-	float lamp = falloff(panels,at.x,vec2(1124,1335),83.);
+	float lamp = bay_light(panels,at.x,0);
 	float shade = smoothstep(75.,123.,at.y)*(1.-smoothstep(163.,194.,at.y));
 	float screen = .90*halo(at-vec2(1064,148),vec2(50,69));
 	screen += halo(at-vec2(1190,143),vec2(61,71));
@@ -77,7 +74,7 @@ vec3 club(vec3 ink) {
 	float lamps = dot(lounge,vec3(left,mid,right));
 	if (front) return ink + lamps*vec3(.17,.058,.028);
 
-	float warm = falloff(lounge,at.x,vec2(1170,1380),54.);
+	float warm = bay_light(lounge,at.x,1);
 	float head = halo(at-vec2(1072,318),vec2(66,55));
 	float stage = halo(at-vec2(1320,315),vec2(103,71));
 	float booth = halo(at-vec2(1400,311),vec2(65,65));
@@ -92,7 +89,7 @@ vec3 club(vec3 ink) {
 		vec2 d = at - vec2(sources[slot],267.);
 		float lit = spots[slot];
 		float face = halo(d,vec2(7.1,2.1));
-		dye = mix(dye,vec3(.084,.038,.097),(1.-lit)*smoothstep(.03,.49,face));
+		dye = mix(dye,vec3(.084,.038,.097),(1.-lit)*smoothstep(.025,.56,halo(d,vec2(12.,7.))));
 		dye += vec3(.87,.24,.116)*lit*(face + .56*halo(d,vec2(15.,9.)));
 	}
 	return shadow(dye,warm);
@@ -165,7 +162,7 @@ vec3 cleaners(vec3 ink) {
 	float bounce = halo(at-vec2(1392,503),vec2(52,39));
 	vec3 office = ink*vec3(1.,.96,.9) + vec3(.25,.147,.023)*spill;
 	office += vec3(.22,.11,.028)*bounce;
-	float power = mix(wash.z,falloff(wash,at.x,vec2(1109,1372),70.),blue);
+	float power = bay_light(wash,at.x,2);
 	return shadow(mix(office,aqua,blue),power);
 }
 
@@ -190,10 +187,10 @@ void fragment() {
 			float drop = smoothstep(1.86,2.,line+ripple);
 			ink += (.28*drop + hash21(floor(at*.75))*.035)*vec3(.56,.76,1.);
 		}
-		float key = falloff(panels,at.x,vec2(1130,1340),80.);
-		if (at.y>217.) key = falloff(lounge,at.x,vec2(1189,1381),56.);
-		if (at.y>396.) key = falloff(wash,at.x,vec2(1110,1363),42.);
-		if (at.x<1514. && at.y>72.) {
+		float key = bay_light(panels,at.x,0);
+		if (at.y>217.) key = bay_light(lounge,at.x,1);
+		if (at.y>396.) key = bay_light(wash,at.x,2);
+		if (at.x<1518. && at.y>72.) {
 			ink *= mix(vec3(.31,.53,.92),vec3(1.),key);
 		}
 		// Wet gallery rails pick up a broken strip of the colour behind them.

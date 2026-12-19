@@ -11,7 +11,12 @@ uniform vec4 side_lights = vec4(1.);
 uniform vec3 head = vec3(1.);
 uniform vec4 fixtures = vec4(1.);
 uniform vec3 signs = vec3(1.);
-uniform float bath = 1.;
+uniform vec2 bath = vec2(1.);
+uniform vec3 suite;
+uniform vec3 club;
+uniform vec3 laundry;
+uniform vec3 spots;
+uniform vec3 targets;
 uniform vec3 counter = vec3(1.);
 uniform vec4 seats = vec4(1.,0.,1.,0.);
 uniform vec4 lantern; // centre, rotation axis
@@ -39,7 +44,9 @@ vec2 wave(vec3 origin, vec2 p, float fold, float glint) {
 	if (age<0. || age>1.05 || abs(p.y-origin.y)>44. || abs(p.x-origin.x)>178.) {
 		return vec2(0.);
 	}
-	vec2 delta = (p-origin.xy)*vec2(1.,4.25);
+	// The same splash is foreshortened at the back of the alley.
+	float scale = mix(.32,1.,smoothstep(705.,769.,origin.y));
+	vec2 delta = (p-origin.xy)*vec2(1.,4.25)/scale;
 	float crest = length(delta) + 3.*fold - age*(238.-84.*age);
 	float arc = strip(crest,3.,2.7) + .52*strip(crest+12.,2.4,2.);
 	float trough = strip(crest+6.,3.8,3.);
@@ -55,19 +62,58 @@ float shaft(float delta, float w) {
 	return a*(.37+.91*a)+.109*pool(delta, 2.3*w);
 }
 
-// Each 452-unit coach has three pairs of windows. The two rear cars
-// carry one more by the aisle. Keep the broken tube with its own window.
-float train_light(float offset) {
+// Read the coach once in rail coordinates, for either direction. Return
+// the power behind the glass, and the shadow of the actual car body.
+// The pitch changes by a unit either side of the middle door.
+vec2 carriage(float source, float blur) {
+	float offset = (source-train.x)*train.y;
 	int car = int(clamp(floor(.5-offset/452.),0.,2.));
 	float local = offset + 452.*float(car) + 223.;
 	float bank = clamp(floor((local-21.)/114.),0.,3.);
-	float pane = local-bank*114.;
+	float pane = local-bank*114.+float(bank==1.);
 	float right = step(76.5,pane);
 	int bit = min(6,int(bank*2.+right));
 	float bulb = float(1-((dark_panes[car] >> bit)&1));
 	float end = car == 0 ? 352. : 422.;
 	float row = smoothstep(22.,38.,local)*(1.-smoothstep(end-12.,end,local));
-	return row*(.037+.277*bulb*strip(pane-57.-39.*right,12.,4.));
+	float window = strip(pane-57.-39.*right,15.,blur);
+	// Track-side edge of the stair tower. Test the light's origin as
+	// well as the receiving patch, before broadening it on wet stone.
+	float clear = 1.-smoothstep(480.,540.,source);
+	return vec2(row*bulb*window,strip(local-223.,216.,10.))*clear;
+}
+
+// The camera sees a sliver of the street behind the bridge. These are
+// cobbles lit by the far windows. Only the much nearer water can return
+// the facing windows and the two cab lamps to the camera.
+float alley_mouth(vec2 p) {
+	float distance = p.y-694.;
+	float l = 319.-distance*2.53;
+	float r = min(449.,395.+distance*2.32);
+	float open = smoothstep(l,l+10.,p.x)*(1.-smoothstep(r-7.,r,p.x));
+	float drain = strip(p.y-714.86,2.03,.48)*strip(p.x-381.5,63.5,.51);
+	return open*smoothstep(694.,698.,p.y)*(1.-drain);
+}
+
+float pier(float x) {
+	return min(min(abs(x+254.),abs(x-91.)),abs(x-512.));
+}
+
+vec3 rail_return(vec2 p,float sample_x,float fold,float ridge) {
+	if (p.x>=540. || p.y<741.) return vec3(0.);
+	// Bound the reflection with the fixed building corner and piers,
+	// not the rippled UV. The silhouette cannot shimmer through a wall.
+	float reach = smoothstep(741.,844.,p.y);
+	float edge = 1.-smoothstep(479.,534.,p.x);
+	float shade = smoothstep(13.,31.,pier(p.x)+.19*(p.y-740.));
+	vec2 car = carriage(sample_x,8.);
+	float core = strip(p.y-1008.+17.*fold,28.,19.);
+	float energy = (.045+.32*reach+.19*core)*car.x;
+	vec2 lenses = train.x+train.y*vec2(184.,206.);
+	float beam = head.x*shaft(sample_x-lenses.x,10.) + head.y*shaft(sample_x-lenses.y,10.);
+	vec3 windows = vec3(1.,.59,.258)*energy;
+	vec3 lamps = vec3(1.,.84,.58)*beam*(.063+.52*reach);
+	return (windows+lamps+vec3(.014,.031,.062)*car.y*ridge)*edge*shade*smoothstep(741.,780.,p.y);
 }
 
 vec3 shop_lights(float x, float depth) {
@@ -75,8 +121,7 @@ vec3 shop_lights(float x, float depth) {
 	vec3 ice = vec3(.127, .70, 1.);
 	vec3 light = vec3(.0);
 	if (x < 620.) {
-		// A cool path back to the vanishing point. The viaduct masks
-		// most of the train. Its three rows of lit windows skim the water.
+		// The bathhouse has a red neon circuit and a separate lit door.
 		light += vec3(.041, .089, .229)*pool(x-358., 157.);
 		light += vec3(.18, .48, .87)*(shaft(x-369., 6.)+.46*shaft(x-334., 5.));
 		vec4 pools = vec4(shaft(x-445.,10.),shaft(x-411.,8.),shaft(x-390.,5.),shaft(x-53.,17.));
@@ -88,17 +133,14 @@ vec3 shop_lights(float x, float depth) {
 			vec3 bulbs = vec3(pool(x-306.,4.),pool(x-337.,3.),pool(x-398.,3.));
 			light += vec3(.54,.37,.24)*dot(bulbs,side_lights.yzw)*(1.-smoothstep(.0,.32,depth));
 		}
-		light += vec3(1.,.31,.12)*bath*(.93-.62*depth)*shaft(x-352.,12.);
+		light += vec3(1.,.16,.076)*bath.x*(.58-.39*depth)*shaft(x-352.,12.);
+		light += vec3(.98,.62,.24)*bath.y*(.33-.19*depth)*shaft(x-356.,15.);
 		// West-facing shop windows behind the suspended street lamp.
 		light += vec3(1.,.47,.128)*(.43*shaft(x-136.,10.)+.55*shaft(x-173.,8.))*(1.-.78*depth);
 		float height = smoothstep(276.,775.,lantern.y);
 		light += amber*signs.x*(.19*pool(x-lantern.x,70.)
 			+ (.59+.29*depth+.65*height)*shaft(x-lantern.x,16.+16.*height));
-		float offset = (x-train.x)*train.y;
-		float glow = train_light(offset);
 		light += beacon*(.14+.29*depth)*shaft(x-411.5,5.);
-		float beams = head.x*shaft(offset-184.,11.)+head.y*shaft(offset-206.,11.);
-		light += vec3(1.,.67,.35)*glow + vec3(.73,.87,1.)*beams*.39;
 	}
 	if (x>480.) {
 		vec4 lamp = vec4(pool(x-651.,16.),pool(x-660.,12.),shaft(x-679.,10.),shaft(x-813.,12.));
@@ -112,7 +154,14 @@ vec3 shop_lights(float x, float depth) {
 		// Street-level reflections occlude these around the counter.
 		float bar_front = strip(x-1148.,173.,26.);
 		float panes = strip(mod(x-960.,92.)-46.,39.,9.);
-		vec3 neon = ice*levels.z*.28 + vec3(1.,.084,.32)*levels.y*.145 + amber*levels.x*.074;
+		// Let the dark bay fall away locally before the room goes dark.
+		float wash = mix(mix(laundry.x,laundry.y,smoothstep(1050.,1176.,x)),laundry.z,smoothstep(1296.,1426.,x));
+		float lounge = mix(mix(club.x,club.y,smoothstep(1100.,1290.,x)),club.z,smoothstep(1352.,1424.,x));
+		float attic = mix(mix(suite.x,suite.y,smoothstep(1110.,1180.,x)),suite.z,smoothstep(1250.,1488.,x));
+		vec3 tint = mix(vec3(attic,lounge,wash),levels,.14);
+		vec3 neon = ice*tint.z*.28 + vec3(1.,.084,.32)*tint.y*.145 + amber*tint.x*.074;
+		vec3 beam = vec3(shaft(x-targets.x,10.),shaft(x-targets.y,12.),shaft(x-targets.z,11.));
+		neon += vec3(.61,.056,.164)*dot(spots,beam)*smoothstep(.18,.84,depth);
 		light += neon*panes*strip(x-1180.,236.,42.)*depth;
 		light += vec3(.04,.122,.3)*pool(x-1444.,58.);
 		float spill = fixtures.z*shaft(x-1410.,19.) + fixtures.w*shaft(x-1475.,19.);
@@ -247,6 +296,7 @@ void fragment() {
 	chop = chop*(.83-.48*ruts) + line*(.12+.96*wet+.32*ruts);
 	float ripple = strip(edge-790.,.57,.52)+.53*strip(edge-807.,.48,.43)*wet;
 	chop += .39*ripple;
+	lamps += rail_return(p,x,fold,ridge);
 	vec3 reflected = lamps*(.061+.063*wet + chop*(.94-.06*depth));
 	vec3 road = floor_ink+reflected*(1.-.49*paint.x);
 	if (y<790.) {
@@ -288,7 +338,56 @@ void fragment() {
 	}
 	road += (.41*lamps+vec3(.29,.369,.591))*(rain.x+1.63*rain.y)*(.37+.63*wet);
 	road += (lamps*.71+vec3(.27,.42,.56))*ring.y;
+	if (p.x<540. && y>=731.) {
+		float back = y-731.;
+		float foot = pier(p.x+fold*min(back*.16,8.));
+		float shape = strip(foot, mix(26.,14.,smoothstep(0.,22.,back)), 1.2+min(back*.061,5.));
+		road *= 1.-shape*(.81-.18*chop)*(1.-smoothstep(4.,64.,back));
+		road += vec3(.12,.16,.32)*strip(foot-16.,2.,1.)*chop*(1.-smoothstep(3.,44.,back));
+	}
+	if (p.x>508. && y>=765.) {
+		// Umbra right against the foundation. Break the reflected toe
+		// at the kerb instead of painting a bright seam along the wall.
+		float toe = smoothstep(513.,548.,p.x)*(1.-smoothstep(765.,780.,y));
+		road *= 1.-.48*toe;
+		if (p.x<866. && y<850.) {
+			// Three pottery bases set back on a plinth. Distortion grows
+			// away from the lip, damping the reflected steps between them.
+			float v = y-765.;
+			float u = mix(p.x,x,smoothstep(.0,41.,v));
+			float dx = min(min(abs(u-537.),abs(u-601.)),abs(u-814.));
+			float pot = strip(dx,9.+.12*v,2.+.055*v);
+			float clay = pot*strip(v+fold*9.-21.,10.,3.);
+			float rim = pot*strip(v+fold*9.-30.,1.7,1.2);
+			float stair = u-612.-1.18*v;
+			float spine = strip(stair,12.,2.+.11*v);
+			float iron = strip(stair+39.,2.,1.+.08*v);
+			float face = 1.-smoothstep(3.,72.,v);
+			float warm = stairs.z*pool(u-679.,55.)+stairs.w*pool(u-813.,44.);
+			road *= 1.-(.54*clay+.77*max(iron,spine))*face;
+			vec3 glint = mix(vec3(.18,.21,.45),vec3(1.,.52,.23),min(1.,warm));
+			road += glint*face*(.56*rim+.39*strip(stair+10.,1.8,2.2))*(.2+chop);
+		}
+	}
 	float foreground = smoothstep(869.,1040.,y);
-	float alpha = smoothstep(719.,737.,y+fold*5.);
+	float alpha = smoothstep(720.,739.,y+fold*4.);
+	if (y < 745.) {
+		// Perspective compresses the far row of windows. The darker
+		// underside leads into small pools of moving amber on the cobbles.
+		float lane = alley_mouth(p)*(1.-smoothstep(725.,745.,y));
+		float travel = smoothstep(694.,740.,y);
+		float source = 361.+(p.x-361.+fold*6.)/(.28+.31*travel);
+		vec2 car = carriage(source,16.);
+		float broken = smoothstep(.32,.82,.43*stone.r+.57*rake.b+.32*fold);
+		vec3 bounce = vec3(1.,.555,.223)*car.x*(.13+.67*broken+.51*chop);
+		float occlusion = .29*car.y*(1.-.63*car.x);
+		vec3 dusk = vec3(.075,.103,.221)+.13*(stone.r-.5);
+		vec3 lane_light = mix(dusk,road,.40+.44*travel)*(1.-occlusion)+bounce;
+		road = mix(road,lane_light,lane);
+		alpha += (1.-alpha)*lane*(.43+.34*travel);
+		// The steel shoes sit above the water. Their short reflected
+		// footings and the sill at the inn sit below the moving streaks.
+		alpha *= 1.-strip(pier(p.x),27.,.9)*(1.-smoothstep(730.,732.,y));
+	}
 	COLOR = vec4(road*(1.-.74*foreground),alpha);
 }

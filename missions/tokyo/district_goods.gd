@@ -150,7 +150,8 @@ class Prop:
 
 
 func _ready() -> void:
-	for i in 5:
+	# Each pair catches a different downlight on the lacquer.
+	for i in 4 + (BOTTLES.size() >> 1):
 		var part := Prop.new()
 		part.art = _paint.bind(part, i)
 		if i < 4:
@@ -279,8 +280,13 @@ func _vending(at: Vector2) -> String:
 	return ""
 
 
-func counter_light(power: float) -> void:
-	_props[4].modulate = Color("422e55").lerp(Color.WHITE, power)
+func counter_light(counter: Vector3) -> void:
+	var circuit := Vector4(counter.x, counter.x, counter.z, counter.z)
+	var paper := fixtures()
+	for i in 4:
+		var bounce := counter.y if i == 1 or i == 2 else paper[i >> 1]
+		var power := .78 * circuit[i] + .22 * bounce
+		_props[4 + i].modulate = Color("413e77").lerp(Color.WHITE, power)
 
 
 func strike(at: Vector2) -> String:
@@ -300,7 +306,7 @@ func strike(at: Vector2) -> String:
 		if Rect2(BOTTLES[i], 684, 7, 20).has_point(at):
 			if _broken.has(10 + i):
 				return "wood"
-			_hit(10 + i, 4)
+			_hit(10 + i, 4 + (i >> 1))
 			return "glass"
 	return ""
 
@@ -313,7 +319,8 @@ func _paint(part: Prop, id: int) -> void:
 		_lantern(part, LAMPS[id - 2], _broken.has(id))
 	else:
 		part.place(V(0, 704), 0., V(.72, .72))
-		for i in BOTTLES.size():
+		var first := (id - 4) * 2
+		for i in [first, first + 1]:
 			_bottle(part, BOTTLES[i] / .72, i)
 
 

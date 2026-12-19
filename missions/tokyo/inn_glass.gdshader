@@ -6,7 +6,11 @@ uniform vec2 drift;
 uniform vec2 beam;
 uniform float clock;
 uniform float blade;
-uniform vec3 power;
+#include "res://missions/tokyo/inn_power.gdshaderinc"
+uniform vec3 panels = vec3(1.);
+uniform vec3 lounge = vec3(1.);
+uniform vec3 wash = vec3(1.);
+uniform vec2 room_offset;
 varying vec2 at;
 
 void vertex() {
@@ -65,7 +69,8 @@ void fragment() {
 	float floor_y = suite ? 211. : (club ? 390. : 556.);
 	float y = at.y - top;
 	float v = y / (floor_y - top);
-	float key = suite ? power.x : (club ? power.y : power.z);
+	float x = at.x - room_offset.x;
+	float key = suite ? bay_light(panels,x,0) : (club ? bay_light(lounge,x,1) : bay_light(wash,x,2));
 	vec2 bead = rivulet(at);
 	float tilt = COLOR.r;
 	float left = at.x + drift.x*28. + 13.*tilt;

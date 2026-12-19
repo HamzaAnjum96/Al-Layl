@@ -42,6 +42,7 @@ var _pot_cracks := PackedFloat64Array([INF, INF])
 var noren := preload("res://missions/tokyo/noren.gd").new()
 var _pin := Vector2.ZERO
 var _light := ShaderMaterial.new()
+var _incident := preload("res://missions/tokyo/inn_incident.gd").new()
 var _bar := ShaderMaterial.new()
 
 
@@ -100,27 +101,27 @@ func fixtures() -> Vector4:
 	return _props.fixtures()
 
 
-func room_power() -> float:
-	return .20 + .80 * (counter.x + counter.y + counter.z) / 3.
-
-
 # Side of the key and its temperature follow the remaining fixtures.
 func actor_light(at: Vector2) -> Color:
 	var lamps := fixtures()
-	var key := 0.
-	var direction := 0.
-	for i in 5:
-		var is_lantern := i >= 3
-		var x: float = FIXTURES.LAMPS[i - 3] if is_lantern else DOWNLIGHTS[i]
-		var brightness: float = .54 * lamps[i - 3] if is_lantern else counter[i]
-		var dx := x - at.x
-		var weight := brightness * (1. - smoothstep(12., 150., absf(dx)))
-		key += weight
-		direction += weight * clampf(dx * .021, -1., 1.)
-	var tone := Color("7175ac").lerp(Color("ff983d"), smoothstep(.04, .75, key))
-	tone = tone.lerp(Color("ffecac"), smoothstep(.51, 1.19, key))
-	tone.a = clampf(.5 + .44 * direction / maxf(.31, key), 0., 1.)
-	return tone
+	for i in 3:
+		var dx: float = DOWNLIGHTS[i] - at.x
+		var reach := 1. - smoothstep(10., 122., absf(dx))
+		_incident.add(Color("ffecae"), counter[i] * 1.26 * reach, dx)
+	for i in 2:
+		var dx: float = FIXTURES.LAMPS[i] - at.x
+		var reach := 1. - smoothstep(10., 138., absf(dx))
+		_incident.add(Color("ff6a29"), lamps[i] * .86 * reach, dx)
+	var blade_dx := BLADE.get_center().x - at.x
+	_incident.add(Color("ff455c"), .39 * ramen * (1. - smoothstep(5., 192., absf(blade_dx))), blade_dx)
+	for i in 2:
+		var dx: float = FIXTURES.SODA[i] + 30. - at.x
+		var reach := 1. - smoothstep(10., 192., absf(dx))
+		_incident.add(Color("5bccff"), lamps[2 + i] * .53 * reach, dx)
+	if _burner == INF:
+		var dx := POT.get_center().x - at.x
+		_incident.add(Color("83baff"), .08 * (1. - smoothstep(0., 64., absf(dx))), dx)
+	return _incident.sample()
 
 
 func reset() -> void:
@@ -158,7 +159,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	var heat := 2. if reduced else t
 	_props.present(t, drift, reduced)
 	turntable.present(t, .25 * fixtures().y + .75 * counter.z)
-	_props.counter_light(room_power())
+	_props.counter_light(counter)
 	_fan.modulate = Color("24224c").lerp(Color.WHITE, .11 * fixtures().y + .89 * counter.z)
 	_runoff.modulate = Color("633871").lerp(Color.WHITE, .62 * counter.x + .38 * counter.y)
 	_light.set_shader_parameter("pan", drift)
@@ -172,7 +173,15 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_steam.set_shader_parameter("clock", heat)
 	_steam.set_shader_parameter("breeze", Breeze.flow(heat, 1082.))
 	_steam.set_shader_parameter("drained", minf(3., maxf(0., t - _burner)))
-	_steam.set_shader_parameter("lamp", .5 * (counter.x + counter.y))
+	var lights := fixtures()
+	var steam_light := .43 * counter.x + .50 * counter.y + .07 * lights.x
+	_steam.set_shader_parameter("lamp", steam_light)
+	# The bicycle faces the blade. The first planter catches the paper
+	# lantern as well as the two refrigerated cabinets to its right.
+	var night := Color("485593")
+	_bicycle.self_modulate = night.lerp(Color.WHITE, .51 * ramen + .36 * lights.x + .13 * counter.x)
+	_planters[0].self_modulate = night.lerp(Color.WHITE, .54 * lights.y + .29 * lights.z + .17 * counter.z)
+	_planters[1].self_modulate = night.lerp(Color.WHITE, .19 * lights.z + .81 * lights.w)
 	_steam.set_shader_parameter("vent", 1. - smoothstep(.0, 1.2, t - _cut))
 	if _burner < INF:
 		_runoff.present(t - _burner)

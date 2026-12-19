@@ -36,7 +36,15 @@ const MULLIONS := [
 	[1350, 1510]
 ]
 const TINT := [Color("ffd487"), Color("ff7294"), Color("7de9ff"), Color("ffbc6e")]
-const ROOM_HUE := [Color("ffd178"), Color("ff718a"), Color("7effea")]
+const PRACTICAL := [
+	Color("ffbd58"), Color("ffdb91"), Color("ffcd80"),
+	Color("ff995b"), Color("ff6381"), Color("ff765e"),
+	Color("84ffef"), Color("73ecff"), Color("ffb869")
+]
+var _incident := preload("res://missions/tokyo/inn_incident.gd").new()
+var _lit_spots := Vector3.ONE
+var _sweep := .52
+var _passing := Vector2.ZERO
 const RAILS := [Rect2(912, 173, 632, 38), Rect2(912, 519, 629, 39)]
 var power := Vector3.ONE
 var blade := 1.
@@ -126,12 +134,13 @@ func _project() -> void:
 			continue
 		var row := 0 if feet.y < 280. else (1 if feet.y < 450. else 2)
 		var lamp: Color = actor._light
-		var shear := (lamp.a - .5) * .94
+		var key := smoothstep(.38, .99, maxf(lamp.r, maxf(lamp.g, lamp.b)))
+		var shear := (lamp.a - .5) * .79 * key
 		var base: float = FLOORS[row]
 		var press := Transform2D(
 			Vector2.RIGHT, Vector2(shear, .174), Vector2(-shear * base, base * .826)
 		)
-		var density := .16 + .14 * power[row]
+		var density := .076 + .204 * key
 		RenderingServer.canvas_item_add_triangle_array(
 			_shadows.get_canvas_item(),
 			actor.indices,
@@ -175,15 +184,16 @@ func reset() -> void:
 
 
 func _light() -> void:
+	if front.powered != (blade > 0.):
+		front.powered = blade > 0.
+		front.queue_redraw()
 	for i in 3:
 		power[i] = (_lamps[i * 3] + _lamps[i * 3 + 1] + _lamps[i * 3 + 2]) / 3.
 	fixtures.light(_lamps)
-	var bar := _spots * Vector3(_lamps[4], _lamps[4], _lamps[5])
-	_beams.set_shader_parameter("spots", bar)
-	_back_light.set_shader_parameter("spots", bar)
-	_glass.set_shader_parameter("power", power)
-	_glass.set_shader_parameter("blade", blade)
-	for mat in [_back_light, _front_light]:
+	_lit_spots = _spots * Vector3(_lamps[4], _lamps[4], _lamps[5])
+	_beams.set_shader_parameter("spots", _lit_spots)
+	_back_light.set_shader_parameter("spots", _lit_spots)
+	for mat in [_back_light, _front_light, _glass]:
 		mat.set_shader_parameter("panels", Vector3(_lamps[0], _lamps[1], _lamps[2]))
 		mat.set_shader_parameter("lounge", Vector3(_lamps[3], _lamps[4], _lamps[5]))
 		mat.set_shader_parameter("wash", Vector3(_lamps[6], _lamps[7], _lamps[8]))
@@ -205,7 +215,10 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_room.position = -drift * Vector2(4., 1.85)
 	_glass.set_shader_parameter("clock", now)
 	_beams.set_shader_parameter("clock", now)
-	_glass.set_shader_parameter("beam", Vector2.ZERO if reduced else _train)
+	_passing = Vector2.ZERO if reduced else _train
+	_sweep = .52 + .048 * sin(.46 * now)
+	_glass.set_shader_parameter("beam", _passing)
+	_glass.set_shader_parameter("room_offset", _room.position)
 	_glass.set_shader_parameter("drift", drift)
 	_back_light.set_shader_parameter("clock", now)
 	_front_light.set_shader_parameter("clock", now)
@@ -313,26 +326,35 @@ func pierce(at: Vector2) -> void:
 		_scar(at, "glass")
 
 
+# Only the leftmost bay of each floor opens towards the stairwell.
+func stair_light() -> Vector3:
+	return Vector3(_lamps[0], _lamps[3], _lamps[6])
+
+
 func actor_light(at: Vector2, row: int) -> Color:
-	# The three lamps cast separate pools. A broken bulb changes the light
-	# on the person beside it much more than one across the room.
-	var a := row * 3
 	var x := at.x - _room.position.x
-	var light := 0.
-	var direction := 0.
-	var hue: Color = ROOM_HUE[row]
-	for i in range(a, a + 3):
-		var dx := absf(LAMPS[i].get_center().x - x)
-		var near := 1. - smoothstep(12., 209., dx)
-		var weight := _lamps[i] * (.095 + .67 * near)
-		light += weight
-		direction += weight * clampf((LAMPS[i].get_center().x - x) / 24., -1., 1.)
-	if row == 2:
-		hue = hue.lerp(Color("ffb25f"), smoothstep(1340., 1410., x))
-	elif row == 1:
-		hue = hue.lerp(
-			Color("ffae65"), .52 * _lamps[3] * (1. - smoothstep(0., 106., absf(x - 1059.)))
-		)
-	var tint := Color("5364a4").lerp(hue, minf(.98, light))
-	tint.a = .5 + .5 * direction / maxf(.1, light)
-	return tint
+	for i in range(row * 3, row * 3 + 3):
+		var dx: float = LAMPS[i].get_center().x - x
+		var width := 260. if row == 0 else (190. if row == 1 else 166.)
+		var reach := 1. - smoothstep(12., width, absf(dx))
+		# The two long strips project across the laundry, ending at
+		# the office partition. Only a little light gets past its edge.
+		if row == 2:
+			var office := smoothstep(1343., 1357., x)
+			reach *= office if i == 8 else 1. - office
+		_incident.add(PRACTICAL[i], _lamps[i] * (reach * 1.19 + .019), dx)
+	if row == 1:
+		# Sample the exact angle used by inn_beams. A light aimed across
+		# the torso can miss the head, and a cut beam stops immediately.
+		for i in 3:
+			var dx: float = BACK.SPOTS[i] - x
+			var torso := 1. - smoothstep(5., 36., absf(dx - _sweep * 68.))
+			var head := 1. - smoothstep(3., 28., absf(dx - _sweep * 35.))
+			_incident.add(Color("ffb474"), _lit_spots[i] * (.72 * torso + .43 * head), dx)
+		var edge := 1. - smoothstep(8., 167., absf(1548. - x))
+		_incident.add(Color("ff4243"), .47 * edge * blade, 1548. - x)
+	elif row == 2:
+		var dx := _passing.x - at.x
+		var glare := _passing.y * (1. - smoothstep(0., 74., absf(dx)))
+		_incident.add(Color("ffdeb2"), .56 * glare, dx)
+	return _incident.sample()

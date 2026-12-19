@@ -57,9 +57,28 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	for j in coaches.size():
 		coaches[j].move(train_x - j * direction * STEP, direction, t, ambient)
 	var beam := train_x + direction * 205.
-	var headlights: float = coaches[0].headlight_power()
-	_shops.present(t, beam, reduced, headlights)
-	front.gleam(beam, headlights)
+	var pair := headlights()
+	var total := (pair.x + pair.y) * .5
+	if total > 0.:
+		beam = train_x + direction * (184. * pair.x + 206. * pair.y) / (2. * total)
+	_shops.present(t, beam, reduced, total)
+	front.gleam(beam, total, ambient)
+
+
+# The flank vanishes behind the stair tower. Receivers use the actual
+# emitter's position, so the two lamps clear the corner independently.
+func openness(x: float) -> float:
+	return 1. - smoothstep(480., 540., x)
+
+
+func headlights() -> Vector2:
+	var dark: int = coaches[0].dark
+	var pair := Vector2.ZERO
+	for i in 2:
+		if (dark & (1 << i)) == 0:
+			var x: float = train_x + direction * (COACH.HEADS[i].x - 223.)
+			pair[i] = openness(x)
+	return pair
 
 
 func strike(at: Vector2) -> String:
@@ -214,6 +233,7 @@ class Rail:
 	extends "res://src/batch/plane.gd"
 	var holes := PackedVector2Array()
 	var _flame := Glint.new()
+	var _spill := Vector2.ONE
 
 	class Glint:
 		extends "res://src/batch/plane.gd"
@@ -229,7 +249,10 @@ class Rail:
 	func _ready() -> void:
 		add_child(_flame)
 
-	func gleam(x: float, power: float) -> void:
+	func gleam(x: float, power: float, spill: Vector2) -> void:
+		if spill != _spill:
+			_spill = spill
+			queue_redraw()
 		_flame.position.x = x
 		_flame.modulate.a = power * (1. - smoothstep(439., 544., x))
 		_flame.visible = power > 0. and x > -460. and x < 545.
@@ -240,16 +263,16 @@ class Rail:
 		box("121730cf", -385, 481.6, 951, 1.03)
 		box("89667591", -385, 481.1, 951, .54)
 		for x in [-180., 42., 98., 174., 436., 502.]:
-			var tint := "ffce8cba" if x >= 0. else "abc2f9ae"
+			var tint := "ffce8cba" if (_spill.x > 0. and absf(x-155.) < 130.) or (_spill.y > 0. and x > 426.) else "abc2f9ae"
 			g("595dac00", tint, [x - 42., 454., x, 454., x, 454.93, x - 42., 454.93], 0)
 			g(tint, "595dac00", [x, 454., x + 40., 454., x + 40., 454.93, x, 454.93], 0)
 		for x in range(-389, 566, 26):
 			var heavy: bool = (x - 1) % 78 == 0
 			box("10132c", x - 1. if heavy else x - .65, 455, 2. if heavy else 1.26, 39)
-			box("bb86616b" if x > 426 else "456387ab", x - 1.15 if heavy else x - .79, 456, .46, 31)
+			box("bb86616b" if x > 426 and _spill.y > 0. else "456387ab", x - 1.15 if heavy else x - .79, 456, .46, 31)
 			if heavy:
 				box("12172e", x - 2.45, 451.8, 5., 4.2)
-				box("ffd395" if x > 426 else "909abb", x - 2.45, 451.7, 5., .95)
+				box("ffd395" if x > 426 and _spill.y > 0. else "909abb", x - 2.45, 451.7, 5., .95)
 				box("0b1024", x - 3., 484, 6., 9)
 		g("364266", "10122d", [-380, 492, 570, 492, 570, 511, -380, 511])
 		box("687aa4", -380, 491, 950, 1.36)
@@ -260,7 +283,7 @@ class Rail:
 		for i in 72:
 			var x := rng.randf_range(-376., 544.)
 			var w := rng.randf_range(1., 17.)
-			var hue := Color("f3b679") if absf(x - 155.) < 60. or x > 468. else Color("95c5ff")
+			var hue := Color("f3b679") if (_spill.x > 0. and absf(x - 155.) < 60.) or (_spill.y > 0. and x > 468.) else Color("95c5ff")
 			box(Color(hue, rng.randf_range(.17, .77)), x, 491., w, .64)
 			box(Color(hue, rng.randf_range(.2, .8)), x + .6, 454.07, w * .43, .63)
 			box(Color(hue, rng.randf_range(.14, .49)), x, 507.4, w * .93, .56)

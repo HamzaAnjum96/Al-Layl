@@ -168,6 +168,8 @@ func strike(at: Vector2) -> String:
 			return "paper"
 	var shop := bath.strike(at)
 	if not shop.is_empty():
+		if shop == "neon":
+			queue_redraw()
 		return shop
 	return _facade_hit(at)
 
@@ -314,7 +316,8 @@ func _lane() -> void:
 	for i in [320., 351., 382., 413.]:
 		box("52638b", i, 713., 1.76, 3.6)
 	box("455981", 318., 716., 127., .68)
-	glow(V(436, 719), 57., "eb873c4d", .49)
+	if not _broken.has(0):
+		glow(V(436, 719), 57., "eb873c4d", .49)
 	for i in 15:
 		var x := 283. + sin(31.84 * i) * 80. + i * 8.
 		var y := 694. + fposmod(i * 7.1, 25.)
@@ -698,12 +701,23 @@ func _street_lights() -> void:
 	rng.seed = 8154
 	for i in [266, 309, 353, 363, 372, 407, 443, 461]:
 		var hue := Color("f98c62") if i > 360 and i != 372 else Color("82baff")
-		glow(V(i, 710), 26, Color(hue, .51), 1.19)
+		# Keep sampling the same flecks after a shot. A dead source
+		# changes their brightness, never the pattern of neighbouring pools.
+		var energy := 1.
+		match i:
+			266: energy = .56 * float(not _circuit.has(0)) + .44 * float(not _circuit.has(1))
+			309: energy = float(not _circuit.has(292))
+			353: energy = float(is_inf(bath.cut))
+			363: energy = float(not _circuit.has(323))
+			372: energy = float(not _circuit.has(384))
+			407: energy = float(not _broken.has(1))
+			443: energy = float(not _broken.has(0))
+		glow(V(i, 710), 26, Color(hue, .51 * energy), 1.19)
 		for k in 25:
 			var w := rng.randf_range(1., 10.)
 			var u: float = i + rng.randf_range(-7., 6.)
 			box(
-				Color(hue, rng.randf_range(.12, .61)),
+				Color(hue, energy * rng.randf_range(.12, .61)),
 				u - w * .5,
 				696. + k * 1.35,
 				w,
@@ -752,7 +766,8 @@ func _scatter() -> void:
 	glow(V(338, 631), 106, "80aefb49", 1.1)
 	glow(V(360, 706), 125, "c8cefa5e", .39)
 	glow(V(230, 706), 77, "6f94da5b", .31)
-	glow(V(418, 684), 77, "ff904142", .42)
+	var sparks := .35 * float(not _broken.has(0)) + .65 * float(not _broken.has(1))
+	glow(V(418, 684), 77, Color("ff9041", .26 * sparks), .42)
 	glow(V(155, 661), 49, "ffa85142", .88)
 	# Isolated pencil strokes on the glass and little chips along the kerbs.
 	var rng := RandomNumberGenerator.new()
@@ -892,7 +907,8 @@ func _girders() -> void:
 		box("495079", x - 16., 574., 32., .66)
 		for side in [-1., 1.]:
 			var edge: float = x + side * 13.
-			var warm := "e97546ad" if (x == 91 or x == 512 and side < 0.) else "5858aa7a"
+			var lit: bool = (x == 91 and not _broken.has(3)) or (x == 512 and side < 0. and not _broken.has(0))
+			var warm := "e97546ad" if lit else "5858aa7a"
 			g("110e2600", warm, [edge - 1, 562, edge, 562, edge, 627, edge - 1, 627])
 			g(warm, "090f2400", [edge - 1, 627, edge, 627, edge, 703, edge - 1, 703])
 			for k in 8:

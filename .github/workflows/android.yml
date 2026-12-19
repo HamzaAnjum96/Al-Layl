@@ -112,6 +112,10 @@ jobs:
       - name: Play Tokyo at phone and tablet sizes
         run: |
           set -euo pipefail
+          timeout 75s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x900x24" \
+            godot --audio-driver Dummy --rendering-method gl_compatibility \
+            --resolution 1600x900 --script tests/tokyo_light.gd 2>&1 | tee "$RUNNER_TEMP/tokyo_light.log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:|Parse Error:' "$RUNNER_TEMP/tokyo_light.log"; then exit 1; fi
           for size in 780x360 1024x768; do
             timeout 180s env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 ${size}x24" \
               godot --audio-driver Dummy --rendering-method gl_compatibility \

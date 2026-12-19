@@ -17,6 +17,8 @@ var hide_left := -9999.
 var hide_right := 9999.
 var hide_below := 9999.
 var _cel: Cel
+var _body_shadow := PackedInt32Array()
+var _canopy_shadow := PackedInt32Array()
 var _bones: Array[Transform2D] = []
 var _heel_time := PackedFloat64Array([-INF, -INF])
 var _cycle := Vector2i(-1, -1)
@@ -47,6 +49,9 @@ func configure(id: int) -> void:
 	style = id
 	_cel = Cel.new(id)
 	indices = _cel.indices
+	if id >= Cel.LADY:
+		_body_shadow = indices.slice(0, _cel.first_prop) + indices.slice(_cel.last_prop)
+		_canopy_shadow = indices.slice(_cel.first_prop, _cel.last_prop)
 	_size = HEIGHT[id] / (146. if not _seated() else 117.)
 	_bones.resize(Cel.COUNT)
 	_bones.fill(Transform2D.IDENTITY)
@@ -529,15 +534,55 @@ func _dropped_case(u: float) -> Transform2D:
 	return tx
 
 
+# Project the current pose down the wet plane. The stairs and the narrow
+# bridge deck have very little depth. Keep the projection on their treads.
+# Room shadows are drawn inside the inn, behind the glass.
+func cast_onto(ground: Node2D) -> void:
+	if posed.is_empty() or _feet.x < hide_left or _feet.x >= hide_right:
+		return
+	if style == Cel.COURIER and _feet.x >= 944. and _feet.y < 572.:
+		return
+	var street := smoothstep(739., 758., _feet.y)
+	var slope := _incline()
+	var tilt := slope.y / slope.x * (1. - street)
+	var height := lerpf(.056, .151, street)
+	var shear := (_light.a - .5) * lerpf(.41, 1.26, street)
+	# Preserve the line y = tilt*x at every tread, then skew away from
+	# the live key. The light coming out of a shop casts towards the kerb.
+	var along := Vector2(1., tilt)
+	var vertical := Vector2(shear, shear * tilt - height)
+	var plane := Transform2D(along - vertical * tilt, vertical, Vector2.ZERO)
+	plane.origin = _feet - plane * _feet
+	var energy := maxf(_light.r, _light.g)
+	var density := .035 + .116 * smoothstep(.22, 1., energy)
+	var points := plane * posed
+	var airborne := style >= Cel.LADY and _release < INF
+	var tint := Color(.016, .022, .079, density)
+	RenderingServer.canvas_item_add_triangle_array(
+		ground.get_canvas_item(), _body_shadow if airborne else indices,
+		points, PackedColorArray([tint])
+	)
+	if airborne and _clock - _release < .49:
+		# The loose canopy leaves the shallow pool of light before the
+		# wind carries it off screen. Never project it onto a shop wall.
+		tint.a *= 1. - smoothstep(.0, .49, _clock - _release)
+		RenderingServer.canvas_item_add_triangle_array(
+			ground.get_canvas_item(), _canopy_shadow, points, PackedColorArray([tint])
+		)
+
+
 func _draw() -> void:
 	if posed.is_empty():
 		return
 	if _feet.x >= hide_left and _feet.x <= hide_right and _feet.y <= hide_below:
-		glow(_feet, 44., "030318db", .115)
+		var axis := _incline()
+		draw_set_transform(_feet, axis.angle())
+		glow(Vector2.ZERO, 44., "030318db", .115)
 		for leg in 2:
-			var ankle := _bones[Cel.BACK_BOOT + leg * 3].origin
-			if ankle.y > _feet.y - 6.:
-				glow(V(ankle.x, _feet.y), 17., "020311c1", .14)
+			var ankle := _bones[Cel.BACK_BOOT + leg * 3].origin - _feet
+			if axis.cross(ankle) > -6.:
+				glow(V(ankle.dot(axis), 0.), 17., "020311c1", .14)
+		draw_set_transform(Vector2.ZERO)
 	if style == Cel.COURIER and _release < INF and case_at.x >= hide_left and case_at.x < hide_right:
 		var shade := 1. - smoothstep(10., 58., _floor - case_at.y)
 		glow(V(case_at.x, _floor), 30., Color(.014, .01, .06, .76 * shade), .14)
@@ -550,8 +595,10 @@ func _draw() -> void:
 			dot("ffbc6c", at.x, at.y, 2.)
 			dot("200f20", at.x - .14, at.y + .22, 1.58)
 		var glint := smoothstep(.76, 1., sin(_clock * 2.42))
-		glow(case_at, 32., "ff342331", .72)
-		glass_glint(_bones[Cel.PROP] * V(15, -12), 20., Color(1., .84, .43, .15 + glint * .39))
+		var exposure := maxf(_light.r, _light.g)
+		glow(case_at, 32., Color("ff3423", .21 * exposure), .72)
+		var shine := Color(_light.lerp(Color("ffe888"), .44), exposure * (.15 + glint * .39))
+		glass_glint(_bones[Cel.PROP] * V(15, -12), 20., shine)
 	if (
 		style in [Cel.BUYER, Cel.HOSTESS, Cel.SINGER, Cel.TRADER, Cel.WORKER, Cel.FAN]
 		and _gesture > .1
@@ -579,7 +626,7 @@ func _rain() -> void:
 		var u := fposmod(_clock * 1.79 + edge * .041 + style * .19, 1.)
 		var age := maxf(0., u - .48)
 		at += V(-18., 168.) * age * age
-		var sheen := Color("dce4ff")
+		var sheen := _light.lerp(Color("dce4ff"), .44)
 		sheen.a = smoothstep(.0, .34, u) * (1. - smoothstep(.56, .90, u))
 		dot(sheen, at.x, at.y, .73)
 		if age > 0.:

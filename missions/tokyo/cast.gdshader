@@ -26,7 +26,7 @@ void vertex() {
 		float d = pavement - VERTEX.y;
 		VERTEX.y = pavement + d * 1.04;
 		float ripple = sin(VERTEX.y*.37 + clock*2.7 + sin(VERTEX.x*.092 + clock));
-		VERTEX.x += .10*d + ripple * smoothstep(0.,46.,d) * 1.78;
+		VERTEX.x += .02*d + ripple * smoothstep(0.,46.,d) * 1.78;
 	}
 	street = VERTEX;
 }
@@ -36,6 +36,10 @@ void fragment() {
 	vec3 sky = vec3(.16,.27,.49);
 	float exposed = max(key.r, max(key.g, key.b));
 	float height = smoothstep(3.,96.,pavement-at.y);
+	// Keep painted blacks. Only the material facing a live source takes
+	// the brighter bounce. The lower hem sits in the shadow at the kerb.
+	float energy = smoothstep(.28,.99,max(key.r,key.g));
+	float contact = smoothstep(0.,19.,pavement-at.y);
 	float wet = smoothstep(.37,1.,sin(at.x*.18 + at.y*.083 - clock*1.94));
 	float luminance = dot(COLOR.rgb, vec3(.24,.61,.15));
 	// Only broad cloth panels wrap light around their edges. Piping,
@@ -48,10 +52,10 @@ void fragment() {
 	float key_side = normal * dot(axis, vec2((2.*lamps.a-1.)*.91,mirror ? .39 : -.39));
 	float edge = smoothstep(.68,1.,abs(normal));
 	float light_wrap = smoothstep(-.13,.86,key_side);
-	float facing = .67+.17*key_side+.13*height;
-	vec3 cloth = COLOR.rgb * (.415 + (.54*key + .19*exposed)*facing);
+	float facing = .71+.27*key_side+.11*height;
+	vec3 cloth = COLOR.rgb * (.24 + .107*energy + (.63*key + .21*exposed)*facing);
 	vec3 bounce = mix(sky,key,.14+.86*light_wrap);
-	float rim = (.158+.115*wet) * (.57+.43*height);
+	float rim = (.121+.16*wet+.088*energy) * (.47+.53*height);
 	cloth += bounce * edge * rim * (.65+.35*light_wrap);
 	cloth += key * (luminance*.062+.006) * height;
 	if (part == 11. && luminance < .12) {
@@ -62,7 +66,7 @@ void fragment() {
 		// instead of sliding through world-space stripes as he walks.
 		float ripple = sin(4.5*clock-8.5*surface.x);
 		float light = smoothstep(-.55,.95,ripple);
-		cloth = COLOR.rgb * (.67+.15*exposed+.085*key+.19*light);
+		cloth = COLOR.rgb * (.42+.16*energy+.17*exposed+.15*key+.19*light);
 		cloth += mix(vec3(.018,.008,.056),vec3(.084,.01,.003),light);
 		cloth += mix(sky,key,.7)*.16*light*(1.-smoothstep(0.,.19,panel));
 	}
@@ -70,9 +74,9 @@ void fragment() {
 		if (enamel) {
 			float stripe = abs(fract(.015*surface.x+.009*surface.y-.042*clock)-.5);
 			vec3 shine = mix(vec3(1.,.62,.26),key,.42);
-			cloth = COLOR.rgb*(.75+.15*exposed+.10*key);
+			cloth = COLOR.rgb*(.55+.16*energy+.16*exposed+.14*key);
 			float bevel = smoothstep(.31,.42,stripe) * (1.-smoothstep(.42,.45,stripe));
-			cloth += shine * (.016+.21*bevel)*COLOR.r;
+			cloth += shine * (.016+.21*bevel)*COLOR.r*exposed;
 		} else {
 			float wound = 100.;
 			float fold = 0.;
@@ -93,18 +97,26 @@ void fragment() {
 			float pane = .5+.5*sin(at.x*.13 + at.y*.043 - clock*.63);
 			float peak = smoothstep(49.,82.,-surface.y);
 			vec3 neon = mix(sky, key,.75);
-			cloth = COLOR.rgb * (.68+.29*exposed+.15*key);
+			// A broad canopy catches the lamp on its near ribs. The opposite
+			// edge stays cool enough to read as wet fabric.
+			float side = axis.x*surface.x*(lamps.a-.5);
+			float catch_light = smoothstep(-29.,29.,side);
+			cloth = COLOR.rgb * (.36+.24*energy+.20*exposed+(.15+.29*catch_light)*key);
 			float bands = smoothstep(.9,1.,pane);
 			cloth += neon * (.026 + .29*bands*peak);
-			cloth += neon*.23*peak*peak;
+			cloth += neon*(.11+.22*catch_light)*peak*peak;
 			if (wound < 4.7) {
 				cloth = fold < 0. ? vec3(.036,.014,.094) : mix(cloth, key, .66);
 				COLOR.a = 1.;
 			}
 		}
 	}
+	cloth *= .75+.25*contact;
 	if (mirror) {
 		float rise = street.y - pavement;
+		// The courier enters the wet plane from the last stair. His
+		// reflection begins on the pavement, never on the riser.
+		if (enamel) COLOR.a *= smoothstep(751.,758.,pavement) * smoothstep(756.,761.,street.y);
 		// A continuous cross swell breaks the echo apart. Evaluate
 		// in street space so the puddle stays put beneath moving feet.
 		float phase = street.x*.094 + .78*sin(street.y*.39 + clock*1.2);

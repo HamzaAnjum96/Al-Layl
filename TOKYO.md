@@ -82,3 +82,17 @@ godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
 The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, lamp circuits, the lantern landing, pane breakage and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
+
+## Wet street and light checks
+
+The foreground puddles catch the train windows and two independent headlights. Clip both the emitter and the receiving pavement at the stair tower. Ripples move the sampled image while the building edge stays fixed. The sliver of road behind the bridge catches light from the far windows and a moving band of shadow. Keep the grate, piers and shop threshold out of that reflection.
+
+Each fixture contributes colour and direction on the actor’s current plane. Keep the local shadow, clothing, accessories and wet image on that same sample. After cutting one lamp, the remaining sources should still light the actor from their own positions. Check this under the stair lamp, next to the vending machines and at the counter.
+
+Run the pixel comparisons in a graphical session with the compatibility renderer.
+
+```sh
+godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1600x900 --script tests/tokyo_light.gd
+```
+
+This freezes the clock, moves the train past the corner in both directions and compares the road by itself. It also compares a pedestrian and their reflection before and after the stair light breaks. For the final composite, use photo mode at 4× to inspect the stair foot and at 1× to check the direction of the moving glints.

@@ -3,7 +3,7 @@ extends "res://src/runtime/stage.gd"
 ## use the same feet in world units. A paused game has no independent timers.
 const Person := preload("res://missions/tokyo/person.gd")
 const Journey := preload("res://missions/tokyo/itinerary.gd")
-const LIGHT := [Color("ffbc6a"), Color("ff528e"), Color("54e7ff")]
+const PAVEMENT := [0, 7, 8, 9, 11, 12, 13, 14]
 const DINERS := [Vector2(1020, 765), Vector2(1170, 765), Vector2(1290, 765), Vector2(1108, 743)]
 const LANES := [Vector2(263, 788), Vector2(1582, 782), Vector2(726, 778), Vector2(1988, 799)]
 const SPEED := [54., -61., 68., -48.]
@@ -25,6 +25,8 @@ var fx := preload("res://src/fx.gd").new()
 var shower := preload("res://src/sky/rain.tscn").instantiate()
 var reduced := false
 var previous := Vector3i(-1, 0, 0)
+var _projected := Node2D.new()
+var _illumination := preload("res://missions/tokyo/street_light.gd").new()
 var _badges := Node2D.new()
 var _footfalls := PackedVector4Array()
 var _poses: Array[Vector4] = []
@@ -60,7 +62,9 @@ func _ready() -> void:
 	_retreat.resize(15)
 	for layer in [rail, street, gallery, district, kitchen, riser]:
 		add_child(layer)
-	for i in [0, 7, 8, 9, 11, 12, 13, 14]:
+	add_child(_projected)
+	_projected.draw.connect(_cast_shadows)
+	for i in PAVEMENT:
 		add_child(cast[i].mirror)
 	for id in BACK:
 		add_child(cast[id])
@@ -203,21 +207,6 @@ func _inside(id: int) -> Vector4:
 	var m := case.motion(id, clock)
 	var greeting := case.touching(id)
 	var actor := cast[id]
-	var row := Journey.floor_of(id) if id else (0 if m.y < 272 else (1 if m.y < 462 else 2))
-	var feet := Vector2(m.x, m.y)
-	var light := district.actor_light(feet, row)
-	if id == 0 and m.x < 914.:
-		light = _outside(feet) if m.y > 735. else gallery.courier_light(feet)
-		if m.y <= 735.:
-			var nose := _train_nose()
-			if m.x < 553.:
-				var on := _headlamp()
-				light = light.lerp(
-					Color("ffeba4"), on * (1. - smoothstep(14., 164., absf(m.x - nose)))
-				)
-				light.a = lerpf(.2, smoothstep(-64., 64., nose - m.x), on)
-			else:
-				light.a = gallery.key_side(feet)
 	var face := case.trip.facing if id == 0 else (-1. if id % 2 == 0 or greeting > 0. else 1.)
 	if case.rush < INF and case.suspect(id):
 		face = -1. if case.at_door(id) else 1.
@@ -230,11 +219,11 @@ func _inside(id: int) -> Vector4:
 		gesture = minf(gesture, -case.duck_steam(id, clock))
 	if case.rush < INF and not case.suspect(id):
 		gesture = -smoothstep(case.rush + .05, case.rush + .49, clock)
-	_apply(id, m, face, gesture, light)
+	_apply(id, m, face, gesture)
 	return m
 
 
-func _apply(id: int, m: Vector4, face: float, gesture: float, light: Color) -> void:
+func _apply(id: int, m: Vector4, face: float, gesture: float) -> void:
 	var fallen := clock - case.hits[id]
 	if fallen < 0.:
 		_poses[id] = m
@@ -242,9 +231,21 @@ func _apply(id: int, m: Vector4, face: float, gesture: float, light: Color) -> v
 	else:
 		m = _poses[id]
 		face = _faces[id]
+	# Freeze position before sampling. Even after a hit the world keeps
+	# moving, so a passing train and a broken light still affect that pose.
+	var feet := Vector2(m.x, m.y)
+	var light: Color
+	if id == 0:
+		light = _courier_light(feet, 0 if m.y < 272 else (1 if m.y < 462 else 2))
+	elif id <= 6:
+		light = district.actor_light(feet, Journey.floor_of(id))
+	elif id <= 10:
+		light = kitchen.actor_light(feet)
+	else:
+		light = _outside(feet)
 	cast[id].weather_time = clock + offset
 	cast[id].calm = reduced
-	cast[id].pose(clock, Vector2(m.x, m.y), face, m.z, m.w, gesture, maxf(-1., fallen), light)
+	cast[id].pose(clock, feet, face, m.z, m.w, gesture, maxf(-1., fallen), light)
 
 
 func _train_nose() -> float:
@@ -252,47 +253,30 @@ func _train_nose() -> float:
 
 
 func _headlamp() -> float:
-	return rail.coaches[0].headlight_power()
+	var pair := rail.headlights()
+	return .5 * (pair.x + pair.y)
+
+
+func _courier_light(at: Vector2, row: int) -> Color:
+	if at.y >= 754.:
+		return _outside(at)
+	if at.x >= 955.:
+		return district.actor_light(at, row)
+	var key := gallery.courier_light(at)
+	if at.x > 866.:
+		return key.lerp(district.actor_light(at, row), smoothstep(866., 955., at.x))
+	if at.y > 706.:
+		return key.lerp(_outside(at), smoothstep(706., 754., at.y))
+	return _illumination.bridge(rail, at, key)
 
 
 func _outside(at: Vector2) -> Color:
-	# Overlapping lights on the pavement. The dominant source travels across
-	# a coat as its wearer passes a lamp, with the sky retained as fill.
-	var fixtures := kitchen.fixtures()
-	var bath := rail._shops.bath
-	var pools := [
-		Vector2(pole._at.x, pole.power * .62),
-		Vector2(bath.DOOR.get_center().x, (1. - bath.travel) * .77),
-		Vector2(580., float(gallery.signboard.lit) * .73),
-		Vector2(875., kitchen.ramen),
-		Vector2(965., fixtures.x),
-		Vector2(1140., .74 * kitchen.room_power()),
-		Vector2(1330., fixtures.y),
-		Vector2(1412., fixtures.z),
-		Vector2(1474., fixtures.w)
-	]
-	var sky := Color("688edf")
-	var sum := sky * .37
-	var weight := .37
-	var bearing := 0.
-	for i in pools.size():
-		var dx: float = pools[i].x - at.x
-		var falloff: float = pools[i].y * (1. - smoothstep(10., 157., absf(dx)))
-		if falloff <= 0.:
-			continue
-		var hue := Color("ffad53")
-		if i == 1:
-			hue = Color("ffde98")
-		elif i == 3:
-			hue = Color("ff4c46")
-		elif i >= 7:
-			hue = Color("66dfff")
-		bearing += clampf(dx * .022, -1., 1.) * falloff
-		sum += hue * falloff
-		weight += falloff
-	var tint := sum / weight
-	tint.a = clampf(.5 + bearing * .61 / weight, 0., 1.)
-	return tint
+	return _illumination.street(self, at)
+
+
+func _cast_shadows() -> void:
+	for id in PAVEMENT:
+		cast[id].cast_onto(_projected)
 
 
 func _walkers() -> void:
@@ -310,11 +294,10 @@ func _walkers() -> void:
 		else:
 			var x0: float = LANES[n].x + vel * case.alarm
 			x += wrapf(x0, -590., 2190.) - x0
-		var light := _outside(Vector2(x, LANES[n].y))
 		var step := Vector4(x, LANES[n].y, distance, pace + 148. * smoothstep(0., .36, delay))
-		_apply(id, step, signf(vel), 0., light)
+		_apply(id, step, signf(vel), 0.)
 		_footfalls.append_array(cast[id].ground_steps)
-	splash.present(clock, _footfalls, Vector2(pole._at.x, pole.power))
+	splash.present(clock, _footfalls, _outside)
 
 
 func _show_pins() -> void:
@@ -353,14 +336,18 @@ func present(drift: Vector2) -> void:
 	district.train(_train_nose(), _headlamp())
 	district.present(t, drift, reduced)
 	kitchen.present(t, drift, reduced)
-	gallery.neighbours(district.power, kitchen.ramen, _train_nose(), _headlamp())
-	riser.present(t, district.power, reduced)
+	gallery.neighbours(district.stair_light(), kitchen.ramen, _train_nose(), _headlamp())
+	riser.present(t, district.stair_light(), reduced)
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), district.power, rail.train_x, gallery.bar_light())
 	shower.neon(
 		Vector3(kitchen.ramen, district.power.y, district.power.z),
-		Vector4(pole._at.x, pole._at.y, 1. / 168., pole.power)
+		Vector4(pole._at.x, pole._at.y, 1. / 168., pole.power),
+		kitchen.fixtures(),
+		kitchen.counter,
+		gallery._bulbs,
+		district.blade
 	)
 	super(drift)
 	for i in 7:
@@ -373,7 +360,8 @@ func present(drift: Vector2) -> void:
 		if case.alarm < INF:
 			duck = -smoothstep(case.alarm + .083 * i, case.alarm + .46 + .083 * i, clock)
 		_apply(
-			i + 7, Vector4(at.x, at.y, 0., 0.), 1. if i % 2 else -1., duck, kitchen.actor_light(at)
+			i + 7, Vector4(at.x, at.y, 0., 0.), 1. if i % 2 else -1., duck
 		)
 	_walkers()
+	_projected.queue_redraw()
 	_badges.queue_redraw()

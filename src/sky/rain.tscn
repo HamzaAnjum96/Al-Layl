@@ -21,6 +21,10 @@ uniform bool avenue = false;
 uniform bool rooftop = false;
 // One local material per scene. Negative red keeps the other skylines.
 uniform vec3 signs = vec3(-1.,0.,0.);
+uniform vec4 practicals;
+uniform vec3 counter;
+uniform vec4 stair_lights;
+uniform float neon_blade;
 uniform float speed;
 uniform vec4 pools[4];
 uniform vec3 headlights;
@@ -136,9 +140,25 @@ void vertex() {
 		// Tint in the vertex stage. A tube outage immediately removes
 		// its colour, without a light map or another screen sample.
 		vec3 tint = signs * vec3(
-			catch_light(head, vec4(1096.,662.,1./351.,1.)),
+			catch_light(head, vec4(875.,647.,1./109.,1.)),
 			catch_light(head, vec4(1249.,301.,1./382.,1.)),
 			catch_light(head, vec4(1143.,500.,1./263.,1.)));
+		float gold = catch_light(head, vec4(651.,276.,.009,stair_lights.x))
+			+ catch_light(head, vec4(660.,393.,.009,stair_lights.y))
+			+ catch_light(head, vec4(679.,615.,.009,stair_lights.z))
+			+ catch_light(head, vec4(813.,483.,.009,stair_lights.w));
+		if (head.y > 492.) {
+			gold += catch_light(head,vec4(1018.,654.,.008,counter.x))
+				+ catch_light(head,vec4(1138.,654.,.008,counter.y))
+				+ catch_light(head,vec4(1258.,654.,.008,counter.z));
+			tint.x += catch_light(head,vec4(965.,637.,.009,practicals.x))
+				+ catch_light(head,vec4(1330.,637.,.009,practicals.y));
+			tint.z += catch_light(head,vec4(1411.,673.,.011,practicals.z))
+				+ catch_light(head,vec4(1477.,673.,.011,practicals.w));
+		}
+		tint.y += catch_light(head,vec4(1549.,303.,.008,neon_blade));
+		tint = min(tint,vec3(1.));
+		lantern = min(1.,lantern + gold*.83);
 		float sky = 1.-smoothstep(130.,405.,head.y);
 		float city = 1.-smoothstep(461.,682.,head.x);
 		float key = max(lantern,max(tint.x,max(tint.y,tint.z)));

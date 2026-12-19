@@ -5,9 +5,13 @@ const INK := preload("res://missions/tokyo/gallery_ink.gd")
 const WET := preload("res://missions/tokyo/gallery.gdshader")
 const GRAIN := preload("res://missions/new_york/street_avenue.gd")
 const FRACTURE := preload("res://missions/new_york/fracture.gd")
+const LANDINGS := [Vector2(945, 163), Vector2(945, 315), Vector2(945, 483), Vector2(876, 641)]
+const SPILL := [Color("ffd590"), Color("ff6080"), Color("6df0ff"), Color("ff4350")]
 var front := INK.new()
 var signboard := preload("res://missions/tokyo/gallery_sign.gd").new()
 var _back := INK.new()
+var _spill := Vector4.ONE
+var _incident := preload("res://missions/tokyo/inn_incident.gd").new()
 var _light := ShaderMaterial.new()
 var _bulbs := Vector4.ONE
 var _fittings := Fittings.new()
@@ -60,41 +64,36 @@ func present(t: float, _drift: Vector2, reduced: bool) -> void:
 func neighbours(levels: Vector3, ramen: float, train := -1000., power := 1.) -> void:
 	_light.set_shader_parameter("headlights", power)
 	_light.set_shader_parameter("train", train)
-	_light.set_shader_parameter("next_door", Vector4(levels.x, levels.y, levels.z, ramen))
+	_spill = Vector4(levels.x, levels.y, levels.z, ramen)
+	_light.set_shader_parameter("next_door", _spill)
 
 
 func courier_light(at: Vector2) -> Color:
 	var chest := at - Vector2(0., 47.)
-	var warmth := .19 * smoothstep(480., 665., at.x)
 	for i in INK.LAMPS.size():
-		var d := chest.distance_to(INK.LAMPS[i])
-		warmth += _bulbs[i] * (1. - smoothstep(16., 133., d))
+		var ray: Vector2 = INK.LAMPS[i] - chest
+		var direct := 1. - smoothstep(15., 122., ray.length())
+		_incident.add(Color("ffbe63"), _bulbs[i] * 1.33 * direct, ray.x)
+	# Rice-paper light leaks from the separate rooms behind the steps.
 	for cell in INK.SCREENS:
 		if cell[2] > 0:
 			var pane: Rect2 = cell[0]
-			var d := chest.distance_to(pane.get_center())
-			warmth += .43 * cell[2] * (1. - smoothstep(10., 115., d))
+			var ray := pane.get_center() - chest
+			var bounce := 1. - smoothstep(12., 103., ray.length())
+			_incident.add(Color("ff9748"), .20 * cell[2] * bounce, ray.x)
 	if signboard.lit:
-		warmth += .7 * (1. - smoothstep(20., 139., chest.distance_to(bar_light())))
-	return Color("91bfff").lerp(Color("ffb158"), minf(warmth, 1.))
+		var ray := bar_light() - chest
+		_incident.add(Color("ffe49c"), .91 * (1. - smoothstep(20., 138., ray.length())), ray.x)
+	if at.x > 707.:
+		for i in 4:
+			var ray: Vector2 = LANDINGS[i] - chest
+			_incident.add(SPILL[i], .81 * _spill[i] * (1. - smoothstep(4., 153., ray.length())), ray.x)
+	return _incident.sample(Color("303f73"))
 
 
 func cut_feed() -> void:
 	_bulbs = Vector4.ZERO
 	_refresh()
-
-
-func key_side(at: Vector2) -> float:
-	var chest := at - Vector2(0., 47.)
-	var side := .25
-	for i in INK.LAMPS.size():
-		var dir: Vector2 = INK.LAMPS[i] - chest
-		side += (
-			_bulbs[i]
-			* (smoothstep(-38., 38., dir.x) - .25)
-			* (1. - smoothstep(22., 150., dir.length()))
-		)
-	return clampf(side, 0., 1.)
 
 
 func strike(at: Vector2) -> String:

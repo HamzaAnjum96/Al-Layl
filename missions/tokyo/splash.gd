@@ -3,7 +3,7 @@ extends Node2D
 signal footfall(at: Vector2)
 var _contacts := PackedVector4Array()
 var _next := .01
-var _lamp := Vector2.ZERO
+var _colors := PackedColorArray()
 
 
 func reset() -> void:
@@ -12,11 +12,17 @@ func reset() -> void:
 	queue_redraw()
 
 
-func present(clock: float, steps: PackedVector4Array, lamp: Vector2) -> void:
-	if _contacts == steps and _lamp == lamp:
+func present(clock: float, steps: PackedVector4Array, sample_light: Callable) -> void:
+	# Sample each short-lived ring at the boot's former contact, so that
+	# cutting a light recolours old droplets on the very same frame.
+	var colors := PackedColorArray()
+	for step in steps:
+		var live := step.w > 0. and step.z < 1.
+		colors.append(sample_light.call(Vector2(step.x, step.y)) if live else Color.BLACK)
+	if _contacts == steps and colors == _colors:
 		return
 	_contacts = steps.duplicate()
-	_lamp = lamp
+	_colors = colors
 	for foot in _contacts:
 		if clock >= _next and foot.z == 0. and foot.w > .25 and foot.x > -24 and foot.x < 1624:
 			_next = clock + .20
@@ -25,14 +31,13 @@ func present(clock: float, steps: PackedVector4Array, lamp: Vector2) -> void:
 
 
 func _draw() -> void:
-	for foot in _contacts:
+	for index in _contacts.size():
+		var foot := _contacts[index]
 		if foot.w <= 0. or foot.z >= 1.:
 			continue
 		var u := foot.z
 		var strength := minf(foot.w, 1.4)
-		var color := Color("ffe3aa") if foot.x > 795. and foot.x < 1350. else Color("d2efff")
-		var gold := 1. - smoothstep(19., 119., absf(foot.x - _lamp.x))
-		color = color.lerp(Color("ffc686"), gold * _lamp.y)
+		var color := _colors[index].lerp(Color("bfceff"), .31)
 		color.a = (1. - u) * .81 * strength
 		var at := Vector2(foot.x, foot.y)
 		var radius := 3.5 + (11. + 7. * strength) * sqrt(u)

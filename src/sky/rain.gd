@@ -83,12 +83,26 @@ var _drift := Vector2.ZERO
 var _neon := Vector3(-1.,0.,0.)
 
 
-func neon(levels:Vector3, lamp:Vector4) -> void:
+var _shop := Vector4.ZERO
+var _ceiling := Vector3.ZERO
+var _stairs := Vector4.ZERO
+
+
+func neon(
+	levels: Vector3, lamp: Vector4, shop: Vector4, ceiling: Vector3, stairs: Vector4, blade: float
+) -> void:
 	# The road in Tokyo sits over the backdrop. Let the rings draw over
 	# that plane, then keep them below the foreground footfalls.
 	if _neon.x < 0.:
 		_ground.z_index = 0
 	_neon = levels
+	_shop = shop
+	_ceiling = ceiling
+	_stairs = stairs
+	bank.material.set_shader_parameter("practicals", shop)
+	bank.material.set_shader_parameter("counter", ceiling)
+	bank.material.set_shader_parameter("stair_lights", stairs)
+	bank.material.set_shader_parameter("neon_blade", blade)
 	_pools[0] = lamp
 	bank.material.set_shader_parameter("pools",_pools)
 	bank.material.set_shader_parameter("signs",levels)
@@ -98,12 +112,23 @@ func neon(levels:Vector3, lamp:Vector4) -> void:
 
 func _pool_ink(at:Vector2) -> Color:
 	var color := Color("7292e2")
-	var warmth := 1.-smoothstep(60.,246.,absf(at.x-1085.))
-	var gold := 1.-smoothstep(19.,119.,absf(at.x-_pools[0].x))
-	var blue := 1.-smoothstep(59.,188.,absf(at.x-1421.))
-	color = color.lerp(Color("ffb171"),_neon.x*warmth)
-	color = color.lerp(Color("ffc686"),_pools[0].w*gold)
-	return color.lerp(Color("59dbff"),_neon.z*blue)
+	# The red sign, counter tubes, pair of lanterns and vending machines
+	# are independent. Only their footprints on the wet ground overlap.
+	var x := at.x
+	var warm := .58 * _stairs.z * (1. - smoothstep(10., 120., absf(x - 679.)))
+	warm += .46 * _stairs.w * (1. - smoothstep(10., 104., absf(x - 813.)))
+	for i in 3:
+		warm += .68 * _ceiling[i] * (1. - smoothstep(31., 127., absf(x - 1018. - 120.*i)))
+	var red := .75 * _neon.x * (1. - smoothstep(12., 87., absf(x - 876.)))
+	var blue := 0.
+	for i in 2:
+		red += .69 * _shop[i] * (1. - smoothstep(12., 99., absf(x - 965. - 365.*i)))
+		blue += .85 * _shop[2 + i] * (1. - smoothstep(19., 101., absf(x - 1411. - 66.*i)))
+	var gold := 1. - smoothstep(19., 119., absf(x - _pools[0].x))
+	color = color.lerp(Color("ffb171"), minf(1., warm))
+	color = color.lerp(Color("ff8757"), minf(1., red))
+	color = color.lerp(Color("ffc686"), _pools[0].w * gold)
+	return color.lerp(Color("59dbff"), minf(1., blue))
 
 
 func _ready() -> void:

@@ -3,6 +3,9 @@ extends "res://missions/tokyo/inn_plane.gd"
 ## positions stay fixed against the landing and the neighbouring stair.
 
 
+var powered := true
+
+
 func _paint_plane() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 200876
@@ -448,7 +451,8 @@ func _sign() -> void:
 	grad("302039", "7b1529", 1522, 228, 53, 159)
 	box("351226", 1525, 231, 46, 153)
 	grad("782533", "491328", 1527, 234, 42, 147, 0)
-	glow(V(1548, 306), 61, "fa281958", 2.23)
+	if powered:
+		glow(V(1548, 306), 61, "fa281958", 2.23)
 	for x in [1524, 1573]:
 		l("ff5b36", [x, 231, x, 384], 2.4)
 		l("ffceb1", [x, 232, x, 383], 1.)
@@ -471,5 +475,6 @@ func _sign() -> void:
 		l("ff3923ba", glyph, 5.4)
 		l("ffc588", glyph, 3.2)
 		l("fffeec", glyph, 1.7)
-	for j in 4:
-		glow(V(1548, 255 + j * 36), 25, "ff702851")
+	if powered:
+		for j in 4:
+			glow(V(1548, 255 + j * 36), 25, "ff702851")

@@ -44,6 +44,9 @@ func reset() -> void:
 
 
 func _draw() -> void:
+	# One extra strip leads into the alley. Its shader traces the kerbs
+	# of the lane in world space, leaving the shopfronts and drain intact.
+	draw_rect(Rect2(235, 694, 246, 26), Color.WHITE)
 	draw_rect(Rect2(-355, 720, 895, 575), Color.WHITE)
 	draw_rect(Rect2(540, 765, 1430, 530), Color.WHITE)
 
@@ -59,10 +62,8 @@ func sources(rail, gallery, pole, district, kitchen) -> void:
 	var glow := Vector4.ONE
 	for i in 4:
 		glow[i] = float(not rail._shops._broken.has(i))
-	var dark: int = rail.coaches[0].dark
-	var head := Vector3(
-		float((dark & 1) == 0), float((dark & 2) == 0), float(not rail._shops._broken.has(4))
-	)
+	var pair: Vector2 = rail.headlights()
+	var head := Vector3(pair.x, pair.y, float(not rail._shops._broken.has(4)))
 	# Pack each coach's broken fluorescent tubes in one integer. Masks follow
 	# the carriage across the entire junction and reset on a new service.
 	var lamps_out := Vector3i.ZERO
@@ -91,7 +92,19 @@ func sources(rail, gallery, pole, district, kitchen) -> void:
 	var at: Vector2 = pole._at
 	var axis := Vector2.from_angle(pole._angle)
 	surface.set_shader_parameter("lantern", Vector4(at.x, at.y, axis.x, axis.y))
-	surface.set_shader_parameter("bath", 1. - rail._shops.bath.travel)
+	var shop = rail._shops.bath
+	surface.set_shader_parameter("bath", Vector2(float(is_inf(shop.cut)), 1. - shop.travel))
+	var beams: Vector3 = district._lit_spots
+	surface.set_shader_parameter("spots", beams)
+	var source: Array = district.BACK.SPOTS
+	var ends: Vector3 = Vector3(source[0], source[1], source[2]) - Vector3.ONE * district._sweep * 80.
+	surface.set_shader_parameter("targets", ends)
+	var lit: PackedFloat32Array = district._lamps
+	for row in 3:
+		var i := row * 3
+		surface.set_shader_parameter(
+			["suite", "club", "laundry"][row], Vector3(lit[i], lit[i + 1], lit[i + 2])
+		)
 	surface.set_shader_parameter("counter", kitchen.counter)
 	var a: Vector2 = kitchen._seats[0].transform.x
 	var b: Vector2 = kitchen._seats[1].transform.x
@@ -112,7 +125,15 @@ func present(t: float, fixtures: Vector4, power: Vector3, train_x: float, bar: V
 
 
 func strike(at: Vector2, t: float) -> String:
-	if at.y < (720. if at.x < 540. else 765.):
+	if at.y < 720.:
+		# Only the wet opening. The trench, planters, people and stores
+		# remain solid and keep their normal picking priority.
+		var dy := at.y - 694.
+		if dy < 0. or (at.y >= 713. and at.y <= 717. and at.x >= 318.):
+			return ""
+		if at.x < 319. - 2.53 * dy or at.x > minf(449., 395. + 2.32 * dy):
+			return ""
+	elif at.x >= 540. and at.y < 765.:
 		return ""
 	surface.set_shader_parameter("wake", _last)
 	_last = Vector3(at.x, at.y, t)

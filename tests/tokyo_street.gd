@@ -46,6 +46,8 @@ func run() -> void:
 	_counter()
 	_noren()
 	_steam()
+	_costumes()
+	_pavement()
 	print("Tokyo street checks: ", checks, " failed: ", failed)
 	game.queue_free()
 	for frame in 4:
@@ -172,16 +174,29 @@ func _train() -> void:
 	game.reset()
 	stage.offset = 1.6
 	game.refresh()
+	var bridge := Vector2(440, 492)
+	var sheltered := _costume(13)
 	for j in 2:
+		var lit: Color = stage._courier_light(bridge, 2)
 		var at: Vector2 = cab.transform * (cab.HEADS[j] - Vector2(223, 0))
 		expect(rail.strike(at) == "glass", "Lens breaks")
 		game.refresh()
 		var amount := .5 if j == 0 else 0.
 		expect(stage._headlamp() == amount, "Light on the courier")
+		var dim: Color = stage._courier_light(bridge, 2)
+		expect(lit.r - dim.r > .06, "Each lens contributes to the courier's warm rim")
+		expect(_costume(13) == sheltered, "Train light stops behind the stairwell")
 		expect(stage.district._train.y == amount, "Reflection in inn glass")
 		var stairs: float = stage.gallery._light.get_shader_parameter("headlights")
 		expect(stairs == amount, "Glint on the stairs")
 		expect(rail.strike(at) == "metal", "Spent lens leaves a steel housing")
+	# With both headlights out, the coach windows still light the bridge.
+	var window := Vector2(cab.position.x + cab.WINDOWS[5] + 18. - 223., 492.)
+	var warm: Color = stage._courier_light(window, 2)
+	_coach_shot(cab, Vector2(cab.WINDOWS[5] + 7., 19.), "glass")
+	game.refresh()
+	var shade: Color = stage._courier_light(window, 2)
+	expect(warm.r - shade.r > .10, "Broken carriage strip loses its own spill")
 	game.pause(true)
 	var held: Transform2D = cab.transform
 	game._process(.12)
@@ -206,6 +221,10 @@ func _lighting() -> void:
 		var expected := Vector3.ONE
 		expected[row] = 2. / 3.
 		expect(inn.power.is_equal_approx(expected), "Independent lamp " + str(i))
+		var spill := Vector3.ONE
+		if i % 3 == 0:
+			spill[row] = 0.
+		expect(inn.stair_light() == spill, "Only window-side lamps spill onto the stairs")
 		expect(inn.actor_light(light, row) != lit, "Costume relit " + str(i))
 		var bar := Vector3.ONE
 		if i == 4:
@@ -222,6 +241,87 @@ func _lighting() -> void:
 		expect(inn.power == Vector3.ONE, "Spot leaves the other fixtures lit")
 	game.reset()
 	expect(inn.power == Vector3.ONE, "Restart restores all room lights")
+
+
+# Check the actual shader inputs. Alpha carries direction, so a change of
+# bearing alone must never count as a change of colour or brightness.
+func _costume(id: int) -> Color:
+	var actor = stage.cast[id]
+	var light: Color = actor.material.get_shader_parameter("lamps")
+	if actor.mirror.is_inside_tree():
+		var reflected: Color = actor.mirror.material.get_shader_parameter("lamps")
+		expect(light == reflected, "Costume and reflection relit together for actor %d" % id)
+	return light
+
+
+func _costumes() -> void:
+	game.reset()
+	# Sample between trains, while the laundry worker is still at home.
+	stage.offset = 8.
+	game.refresh()
+	var inn = stage.district
+	var worker := _costume(5)
+	var office := _costume(6)
+	shoot(inn.LAMPS[6].get_center() + inn._room.position, "glass")
+	var dim := _costume(5)
+	expect(worker.g - dim.g > .30, "The laundry worker loses the cyan strip")
+	expect(worker.a < .5 and dim.a > .5, "Remaining strip lights the opposite shoulder")
+	expect(absf(_costume(6).g - office.g) < .04, "Office partition blocks the strip")
+
+	game.reset()
+	var beam: Vector2 = Vector2(1332, 390) + inn._room.position
+	var spot: Color = inn.actor_light(beam, 1)
+	shoot(Vector2(inn.BACK.SPOTS[1], 267) + inn._room.position, "glass")
+	var shade: Color = inn.actor_light(beam, 1)
+	expect(spot.g - shade.g > .04, "A cut spotlight loses its warm key even at full room power")
+
+	game.reset()
+	var diner := _costume(8)
+	var cook := _costume(10)
+	shoot(Vector2(1138, 591), "lamp")
+	expect(diner.r - _costume(8).r > .25, "Middle diner loses the overhead lamp")
+	expect(cook.r - _costume(10).r > .25, "Same lamp lights the cook behind the bar")
+	game.reset()
+	expect(_costume(8) == diner, "Restart restores the diner and reflection")
+	var left := _costume(7)
+	shoot(Vector2(965, 633), "paper")
+	expect(_costume(7).b - left.b > .05, "Without the red lantern the left coat looks cooler")
+	expect(_costume(8) == diner, "Lantern change stays local")
+
+
+func _pavement() -> void:
+	game.reset()
+	var stairs := Vector2(670, 662)
+	var courier: Color = stage._courier_light(stairs, 2)
+	var walker := _costume(13)
+	shoot(Vector2(679, 615), "lamp")
+	var unlit: Color = stage._courier_light(stairs, 2)
+	expect(courier.r - unlit.r > .12, "Stair lamp relights courier on the lower flight")
+	expect(walker.r - _costume(13).r > .25, "Same lamp reaches pedestrian below")
+
+	game.reset()
+	var blue: Color = stage._outside(Vector2(1411, 788))
+	var right := _costume(9)
+	shoot(Vector2(1411, 657), "glass")
+	var dim: Color = stage._outside(Vector2(1411, 788))
+	expect(blue.b - dim.b > .10, "Vending machine loses blue spill at the kerb")
+	expect(right.b - _costume(9).b > .02, "Blue edge disappears from the nearest diner")
+
+	game.reset()
+	var alley: Color = stage._outside(Vector2(445, 788))
+	shoot(Vector2(445, 624), "paper")
+	var dark: Color = stage._outside(Vector2(445, 788))
+	expect(alley.r - dark.r > .16, "Alley lantern no longer lights pedestrians")
+
+	game.reset()
+	var actor = stage.cast[11]
+	var feet: Vector2 = actor._feet
+	shoot(actor.center(), "body")
+	# Advance the stage past the shot even though the round is over.
+	stage.advance(.9)
+	game.refresh()
+	expect(actor._feet == feet, "Fallen pedestrian stays at the hit position")
+	expect(_costume(11) == stage._outside(feet), "Passing light follows the pose at rest")
 
 
 func _counter() -> void:
