@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## Three independent figures between the door and the curb. The same
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
+const Breeze = preload("res://src/air/breeze.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Hotel = preload("res://missions/new_york/hotel.gd")
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
@@ -30,6 +31,7 @@ class Person:
 	var direction := 1.
 	var drop_pose := Transform2D.IDENTITY
 	var gust := 0.
+	var hem_drag := 0.
 	var rustle := 0.
 	var swing := 0.
 
@@ -74,14 +76,14 @@ class Person:
 			var lag := time * 5.7 - u * 7.8
 			var crest := sin(lag) + .44 * sin(lag * 1.67 + 1.48)
 			var wake := 4.2 * sin(lag + .6) if y < 0. else -1.7 * cos(lag * .74)
-			point.y += u * (crest * (4.2 + gust * 2.5) + wake + 3.5 - 8. * gust)
-			point.x += u * u * (2.4 * crest - 5. * gust)
+			point.y += u * (crest * (4.2 + gust * 2.5) + wake + 4. - 12. * gust)
+			point.x += u * u * (2.4 * crest - 8. * gust)
 		elif piece == Cuts.HEM:
 			var weight := smoothstep(-3., 23., y)
 			var bell := smoothstep(2., 30., -x)
 			var roll := sin(time * 5.7 + x * .108 - y * .115)
 			var hem := weight * (.32 + .68 * bell)
-			point.x -= hem * (2.4 * gust + 1.69 * roll + swing)
+			point.x -= hem * (4.4 * hem_drag + 1.69 * roll + swing)
 			point.y += hem * (-4.8 * gust + 1.7 * roll - 1.25 * swing)
 		elif piece == Cuts.OBJECT:
 			var fold := smoothstep(0., 20., -x - 21.)
@@ -134,9 +136,15 @@ class Person:
 				# and carry on over the rail until the whole hook clears.
 				var lift := smoothstep(.0, .72, elapsed)
 				var dx := 252. * (elapsed - .24 * (1. - exp(-elapsed / .24)))
+				# Integrate the extra carry from release. Sampling the current
+				# wind as a velocity for the entire flight would pull it back.
+				var phase := (point.x - 800.) * Breeze.TRAVEL
+				var travel := Breeze.drift(released + phase) - Breeze.drift(now + phase)
+				dx += 72. * (travel - .75 * elapsed) * lift
+				var pressure := Breeze.pulse(now, point.x - dx)
 				var ripple := sin(elapsed * 5.2)
 				point.x -= dx
-				point.y -= lift * (64. + 13. * ripple)
+				point.y -= lift * (51. + 26. * pressure + 13. * ripple)
 				var tilt := -1.96 + .39 * ripple + .14 * sin(elapsed * 8.4)
 				bones[Cuts.OBJECT] = Transform2D(lerpf(initial, tilt, lift), point)
 			Cuts.PORTER:
@@ -147,7 +155,8 @@ class Person:
 				bones[Cuts.OBJECT] = Transform2D(angle, drop_pose * hinge - hinge.rotated(angle))
 			Cuts.READER:
 				var u := clampf(elapsed / 1.53, 0., 1.)
-				point += Vector2(-102. * u + 15. * sin(u * TAU * 1.5), -16. * sin(u * PI))
+				var reach := 80. + 44. * Breeze.pulse(released, point.x)
+				point += Vector2(-reach * u + 15. * sin(u * TAU * 1.5), -16. * sin(u * PI))
 				point.y = lerpf(point.y, ground - 1.8, u)
 				var angle := lerpf(initial, .02, u) + sin(u * PI * 4.) * (1. - u)
 				var scale_y := .21 + .79 * absf(cos(PI * u * 2.5))
@@ -333,7 +342,8 @@ func _runoff(person: Person) -> void:
 		var a := maxf(u - .5, 0.)
 		tint.a = .85 * (1. - smoothstep(.72, .95, u))
 		at.y += .5 + 45. * a * a * 3.
-		at.x -= 16. * a * a
+		var crosswind := Breeze.flow(_clock, at.x)
+		at.x += crosswind * 29. * a * a
 		dot(tint, at.x, at.y, .34 + .56 * smoothstep(0., .5, u))
 		if a > .0:
 			l(tint, [at.x + .12, at.y - a * 8., at.x, at.y], .64)
@@ -420,8 +430,9 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var settle := smoothstep(.30, 1., fall)
 	var waver := sin(phi * 1.3)
 	var idle := 1. - maxf(fall, smoothstep(0., .27, alert))
-	var gust := smoothstep(.14, .95, .67 * sin(now * 2.18 - .86) + .41 * sin(now * 4.45))
+	var gust := Breeze.pulse(now, x)
 	p.gust = gust * (1. - fall)
+	p.hem_drag = side_x * p.gust
 	p.swing = (1. - fall) * (pace * (1.4 + run * .85) + 1.4 * run)
 	# The porter tests the weight against one brass foot. His knees
 	# bend before the pull, with a second shorter dip as the case lands.
@@ -509,8 +520,8 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var rear := body * V(6., -6.)
 	var prop_pose := Transform2D.IDENTITY
 	if i == Cuts.LADY:
-		front += V(-1.27 * gust, -2.42 * gust)
-		prop_pose = Transform2D(-.213 + .044 * waver - .059 * gust, front)
+		front += V(-2.27 * gust, -3.42 * gust)
+		prop_pose = Transform2D(-.187 + .044 * waver - .111 * gust, front)
 		rear = body * V(-11. - 7. * walk, -6.)
 	elif i == Cuts.PORTER:
 		var foot := V(-13., 35.)

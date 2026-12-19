@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## One retained paper-cut puppet. Hit tests, the depth plate, wet reflections
 ## and drawing use the same triangles after articulation and cloth motion.
+const Breeze = preload("res://src/air/breeze.gd")
 const Cel := preload("res://missions/tokyo/cast_ink.gd")
 const Wet := preload("res://missions/tokyo/cast.gdshader")
 const Route := preload("res://missions/tokyo/itinerary.gd")
@@ -31,6 +32,8 @@ var _rest := 0.
 var _released := Transform2D.IDENTITY
 var _floor := 0.
 var _sign := 1.
+var weather_time := 0.
+var calm := false
 var _clock := 0.
 var _feet := Vector2.ZERO
 var _size := 1.
@@ -292,7 +295,8 @@ func pose(
 	var phi := 1.94 * t + style * 1.51
 	var breath := sin(phi)
 	var bob := (1.8 + 2.15 * run) * cos((step - .063) * 2. * TAU) * pace
-	_wind = (run + .62 * sin(t * 2.4) + .34 * sin(t * 3.9 + 1.5)) * (1. - fall)
+	var gust := .5 if calm else Breeze.pulse(weather_time, at.x)
+	_wind = (run + 1.63 * gust - .45) * (1. - fall)
 	# Root and planted foot remain in the street plane. The trailing hip rolls
 	# by one or two pixels while the shoulder on the other side comes forward.
 	var hip := V(breath * .73 - 4. * recoil - .64 * gait * pace,
@@ -357,17 +361,17 @@ func pose(
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
 	var cloth := root * axis * Transform2D(-.22 * run, V(-6, -33))
-	# The folds finish reversing after the courier plants his heel.
-	# On collapse the scarf lays flat on the kerb.
+	# The silk gathers as the courier turns, then unrolls downwind.
 	var lag := smoothstep(.02, .36, t - _turn)
-	cloth.x *= lerpf(-1., 1., lag) * (.82 + .18 * pace)
+	cloth.x *= face * (.79 + .16 * pace + .18 * gust - .31 * sin(PI * lag))
 	cloth.x.y -= sin(PI * lag) * .42
 	cloth.x.y -= .14 * _gesture
-	_bones[Cel.SILK] = (
-		cloth.interpolate_with(root * Transform2D(0., axis * V(-5, -32)), rest)
-		if rest > 0.
-		else cloth
-	)
+	if rest > 0.:
+		# Keep the same handedness as the billowing silk as it lands.
+		var flat := root * Transform2D(0., axis * V(-5, -32))
+		flat.x *= face
+		cloth = cloth.interpolate_with(flat, rest)
+	_bones[Cel.SILK] = cloth
 	if style == Cel.STUDENT:
 		_bones[Cel.SILK] = (
 			_bones[Cel.PROFILE] * Transform2D(.17 * sin(step * TAU - .76), V(-5, -17))
@@ -491,14 +495,16 @@ func _prop(
 		_bones[Cel.PROP] = tx
 		case_at = tx.origin
 	else:
-		var angle := -.20 + .042 * sin(_clock * 1.9) + .058 * run + .012 * bob
+		var tilt := -.07 - .19 * (.5 if calm else Breeze.pulse(weather_time - .17, _feet.x))
+		var angle := _facing * tilt + .042 * sin(_clock * 1.9) + .058 * run + .012 * bob
 		var umbrella := root * Transform2D(angle, grip)
 		if _release < INF:
 			# Wind catches the crown. The handle trails the tumbling canopy.
 			var crown := V(0, -60)
 			umbrella = _released.rotated_local(-_sign * _spin * u)
 			umbrella.origin += _released.basis_xform(crown) - umbrella.basis_xform(crown)
-			umbrella.origin += V(-148. * u - 117. * u * u, -185. * u - 16. * u * u)
+			var drift := Breeze.drift(weather_time) - Breeze.drift(weather_time - u)
+			umbrella.origin += V(-98. * u + 67. * drift - 117. * u * u, -185. * u - 16. * u * u)
 		_bones[Cel.PROP] = umbrella
 
 

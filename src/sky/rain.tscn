@@ -18,6 +18,7 @@ uniform float strength;
 // The city has a much deeper field. Attenuate rain across the narrow
 // guest windows. Keep the streaks bright on the open streets and sky.
 uniform bool avenue = false;
+uniform bool rooftop = false;
 // One local material per scene. Negative red keeps the other skylines.
 uniform vec3 signs = vec3(-1.,0.,0.);
 uniform float speed;
@@ -60,11 +61,18 @@ void vertex() {
 	// Integrating each gust from the moment the drop entered avoids
 	// the whole sheet pivoting about its top edge as the wind changes.
 	float elapsed = fract(fall) / rate;
-	float wobble = clock*1.74 + .84*phase;
-	float gust = breeze + .043*(phase-.5) + .032*(depth-.5);
-	float curl = .038*travel*rate*(cos(wobble-1.74*elapsed)-cos(wobble))/1.74;
+	// Integral of the two frequencies in Breeze.pulse. Each drop has
+	// a fixed entry coordinate, so its slope and accumulated displacement
+	// agree even after a long pause, a sharp gust or a seek.
 	float spread = extent.x+174.+2.*apron;
-	float x = mod(VERTEX.x + floor(fall)*(267.+143.*phase) + flight*gust + curl,spread)-87.-apron;
+	float start = mod(VERTEX.x + floor(fall)*(267.+143.*phase), spread)-87.-apron;
+	vec2 omega = vec2(1.72, 3.01);
+	vec2 wave = (clock + (start-800.)/990.)*omega + vec2(-.65,.46);
+	vec2 amp = vec2(.155,.095) * (breeze/.75);
+	float steady = breeze + .043*(phase-.5) + .032*(depth-.5);
+	float slope = steady + dot(amp, sin(wave));
+	float curl = travel*rate*dot(amp/omega, cos(wave-omega*elapsed)-cos(wave));
+	float x = mod(start+87.+apron+flight*steady+curl,spread)-87.-apron;
 	vec2 head = vec2(x,flight) + parallax*(1.-depth*depth*2.56);
 	// Fine silver threads in the distance, sharp blades on the playing
 	// plane and just a few soft, longer strokes close to the scope.
@@ -79,8 +87,9 @@ void vertex() {
 		span *= .86;
 		width *= .63;
 	}
+	if (rooftop) { width *= .68; span *= .79; }
 	float last = (1.-UV.y)*span;
-	VERTEX = head + vec2((UV.x-.5)*width-last*(gust+.038*sin(wobble)),-last);
+	VERTEX = head + vec2((UV.x-.5)*width-last*slope,-last);
 	float lantern = catch_light(head,pools[0]) + catch_light(head,pools[1])
 		+ catch_light(head,pools[2]) + catch_light(head,pools[3]);
 	vec2 ray = headlights.xy-head;
@@ -109,6 +118,20 @@ void vertex() {
 	opacity *= mix(1.,.72-.34*near_field,focus);
 	if (avenue) opacity *= mix(.8,.39,focus);
 	vec3 dye = ink.rgb;
+	if (rooftop) {
+		// Use the same moving cone as the operator, the courier and the
+		// clay. Keep the roofs legible in the brief dark after a lamp hit.
+		float hot = clamp(1.28*light.r,0.,1.);
+		float back = smoothstep(.015,.65,silver);
+		float alert = smoothstep(.20,.53,light.r-light.g);
+		float distant = 1.-smoothstep(230.,545.,head.y);
+		float paving = 1.-smoothstep(683.,742.,head.y);
+		dye = mix(vec3(.47,.60,1.),vec3(.84,.95,1.),back);
+		dye = mix(dye,vec3(1.,.30,.08),alert);
+		heat = hot*(1.-.88*alert);
+		visible = (.22+.21*depth+.18*back+.11*distant+.49*hot)*paving;
+		opacity *= mix(.8,.39,focus);
+	}
 	if (signs.x >= 0.) {
 		// Tint in the vertex stage. A tube outage immediately removes
 		// its colour, without a light map or another screen sample.

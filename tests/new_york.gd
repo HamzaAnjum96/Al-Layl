@@ -145,6 +145,9 @@ func check_mask(room) -> void:
 
 func check_photo(s) -> void:
 	var time_before: float = s.clock
+	var steam: Vector3 = s.street._vapor.get_shader_parameter("draft")
+	var lamp: float = s.bridge._sway
+	var fabric: float = s.sidewalk.people[0].gust
 	var pose: Transform2D = game.get_node("World").transform
 	game.pause(true)
 	game.command("photo")
@@ -154,6 +157,12 @@ func check_photo(s) -> void:
 		game.photo.centre = centre
 		game.photo.compose()
 		await RenderingServer.frame_post_draw
+		check(
+			s.street._vapor.get_shader_parameter("draft") == steam
+			and s.bridge._sway == lamp
+			and s.sidewalk.people[0].gust == fabric,
+			"Frozen wind is registered to the street across photo pans"
+		)
 		for room in s.rooms:
 			check_mask(room)
 		var road = s.street._street
@@ -466,6 +475,18 @@ func check_pedestrians(s) -> void:
 		)
 		run_for(1.)
 		check(item.distance_to(s.sidewalk.prop(i)) > 12., "Pedestrian prop %d falls free" % i)
+		if i == 0:
+			# Check the flight independently of the runner and restore the pose.
+			var lady = s.sidewalk.people[0]
+			var previous_x: float = s.sidewalk.prop(0).x
+			var west := true
+			for frame in range(1, 51):
+				lady.drop(s.sidewalk._clock + frame * .1)
+				var x: float = s.sidewalk.prop(0).x
+				west = west and x < previous_x
+				previous_x = x
+			check(west and previous_x < -375., "Umbrella clears the wide frame without reversing")
+			lady.drop(s.sidewalk._clock)
 		run_for(.35)
 		var fleeing: Vector2 = s.sidewalk.chest(i)
 		var change := (fleeing - previous).abs()

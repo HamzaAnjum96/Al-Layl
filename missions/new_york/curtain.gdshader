@@ -20,7 +20,8 @@ void fragment() {
 	float v = st.y-.62;
 	float drawn = step(40.,breadth);
 	float gather = mix(.69+.94*v*v,1.,drawn);
-	float width = max(6.,breadth*gather+motion.x*st.y*st.y*3.);
+	float lean = (2.*side-1.)*motion.x*smoothstep(.58,1.,st.y);
+	float width = max(6.,breadth*gather+(1.-drawn)*lean*5.);
 	float dist = u-width;
 	float channel = u/width;
 	float room = seed*.3+side*.44;
@@ -28,7 +29,7 @@ void fragment() {
 	// A curtain loop bunches at the tie. The long creases on a drawn
 	// curtain drift out of phase a little as the loose fabric settles.
 	float p = channel*mix(18.,29.,drawn)+.63*sin(5.*channel+room);
-	p += .61*sin(room+st.y*1.7);
+	p += .61*sin(room+st.y*1.7)-lean*(1.61-channel);
 	float ridge = .5+.5*cos(p+.38*sin(p*1.78+room));
 	float satin = ridge*ridge*ridge;
 	float fold = .13+.52*ridge+.35*satin;
@@ -115,6 +116,7 @@ void fragment() {
 			if (abs(d.y)>.24) continue;
 			float age=max(0.,motion.y-tear.z);
 			float flutter=sin(age*19.)*(1.-smoothstep(0.,1.56,age));
+			flutter+=motion.x*smoothstep(0.,.19,age)*.45;
 			float rip=abs(d.x+.031*d.y+sin(d.y*37.)*.008+flutter*.009);
 			float gap=(1.-smoothstep(.0,.24,abs(d.y)))*(.014+.041*smoothstep(0.,.35,age));
 			float edge=rip-gap;

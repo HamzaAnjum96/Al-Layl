@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform float clock;
+uniform float breeze;
 uniform float lamp = 1.;
 uniform float vent = 1.;
 uniform float drained;
@@ -27,11 +28,11 @@ float gas(vec2 p) {
 
 void fragment() {
 	// Narrow near the stockpot. Two columns shear against one another,
-	// drifting towards the exhaust on the right while the fan runs.
+	// bending left as the draft from the exhaust weakens.
 	float h = -local.y/91.;
 	float warm = smoothstep(0., .85, h);
 	float available = 1. - smoothstep(h*1.8, h*1.8+.53, drained);
-	float lean = warm*(18.*vent-12.+8.*sin(2.1*clock-h*6.));
+	float lean = warm*(12.*vent+30.*breeze+6.*sin(2.1*clock-h*6.));
 	float x = local.x - lean;
 	float w = 10.+18.*warm;
 	if(abs(x)>w*1.85 || available<=.001) discard;

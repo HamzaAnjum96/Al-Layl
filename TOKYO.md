@@ -56,6 +56,7 @@ The [room shader](missions/tokyo/inn.gdshader) lights the surfaces behind the si
 - Upstairs, the paper screens transmit warm light. The lattice interrupts it and the lanterns leave narrow reflections on the floor.
 - The [karaoke beams](missions/tokyo/inn_beams.gdshader) occupy a single rectangle behind the performers. Three lamps share two circuits. A direct hit on one spot removes its shaft. Breaking a pane leaves the beams in place. Pause freezes the dust and reduced flashes holds the light steady.
 - The laundry strips illuminate the wall and washer enamel. The shelf casts a shadow and the desk lamp lights the blinds across the partition.
+- The seven [noren panels](missions/tokyo/noren.gd) above the counter catch the same gust as the scarves, lanterns and kettle steam. A low shot tears a hole you can aim through. Hit the top seam to release a single panel onto the counter. The fabric keeps falling if you fire again.
 - At the [ramen counter](missions/tokyo/yatai.gdshader), switch off the centre light to see the change in the stockpot, steam and polished wood.
 
 ## Reading

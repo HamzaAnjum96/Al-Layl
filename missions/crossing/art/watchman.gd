@@ -1,6 +1,7 @@
 extends "res://src/batch/plane.gd"
 ## Mirrored profile at the outer side of each lamp. The drawing and the
 ## shot test use the same joints, even as the guard shields his face.
+const Breeze := preload("res://src/air/breeze.gd")
 const INK := "080b22"
 const COAT := "2e356e"
 const RIM := "ffc276"
@@ -22,7 +23,7 @@ var _dark := 0.
 func act(time: float, pan: float, alert: float, listen: float, recoil: float, fall: float, shield: float) -> void:
 	_fall = fall
 	_dark = shield
-	_wind = sin(time * 4.1)
+	_wind = sin(time * 4.1) - 1.86 * Breeze.pulse(time, get_parent().position.x)
 	var brace := recoil * .39
 	var lean := .12 + pan * .10 + alert * .16 + listen * .09 - brace - .18*shield
 	# The pivot stays at the hips. On impact the hands release first,
@@ -129,9 +130,13 @@ func _paint_plane() -> void:
 	p("ab263d",[-16,-6,12,-5,13,2,-14,5])
 	p("ff6540",[-14,-6,12,-6,12,-3,-11,-2])
 	p("ffc974",[6,-6,10,-6,11,2,7,2])
+	# Keep the knot on the lee side, including the mirrored guard.
+	if captain:
+		place_matrix(_pose * Transform2D(Vector2.LEFT, Vector2.DOWN, V(-3, 0)))
 	p("762250" if captain else "a12344",[-12,3,-16,-3,-27,7,-43,6+_wind*4,-33,12+_wind*3,-22,11])
 	p("f58447" if captain else "ee4b39",[-13,-3,-27,7,-44,6+_wind*4,-27,4])
 	if captain:
+		place_matrix(_pose)
 		p("eea050",[-13,-35,-7,-31,4,-27,2,-25,-11,-31])
 		star("ffd887",5,-29,4.1)
 	place_matrix(_head)
@@ -147,7 +152,9 @@ func _paint_plane() -> void:
 	if captain:
 		p("17112e",[-12,-7,-7,-11,12,-12,14,-9,-11,-3])
 		p(gold,[-12,-5,13,-10,14,-8,-12,-4])
-	p("ffead0",[-11,-3,-19,1,-23,8+_wind*2,-16,3,-9,1])
+		p("ffead0",[-10,-3,-19,0,-20,7-_wind,-15,4,-9,1])
+	else:
+		p("ffead0",[-11,-3,-19,1,-23,8+_wind*2,-16,3,-9,1])
 	place(Vector2.ZERO)
 	_sleeve(_shoulder, _elbow, 8.1, INK)
 	_sleeve(_shoulder+V(0,-1), _elbow, 6.1, "55315e" if captain else "353f83")

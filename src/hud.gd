@@ -21,6 +21,7 @@ const CASE_FILE := Rect2(31, 113, 214, 65)
 const DIRECTORY := Rect2(1157, 165, 408, 177)
 const SKIP := Rect2(30, 127, 260, 82)
 const FLASHES := Rect2(395, 19, 366, 101)
+const HAPTICS := Rect2(305, 616, 261, 105)
 const PHOTO := Rect2(1034, 616, 261, 105)
 const PAUSE_FLASHES := Rect2(607, 616, 386, 105)
 const SOUND := Rect2(788, 19, 106, 101)
@@ -102,6 +103,8 @@ func _pause_action(at: Vector2) -> String:
 		return "pause" if game.pending_action == "" else "cancel"
 	if game.pending_action != "":
 		return "confirm" if ACCEPT.has_point(at - bottom_left) else ""
+	if game.haptics.available and HAPTICS.has_point(at - bottom_center):
+		return "haptics"
 	if PHOTO.has_point(at - bottom_center):
 		return "photo"
 	if PAUSE_FLASHES.has_point(at - bottom_center):
@@ -351,12 +354,11 @@ func _book_icon() -> void:
 	label("Contracts", c + V(28, 10), 29, GOLD, FONT)
 
 
-func _flash_setting(at: Vector2) -> void:
-	var enabled: bool = game.impact.reduced
+func _toggle(at: Vector2, width: float, action: String, title: String, enabled: bool) -> void:
 	var color := GOLD if enabled else SKY
-	var fill := Color("383354") if game.held == "flashes" else BLUE
-	plate(Rect2(at - V(179, 35), V(358, 70)), 14., color, fill)
-	var mark := at - V(135, 0)
+	var fill := Color("383354") if game.held == action else BLUE
+	plate(Rect2(at - V(width * .5, 35), V(width, 70)), 14., color, fill)
+	var mark := at - V(width * .5 - 44., 0)
 	panel(Rect2(mark - V(16, 16), V(32, 32)), 4., ACCENT if enabled else INK, color, 2.)
 	if enabled:
 		draw_polyline(
@@ -365,7 +367,11 @@ func _flash_setting(at: Vector2) -> void:
 			3.8,
 			true
 		)
-	label("Reduce flashes", at + V(24, 10), 27, PALE, FONT)
+	label(title, at + V(24, 10), 27, PALE, FONT)
+
+
+func _flash_setting(at: Vector2) -> void:
+	_toggle(at, 358., "flashes", "Reduce flashes", game.impact.reduced)
 
 
 func intro() -> void:
@@ -766,6 +772,8 @@ func pause_panel() -> void:
 	box(GOLD, lens.x - 10, lens.y - 17, 20, 4)
 	draw_arc(lens, 8., 0., TAU, 24, GOLD, 2., true)
 	label("Photo mode", c + V(23, 10), 26, PALE, FONT)
+	if game.haptics.available:
+		_toggle(HAPTICS.get_center(), 250., "haptics", "Haptics", game.haptics.enabled)
 	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
 

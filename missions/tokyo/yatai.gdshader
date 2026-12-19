@@ -7,10 +7,7 @@ uniform float clock;
 uniform float ramen = 1.;
 uniform float burner = 1.;
 uniform vec3 counter = vec3(1.);
-uniform int tear_count = 0;
-uniform vec2 tears[8];
 varying vec2 at;
-varying float fabric;
 
 float hash(vec2 p) {
 	vec3 h = fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -25,13 +22,6 @@ float pool(vec2 delta) {
 
 void vertex() {
 	at = VERTEX;
-	fabric = step(1.5,UV.x);
-	if (fabric>.5) {
-		float wave = sin(clock*2.1+at.x*.027) + .32*cos(clock*4.1+at.x*.043);
-		float angle = smoothstep(595.,644.,at.y);
-		VERTEX += vec2(-1.3+2.5*wave,.92*wave)*angle;
-		COLOR.rgb *= 1.+.055*wave;
-	}
 	if (!outside) {
 		float rear = smoothstep(1001.,1032.,at.x)*(1.-smoothstep(1198.,1248.,at.x));
 		VERTEX += vec2(3.,1.5)*pan*rear;
@@ -75,7 +65,6 @@ void fragment() {
 	// the back but falls off rapidly under the dark edge of the counter.
 	vec3 dusk = vec3(.052,.052,.146) + vec3(.53,.232,.051)*lit;
 	ink = mix(ink, ink*vec3(.105,.158,.53)+dusk, switched);
-	float x = (at.x-970.)/48.8;
 	float kanji = pool((at-vec2(876.,646.))/vec2(61.,112.));
 	ink += ramen*kanji*vec3(.295,.02,.108);
 	float chill = fixtures.z*pool((at-vec2(1407.,685.))/vec2(66.,83.));
@@ -136,24 +125,6 @@ void fragment() {
 		vec3 lobes = 1./(1.+rem*rem);
 		wall += vec3(.34,.237,.056)*bounce*dot(lobes,counter);
 		ink = mix(ink,wall,key);
-	}
-	if (fabric>.5) {
-		float cloth = .49+.28*cos(x*6.283)+.24*sin(x*12.56-.78);
-		float hem = smoothstep(614.,641.,at.y);
-		// Cool cloth stays above the bright slot of the hatch. Warm
-		// bounce occurs at each fold and along the lower seam.
-		float seam = smoothstep(636.,647.,at.y);
-		ink *= 1.-.37*cloth;
-		ink *= mix(vec3(.68,.82,.91), vec3(1.),smoothstep(.32,.65,light));
-		ink += vec3(.205,.104,.027)*spill*seam;
-		ink += (1.-cloth)*watt*vec3(.049,.035,.067)*hem;
-		ink += vec3(.072,.039,.021)*spill*hem*hem;
-		for(int i=0;i<tear_count;i++) {
-			vec2 d = at-tears[i];
-			float gap = abs(d.x+.13*d.y) + abs(.59*d.y) + .95*grain;
-			if (gap<2.5) discard;
-			ink += vec3(.46,.27,.14)*(1.-smoothstep(2.5,3.64,gap));
-		}
 	}
 	vec3 hot = max(ink-vec3(.81),vec3(0.));
 	COLOR.rgb = ink-hot+hot/(1.+hot*4.59)+grain*.035;

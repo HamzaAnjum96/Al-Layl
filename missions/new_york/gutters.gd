@@ -2,6 +2,7 @@ extends "res://src/ink.gd"
 ## Water breaks free of the sill and catches the light of its own window.
 ## Rings are on the near side of the curb, below the two traffic lanes.
 
+const Breeze = preload("res://src/air/breeze.gd")
 const P := preload("res://missions/new_york/projection.gd")
 const Avenue := preload("res://missions/new_york/street_avenue.gd")
 var _drift := Vector2.ZERO
@@ -46,11 +47,12 @@ func _drain() -> void:
 				continue
 			var force := 1. - .54 * smoothstep(0., 82., absf(x - hit.y))
 			var speed := force * (9. + 31. * sin(4.62 * i))
-			var drift := (x - hit.y) * t * .24 - t * t * 38.
 			var edge := frame * V(x, 91.5)
+			var push := Breeze.flow(_clock - t, edge.x) * 54.
+			var drift := (x - hit.y) * t * .24 + t * t * push
 			var drop := edge + V(drift, 245. * t * t - speed * t)
 			# Long cool tails with just a pin of reflected colour at the tip.
-			var trail := V(-t * 3., 13. * t - speed * .023)
+			var trail := V(t * push * .08, 13. * t - speed * .023)
 			var tail := drop - trail
 			var alpha := force * (1. - smoothstep(.24, .60, t))
 			var side := trail.orthogonal().normalized() * (.14 + .09 * sin(i * 5.4))
@@ -93,10 +95,11 @@ func _draw() -> void:
 		var color: Color = room.interior.spill.lerp(gold, .47) if room.lit else cool
 		var u := smoothstep(.0, .44, t)
 		var delta := maxf(0., t - .44)
-		var at := edge + V(-1.5 * delta, u * .42 + 125. * delta * delta)
+		var push := Breeze.flow(_clock - t, edge.x) * delta * 27.
+		var at := edge + V(push * delta, u * .42 + 125. * delta * delta)
 		var power := .82 * u * (1. - smoothstep(.47, .82, t))
 		var drop := Color(color, power)
-		draw_line(at, at - V(0., u * .92 + delta * 7.), drop, .39, true)
+		draw_line(at, at - V(push * .054, u * .92 + delta * 7.), drop, .39, true)
 		draw_circle(at, .47, drop, true, -1., true)
 		if room.lit:
 			glass_glint(edge, 9., Color(color, power * .61))

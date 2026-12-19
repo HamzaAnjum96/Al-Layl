@@ -248,6 +248,103 @@ func check_depth_and_sound() -> void:
 		check(receiver.alive and game.sound._music.playing, label + " music on retry")
 
 
+# Android runs these waveforms in hardware. Capture the same calls in CI.
+class TestMotor:
+	var patterns: Array[PackedInt64Array] = []
+	var active := false
+
+	func vibrate(wave: PackedInt64Array, repeat: int) -> void:
+		assert(repeat == -1)
+		patterns.append(wave)
+		active = true
+
+	func cancel() -> void:
+		active = false
+
+
+func check_haptics() -> void:
+	game.selection = 0
+	game.load_contract(game.catalog[0], false)
+	var motor := TestMotor.new()
+	var ui = game.hud
+	var pad: Vector2 = ui.transform * (ui.bottom_center + ui.HAPTICS.get_center())
+	var pause_at: Vector2 = ui.transform * (ui.top_right + ui.PAUSE)
+	var resume_at: Vector2 = ui.transform * (ui.bottom_center + ui.CONTINUE.get_center())
+	game.haptics._motor = motor
+	game.fire(Vector2(810, 96))
+	check(motor.patterns == [PackedInt64Array([0, 22])], "Air gives one recoil pulse")
+	game.fire(game.stage.crowd.letter)
+	check(motor.patterns.size() == 1, "A blocked trigger makes no pulse")
+	tap(pause_at)
+	check(game.paused and not motor.active, "Pause cancels the motor immediately")
+	tap(pad)
+	check(not game.haptics.enabled and game.paused, "Turn off haptics while paused")
+	tap(resume_at)
+	game.reset()
+	tick(159)
+	game.fire(game.stage.crowd.letter)
+	tick(60)
+	check(game.won() and motor.patterns.size() == 1, "Hit and result stay silent across a retry")
+	game.reset()
+	tap(pause_at)
+	tap(pad)
+	await snap("haptics")
+	check(game.haptics.enabled and not motor.active, "Enable without buzzing on pause")
+	tap(resume_at)
+	tick(159)
+	game.fire(game.stage.crowd.letter)
+	check(motor.patterns.back().size() == 6, "A hit adds two ticks")
+	tick(60)
+	check(motor.patterns.size() == 3 and motor.patterns.back()[1] > 50, "Long pulse on result")
+	game.reset()
+	check(not motor.active, "Retry cancels feedback")
+	game.fire(Vector2(810, 96))
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(game.paused and not motor.active, "Focus loss stops the motor")
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	tick(24)
+	check(game.paused and not motor.active, "No stale pulses on return")
+	game.pause(false)
+	game.haptics._motor = null
+
+
+func check_squall() -> void:
+	for i in 2:
+		game.selection = i
+		game.load_contract(game.catalog[i], false)
+		var stage = game.stage
+		var flag = stage.harbor.dhow.pennant if i == 0 else stage.pennant
+		var tie: Vector2 = stage.harbor.dhow.transform * flag.tether if i == 0 else flag.tether
+		check(game.fire(tie) == "rope", "Cut the pennant at its visible tie")
+		tick(48)
+		var drift: Vector2 = flag.knot
+		check(drift.x < flag.tether.x and drift.y > flag.tether.y, "Silk falls downwind")
+		game.pause(true)
+		tick(32)
+		check(flag.knot == drift, "Pause holds the severed silk")
+		game.pause(false)
+		var cut: float = flag.released
+		stage.shoot(tie)
+		tick(8)
+		check(flag.released == cut and flag.knot.y > drift.y, "Repeat shot leaves silk in flight")
+		game.reset()
+		check(flag.released < 0. and flag.knot == flag.tether, "Retry ties the pennant")
+
+	var roof = game.stage
+	var rain = roof.get_node("Rain")
+	var point := Vector2(720., 702.)
+	check(roof.shoot(point) == "stone" and rain._hit.x == point.x, "Puddle catches a miss")
+	tick(4)
+	var lit: Vector4 = rain.paving.get_shader_parameter("west")
+	roof.shoot(roof.left.position)
+	game.refresh()
+	var west: Vector4 = rain.paving.get_shader_parameter("west")
+	var east: Vector4 = rain.paving.get_shader_parameter("east")
+	check(lit.z > 0. and west.z == 0. and east.z > 0., "Shattered lamp loses its own pool")
+	game.reset()
+	check(rain._hit.z < -90., "Reset clears the ripple")
+
+
 func main() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	game = load("res://main.tscn").instantiate()
@@ -494,9 +591,9 @@ func main() -> void:
 	tick(86)
 	await snap("crossing")
 	check(
-		not game.stage.rain and not game.stage.has_node("Rain")
-		and game.film.get_shader_parameter("wet") == 0. and not game.sound._rain.playing,
-		"Leaving the harbor clears the scope and silences the storm"
+		game.stage.rain and game.stage.has_node("Rain")
+		and game.film.get_shader_parameter("wet") > 0. and game.sound._rain.playing,
+		"Rain and the wet lens continue across the roof"
 	)
 	tick(121)
 	check(game.exposure() > 0., "Courier exposed by first beam")
@@ -591,6 +688,8 @@ func main() -> void:
 	await snap("first-six")
 	check_lens()
 	await check_depth_and_sound()
+	await check_haptics()
+	check_squall()
 	print("Touch checks: ", checks - failed, " passed, ", failed, " failed")
 	game.sound.mute(true)
 	game.queue_free()

@@ -7,6 +7,7 @@ extends "res://src/ink.gd"
 ## Extra horizontal coverage is symmetric. Keep the light lookup and
 ## impacts in the original world coordinates so no source moves on resize.
 const APRON := 352.
+const Breeze := preload("res://src/air/breeze.gd")
 @export var extent := Vector2(1600,900):
 	set(v):
 		extent = v.max(Vector2.ONE)
@@ -263,8 +264,9 @@ func _impacts() -> void:
 func _haze() -> void:
 	for i in mist_centers.size():
 		var phase := _clock*.39 + i*4.7
-		var at := mist_centers[i] + V(sin(phase*.87)*91., cos(phase)*9.) + _drift*V(14,4)
-		var density := (.068+.026*sin(phase))*intensity
+		var u := fposmod(-Breeze.drift(_clock)*.119 + float(i)*.619,1.)
+		var at := mist_centers[i] + V(148.-296.*u, cos(phase)*9.) + _drift*V(14,4)
+		var density := (.083+.03*sin(phase))*intensity*smoothstep(0.,.19,u)*(1.-smoothstep(.81,1.,u))
 		if _neon.x >= 0.:
 			at.y = 838. + sin(phase)*15.
 			draw_set_transform(at,0.)
@@ -378,7 +380,8 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 	var strength := intensity*size
 	# Skim the same pools at ankle height. The lamp high on the pier casts
 	# a more diffuse patch on the street than the lantern beside the gate.
-	var lead := at+V(wind,1.)*minf(age,0.)*902.
+	var lean := -wind * Breeze.flow(_clock, at.x) / .75
+	var lead := at+V(lean,1.)*minf(age,0.)*902.
 	var spray := _spray_color(lead)
 	if _neon.x >= 0.:
 		# The main drops already cover the street. Avoid a second
@@ -389,7 +392,7 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 	if age<0.:
 		# Drops near the ground and their expanding wavelets share a landing point.
 		var visible_amount := smoothstep(-.29,-.17,age)*_drop_light(lead)
-		_ground.draw_line(lead-V(wind,1.)*14.,lead,Color(spray,strength*.58*visible_amount),1.34,true)
+		_ground.draw_line(lead-V(lean,1.)*14.,lead,Color(spray,strength*.58*visible_amount),1.34,true)
 		return
 	var t := age/.39
 	var r := lerpf(2.,26.,1.-(1.-t)*(1.-t))*size
@@ -417,5 +420,5 @@ func _splash(at:Vector2,age:float,size:float) -> void:
 		_ground.draw_line(at-V(6.,0.),at+V(5.,0.),shine,1.22,true)
 		if t<.24:_ground.glow(at,27.,Color(spray,fade*.76*(1.-t/.24)),.27)
 		for side in [-1.,1.]:
-			var pos := at+V((side*11.+wind*7.)*hop,height*(7.+side*2.))
+			var pos := at+V((side*11.+lean*7.)*hop,height*(7.+side*2.))
 			_ground.draw_line(pos,pos+V(side*1.32,-2.+3.3*hop),shine,1.48,true)

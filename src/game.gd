@@ -79,6 +79,7 @@ var session: RoundSession
 var controls := Controls.new()
 var photo: Photo
 var profile := preload("res://src/runtime/record.gd").new()
+var haptics := preload("res://src/runtime/haptics.gd").new()
 var impact := preload("res://src/runtime/impact.gd").new()
 var _landing := Vector2.INF
 var _depth_plate
@@ -169,6 +170,7 @@ func _ready() -> void:
 	if persistent:
 		muted = profile.restore(catalog, record)
 		impact.reduced = profile.reduced_flashes()
+		haptics.enabled = profile.haptics_enabled()
 		sound.mute(muted)
 	var completed := false
 	if not preview:
@@ -261,6 +263,7 @@ func load_contract(definition: Contract, briefing := true) -> void:
 
 
 func reset(briefing := false) -> void:
+	haptics.cancel()
 	if paused:
 		pause(false)
 	pending_action = ""
@@ -316,15 +319,18 @@ func reset(briefing := false) -> void:
 	_process(0.)
 
 
+func _save_progress() -> void:
+	if persistent:
+		profile.save(muted, record, impact.reduced, haptics.enabled)
+
+
 func _begin_attempt() -> void:
 	if contract.motif == "tokyo":
 		profile.last_trip = stage.case.trip.roster
-		if persistent:
-			profile.save(muted, record, impact.reduced)
+		_save_progress()
 	elif contract.motif == "city":
 		profile.last_room = _rooms_left.pop_back()
-		if persistent:
-			profile.save(muted, record, impact.reduced)
+		_save_progress()
 
 
 func start() -> void:
@@ -363,20 +369,14 @@ func _land(at: Vector2, kind: String) -> void:
 	_cue(cue, at)
 	if kind == "crate":
 		shake = maxf(shake, .44)
-		vibrate(28)
-
-
-func vibrate(ms: int) -> void:
-	if OS.get_name() == "Android":
-		Input.vibrate_handheld(ms)
+		haptics.play(haptics.LAND)
 
 
 func _outcome(rule) -> void:
 	if rule.success:
 		discovered = not solutions.has(rule.id)
 		solutions[rule.id] = true
-		if persistent:
-			profile.save(muted, record, impact.reduced)
+		_save_progress()
 		# A rope may settle the puzzle several steps after its bullet.
 		# Do not give a later miss credit for the landing.
 		if contract.decisive_fact.is_empty() and not session.shots.is_empty():
@@ -393,7 +393,6 @@ func _outcome(rule) -> void:
 	_body_first = not rule.success and MATERIALS.get(last_kind, last_kind) == "body"
 	if not _body_first:
 		sound.play("win" if rule.success else "lose")
-		vibrate(45)
 
 
 func won() -> bool:
@@ -413,10 +412,10 @@ func fire(at: Vector2) -> String:
 	flash_left = .32
 	shake = 1.
 	sound.play("shot")
-	vibrate(21)
 	var key := contract.decisive_fact
 	var previously_clear: bool = not key.is_empty() and session.facts.get(key, false)
 	var kind: String = stage.shoot(at)
+	haptics.play(haptics.SHOT if kind == "air" else haptics.HIT)
 	last_impact = at
 	last_kind = kind
 	session.register(at, kind)
@@ -486,7 +485,10 @@ func _process(delta: float) -> void:
 			sound.play("seal")
 		if _body_first and finish >= .88 and finish - dt < .88:
 			sound.play("lose")
-			vibrate(45)
+		# Give the impact ticks space before the longer closing pulse.
+		var response := .88 if _body_first else .29
+		if finish >= response and finish - dt < response:
+			haptics.play(haptics.RESULT)
 		if finish > (.9 if _body_first else .55):
 			power = 1
 		if finish >= 2.2:
@@ -651,6 +653,7 @@ func pause(value: bool) -> void:
 	paused = value
 	pending_action = ""
 	if value:
+		haptics.cancel()
 		_owns_pause = not get_tree().paused
 		get_tree().paused = true
 		# The opening HUD fades in. A pause on frame one still needs visible controls.
@@ -669,6 +672,7 @@ func _release_tree() -> void:
 
 
 func _exit_tree() -> void:
+	haptics.cancel()
 	_release_tree()
 
 
@@ -692,7 +696,11 @@ func _back() -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready() or not session:
 		return
+	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
+		haptics.focused = true
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		haptics.focused = false
+		haptics.cancel()
 		controls.clear()
 		pending_action = ""
 		pause(true)
@@ -755,7 +763,7 @@ func command(cmd: String) -> void:
 		if cmd == "confirm" and pending_action != "":
 			cmd = pending_action
 			pause(false)
-		elif cmd not in ["pause", "mute", "flashes"]:
+		elif cmd not in ["pause", "mute", "flashes", "haptics"]:
 			return
 	if cmd.begins_with("suite_") and contract.motif == "city" and not readying and result == "":
 		var i := int(cmd.get_slice("_", 1))
@@ -807,13 +815,17 @@ func command(cmd: String) -> void:
 		"mute":
 			muted = not muted
 			sound.mute(muted)
-			if persistent:
-				profile.save(muted, record, impact.reduced)
+			_save_progress()
+			hud.queue_redraw()
+		"haptics":
+			if not paused or not haptics.available:
+				return
+			haptics.enabled = not haptics.enabled
+			_save_progress()
 			hud.queue_redraw()
 		"flashes":
 			impact.reduced = not impact.reduced
-			if persistent:
-				profile.save(muted, record, impact.reduced)
+			_save_progress()
 			# Never reintroduce the white plate halfway through a pause.
 			if impact.active:
 				impact.clear()
@@ -821,7 +833,7 @@ func command(cmd: String) -> void:
 		"skip_impact":
 			impact.clear()
 			refresh()
-	if cmd in ["pause", "replay", "mute", "flashes", "next", "prev", "brief"]:
+	if cmd in ["pause", "replay", "mute", "flashes", "haptics", "next", "prev", "brief"]:
 		sound.play("click")
 
 

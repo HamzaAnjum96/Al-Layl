@@ -5,6 +5,7 @@ extends Node2D
 ## units of y (see projection.gd wall()). Each solid keeps the faces that
 ## turn toward the camera. Faces are cut into small cells, lit once on the
 ## CPU and painted far to near. Shots test the same opaque triangles.
+const Vapor = preload("res://missions/new_york/vapor.gd")
 const P = preload("res://missions/new_york/projection.gd")
 # Layout in wall units. The doors, stains and cast shadows use these too.
 const DECKS := [133., 275., 417.]
@@ -305,6 +306,7 @@ func present(
 	_iron.set_shader_parameter("time_s", t)
 	_iron.set_shader_parameter("flash", flash)
 	_vapor.set_shader_parameter("clock", t * .7 + 11.)
+	_vapor.set_shader_parameter("draft", Vapor.profile(t, 1310.))
 	_vapor.set_shader_parameter("flash", flash)
 	_vapor.set_shader_parameter("lamp", float(lamp) * .42 + .12 * float(mains and bulb_intact))
 	# The kitchen fan is on the hotel's mains. Its plume thins and stops.

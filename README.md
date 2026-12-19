@@ -6,6 +6,8 @@ Four fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier pa
 
 A decisive shot briefly turns the scene into black silhouettes on white, then monochrome with red accents. Choose **Reduce flashes** on the briefing or pause screen to disable the white frames and the full-screen muzzle flash. The setting carries across sessions. Tap the scene to dismiss the effect. The pause button still freezes it.
 
+On Android phones with a vibration motor, **Pause → Haptics** controls feedback. You feel a short recoil, two extra taps on contact and a longer pulse at the result. Pausing or switching away cancels the current pattern. The setting carries across sessions.
+
 Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the four illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are twelve to discover.
 
 | Contract | Objective |
@@ -93,11 +95,13 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The alley wall has no windows: a fire escape climbs it past steel doors, and a caged bulb hangs over the kitchen door. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** catches the rain in two searchlight beams. Their reflections move with the guards, turn red on alert and vanish individually when a lamp goes out. The courier’s heels and stray shots break the water on the roof. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The alley wall has no windows: a fire escape climbs it past steel doors, and a caged bulb hangs over the kitchen door. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
 
 **Neon Rain** follows a red suitcase through a Tokyo railway district. The courier alternates his approach and changes both contacts on replay. Rest the reticle on each greeting until the gold seal appears. The case file holds your observations. The [Tokyo guide](TOKYO.md) covers the escape, shot orders, lighting and street interactions.
 
 The quay and rooftop stages each share one [64×36 light map](src/lighting/light_map.gd) across its actors, props and airborne effects. The map follows moving fixtures and searchlights. A struck lamp stops contributing on the same frame. The three soft halo textures ship with the game. Rebuild them with `godot --headless --script tools/halos.gd`, then reimport.
+
+All four contracts sample the [same travelling gust](src/air/breeze.gd) at each attachment point. The wind reaches the right side first. Heavy fabric and steam lag behind. Shoot the ties of the silk pennants on the ferry mast or above the eastern tower and follow them to the water or rooftop. The camera can move while photo mode holds the gust still.
 
 The rain is a single mesh of streaks. Its shader samples each working lamp and the sedan headlights per drop. The quay reflects the moving cast, suspended loads and the open gate in a narrow render strip. Footfalls, tyres and dropped cargo break up the surface. Rain around the rim of a magnified scope refracts the scene without crossing the aiming point. The weather, sight and splash animations use the round clock, so they resume on the same frame after pause.
 

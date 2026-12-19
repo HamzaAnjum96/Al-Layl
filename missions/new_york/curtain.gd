@@ -38,7 +38,8 @@ func configure(index: int, tint: Color) -> void:
 func present(t: float, room: Control, flash: float, sweep: float) -> void:
 	lit = room.lit
 	_time = room._now
-	_wind = (.15 + .85 * room.open) * sin(2.7 * t + room.index * 1.91)
+	var draft := .38 if torn else .09
+	_wind = lerpf(draft, 1., room.open) * (room.draft + .09 * sin(2.7 * t + room.index * 1.91))
 	var light := float(lit) * float(room.level)
 	_cloth.set_shader_parameter("scene", Vector4(light, flash, sweep, room._flare))
 	_cloth.set_shader_parameter("motion", Vector2(_wind, _time if torn else -1.))
@@ -48,7 +49,11 @@ func covers(point: Vector2) -> bool:
 	var y := point.y / 88.
 	var u := y - .62
 	var gather := .69 + .94 * u * u if _width < 40. else 1.
-	var edge := maxf(6., gather * _width + _wind * y * y * 3.)
+	# Only loose hems shift. Keep the two drawn panels together and
+	# mirror the actual silk edge in curtain.gdshader when picking.
+	var side := -1. if point.x < EXTENT.x * .5 else 1.
+	var shift := side * _wind * smoothstep(.58, 1., y) * 5. if _width < 40. else 0.
+	var edge := maxf(6., gather * _width + shift)
 	if minf(point.x, EXTENT.x - point.x) > edge:
 		return false
 	if not torn:
@@ -61,6 +66,7 @@ func covers(point: Vector2) -> bool:
 			continue
 		var age := maxf(0., _time - hole.z)
 		var flap := sin(age * 19.) * (1. - smoothstep(.0, 1.56, age))
+		flap += _wind * smoothstep(.0, .19, age) * .45
 		var cut := absf(d.x + .031 * d.y + sin(d.y * 37.) * .008 + flap * .009)
 		var gap := (1. - smoothstep(.0, .24, absf(d.y))) * (.014 + .041 * smoothstep(.0, .35, age))
 		if cut < gap:

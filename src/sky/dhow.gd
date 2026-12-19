@@ -2,6 +2,9 @@
 extends "res://src/batch/plane.gd"
 ## A moored dhow with two cuttable stays. All positions, impact contours,
 ## furling, and loose cable motion are local to this moving node.
+const Breeze := preload("res://src/air/breeze.gd")
+const Pennant := preload("res://src/actors/pennant.gd")
+var pennant := Pennant.new(Vector2(324.,310.), true)
 const TAR := "10132e"
 const LAMP := Vector2(347,456)
 const MASTHEAD := Vector2(326,311)
@@ -34,12 +37,16 @@ var cloth_outline := pts(SAIL)
 var hull := pts(HULL)
 
 func _ready() -> void:
+	add_child(pennant)
+	pennant.use_parent_material = true
+	move_child(pennant, crew.get_index())
 	crew.draw.connect(_sailors)
 
 func alarm() -> void:
 	if startled<0.:startled=clock
 
 func reset() -> void:
+	pennant.begin_round()
 	injured = -1
 	lantern_on = true
 	startled = -1000.
@@ -52,6 +59,7 @@ func reset() -> void:
 
 func update_scene(time:float) -> void:
 	clock = time
+	pennant.present(time)
 	if released>=0. and (slump<1. or _recovering()):
 		slump = clampf((time-released)/.865,0.,1.)
 		queue_redraw()
@@ -63,6 +71,10 @@ func _rig() -> Transform2D:
 	var drop := minf(1.,pow(slump/.754,2.))
 	if slump>.754:drop -= .096*sin((slump-.754)*PI/.246)
 	var tip := (TIP-BOOM).rotated(drop*.525)
+	# The breeze catches the bag of sail as the spar releases. Its
+	# heel stays pinned and the fabric still gathers on the deck.
+	if slump > 0. and slump < 1.:
+		tip.x += Breeze.flow(clock, MASTHEAD.x) * 24. * sin(PI*slump)
 	var mat := Transform2D(Vector2.RIGHT,(tip-Vector2.RIGHT*(TIP.x-BOOM.x))/(TIP.y-BOOM.y),Vector2.ZERO)
 	mat.origin = BOOM-mat*BOOM
 	return mat
@@ -103,7 +115,8 @@ func _cord(foot:Vector2) -> void:
 	var drop := smoothstep(0.,.55,fraction)
 	var swing := sin(fraction*TAU*1.7)*(1.-fraction)*(1.-fraction)
 	var length := minf(151.,severed.distance_to(MASTHEAD))
-	var plumb := V(.044*direction,1.).normalized().rotated(swing*.45*direction)
+	var tow := 0. if fraction >= 1. else .16 * Breeze.flow(clock, MASTHEAD.x) * sin(PI*fraction)
+	var plumb := V(.044*direction+tow,1.).normalized().rotated(swing*.45*direction)
 	var falling := PackedVector2Array()
 	var landing := PackedVector2Array()
 	var grounded := foot+V(-direction*minf(51.,severed.distance_to(foot)),-2.)
@@ -126,13 +139,13 @@ func crew_at(local: Vector2) -> int:
 
 func hit(local:Vector2) -> String:
 	if crew_at(local) >= 0: return "body"
+	if pennant.hit(local) == "rope": return "rope"
 	if lantern_on and local.distance_to(LAMP)<11.:return "lamp"
 	if _stay(local,AFT) or _stay(local,BOW):return "sail"
 	var cloth := _rig().affine_inverse()*local
 	if Geometry2D.is_point_in_polygon(cloth,cloth_outline):return "cloth"
 	if (Geometry2D.is_point_in_polygon(local,hull)
 		or Rect2(320,302,23,186).has_point(local)
-		or Rect2(273,298,51,23).has_point(local)
 		or Rect2(190,450,116,33).has_point(local)
 		or Rect2(190,473,325,28).has_point(local)
 		or Geometry2D.get_closest_point_to_segment(cloth,BOOM,TIP).distance_to(cloth)<5.):
@@ -142,6 +155,7 @@ func hit(local:Vector2) -> String:
 func strike(local:Vector2) -> String:
 	var surface := hit(local)
 	match surface:
+		"rope": return pennant.resolve_shot(local)
 		"body":
 			var sailor := crew_at(local)
 			_brace = _duck(sailor)
@@ -409,31 +423,6 @@ func _aboard(local:Vector2, i:int) -> bool:
 func _shape(color:String, flat:Array) -> void:
 	crew.draw_colored_polygon(pts(flat),Color(color))
 
-func _pennant() -> void:
-	# Two cut points share one travelling fold back to the mast.
-	var top := PackedVector2Array()
-	var bottom := PackedVector2Array()
-	var lit := PackedVector2Array()
-	var fork := PackedVector2Array()
-	for j in 13:
-		var u := j/12.
-		var phi := 5.1*u - 4.3*clock
-		var wave := (4.6*sin(phi)+2.3*sin(1.73*phi-.2*clock))*sqrt(u)
-		var at := V(324.-51.*u,311.-2.2*u+wave)
-		if j>=8:
-			var gap := (j-8)*1.36
-			fork.insert(0,at+V(0,-gap))
-			if j>8:fork.append(at+V(0,gap))
-		top.append(at+V(0,-4.-2.1*u))
-		bottom.insert(0,at+V(0,4.+2.1*u))
-		lit.insert(0,at+V(0,-.4-2.1*u-3.24*u*u))
-	var cloth := top.duplicate()
-	cloth.append_array(fork)
-	cloth.append_array(bottom)
-	crew.draw_colored_polygon(cloth,Color("961f3a"))
-	top.append_array(lit)
-	crew.draw_colored_polygon(top,Color("ff4e39"))
-
 # Overtopping wavelets interrupt the straight waterline. Only the near lip
 # is painted over the hull, the trailing wake runs on the channel plane.
 func _wash() -> void:
@@ -458,7 +447,6 @@ func _wash() -> void:
 
 func _sailors() -> void:
 	_wash()
-	_pennant()
 	for i in 2:
 		var home := _station(i)
 		var duck := _duck(i)

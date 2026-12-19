@@ -1,6 +1,7 @@
 extends "res://missions/new_york/brownstone.gd"
 ## The Marlowe's fixtures and street entrance. Project the glass and brass
 ## contact areas along with the shapes that define them.
+const Breeze = preload("res://src/air/breeze.gd")
 const Stone = preload("res://missions/new_york/hotel.gdshader")
 const LAMPS := [28., 294., 606., 859.]
 const SIGN := [205, 452, 257, 435, 594, 435, 687, 453, 687, 481, 598, 501, 296, 501, 205, 480]
@@ -266,6 +267,7 @@ func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 	_stone.set_shader_parameter("canopy", marquee_power)
 	_stone.set_shader_parameter("lamps", spills)
 	_stone.set_shader_parameter("clock", t)
+	_stone.set_shader_parameter("draft", Vector2(Breeze.pulse(t, 510.), Breeze.pulse(t, 1190.)))
 	_stone.set_shader_parameter("hand", sweep)
 	_stone.set_shader_parameter("lightning", flash)
 

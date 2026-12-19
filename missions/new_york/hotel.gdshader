@@ -7,6 +7,7 @@ uniform float canopy;
 uniform float hand;
 uniform float lightning;
 uniform float clock;
+uniform vec2 draft;
 uniform float mains = 1.;
 uniform vec2 rotor;
 // Front axle, tail, headlamp circuit, service alley light.
@@ -60,7 +61,8 @@ void vertex(){
  } else if(part == 8.) {
   // The planters shelter the root of each palm from the river wind.
   float flex = clamp((618.-p.y)*.024,0.,1.);
-  p.x -= flex*flex*(1.3+1.7*sin(clock*2.4+p.x*.053)+.62*sin(clock*4.75+.04*p.y));
+  float push = mix(draft.x,draft.y,smoothstep(510.,1190.,VERTEX.x));
+  p.x -= flex*flex*(.45+3.5*push+1.2*sin(clock*2.4+p.x*.053)+.62*sin(clock*4.75+.04*p.y));
  } else if(part == 6. || part == 7.) {
   // A narrow wave of reflected light rolls down the marquee, with the
   // fringe bulbs sharing the circuit and the phase of the lettering.
@@ -126,7 +128,8 @@ vec3 window_return(vec2 p, vec3 ink) {
 vec3 flame(vec2 off, float seed, vec3 ink, float aa) {
  float gust = sin(clock*4.7+seed)+.44*sin(clock*9.1-seed);
  float h = clamp(-off.y/(10.18+gust*.27),0.,1.);
- float lean = h*h*(1.2*gust-.7)+.72*sin(h*5.);
+ float push = mix(draft.x,draft.y,smoothstep(510.,1190.,avenue.x));
+ float lean = h*h*(1.2*gust-2.1*push)+.72*sin(h*5.);
  float x = abs(off.x-lean);
  float w = min(2.+5.5*h,4.3*(1.-h));
  float mask = (1.-smoothstep(w-aa,w+aa,x))*(1.-smoothstep(.88,1.,h));

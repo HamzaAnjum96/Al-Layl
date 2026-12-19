@@ -1,6 +1,7 @@
 extends "res://src/batch/plane.gd"
 ## A service cut between the two blocks. The tank and courtyard are well
 ## beyond the back wall. The enamel shade hangs off the pharmacy return.
+const Vapor = preload("res://missions/new_york/vapor.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Ink = preload("res://src/ink.gd")
 const LAMP := Vector2(1455, 583)
@@ -38,6 +39,7 @@ func present(t: float, drift: Vector2, flash: float, train: Rect2) -> void:
 	fixture.position = drift * P.LENS * P.SHOP_DEPTH
 	var crossing := train.has_point(V(LAMP.x, 431))
 	_vapor.set_shader_parameter("clock", t * .61 + 30.)
+	_vapor.set_shader_parameter("draft", Vapor.profile(t, 1433.))
 	_vapor.set_shader_parameter("flash", flash)
 	_vapor.set_shader_parameter("lamp", float(lit) * .65 + .2 * float(crossing))
 	self_modulate = Color(1. + flash * .63, 1. + flash * .72, 1. + flash * .84)

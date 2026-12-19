@@ -4,6 +4,7 @@ uniform bool stack=false;
 uniform bool funnel=false;
 uniform bool veil=false;
 uniform float wind=0.;
+uniform float draft=.5;
 varying vec2 xy;
 
 void vertex(){
@@ -96,7 +97,7 @@ vec4 sky(){
 // the river. Two noise scales roll at different rates around that path.
 vec4 steam(){
 	float h=-xy.y/54.;
-	float trail=34.*h*h+3.*h;
+	float trail=(17.+39.*draft)*h*h+3.*h;
 	float axis=xy.x+trail;
 	vec2 flow=vec2(axis*.137,-h*7.2+wind*1.12);
 	float shape=value_noise(flow*.49);
@@ -140,7 +141,7 @@ vec4 exhaust() {
 	float dx=max(.0,-xy.x);
 	float travel=dx*.0087;
 	float h=-xy.y;
-	float axis=2.27*sqrt(max(0.,dx)) + 1.5;
+	float axis=(2.92-1.3*draft)*sqrt(max(0.,dx)) + 1.5;
 	float rise=h-axis+1.23*sin(dx*.29+wind*1.71)*travel;
 	float width=4.+travel*26.;
 	vec2 cell=vec2((dx-26.*wind)*.082,rise*.17-.67*travel);

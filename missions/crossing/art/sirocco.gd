@@ -1,5 +1,6 @@
 @tool
 extends "res://src/ink.gd"
+const Breeze := preload("res://src/air/breeze.gd")
 enum { BIRDS, WIND, MOTES }
 var band: int = BIRDS
 var clock := 0.
@@ -56,11 +57,12 @@ func _flock() -> void:
 
 
 func _veils() -> void:
+	var drift := Breeze.drift(clock)
 	for i in 9:
 		var phase := i * 3.8
-		var x := fposmod(phase * 123. - clock * (20. + i), 2500.) - 523.
+		var x := fposmod(phase * 123. + drift * (28. + i), 2500.) - 523.
 		var y := 430. + i * 21. + 4. * cos(phase + .6 * clock)
-		var strength := .19 + .13 * sin(phase + clock)
+		var strength := (.12 + .14 * Breeze.pulse(clock,x)) * (1. + .57 * sin(phase + clock))
 		var tint := Color(.51, .62, 1., strength)
 		var end := Color(.41, .52, 1., 0.)
 		g(
@@ -73,10 +75,11 @@ func _veils() -> void:
 
 func _dust() -> void:
 	var age := clock - fright
+	var drift := Breeze.drift(clock)
 	for i in 53:
 		var phase := i * 7.618
 		var wind := sin(phase * 1.47)
-		var x := fposmod(phase * 631. - clock * (22. + wind * 13.), 1770.) - 84.
+		var x := fposmod(phase * 631. + drift * (30. + wind * 17.), 1770.) - 84.
 		var y := fposmod(phase * 15.27 - clock * 6.4, 473.) + 239. + 9. * sin(.8 * clock + phase)
 		var a := smoothstep(239., 299., y) * smoothstep(0., 43., 737. - y)
 		var pulse := a * smoothstep(-.37, 1., sin(phase * 1.41 + clock * 1.74))

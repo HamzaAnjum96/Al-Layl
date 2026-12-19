@@ -11,6 +11,10 @@ const ROOF := .91
 var rooftop := false
 var _jamb := Control.new()
 var _traveller := Node2D.new()
+var _banner
+var _banner_layer := 0
+var _banner_pose := Transform2D.IDENTITY
+var _banner_depth := 0.
 
 
 func _ready() -> void:
@@ -51,6 +55,8 @@ func _pot(pot, depth: float) -> void:
 
 
 func _crossing(stage) -> void:
+	_pennant(stage.pennant, .78)
+	_quad(Rect2(1306,65,8,83), .78)
 	# Both towers face inwards. Their operators lean and fall independently.
 	for lamp in stage.lamps:
 		var roof: Transform2D = lamp.transform * lamp._support.transform
@@ -90,9 +96,21 @@ func _crossing(stage) -> void:
 		subject = 1.
 
 
+func _pennant(silk, depth: float, pose := Transform2D.IDENTITY) -> void:
+	# A fork can fold over itself, so use the very same indexed strips
+	# as the stage instead of triangulating the silhouette.
+	_banner_layer = _polygons.size()
+	_banner_pose = pose
+	_banner_depth = depth
+	_banner = silk
+	if silk.hit(pose.affine_inverse() * _aim) == "rope":
+		subject = depth
+
+
 func _vessel(boat) -> void:
 	var keel: Transform2D = boat.transform
 	var rig: Transform2D = keel * boat._rig()
+	_pennant(boat.pennant, DHOW, keel)
 	_polygon(keel * boat.hull, DHOW)
 	_polygon(rig * boat.cloth_outline, DHOW)
 	_line(rig * boat.BOOM, rig * boat.TIP, 6., DHOW)
@@ -193,7 +211,12 @@ func _through_arch() -> void:
 
 
 func _expose() -> void:
-	_paint_depth()
+	if _banner and not _banner.outline.is_empty():
+		_paint_depth(0, _banner_layer)
+		_banner.paint_depth(_plate.get_canvas_item(), _banner_pose, _banner_depth)
+		_paint_depth(_banner_layer)
+	else:
+		_paint_depth()
 	if rooftop:
 		return
 	var stage = get_parent()

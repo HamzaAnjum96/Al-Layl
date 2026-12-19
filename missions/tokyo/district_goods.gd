@@ -1,6 +1,7 @@
 extends "res://src/batch/plane.gd"
 ## Small, breakable planes. Opening a single lamp circuit or fracturing
 ## the glazing must not rebuild the whole block in the middle of a shot.
+const Breeze = preload("res://src/air/breeze.gd")
 const FRACTURE := preload("res://missions/new_york/fracture.gd")
 const GLAZE := preload("res://missions/tokyo/yatai_glaze.gdshader")
 const INK := "0b0c23"
@@ -12,6 +13,7 @@ const DYE := ["033983", "d10e4c", "102245", "f5801b", "037abf", "f13634", "00877
 var _clock := 0.
 var _glazes: Array[ShaderMaterial] = []
 var _release := PackedFloat64Array([INF, INF])
+var _angles := PackedFloat64Array([0., 0.])
 var _broken := {}
 var _slots: Array[Vector2i] = []
 var _cracks: Array[Node2D] = []
@@ -186,6 +188,11 @@ func present(t: float, pan := Vector2.ZERO, reduced := false) -> void:
 	for i in LAMPS.size():
 		if _release[i] < INF:
 			_fall(i, t - _release[i])
+		else:
+			var hook := V(LAMPS[i], 586)
+			var sway := 0. if reduced else .104 * Breeze.pulse(t - .24, hook.x)
+			_angles[i] = sway
+			_props[i + 2].transform = Transform2D(sway, hook - hook.rotated(sway))
 
 
 func _fall(i: int, age: float) -> void:
@@ -193,12 +200,13 @@ func _fall(i: int, age: float) -> void:
 	var pivot := V(LAMPS[i], 633)
 	var turn := 1. if i else -1.
 	var dt := minf(age, .45)
-	var base := minf(72., 30. + 490. * dt * dt)
+	var base := minf(72., 32. + 490. * dt * dt)
 	var fold := smoothstep(.28, .43, dt)
 	var size := V(1. + fold * .05, 1. - fold * .61)
-	var pose := Transform2D(
-		turn * dt * .77, size, 0., pivot + V(turn * dt * 8., base - size.y * 32. - 4. * fold)
-	)
+	# Preserve the cut pose so the cord does not snap back to vertical.
+	var swing := V(0, 47).rotated(_angles[i]) - V(0, 47)
+	var travel := V(turn * dt * 8., base - size.y * 32. - 4. * fold)
+	var pose := Transform2D(_angles[i] + turn * dt * .77, size, 0., pivot + swing + travel)
 	pose.origin -= pose.basis_xform(pivot)
 	_props[i + 2].transform = pose
 
@@ -206,6 +214,7 @@ func _fall(i: int, age: float) -> void:
 func reset() -> void:
 	_clock = 0.
 	_release.fill(INF)
+	_angles.fill(0.)
 	_slots.clear()
 	for i in LAMPS.size():
 		_props[i + 2].transform = Transform2D.IDENTITY
@@ -279,11 +288,11 @@ func strike(at: Vector2) -> String:
 	if not material_hit.is_empty():
 		return material_hit
 	for i in LAMPS.size():
-		if _release[i] == INF and Rect2(LAMPS[i] - 4, 586, 8, 16).has_point(at):
+		var local := _props[i + 2].transform.affine_inverse() * at
+		if _release[i] == INF and Rect2(LAMPS[i] - 4, 586, 8, 16).has_point(local):
 			_release[i] = _clock
 			_hit(i + 2, i + 2)
 			return "rope"
-		var local := _props[i + 2].transform.affine_inverse() * at
 		if Rect2(LAMPS[i] - 16, 602, 32, 61).has_point(local):
 			_hit(i + 2, i + 2)
 			return "paper"

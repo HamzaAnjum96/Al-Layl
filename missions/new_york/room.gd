@@ -1,6 +1,7 @@
 extends Control
 ## Guests move laterally on a fixed plane inside their suite. Clip shoulders at the actual jambs.
 ## A guest has to clear a side of the window before the next one can enter.
+const Breeze = preload("res://src/air/breeze.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Interior = preload("res://missions/new_york/interior.gd")
 const Actor = preload("res://missions/new_york/occupant.gd")
@@ -37,6 +38,7 @@ var _mask := ShaderMaterial.new()
 var _previous := Transform2D.IDENTITY
 var _set_id: int
 var _queued_visit := ""
+var draft := 0.
 var _now := 0.
 var _last := -100.
 # A nearby report extends cover. Never re-enter the first shock pose while
@@ -255,6 +257,7 @@ func _enter(t: float) -> void:
 		elif route == "match":
 			_flare = .12 + .04 * sin(t * 2.5)
 	mark.position = Vector2(x, FLOOR_LINE)
+	mark.draft = draft * open
 	mark.present(t, action, u, _edge().lerp(Color("ffd373"), _flare), direction)
 
 
@@ -376,6 +379,8 @@ func present(
 ) -> void:
 	_sync_mask()
 	_now = now
+	var centre := P.point(P.opening(index) + .5 * P.APERTURE)
+	draft = Breeze.pulse(t - .14, centre.x)
 	var mains := power and now < _dark_at
 	lit = mains and not broken
 	_flare = 0.

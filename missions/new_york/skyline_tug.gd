@@ -1,6 +1,7 @@
 extends "res://src/batch/plane.gd"
 ## A steam tug crossing the near channel, in front of the bridge piers.
 ## Hull, glass, lights and hits all ride on one rigid, clock-driven pose.
+const Breeze = preload("res://src/air/breeze.gd")
 const Air := preload("res://missions/new_york/skyline_air.gdshader")
 const LIGHTS := [Vector2(26, -33), Vector2(-40, -17), Vector2(10, -46)]
 const HULL := [-46, -12, -12, -11, 21, -12, 47, -16, 45, -8, 40, 0, -39, 0, -45, -6]
@@ -52,6 +53,7 @@ func sail(t: float, river: Vector2, flash: float) -> void:
 	position = local + river
 	visible = local.x > -495. and local.x < 602.
 	_smoke.set_shader_parameter("wind", t)
+	_smoke.set_shader_parameter("draft", Breeze.pulse(t - .67, local.x))
 	self_modulate = Color(1. + flash * .39, 1. + flash * .49, 1. + flash * .7)
 
 

@@ -4,6 +4,7 @@ extends "res://src/batch/plane.gd"
 ## Cel contours are cached after the scene loads. Only their planes drift.
 enum Layer {FRONT, RAYS}
 @export var layer := Layer.FRONT
+const Breeze := preload("res://src/air/breeze.gd")
 const INTERVAL := 1460.
 var squall := .0:
 	set(value):
@@ -14,7 +15,7 @@ var squall := .0:
 
 func update_scene(clock: float, drift: Vector2) -> void:
 	if layer == Layer.FRONT:
-		var speed := (9.4 + squall * 7.) * clock
+		var speed := (9.4 + squall * 7.) * -Breeze.drift(clock) / .75
 		position = drift * V(23, 8) - V(fposmod(speed, INTERVAL), 0.)
 	else:
 		var u := clock * .36

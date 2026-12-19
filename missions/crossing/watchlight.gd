@@ -8,6 +8,7 @@ extends "res://src/ink.gd"
 const BEAM_RADIUS := 119.
 const HEARING := 391.
 const REACTION := .42
+const Breeze = preload("res://src/air/breeze.gd")
 const Beam = preload("res://missions/crossing/art/beam.gdshader")
 const Reflect = preload("res://missions/crossing/art/reflect.gdshader")
 const Tower = preload("res://missions/crossing/art/watchtower.gd")
@@ -277,10 +278,12 @@ func _beam() -> void:
 			Color(bright, (.54 - i * .21) * pulse), Color(color, .02),
 			[shift - 54., y, shift + 58., y - 2., shift + 37., y + 1., shift - 89., y + 3.]
 		)
-	# Dust is stationary in world space. The search cone reveals a slice.
+	# Sweep across the mist. The droplets travel with the gust even
+	# when the sentry reverses the lamp.
+	var air := Breeze.drift(_time + (position.x - 800.) * Breeze.TRAVEL)
 	for i in 72:
 		var k := float(i) * 5.37 + phase
-		var px := fposmod(657. * sin(k) + 12. * _time, 612.) - 306.
+		var px := fposmod(657. * sin(k) + 20. * air, 612.) - 306.
 		var py := fposmod(463. * sin(k * 1.31) - _time * 11., length)
 		var u := py / length
 		var visibility := 1. - smoothstep(.72, 1., absf(px - x * u) / lerpf(22., w, u))

@@ -44,6 +44,7 @@ func run() -> void:
 	_train()
 	_lighting()
 	_counter()
+	_noren()
 	_steam()
 	print("Tokyo street checks: ", checks, " failed: ", failed)
 	game.queue_free()
@@ -234,6 +235,43 @@ func _counter() -> void:
 			expect(stage.kitchen._topple[0] < INF, "Empty stool falls")
 		else:
 			expect(stage.kitchen.counter == Vector3(1, 0, 1), "Separate counter lamps")
+
+
+func _noren() -> void:
+	game.reset()
+	var cloth = stage.kitchen.noren
+	var crest := Vector2(1138, 623)
+	var before: PackedVector2Array = cloth._mesh.duplicate()
+	wait_until(.3)
+	expect(before != cloth._mesh, "Wind moves the hem")
+	expect(before[0] == cloth._mesh[0], "Rail ties stay pinned")
+	shoot(crest, "curtain")
+	expect(not cloth.covers(crest), "The tear opens a real sightline")
+	wait_until(1.06)
+	expect(cloth.covers(Vector2(1138, 610)), "A low hit leaves the panel attached")
+	shoot(Vector2(1138, 601), "curtain")
+	wait_until(1.39)
+	game.pause(true)
+	var snapshot: PackedVector2Array = cloth._mesh.duplicate()
+	game._process(.12)
+	expect(cloth._mesh == snapshot, "Pause arrests the loose panel")
+	game.pause(false)
+	wait_until(1.9)
+	expect(not cloth.covers(crest), "A severed panel opens the hatch")
+	expect(cloth.covers(Vector2(1089, 620)), "The neighbouring panel stays up")
+	expect(cloth.covers(Vector2(1110, 699)), "The cloth comes to rest on the bar")
+	snapshot = cloth._mesh.duplicate()
+	wait_until(2.3)
+	var middle: int = 3 * cloth.GRID * cloth.GRID
+	expect(snapshot[middle] == cloth._mesh[middle], "Settled cloth stops drifting")
+	game.reset()
+	expect(cloth.covers(crest) and cloth._torn.is_empty(), "Reset restores the noren")
+	var lamp = stage.kitchen._props._props[2]
+	var before_cut: Transform2D = lamp.transform
+	shoot(Vector2(965, 589), "rope")
+	expect(lamp.transform.is_equal_approx(before_cut), "Cut starts at hanging angle")
+	wait_until(.57)
+	expect((lamp.transform * Vector2(965, 633)).y > 682., "Shade settles on the bar")
 
 
 func _steam() -> void:

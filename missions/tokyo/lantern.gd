@@ -2,6 +2,7 @@ extends "res://src/ink.gd"
 ## The near pole frames the station. The lamp is a world object, including
 ## its suspension chain and shifting hit region as it falls.
 signal landed(at: Vector2)
+const Breeze = preload("res://src/air/breeze.gd")
 const FALL_TIME := .79
 const CONTACT := Vector2(184., 803.)
 const HOOK := Vector2(156, 202)
@@ -33,7 +34,7 @@ func present(t: float, _drift: Vector2, reduced: bool) -> void:
 	_t = t
 	_quiet = reduced
 	var age := maxf(0., t - _cut)
-	var gust := 0. if reduced else 2.4 * sin(.93 * t) + 1.1 * sin(1.62 * t)
+	var gust := 0. if reduced else 1.5 * sin(1.62 * t) - 6. * Breeze.pulse(t - .33, HOOK.x)
 	if age < FALL_TIME:
 		var u := age / FALL_TIME
 		_angle = 1.48 * u - .012 * gust * (1. - u)

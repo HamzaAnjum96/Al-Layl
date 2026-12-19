@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## The photographer's side of the river. The masonry stays fixed, the short
 ## pendant reacts to gusts and its cut chain follows the mission clock.
+const Breeze = preload("res://src/air/breeze.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Steel = preload("res://src/batch/plane.gd")
 const HOOK := Vector2(205, 240)
@@ -177,7 +178,7 @@ func advance(dt: float) -> bool:
 
 
 func _tilt(t: float) -> float:
-	return .056 * sin(t * 1.83) + .019 * sin(t * 3.21)
+	return .104 * Breeze.pulse(t - .36, HOOK.x) - .026 + .017 * sin(t * 3.21)
 
 
 func present(t: float, drift: Vector2, flash := 0., express := Vector4.ZERO) -> void:

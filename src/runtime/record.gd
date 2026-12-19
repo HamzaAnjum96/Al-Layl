@@ -28,7 +28,12 @@ func reduced_flashes() -> bool:
 	return settings.get_value("accessibility", "reduce_flashes", false) == true
 
 
-func save(muted: bool, history: Dictionary, reduced := false) -> void:
+func haptics_enabled() -> bool:
+	return settings.get_value("accessibility", "haptics", true) == true
+
+
+func save(muted: bool, history: Dictionary, reduced: bool, haptics: bool) -> void:
+	settings.set_value("accessibility", "haptics", haptics)
 	settings.set_value("accessibility", "reduce_flashes", reduced)
 	settings.set_value("marlowe", "last_room", last_room)
 	settings.set_value("network", "trip", last_trip)

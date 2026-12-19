@@ -4,6 +4,7 @@ extends Node2D
 ## own joint pivot. All five roles share one atlas, one gait solver and one
 ## picking path. The actor node owns the world transform, path and behavior.
 
+const Breeze := preload("res://src/air/breeze.gd")
 const Motion = preload("res://src/rig/motion.gd")
 const ART = preload("res://src/rig/wardrobe.png")
 const OPAQUE = preload("res://src/rig/wardrobe.res")
@@ -223,7 +224,8 @@ func _drape(front:bool) -> void:
 	var region := _origin[_coat]
 	var dims := Vector2(ART.get_size())
 	var billow := (1.-_stance.fold)*(1.-_stance.dropped)*(1.-_stance.tuck)
-	var force := 3.5+5.5*_stance.gust
+	var crosswind := Breeze.pulse(_last_t-.08, _ground.x)
+	var force := 2.9 + 1.6 * crosswind + 5.5*_stance.gust
 	var knee := .14*(_stance.soles[1].x-_stance.soles[0].x)
 	var phase := _last_t*4.1+_role*1.7
 	var flutter := _stance.flutter
@@ -234,8 +236,8 @@ func _drape(front:bool) -> void:
 		# kick up after toe-off, with a faster ripple along the edge.
 		var roll := sin(5.5*v-phase)
 		var ripple := sin(9.2*v-1.51*phase)
-		var fold := force*roll+1.9*ripple+knee*(1.-v)
-		var lift := -1.3*roll+4.1*flutter
+		var fold := force*roll+1.9*ripple+knee*(1.-v) - _facing * crosswind * 5.2
+		var lift := -1.3*roll+4.1*flutter - crosswind * 2.4
 		_offset[row] = Vector2(fold,lift)*(drop*billow)
 		var shade := (.5+.5*cos(5.5*v-phase))*(.7+.3*ripple)*drop*billow
 		for j in 2:
@@ -347,15 +349,16 @@ func _drag(target:Vector2,dt:float) -> void:
 
 func _wind(knot:Vector2,dt:float,velocity_x:float) -> void:
 	var t := _last_t
-	var span := (116.+_stance.gust*19.)*(1.-.38*_stance.fold)*(1.-.86*_stance.tuck)
-	var air := -PI*smoothstep(86.,204.,-velocity_x)
+	var pressure := Breeze.pulse(t-.13, _ground.x)
+	var span := (109. + 13. * pressure + _stance.gust*19.)*(1.-.38*_stance.fold)*(1.-.86*_stance.tuck)
+	var air := -PI*smoothstep(86.,204.,-velocity_x - 19.*pressure)
 	_drag(Vector2(air,knot.y),dt)
 	var amplitude := 1.-.94*_stance.dropped-.60*_stance.fold
-	var droop := (18.-_stance.gust*24.)*amplitude
+	var droop := (27. - pressure * 30. - _stance.gust*18.)*amplitude
 	var origin := knot*Vector2(_facing,1.)
 	var arc := Vector2.ZERO
-	var phase := t*4.35+.41*sin(1.8*t)
-	var gust := (.82+.18*cos(2.13*t))*amplitude
+	var phase := -Breeze.drift(t) * 5.8 + .41*sin(1.8*t)
+	var gust := (.62 + .43 * pressure)*amplitude
 	for i in TAIL:
 		var u := i/float(TAIL-1)
 		var j := 2*TAIL-i-1

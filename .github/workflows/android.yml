@@ -159,6 +159,7 @@ jobs:
 
           android = '{http://schemas.android.com/apk/res/android}'
           root = ET.parse(sys.argv[1]).getroot()
+          assert any(p.get(android+'name') == 'android.permission.VIBRATE' for p in root.findall('uses-permission'))
           app = root.find('application')
           launch = next(a for a in app if any(c.get(android+'name') == 'android.intent.category.LAUNCHER'
                         for c in a.findall('intent-filter/category')))
@@ -172,7 +173,7 @@ jobs:
           with ZipFile('build/Al-Layl.apk') as apk:
               assert apk.testzip() is None
               assert {n.split('/')[1] for n in apk.namelist() if n.startswith('lib/')} == {'arm64-v8a'}
-              for script in ('game', 'cast', 'sound'):
+              for script in ('game', 'cast', 'sound', 'runtime/haptics', 'air/breeze'):
                   assert apk.getinfo(f'assets/src/{script}.gdc').file_size > 0
               for license in ('OFL', 'GODOT-LICENSE', 'GODOT-COPYRIGHT'):
                   name = f'art/{license}.txt'

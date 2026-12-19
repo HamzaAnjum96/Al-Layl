@@ -33,6 +33,7 @@ var _pick_up := false
 
 const Wireless := preload("res://src/props/wireless.gd")
 var receiver := Wireless.new()
+var pennant := preload("res://src/actors/pennant.gd").new()
 var lens := preload("res://src/runtime/shore_focus.gd").new()
 
 
@@ -42,6 +43,16 @@ func _ready() -> void:
 	receiver.fit(Vector2(74, 649), Wireless.Finish.BLUE, 56.)
 	add_child(receiver)
 	move_child(receiver, $West.get_index())
+	# Behind the operators. The courier and every jar stay in front,
+	# including when the standard falls across the beam.
+	add_child(pennant)
+	move_child(pennant, $West.get_index())
+	# The pennant's vertices are in stage space. Use the painted hems
+	# for detail and let the moving watch beams grade the whole silk.
+	pennant.material = ShaderMaterial.new()
+	pennant.material.shader = Surface
+	pennant.material.set_shader_parameter("size", Vector2(1600., 900.))
+	_receivers.append(pennant.material)
 	yard = Vector2(245., 434.)
 	fx.light_map = light_map
 	_receivers.append(runner.rig.material)

@@ -2,6 +2,7 @@
 extends Node2D
 ## A suspended lateen sail, independent wind and water layers, and the far shore.
 ## Animation is sampled by the owning level's clock, including in replays.
+const Breeze := preload("res://src/air/breeze.gd")
 const Ship := preload("res://src/sky/dhow.gd")
 const LAMP := Ship.LAMP
 const AFT := Ship.AFT
@@ -102,7 +103,7 @@ func update_scene(time:float, drift:Vector2) -> void:
 	clock = time
 	if not is_instance_valid(dhow):return
 	drift *= parallax
-	var breeze := Vector2(-51.*sin(time*.039),0.)
+	var breeze := Vector2(2.9 * Breeze.drift(time),0.)
 	front.update_scene(time,drift)
 	rays.update_scene(time,drift)
 	for plane in [district,shore,dhow]:

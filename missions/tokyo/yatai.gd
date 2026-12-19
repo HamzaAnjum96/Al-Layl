@@ -3,6 +3,7 @@ extends "res://src/batch/plane.gd"
 ## counter guests have the same contact line on the pavement.
 signal spill(at: Vector2)
 signal broth(at: Vector2)
+const Breeze = preload("res://src/air/breeze.gd")
 const FIXTURES := preload("res://missions/tokyo/district_goods.gd")
 const WET := preload("res://missions/tokyo/yatai.gdshader")
 const INK := "0b0a20"
@@ -38,7 +39,7 @@ var _wheels: Array[int] = []
 var _fan_angle := 0.
 var _planters: Array[Board] = []
 var _pot_cracks := PackedFloat64Array([INF, INF])
-var _tears := PackedVector2Array()
+var noren := preload("res://missions/tokyo/noren.gd").new()
 var _pin := Vector2.ZERO
 var _light := ShaderMaterial.new()
 var _bar := ShaderMaterial.new()
@@ -66,6 +67,7 @@ func _ready() -> void:
 	add_child(_fan)
 	_houseware.paint_board = _utensils
 	_houseware.material = _bar
+	front.add_child(noren)
 	front.add_child(_houseware)
 	front.add_child(_runoff)
 	for x in VACANT:
@@ -140,8 +142,7 @@ func reset() -> void:
 	ramen = 1.
 	_bike_hit = INF
 	_wheels.clear()
-	_tears.clear()
-	_bar.set_shader_parameter("tear_count", 0)
+	noren.reset()
 	_pot_cracks.fill(INF)
 	for plant in _planters:
 		plant.rotation = 0.
@@ -167,7 +168,9 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 		mat.set_shader_parameter("ramen", ramen)
 		mat.set_shader_parameter("counter", counter)
 		mat.set_shader_parameter("burner", float(_burner == INF))
+	noren.present(t, counter, fixtures(), reduced)
 	_steam.set_shader_parameter("clock", heat)
+	_steam.set_shader_parameter("breeze", Breeze.flow(heat, 1082.))
 	_steam.set_shader_parameter("drained", minf(3., maxf(0., t - _burner)))
 	_steam.set_shader_parameter("lamp", .5 * (counter.x + counter.y))
 	_steam.set_shader_parameter("vent", 1. - smoothstep(.0, 1.2, t - _cut))
@@ -223,6 +226,8 @@ func strike(at: Vector2) -> String:
 			_planters[i].queue_redraw()
 			return "pot"
 	var hit := _wares(at)
+	if hit.is_empty() and noren.strike(at):
+		return "curtain"
 	return _surfaces(at) if hit.is_empty() else hit
 
 
@@ -279,12 +284,6 @@ func _surfaces(at: Vector2) -> String:
 		return "metal"
 	if Rect2(907, 558, 650, 26).has_point(at):
 		return "metal"
-	if Rect2(969, 596, 347, 49).has_point(at):
-		if _tears.size() < 8:
-			_tears.append(at)
-			_bar.set_shader_parameter("tears", _tears)
-			_bar.set_shader_parameter("tear_count", _tears.size())
-		return "curtain"
 	return _cabinet(at)
 
 
@@ -670,86 +669,11 @@ func _stool(a: Board, x: float) -> void:
 func _noren(a: Board) -> void:
 	a.box("4e1221", 964, 593, 354, 11)
 	a.l("ffc445", [967, 596, 1320, 596], 1.35)
-	a._flush()
-	# Only fabric triangles are marked for the breeze. The double-dyed emblem
-	# is painted in the same batch so it cannot slip across the folds.
 	for i in 7:
-		var x := 970. + 48.8 * i
-		var edge := 646. + sin(i * 7.63) * 2.6
 		for j in 3:
-			var b := x + 4 + j * 17.
+			var b := 974. + i * 48.8 + j * 16.
 			a.box("151226", b, 594, 5.3, 8)
 			a.box("bc5530", b, 594, 5.3, .7)
-		a.g("090d25", "282247", [x, 599, x + 48, 599, x + 47, edge, x + 3., edge + 1.])
-		a.p("130d2873", [x + 26, 599, x + 45, 599, x + 41, edge, x + 37, edge])
-		a.p("76465d41", [x + 39, 599, x + 45, 599, x + 43, edge, x + 35, edge])
-		a.p("060d257d", [x + 4, 599, x + 9, 599, x + 6, edge, x + 2, edge + 1])
-		a.l("9d614e", [x + 4, edge - 1, x + 45, edge - 1.8], .62)
-		a.l("5f475c", [x + 46, 607, x + 45, edge - 4], .76)
-		a.l("7b4547", [x + 2, 601, x + 47, 601], .7)
-		a.l("ffb66c", [x + 3, edge + .3, x + 46, edge - .58], .83)
-		a.l("93513f", [x + 43, 601, x + 44, edge - 3], .63)
-		for row in 3:
-			var fold := x + 6. + 16. * row
-			a.p("6e41592f", [fold, 600, fold + 3., 600, fold - 1.8, 622])
-		for stitch in 10:
-			var sx := x + 5. + stitch * 4.
-			a.box("ad624e92", sx, edge - 3. - stitch * .1, 2., .54)
-		if i == 3:
-			# A simple ceramic bowl with three wisps of steam.
-			a.p(
-				"ffce74",
-				[
-					x + 8,
-					620,
-					x + 40,
-					620,
-					x + 36,
-					627,
-					x + 30,
-					631,
-					x + 29,
-					634,
-					x + 19,
-					634,
-					x + 18,
-					631,
-					x + 12,
-					627
-				]
-			)
-			a.p("472440", [x + 13, 623, x + 35, 623, x + 31, 628, x + 18, 628])
-			a.l("ffdb81", [x + 15, 624, x + 34, 624], .84)
-			for j in 3:
-				var b := x + 16. + j * 8.
-				a.p(
-					"fdd19a",
-					[
-						b,
-						618,
-						b - 1.4,
-						614,
-						b + 1.,
-						610,
-						b,
-						606,
-						b + 2.9,
-						610,
-						b + .4,
-						614,
-						b + 1.4,
-						618
-					]
-				)
-	var flags := PackedVector2Array()
-	flags.resize(a._xy.size())
-	flags.fill(Vector2(2., 0.))
-	RenderingServer.canvas_item_add_triangle_array(
-		a.get_canvas_item(), a._tri, a._xy, a._tints, flags
-	)
-	a._tri.clear()
-	a._xy.clear()
-	a._tints.clear()
 
 
 func _roof(a: Board) -> void:

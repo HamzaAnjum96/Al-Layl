@@ -2,6 +2,7 @@ extends "res://src/ink.gd"
 ## One brass union on each landing. The vapour runs on the stage clock,
 ## including the quiet vents, so neither the pause file nor aiming can
 ## advance a breach independently of a runner.
+const Breeze = preload("res://src/air/breeze.gd")
 const Route := preload("res://missions/tokyo/itinerary.gd")
 const X := 902.
 const LIFT := 87.
@@ -45,7 +46,8 @@ func present(t: float, power: Vector3, reduced: bool) -> void:
 		var drift := .58 + .42 * sin(t * 2.2 + i * 13.)
 		var strength := blow + .05 * drift
 		jet.scale = V(.12 + .55 * strength, .105 + .53 * strength)
-		jet.rotation = .31 + 1.33 * blow
+		var gust := .5 if reduced else Breeze.pulse(t, jet.position.x)
+		jet.rotation = lerpf(-.09 - .36 * gust, 1.64, blow)
 		jet.modulate = Color.WHITE.lerp(GLAZE[i], .27 * power[i])
 		jet.modulate.a = minf(1., .13 + drift * .21 + .65 * blow)
 		jet.material.set_shader_parameter("steam", strength)

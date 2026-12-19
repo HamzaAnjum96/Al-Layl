@@ -1,6 +1,7 @@
 extends Node2D
 ## Deco district beyond the hotel. Each facade is two triangles, and each
 ## moving depth plane is one mesh. The same ordered rectangles serve picking.
+const Breeze = preload("res://src/air/breeze.gd")
 const Tug := preload("res://missions/new_york/skyline_tug.gd")
 const Windows := preload("res://missions/new_york/skyline.gdshader")
 const Painter := preload("res://missions/new_york/skyline_art.gd")
@@ -183,7 +184,8 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 		return
 	# The broad cloud field, ragged brushwork and crossing shafts travel
 	# independently. Freeze them with the same clock as the room actions.
-	_sky.material.set_shader_parameter("wind", t)
+	var wind_time := -Breeze.drift(t) / .75
+	_sky.material.set_shader_parameter("wind", wind_time)
 	_sky.material.set_shader_parameter(
 		"angles", Vector2(.36 + .48 * sin(.27 * t + .2), -.56 + .42 * cos(.23 * t + 1.2))
 	)
@@ -193,7 +195,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_storm.modulate.a = clampf(flash, 0., 1.)
 	_horizon.position = drift * P.LENS * 1.42
 	_veil.position = drift * P.LENS * .87
-	_veil.material.set_shader_parameter("wind", t)
+	_veil.material.set_shader_parameter("wind", wind_time)
 	_bridge.position = drift * P.LENS * .43
 	_water.position = _bridge.position
 	_tug.sail(t, _water.position, flash)
@@ -203,6 +205,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_water.material.set_shader_parameter("flash", flash)
 	for puff in _chimneys:
 		puff.material.set_shader_parameter("wind", t + puff.position.x * .69)
+		puff.material.set_shader_parameter("draft", Breeze.pulse(t - .44, puff.position.x))
 	for depth in _plates.size():
 		var layer := _plates[depth]
 		layer.position = drift * P.LENS * DISTANCES[depth]

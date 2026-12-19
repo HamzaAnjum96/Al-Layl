@@ -79,6 +79,7 @@ var _tip := Vector2.ZERO
 var _spark := Vector2.ZERO
 var _match := 0.
 var _breath := 0.
+var draft := 0.
 var _puff := 0.
 var _drag_cycle := 0.
 var _switch := false
@@ -1671,7 +1672,7 @@ func _light_match() -> void:
 	# A blue root stays on the head of the match. The hotter inner
 	# tongue moves less than the tip pulling in the window draught.
 	var gust := sin(t * 10.) + .46 * cos(t * 17.6)
-	var bend := 1.09 * gust + .68
+	var bend := 1.09 * gust + .68 - 1.8 * draft
 	var st := Transform2D(.1 + .096 * gust, _spark)
 	st.x *= sqrt(_match) * (1. + .42 * catch)
 	st.y *= _match * (1. + .35 * catch + .09 * sin(t * 27.))
@@ -1792,7 +1793,7 @@ func _exhale(mouth: Vector2) -> void:
 				var f := lerpf(smoothstep(.42, .95, phase), 1., u) * phase
 				var turn := smoothstep(.14, .74, f)
 				var curl := sin(turn * 5.34)
-				var x := 20. * f + 4.25 * curl
+				var x := 20. * f + 4.25 * curl - 9. * draft * f * f
 				var y := -24. * f * f - 1.11 * sin(9. * f) + side * turn * (2.4 + 1.17 * curl)
 				var axis := V(.71 * turn, 1. - .82 * turn)
 				var w := (.57 + 10. * f) * (1. + .33 * sin(13. * f + side))
@@ -1825,7 +1826,7 @@ func _plume() -> void:
 			var curl := smoothstep(.02, .46, u) * (3.26 + bank * .83)
 			var trail := (_puff - past) * smoothstep(0., .56, u)
 			var x := eddy * curl + trail * 6.4 - (1. - past) * smoothstep(0., .7, u) * 8.24
-			x += past * 1.34 * sin(PI * u)
+			x += past * 1.34 * sin(PI * u) - draft * 10. * u * u
 			var y := -u * (32. + 3.6 * bank) + 8.6 * trail + curl * .39 * cos(angle)
 			var width := (.63 + 5.4 * u + bank * .57) * (1. + .37 * sin(angle + 1.2))
 			var alpha := (1. - u * u) * _breath * (.76 if bank == 0 else .48)

@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://missions/crossing/route.gd" id="1"]
 [ext_resource type="Script" path="res://missions/crossing/backdrop.gd" id="2"]
@@ -8,6 +8,9 @@
 [ext_resource type="Script" path="res://src/fx.gd" id="6"]
 [ext_resource type="Shader" path="res://missions/crossing/runner.gdshader" id="7"]
 [ext_resource type="Shader" path="res://missions/crossing/art/penumbra.gdshader" id="8"]
+
+[ext_resource type="PackedScene" path="res://src/sky/rain.tscn" id="9"]
+[ext_resource type="Script" path="res://missions/crossing/downpour.gd" id="10"]
 
 [sub_resource type="ShaderMaterial" id="Penumbra"]
 resource_local_to_scene = true
@@ -29,6 +32,7 @@ shader = ExtResource("7")
 
 [node name="Crossing" type="Node2D"]
 script = ExtResource("1")
+rain = true
 
 [node name="Rooftops" type="Node2D" parent="."]
 script = ExtResource("2")
@@ -42,6 +46,19 @@ position = Vector2(1120, 219)
 script = ExtResource("3")
 side = 1
 phase = 3.14159
+
+[node name="Rain" parent="." instance=ExtResource("9")]
+script = ExtResource("10")
+drops = 650
+wind = -0.37
+speed = 0.84
+intensity = 0.93
+tint = Color(0.56, 0.69, 1, 1)
+wet_edge = Vector2(-238, 701)
+far_edge = Vector2(1838, 701)
+depth = 14.5
+ripples = 35
+mist_centers = PackedVector2Array(329, 659, 741, 678, 1360, 665)
 
 [node name="Pots" type="Node2D" parent="."]
 

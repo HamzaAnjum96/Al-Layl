@@ -1,6 +1,8 @@
 extends "res://src/ink.gd"
 ## The foreground of Marlowe Avenue. Clock-driven transforms are shared by
 ## rendering and picking. No timers, tweens or physics carry over a replay.
+const Breeze = preload("res://src/air/breeze.gd")
+const Vapor = preload("res://missions/new_york/vapor.gd")
 const P := preload("res://missions/new_york/projection.gd")
 const Avenue := preload("res://missions/new_york/street_avenue.gd")
 const Taxi := preload("res://missions/new_york/street_taxi.gd")
@@ -268,6 +270,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_street.present(t, flash, drift)
 	_cab.tick(t, drift, flash, _street.marquee, river_lamp, nose if rolling else 10000.)
 	_vapor.set_shader_parameter("clock", t)
+	_vapor.set_shader_parameter("draft", Vapor.profile(t, STEAM.x))
 	_vapor.set_shader_parameter("steam", _burst())
 	_vapor.set_shader_parameter("lamp", _street.marquee)
 	_plume.position = ground(STEAM)
@@ -326,6 +329,35 @@ func _paint_water() -> void:
 			.77
 		)
 	_mist.glow(_plume.position, 62., Color("9fb6f4", .09 + .32 * k), .21)
+	if not reduced:
+		_leaves()
+
+
+# Skating along wet asphalt, then briefly showing the bright underside.
+# Measure the hop and roll in distance travelled so both slow in the lull.
+func _leaves() -> void:
+	var run := Breeze.drift(_clock)
+	for i in 9:
+		var distance := run * (93. + 13. * (i % 5))
+		var x := Avenue.WEST + fposmod(i * 856.78 + distance, Avenue.EAST - Avenue.WEST)
+		var y := 833. + fposmod(37.91 * i, 60.)
+		var at := ground(V(x, y))
+		var phase := distance * .026 + i * 2.64
+		var turn := 2.6 * phase + .81 * sin(phase)
+		var lift := maxf(.0, sin(phase)) * (6. + 25. * Breeze.pulse(_clock, x))
+		var light := _street.spill(x)
+		var face := Color("a74932").lerp(Color("ffc05c"), light)
+		var glint := face.lerp(Color("fff0b8"), .21 + .19 * cos(turn))
+		var contact := 1. - smoothstep(.0, 23., lift)
+		_mist.draw_line(at - V(6., 0.), at + V(4., 0.), Color("05051b", .41 * contact), 1.72)
+		_mist.draw_line(at + V(-3., 2.), at + V(4., 2.), Color(glint, .5 * contact), .79)
+		var fold := cos(turn)
+		var tilt := .36 * sin(turn) + .45 * cos(phase)
+		_mist.draw_set_transform(at - V(0., 1.5 + lift), tilt, V(1., .16 + .84 * absf(fold)))
+		_mist.p(face, [-7, -.61, -3, -1.3, -2, -3.7, 1, -2, 4, -2.4, 4, .3, 2, 2, -2, 2])
+		_mist.p(glint, [-7, -.61, -3, -1.3, -2, -3.7, 1, -2, 4, -2.4, 4, .3])
+		_mist.l(Color("87372d"), [-7, -.61, 4, .3, 7, 1.4], .59)
+		_mist.draw_set_transform(Vector2.ZERO, 0.)
 
 
 func strike(at: Vector2) -> String:
