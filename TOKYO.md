@@ -28,6 +28,10 @@ Try a run in which the first associate waits upstairs while the courier meets th
 
 The three diners have a dedicated rear view. Their hips stay on the seats and their soles rest on the floor or the brass rungs. The first report sets one clock for the counter. Each diner takes cover on a different beat. The near forearm changes drawing order as it clears the shoulder. A second shot leaves the cover motion running. Keep the seat, rung and service lip aligned with [the counter](missions/tokyo/yatai.gd) when changing the furniture.
 
+The cook moves the ladle from the stockpot to the service bowl. At 3.4 s the ladle should pour over the bowl at x = 1124. The clerk lifts a tea cup around 2.1 s. Exposed ceramic breaks on a hit and a hand in front of the cup takes a body hit.
+
+When a prop is released, the actor keeps one snapshot of both arms relative to the feet. The prop takes its own trajectory immediately. The fingers uncurl, then the elbow and wrist return to the moving pose. Keep that snapshot through subsequent reports. The street test samples the hand on the exact frame of release, checks a case dropped during a pivot and checks the tableware.
+
 ## Light and sound
 
 - The [rooms](missions/tokyo/inn.gd) separate interior depth, actors, glass, rails and the lit eaves. Warm shoji, crimson karaoke and cyan washers provide the three visual addresses. A lamp can go out independently of its glass.

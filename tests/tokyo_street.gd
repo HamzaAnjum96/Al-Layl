@@ -47,6 +47,9 @@ func run() -> void:
 	_counter()
 	_diners()
 	_turn()
+	_release()
+	_set_down()
+	_service()
 	_noren()
 	_steam()
 	_costumes()
@@ -423,6 +426,78 @@ func _turn() -> void:
 		smallest = minf(smallest, absf(actor._bones[Cel.COAT].determinant()))
 	expect(jump < 2. and slip < .01, "Case follows the wrist through a change of direction")
 	expect(smallest >= .95 * area, "Coat keeps its width through a pivot")
+
+
+func _release() -> void:
+	# Use the same tick on both sides of the report. A perfect flight
+	# path can otherwise mask a teleport of the arm that held the prop.
+	for id in [Cel.LADY, Cel.STUDENT, Cel.COMMUTER, Cel.WALKER, Cel.COURIER]:
+		game.reset()
+		var actor = stage.cast[id]
+		var courier: bool = id == Cel.COURIER
+		var clock: float = stage.case.trip.meetings[0].x + .87 if courier else 8.5
+		stage.clock = clock
+		stage.case.study(clock, .001)
+		game.refresh()
+		var before: Array = actor._bones.duplicate()
+		var at: Vector2 = actor.center() if courier else actor.umbrella() * Vector2(0, -68)
+		shoot(at, "body" if courier else "cloth")
+		game.refresh()
+		var jump := 0.
+		for slot in [Cel.GLOVE, Cel.SLEEVE, Cel.PROP]:
+			jump = maxf(jump, before[slot].origin.distance_to(actor._bones[slot].origin))
+		expect(jump < .01, "Release preserves the handle, elbow and wrist on impact")
+		expect(is_equal_approx(actor._release, clock), "First hit starts the flight")
+		var wrist: Vector2 = actor._bones[Cel.GLOVE].origin
+		var peak := 0.
+		for frame in 21:
+			stage.advance(1. / 60.)
+			game.refresh()
+			var next: Vector2 = actor._bones[Cel.GLOVE].origin
+			peak = maxf(peak, next.distance_to(wrist))
+			wrist = next
+		expect(peak < 10., "Hand follows through over multiple frames")
+		actor.detach(stage.clock)
+		expect(is_equal_approx(actor._release, clock), "Second report cannot restart release")
+
+
+func _set_down() -> void:
+	game.reset()
+	var actor = stage.cast[Cel.COURIER]
+	var at := Vector2(1020, 458)
+	for side in [-1., 1.]:
+		actor.reset()
+		actor.pose(.0, at, -side, 0., 0., 0., -1., Color.WHITE)
+		actor.pose(.1, at, side, 0., 0., 0., -1., Color.WHITE)
+		actor.pose(.22, at, side, 0., 0., 0., -1., Color.WHITE)
+		var size: float = actor._bones[Cel.PROP].y.length()
+		actor.detach(.22)
+		var bottom := -INF
+		for tick in 61:
+			var tx: Transform2D = actor._dropped_case(tick / 60.)
+			for v in actor._cel.source[Cel.PROP]:
+				bottom = maxf(bottom, (tx * v).y)
+		expect(absf(at.y - bottom) < .01, "A dropped case meets the pavement mid-turn")
+		expect(absf(actor._dropped_case(1.).x.length() - size) < .01, "Case turns broadside as it lands")
+
+
+func _service() -> void:
+	game.reset()
+	var clerk = stage.cast[Cel.CLERK]
+	var cook = stage.cast[Cel.CHEF]
+	var rest: Vector2 = clerk._bones[Cel.UTENSIL].origin
+	var cup := rest + Vector2(-3, -2)
+	expect(clerk.pick(cup) == "ceramic", "Exposed edge of tea cup is interactive")
+	shoot(cup, "glass")
+	game.refresh()
+	expect(clerk.pick(cup).is_empty(), "Broken tea cup leaves no invisible collider")
+	game.reset()
+	wait_until(2.1)
+	expect(clerk._bones[Cel.UTENSIL].origin.y < rest.y - 9., "Clerk lifts tea to the face")
+	wait_until(3.4)
+	var rim: Vector2 = cook._bones[Cel.UTENSIL] * Vector2(-8., 31.)
+	expect(absf(rim.x - 1124.) < 8. and rim.y < 694., "Ladle tips above the bowl")
+	expect(cook._pour > .9 and cook.pick(rim) == "metal", "Exposed ladle during service")
 
 
 func _noren() -> void:

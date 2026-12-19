@@ -22,6 +22,9 @@ var _canopy_shadow := PackedInt32Array()
 var _bones: Array[Transform2D] = []
 var _heel_time := PackedFloat64Array([-INF, -INF])
 var _cycle := Vector2i(-1, -1)
+var _cup_broken := false
+var _pour := 0.
+var _hold: Array[Transform2D] = []
 var _release := INF
 var _momentum := 0.
 var _speed := 0.
@@ -75,6 +78,8 @@ func _notification(what: int) -> void:
 
 func reset() -> void:
 	_release = INF
+	_hold.clear()
+	_cup_broken = false
 	_holes.clear()
 	_spin = 4.7
 	if style >= Cel.LADY:
@@ -109,6 +114,9 @@ func detach(t: float) -> void:
 	if _release == INF and (style == Cel.COURIER or style >= Cel.LADY):
 		_release = t
 		_released = _bones[Cel.PROP]
+		_hold = _bones.duplicate()
+		for slot in Cel.COUNT:
+			_hold[slot].origin -= _feet
 		_momentum = _speed
 		_floor = _feet.y
 		_sign = signf(_bones[Cel.COAT].x.x)
@@ -128,6 +136,10 @@ func puncture(at: Vector2, t: float) -> void:
 	for layer in [self, mirror]:
 		layer.material.set_shader_parameter("tears", cuts)
 		layer.material.set_shader_parameter("punctures", _holes.size())
+
+
+func break_cup() -> void:
+	_cup_broken = true
 
 
 func dent(at: Vector2, t: float) -> void:
@@ -159,6 +171,10 @@ func pick(at: Vector2) -> String:
 		if Geometry2D.point_is_inside_triangle(
 			at, posed[indices[j]], posed[indices[j + 1]], posed[indices[j + 2]]
 		):
+			if indices[j] >= _cel.table_vertex:
+				if _cup_broken:
+					continue
+				return "ceramic" if style == Cel.CLERK else "metal"
 			if j < _cel.first_prop or j >= _cel.last_prop:
 				return "body"
 			if style == Cel.COURIER:
@@ -229,11 +245,11 @@ func _mesh() -> void:
 		layer.queue_redraw()
 
 
-func _bend(a: Vector2, b: Vector2, side: float, length: float) -> Vector2:
+func _bend(a: Vector2, b: Vector2, side: float, length: float, softness := 12.) -> Vector2:
 	var span := b - a
 	# A soft extension keeps the joint from snapping dead straight.
 	var flex := length * length - .25 * span.length_squared()
-	var rise := sqrt(2. + .5 * (flex + sqrt(flex * flex + 144.)))
+	var rise := sqrt(2. + .5 * (flex + sqrt(flex * flex + softness * softness)))
 	return a.lerp(b, .5) + span.orthogonal().normalized() * rise * side
 
 
@@ -255,6 +271,16 @@ func _plant(leg: int, cycle: int, ankle: Vector2, pace: float) -> void:
 	ground_steps[leg] = hit
 
 
+# Heel-strike location for a room exit. The local cycle length increases
+# linearly from first to cruise, giving a quadratic contact distance.
+func _step_anchor(cycle: float, first: float, cruise: float) -> float:
+	if cycle < 0.:
+		return (cycle + .25) * first
+	if cycle >= 2.:
+		return first + cruise * (cycle - .75)
+	return first * (cycle + .25) + .25 * (cruise - first) * cycle * (cycle + .5)
+
+
 func _incline() -> Vector2:
 	return Route.incline(_feet) if style == Cel.COURIER else Vector2.RIGHT
 
@@ -270,9 +296,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var brace := smoothstep(.09, .72, alarm)
 	var bow := lerpf(cover, 1., fall)
 	var startle := sin(PI * smoothstep(0., .46, alarm)) * (1. - fall)
-	var meal := smoothstep(-.45, .7, sin(phase * .69)) * (1. - brace) * (1. - fall)
-	if office:
-		meal *= .25
+	# A little anticipation, a short lift and a longer pause between bites.
+	var beat := fposmod(_clock + (2.8 if worker else 0.), 6.7 if worker else 5.4)
+	var eat := smoothstep(.54, 1.46, beat) - smoothstep(2., 3.03, beat)
+	var sip := smoothstep(.78, 1.82, beat) - smoothstep(2.62, 3.74, beat)
+	var meal := (sip if office else eat) * (1. - brace) * (1. - fall)
+	var tilt := smoothstep(1.7, 2.15, beat) - smoothstep(2.42, 2.85, beat)
+	var glance := smoothstep(3.68, 4.25, beat) - smoothstep(4.68, 5.31, beat)
+	glance *= (1. - cover) * (1. - fall)
 	var reach := smoothstep(.04, .96, alarm) * (1. - fall)
 	var lift := sin(PI * reach)
 	for leg in 2:
@@ -294,7 +325,8 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	# Pitch into the counter around the seat, then round the neck further
 	# than the back. Maintain a horizontal hem as the shoulders roll.
 	var slump := 24. * fall
-	var shift := (2. * breath + 3. * meal) * (1. - bow)
+	var shift := (1.15 * breath + (5. if office else 7.) * meal) * (1. - bow)
+	shift -= (6. if worker else 4.) * glance
 	shift += 1.2 * breath * bow + (-8. if worker else (6. if office else -3.)) * cover + slump
 	var drop := (14. if office else (11. if worker else 16.)) * bow
 	drop += breath * .84 - 3.7 * startle - 5. * recoil + fall * 6.
@@ -304,14 +336,21 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	_bones[Cel.COAT] = root * axis
 	var tuck := smoothstep(0., .67, alarm)
 	var neck := axis * V(0, -34) + V(-3. * tuck, 3.4 * meal + 10. * tuck + 4. * fall)
-	var nod := .13 * sin(phase * .79) + .16 * meal - .18 * tuck + .46 * fall
+	var nod := .05 * sin(phase * .79) - .18 * tuck + .46 * fall - .18 * glance
+	nod += (.04 - .24 * tilt if office else .21) * meal
 	_bones[Cel.PROFILE] = root * Transform2D(nod, neck)
 	# Far hand carries the chopsticks from the bowl. Wrist leads the
 	# elbow on the way up. This arm plants on the counter on a report.
-	var elbow := V(29. + meal * 3., -67. - 10. * meal).lerp(V(31., -76.), brace)
+	var elbow := V(29. + meal * 4., -67. - 13. * meal).lerp(V(31., -76.), brace)
 	elbow = elbow.lerp(V(39., -79.), fall)
-	var grip := V(19. + 6. * sin(meal * PI), -84. - 16. * meal)
+	var grip := V(20. + 8. * sin(meal * PI), -84. - 22. * meal)
 	if office:
+		var cup := V(33., -88.).lerp(V(19., -106.), meal)
+		cup += V(4., -4.) * sin(meal * PI)
+		_bones[Cel.UTENSIL] = root * Transform2D(-.61 * tilt * meal, cup)
+		if _cup_broken:
+			_bones[Cel.UTENSIL] = Transform2D(Vector2.ZERO, Vector2.ZERO, _feet)
+		grip = cup + V(6., 1.)
 		elbow = elbow.lerp(V(28., -70.), reach) + V(4., -5.) * lift
 		grip = grip.lerp(axis * V(9., -39.), reach) + V(18., -10.) * lift
 	else:
@@ -371,7 +410,15 @@ func _pivot() -> void:
 		if reflected:
 			if u > .5:
 				tx.x *= -1.
-			if i in [Cel.BACK_BOOT, Cel.BOOT, Cel.PROP]:
+			if i in [Cel.BACK_BOOT, Cel.BOOT]:
+				# The turning toe passes under the ankle. Pick up each
+				# shoe in turn instead of dragging them through each other.
+				var cross := sin(PI * u)
+				tx.x *= 1. - .76 * cross
+				tx.origin.x -= tx.x.x * 4. * cross
+				var start := .0 if i == Cel.BACK_BOOT else .42
+				tx.origin.y -= 5. * _size * sin(PI * smoothstep(start, start + .58, u))
+			elif i == Cel.PROP:
 				tx.x *= 1. - .42 * sin(PI * u)
 		_bones[i] = tx
 	# Reconnect the ends after interpolation, including where the
@@ -432,7 +479,7 @@ func pose(
 		return
 	var pace := smoothstep(0., 38., step_rate) * (1. - fall)
 	var run := smoothstep(132., 225., step_rate) * pace
-	var plant := smoothstep(0., 19., step_rate) * (1. - fall)
+	var plant := smoothstep(0., 82. if courier else 32., step_rate) * (1. - fall)
 	var incline := _incline()
 	incline.y *= face
 	var step_length := 104. + 3. * (style % 3)
@@ -440,7 +487,18 @@ func pose(
 		step_length = 92.
 	elif style == Cel.HOSTESS:
 		step_length = 86.
-	var step := stride / (step_length * _size) + .5 + .33 * style
+	var distance := stride / _size
+	var step := distance / step_length + .5 + .33 * style
+	var spread := 6. if style == Cel.HOSTESS else (8. if style in [Cel.SINGER, Cel.LADY] else 11.)
+	var departing := style >= Cel.BUYER and style <= Cel.FAN
+	var first := 4. * spread
+	if departing:
+		# The first two cycles build from two feet at rest into a
+		# full stride. Invert their integrated length to place the
+		# feet by distance, including a stop under a steam vent.
+		step = 2. + (distance - first - step_length) / step_length
+		if distance < first + step_length:
+			step = 2. * distance / (first + sqrt(first * first + (step_length - first) * distance))
 	var gait := cos((step - .055) * TAU)
 	var phi := 1.94 * t + style * 1.51
 	var breath := sin(phi)
@@ -456,23 +514,43 @@ func pose(
 		# the actual bar, independent of the seated customers.
 		hip.y += 45. * smoothstep(.12, 1., duck)
 	hip = hip.lerp(V(8, -12), knees)
-	var stance := .54 - .13 * run
+	# Absorb the change in height on the stair flights in the hips.
+	# Load the higher foot earlier to avoid reaching down a whole step
+	# at full leg extension. The torso and both legs retain their scale.
+	var grade := absf(incline.y)
+	hip.y += (1.6 + grade * 13.) * pace * (1. - knees)
+	var stance := .55 - .136 * run
+	var heeled := style in [Cel.LADY, Cel.SINGER, Cel.HOSTESS]
+	var heel := V(-4. if heeled else -5., 5.)
+	var tip := V(10. if heeled else 15., 5.)
 	for leg in 2:
 		var base := 3 * leg
 		var edge := 1. if leg == 0 else -1.
 		var joint := hip + V(edge * 3., 0)
 		var phase := fposmod(step + .5 * leg, 1.)
 		var swing := maxf(phase - stance, 0.) / (1. - stance)
-		var kick := sin(PI * swing) * plant
-		var toe := kick * (.35 + .46 * cos(PI * swing))
-		toe -= .10 * pace * (1. - smoothstep(.0, .085, minf(phase, 1. - phase)))
-		var lift := kick * (10. + 17. * run + absf(incline.y) * 13.) * (1. + .34 * cos(PI * swing))
-		var reach := step_length * (.5 * stance - phase + smoothstep(0., 1., swing))
-		var spread := 6. if style == Cel.HOSTESS else (8. if style in [Cel.SINGER, Cel.LADY] else 11.)
+		# Pivot around the loaded end of the shoe. Keep the strike
+		# point tied to distance even while stance time shortens.
+		var contact := phase / stance
+		var roll := (.41 + .22 * run) * smoothstep(.61, 1., contact)
+		roll *= (1. - smoothstep(.21, .80, swing)) * plant
+		var land := -.14 * plant * (1. - smoothstep(.0, .255, contact) + smoothstep(.61, .92, swing))
+		var toe := roll + land
+		var arc := sin(PI * swing)
+		var lift := arc * arc * (11. + 20. * run + grade * 16.) * (1.4 - .8 * swing)
+		var reach := step_length * (.253 - phase + smoothstep(0., 1., swing)) - 11. * incline.y
 		var shoe := V(edge * spread, -5.)
-		shoe = shoe.lerp(incline * reach + V(0, -5. - lift), plant)
+		if departing:
+			var a := _step_anchor(step - phase, first, step_length)
+			var b := _step_anchor(step - phase + 1., first, step_length)
+			shoe.x = lerpf(a, b, smoothstep(0., 1., swing)) - distance
+			shoe.y -= lift * plant
+		else:
+			shoe = shoe.lerp(incline * reach + V(0, -5. - lift), plant)
+		shoe += heel - heel.rotated(land) + tip - tip.rotated(roll)
 		shoe = shoe.lerp(V(-38. + edge * 9., -6. - 3. * leg), knees)
-		var knee := _bend(joint, shoe, 1., 34.3 + 1.25 * pace)
+		# Ease through the last few degrees of knee extension at heel strike.
+		var knee := _bend(joint, shoe, 1., 34.3 + 1.25 * pace, 64.)
 		knee = knee.lerp(V(-10. + edge * 4., -7. - leg * 3.), rest)
 		_limb(base, joint, knee, 36., root)
 		_limb(base + 1, knee, shoe, 32., root)
@@ -481,6 +559,10 @@ func pose(
 		_plant(leg, floori(step + .5 * leg), boot.origin, (.6 + run * .4) * pace)
 	var lean := .031 + .018 * breath + .29 * run - .19 * recoil + .46 * duck - .17 * incline.y
 	lean -= .022 * gait * pace
+	if style == Cel.CHEF:
+		var beat := fposmod(t, 5.8)
+		var serve := smoothstep(1.22, 2.87, beat) - smoothstep(3.75, 5.21, beat)
+		lean += (-.21 + .28 * serve) * (1. - duck)
 	if style == Cel.SINGER:
 		lean += .065 * sin(phi) * (1. - pace)
 	if courier:
@@ -516,14 +598,99 @@ func pose(
 		_bones[Cel.SILK] = (
 			_bones[Cel.PROFILE] * Transform2D(.17 * sin(step * TAU - .76), V(-5, -17))
 		)
-	_arms(root, axis, bob, gait, pace, run, knees, rest, duck)
+	if style == Cel.CHEF:
+		_serve(root, axis, duck, fall)
+	else:
+		_arms(root, axis, bob, gait, pace, run, knees, rest, duck)
 	if style >= Cel.LADY:
 		# The brim shades the shoulder until the fabric blows clear.
 		_covered = (1. if style == Cel.LADY else .42) * (1. - smoothstep(.0, .18, t - _release))
 		for layer in [self, mirror]:
 			layer.material.set_shader_parameter("covered", _covered)
 	_pivot()
+	if _release < INF:
+		_let_go()
+	if courier or style >= Cel.LADY:
+		var age := t - _release
+		var open := smoothstep(0., .087, age) * (1. - .56 * smoothstep(.19, .47, age))
+		_bones[Cel.FINGERS] = _bones[Cel.GLOVE].scaled_local(V(.54 + .46 * open, .1 + .9 * open))
 	_mesh()
+
+
+# The prop departs on impact. The fingers retain their last contact for
+# one beat before the wrist follows the elbow back into the moving pose.
+# Work in foot space, so a pedestrian can keep running during the release.
+func _let_go() -> void:
+	var age := _clock - _release
+	var courier := style == Cel.COURIER
+	var span := .25 if courier else .32
+	if age < 0. or age >= span or _hold.is_empty():
+		return
+	var unwind := smoothstep(.018, span, age)
+	var pull := smoothstep(.0, span * .88, age)
+	for arm in (2 if courier else 1):
+		var slot := Cel.ARM if arm == 0 else Cel.BACK_ARM
+		var hand := _bones[slot + 1]
+		var elbow := (_hold[slot + 1].origin + _feet).lerp(hand.origin, pull)
+		var palm := V(0, 30.)
+		var wrist := (_hold[slot + 1] * palm + _feet).lerp(hand * palm, unwind)
+		if not courier:
+			# The wind tugs at the palm before the runner draws it down.
+			var lift := sin(PI * unwind)
+			wrist += V(9. * _sign, -7.) * (lift * _size)
+			elbow += V(3. * _sign, -6.) * (lift * _size)
+		if arm == 0:
+			var glove := _bones[Cel.GLOVE]
+			var old := _hold[Cel.GLOVE]
+			if old.determinant() * glove.determinant() < 0.:
+				old.x *= -1.
+			glove = old.interpolate_with(glove, unwind)
+			glove.origin = wrist
+			_bones[Cel.GLOVE] = glove
+		# Rebuild both segments around their shared hinge, preserving
+		# sleeve width when the palm passes in front of the chest.
+		for i in 2:
+			var segment := _bones[slot + i]
+			if i == 1:
+				segment.origin = elbow
+			var axis := (wrist if i else elbow) - segment.origin
+			if axis.length_squared() > .01:
+				segment.x = axis.orthogonal().normalized() * _size * signf(segment.determinant())
+				segment.y = axis / 30.
+			_bones[slot + i] = segment
+
+
+# A five-second service cycle. The far hand steadies the bowl while the
+# near arm follows the ladle from the stockpot to the service ledge.
+func _serve(root: Transform2D, axis: Transform2D, duck: float, fall: float) -> void:
+	var beat := fposmod(_clock, 5.8)
+	var pass_broth := smoothstep(1.52, 2.83, beat) - smoothstep(3.97, 5.48, beat)
+	var high := smoothstep(1.13, 1.95, beat) - smoothstep(2.56, 3.22, beat)
+	high += .78 * (smoothstep(3.83, 4.45, beat) - smoothstep(4.97, 5.68, beat))
+	var stir := 1. - smoothstep(1.1, 1.86, beat) + smoothstep(4.96, 5.8, beat)
+	var circle := beat * TAU * 5. / 5.8
+	var tip := V(-41. + 7. * stir * sin(circle), -94. + 2. * stir * cos(circle))
+	tip = tip.lerp(V(22., -93.), pass_broth) + V(0., -9. * high)
+	var pour := smoothstep(2.84, 3.31, beat) - smoothstep(3.59, 4.02, beat)
+	var fold := maxf(smoothstep(.0, .83, duck), fall)
+	# Foreshorten the shaft as it swings toward the bar. The wrist
+	# stays below chin height even when the ladle clears the stockpot.
+	var hand := V(-26. + 42. * pass_broth - 15. * pour, -112. - 4. * high + 5. * pour)
+	hand.x += stir * 3. * cos(circle)
+	var stem := (tip - hand).lerp(V(5., 24.), fold)
+	hand = hand.lerp(V(5., -32.), fold)
+	var angle := stem.angle() - PI * .5
+	_bones[Cel.UTENSIL] = root * Transform2D(stem.orthogonal().normalized(), stem / 33., hand)
+	_pour = pour * (1. - fold)
+	var elbow := V(-34. + pass_broth * 26., -89. - high * 8. + pour * 2.)
+	elbow = elbow.lerp(V(-19., -18.), fold)
+	var back := V(40. + 3. * sin(circle * .4), -83. - pour * 4.).lerp(V(20., -30.), fold)
+	var far_elbow := V(26., -91. + pass_broth * 3.).lerp(V(36., -20.), fold)
+	_limb(Cel.BACK_ARM, axis * V(8., -26.), far_elbow, 30., root)
+	_limb(Cel.BACK_SLEEVE, far_elbow, back, 30., root)
+	_limb(Cel.ARM, axis * V(-8., -26.), elbow, 30., root)
+	_limb(Cel.SLEEVE, elbow, hand, 30., root)
+	_bones[Cel.GLOVE] = root * Transform2D(angle, hand)
 
 
 func _arms(
@@ -562,16 +729,9 @@ func _arms(
 			grip += V(3., -4.) * pace
 			grip = grip.lerp(V(58., -110. + 2. * sin(_clock * 2.7)), reach)
 			grip += V(7., 1.) * sin(PI * reach)
-		elif style == Cel.CHEF:
-			grip = V(
-				28. + edge * 8. + 7. * sin(_clock * 3. + arm),
-				-80. + 9. * sin(_clock * 3.4 + arm * 1.9)
-			)
 		elif style >= Cel.BUYER and style <= Cel.FAN:
 			grip = grip.lerp(_greeting(near), 1. - pace)
 		var guard := V(23. + 13. * arm, -64.)
-		if style == Cel.CHEF:
-			guard = V(15. + 7. * arm, -27.)
 		grip = grip.lerp(guard, duck)
 		grip = grip.lerp(V(41. + 17. * arm, -6. - 3. * arm), knees)
 		var elbow := _bend(joint, grip, -1., 28.9)
@@ -655,19 +815,28 @@ func _dropped_case(u: float) -> Transform2D:
 	# A corner touches first, the opposite edge settles after a short slide.
 	# Integrate from the original release pose so a pause or a second shot
 	# cannot restart the bounce.
-	var size := _released.x.length()
+	# Foreshortening at a change of direction only affects the width.
+	# Restore it in flight and use the actual bevels for floor contact.
+	var size := _released.y.length()
+	var width := lerpf(_released.x.length(), size, smoothstep(0., .17, u))
 	var fall := maxf(0., _floor - size * 16. - _released.origin.y)
 	var hit := maxf(.001, sqrt(fall / 690.))
 	var bounce := maxf(0., u - hit)
 	var decay := exp(-8.8 * bounce)
 	var initial := atan2(_released.x.y, absf(_released.x.x))
 	var tilt := (initial + .49 * smoothstep(0., hit, u)) * cos(24. * bounce) * decay
-	var corner := size * (16. * absf(cos(tilt)) + 25. * absf(sin(tilt)))
+	var down := size * cos(tilt)
+	var side := width * sin(tilt)
+	var corner := maxf(16. * down + maxf(22. * side, -23. * side),
+		13. * down + maxf(26. * side, -25. * side))
 	var drop := minf(_floor - corner, _released.origin.y + 690. * u * u)
 	drop -= absf(sin(22. * bounce)) * 13. * decay
 	var speed := 21. + minf(_momentum, 152.) * .38
 	var slide := _sign * speed * (minf(hit, u) + .15 * (1. - exp(-6.6 * bounce)))
-	var tx := _released.rotated_local(tilt - initial)
+	var tx := _released
+	tx.x = tx.x.normalized() * size
+	tx = tx.rotated_local(tilt - initial)
+	tx.x *= width / size
 	tx.origin = V(_released.origin.x + slide, drop)
 	return tx
 
@@ -725,6 +894,17 @@ func _draw() -> void:
 		var shade := 1. - smoothstep(10., 58., _floor - case_at.y)
 		glow(V(case_at.x, _floor), 30., Color(.014, .01, .06, .76 * shade), .14)
 	_render(self)
+	if style == Cel.CHEF and _pour > .05:
+		# The stream leaves the lower rim, then falls behind the bowl.
+		var lip := _bones[Cel.UTENSIL] * V(-8., 31.)
+		var radius := smoothstep(.05, .68, _pour)
+		var sauce := lip + V(-.34, 695. - lip.y)
+		if lip.y < 694.:
+			var start := lip.lerp(sauce, 1. - radius) if fposmod(_clock, 5.8) > 3.5 else lip
+			var end := sauce if start != lip else lip.lerp(sauce, radius)
+			var shine := Color("ffd282") * Color(_light, 1.)
+			draw_line(start, end, Color("af4522", radius), 1.6, true)
+			draw_line(start, end, Color(shine, radius), .78, true)
 	if style == Cel.COURIER and case_at.x >= hide_left and case_at.x <= hide_right:
 		for scar in _holes:
 			var at := _bones[Cel.PROP] * scar

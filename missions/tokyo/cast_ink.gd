@@ -4,7 +4,7 @@ extends RefCounted
 enum { COURIER, BUYER, HOSTESS, SINGER, TRADER, WORKER, FAN, GUEST, CLERK, PILOT, CHEF,
 	LADY, STUDENT, COMMUTER, WALKER }
 enum { BACK_LEG, BACK_CALF, BACK_BOOT, LEG, CALF, BOOT, BACK_ARM, BACK_SLEEVE,
-	TAILS, SILK, COAT, PROFILE, ARM, SLEEVE, PROP, GLOVE, COUNT }
+	TAILS, SILK, COAT, PROFILE, ARM, SLEEVE, PROP, GLOVE, FINGERS, UTENSIL, COUNT }
 const BLACK := "06091d"
 const INK := "110e26"
 const IVORY := "fff1c4"
@@ -26,6 +26,7 @@ var source: Array[PackedVector2Array] = []
 var indices := PackedInt32Array()
 var paint := PackedColorArray()
 var finish := PackedVector2Array()
+var table_vertex := 0
 var first_prop := 0
 var last_prop := 0
 var guarding := PackedInt32Array()
@@ -42,6 +43,8 @@ func _init(who: int) -> void:
 		source[n] = PackedVector2Array()
 	_coat = JACKETS[id]
 	_dark = SHADES[id]
+	var utensil_start := 0
+	var glove_start := 0
 	var far_start := 0
 	var coat_start := 0
 	var head_start := 0
@@ -74,7 +77,25 @@ func _init(who: int) -> void:
 				if id == COURIER: _case()
 				elif id >= LADY: _vinyl()
 				last_prop = indices.size()
-			GLOVE: _hand()
+			GLOVE:
+				glove_start = indices.size()
+				_hand()
+			FINGERS:
+				if id == COURIER or id >= LADY:
+					# Four tapered fingers and a short outside thumb.
+					# Fold into the grip until the handle leaves the hand.
+					_cut("2e1731", [-3,0, -4,-4, -4.6,-9, -3.4,-9.3, -2,-6, -2.4,-11,
+						-1,-11.5, -.3,-6, .3,-12, 1.6,-11.8, 1.5,-6.4, 3,-10, 4,-9.6,
+						3,-4, 5,-6, 6,-5, 4,-1, 2,0], .42, BLACK)
+					_p("d7816c", [-4.6,-9, -3.4,-9.3, -3.6,-7, -3,-4])
+					_p("f0a974", [.3,-12, 1.6,-11.8, .6,-9])
+			UTENSIL:
+				table_vertex = paint.size()
+				utensil_start = indices.size()
+				_tableware()
+	var utensil := indices.slice(utensil_start)
+	if id == CHEF:
+		indices = indices.slice(0, glove_start) + utensil + indices.slice(glove_start, utensil_start)
 	if id in [GUEST, CLERK, PILOT]:
 		# The crown sinks behind the collar as the spine rounds. Only the
 		# shielding forearm passes in front, once clear of the silhouette.
@@ -82,12 +103,13 @@ func _init(who: int) -> void:
 		var back := indices.slice(coat_start, head_start)
 		var head := indices.slice(head_start, arm_start)
 		var shoulder := indices.slice(arm_start, sleeve_start)
-		var forearm := indices.slice(sleeve_start)
+		var forearm := indices.slice(sleeve_start, utensil_start)
 		guarding = legs + head + back + shoulder + forearm
 		if id == CLERK:
 			# Both palms cover the ears. The far arm also comes around.
-			guarding = indices.slice(0, far_start) + head + back + indices.slice(far_start, coat_start) + shoulder + forearm
-		indices = legs + forearm + head + back + shoulder
+			guarding = indices.slice(0, far_start) + utensil + head + back
+			guarding += indices.slice(far_start, coat_start) + shoulder + forearm
+		indices = utensil + legs + forearm + head + back + shoulder
 
 
 func _p(hue: String, points: Array, shade: String = "") -> void:
@@ -308,9 +330,32 @@ func _hand() -> void:
 	_p("5b3c5f", [3,1.2, 3.8,1.8, .2,2.1, -1.7,1.5])
 
 
+func _tableware() -> void:
+	if id == CLERK:
+		# Crackle-glazed tea cup, with an exposed foot and cobalt bands.
+		_cut("271733", [-8,-10, 8,-10, 7,0, 5,5, -5,5, -7,0], 1.3)
+		_cut("ffe8be", [-7,-9, 7,-9, 6,0, 4,4, -4,4, -6,0], 1.4, "926484")
+		_p("30325b", [-7,-7, 7,-7, 7,-5, -7,-5])
+		_p("3a254e", [-5,-2, 6,-2, 5,0, -5,0])
+		_p("fff4bd", [-7,-10, 7,-10, 8,-9, -7,-8])
+		_p("fed492", [-4,4, 4,4, 4,5, -4,5])
+	elif id == CHEF:
+		# Steel ladle with a dark wooden grip. Local tip is at (0, 33).
+		_cut("2a1129", [-2,-11, 2,-11, 1.4,31, -1.4,31], 1.)
+		_p("fff2ad", [-1,-10, 0,-11, 0,30, -1,30])
+		_p("ab4630", [-2,-9, 2,-9, 2,7, -2,7])
+		_cut("241534", [-10,30, 10,30, 8,35, 3,38, -4,38, -8,35], 2.1)
+		_p("a27b8b", [-9,31, 9,31, 7,33, -6,34], "4b365d")
+		_p("ef864a", [-8,33, -2,36, 7,34, 1,37, -4,37])
+		_line("ffefb4", Vector2(-10,30), Vector2(10,30), 1.5)
+		_p("fff5e1", [-7,31, -5,31, -4,35, -6,34])
+
+
 func _tails() -> void:
 	# Origin at belt. The rear panel lags the stride in strong wind.
-	if id in [GUEST,CLERK,PILOT,CHEF]:
+	if id in [GUEST, CLERK, PILOT]:
+		return
+	if id == CHEF:
 		_p(_dark, [-15,-4, 16,-4, 19,15, -17,15])
 	elif id == HOSTESS:
 		_cut("793454", [-11,-5, 10,-4, 14,10, 13,34, 17,72, 7,77, -14,75, -18,66,

@@ -164,7 +164,10 @@ func shoot(at: Vector2) -> String:
 		if case.hits[body] == INF:
 			cast[body].detach(clock)
 	elif prop >= 0:
-		if kind == "cloth":
+		if kind == "ceramic":
+			cast[prop].break_cup()
+			kind = "glass"
+		elif kind == "cloth":
 			cast[prop].puncture(at, clock)
 		elif kind == "metal":
 			cast[prop].dent(at, clock)
@@ -287,7 +290,9 @@ func _walkers() -> void:
 		var vel: float = SPEED[n]
 		var delay := maxf(0., clock - _retreat[id])
 		var pace := absf(vel)
-		var extra := 148. * (maxf(0., delay - .36) + .5 * pow(minf(.36, delay), 2.) / .36)
+		# The distance driving the shoes integrates the same ease as
+		# the upper-body sprint. Both agree at the end of the launch.
+		var extra := 148. * (maxf(0., delay - .36) + .36 * Journey._arc(minf(1., delay / .36)))
 		var distance := pace * clock + extra
 		var x: float = LANES[n].x + signf(vel) * distance
 		if case.alarm == INF:

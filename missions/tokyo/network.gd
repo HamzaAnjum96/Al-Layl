@@ -92,8 +92,8 @@ func touching(id: int) -> float:
 	# Let the raised hand come down before the flinch takes over. The
 	# evidence check still stops on the exact frame of the first shot.
 	var age := elapsed - alarm
-	var lift := 1. - smoothstep(.0, .12, age) + smoothstep(1.1, 1.31, age)
-	return trip.gesture * minf(lift, 1. - smoothstep(.0, .12, elapsed - rush))
+	var lift := 1. - smoothstep(.0, .225, age) + smoothstep(1.1, 1.31, age)
+	return trip.gesture * minf(lift, 1. - smoothstep(.0, .225, elapsed - rush))
 
 
 func report(victim: int) -> void:
