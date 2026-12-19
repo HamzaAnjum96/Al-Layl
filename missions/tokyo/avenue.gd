@@ -66,14 +66,14 @@ func _ready() -> void:
 		add_child(cast[id])
 		if id == 10:
 			add_child(kitchen.front)
-	for layer in [_badges, rail.front, gallery.front, district.front, street.taxi]:
+	for layer in [_badges, rail.front, gallery.front, district.front]:
 		add_child(layer)
 	for id in FORE:
 		add_child(cast[id])
 	for layer in [splash, pole, haze, shower, fx, lens]:
 		add_child(layer)
 	_badges.draw.connect(_show_pins)
-	pole.landed.connect(_roof_hit)
+	pole.landed.connect(_lantern_drop)
 	splash.footfall.connect(func(at: Vector2): cue.emit("puddle", at))
 	kitchen.broth.connect(func(at: Vector2): cue.emit("broth", at))
 	kitchen.spill.connect(func(at: Vector2): cue.emit("soda", at))
@@ -123,7 +123,6 @@ func burst(at: Vector2, kind: String) -> void:
 
 
 func shoot(at: Vector2) -> String:
-	var last_alarm := street.taxi.alarm_at
 	var kind := ""
 	var body := -1
 	var prop := -1
@@ -157,7 +156,7 @@ func shoot(at: Vector2) -> String:
 		elif kind == "metal":
 			cast[prop].dent(at, clock)
 	else:
-		for layer in [pole, street.taxi, riser, kitchen, district, gallery]:
+		for layer in [pole, riser, kitchen, district, gallery]:
 			kind = layer.strike(at)
 			if not kind.is_empty():
 				break
@@ -173,8 +172,6 @@ func shoot(at: Vector2) -> String:
 		for id in FORE:
 			_retreat[id] = clock + .09 + .051 * (id % 4)
 	case.report(body)
-	if street.taxi.alarm_at > last_alarm:
-		cue.emit("taxi", at)
 	if kind == "cabinet" and pole.disconnected:
 		gallery.cut_feed()
 	if kind == "steam":
@@ -183,13 +180,10 @@ func shoot(at: Vector2) -> String:
 	return report(at, kind)
 
 
-func _roof_hit() -> void:
-	var at := street.taxi.BULBS[2].get_center()
-	var before := street.taxi.alarm_at
-	street.taxi.strike(at)
+func _lantern_drop(at: Vector2) -> void:
+	street.strike(at, clock + offset)
 	impact.emit(at, "lamp")
-	if street.taxi.alarm_at > before:
-		cue.emit("taxi", at)
+	cue.emit("water", at)
 
 
 func _flinch(id: int) -> float:
@@ -255,10 +249,10 @@ func _outside(at: Vector2) -> Color:
 	# Overlapping lights on the pavement. The dominant source travels across
 	# a coat as its wearer passes a lamp, with the sky retained as fill.
 	var fixtures := kitchen.fixtures()
-	var taxi := street.taxi.lights
+	var bath := rail._shops.bath
 	var pools := [
-		Vector2(162., pole.power * .48),
-		Vector2(338., taxi.w),
+		Vector2(pole._at.x, pole.power * .62),
+		Vector2(bath.DOOR.get_center().x, (1. - bath.travel) * .77),
 		Vector2(580., float(gallery.signboard.lit) * .73),
 		Vector2(875., kitchen.ramen),
 		Vector2(965., fixtures.x),
@@ -310,7 +304,7 @@ func _walkers() -> void:
 		var step := Vector4(x, LANES[n].y, distance, pace + 148. * smoothstep(0., .36, delay))
 		_apply(id, step, signf(vel), 0., light)
 		_footfalls.append_array(cast[id].ground_steps)
-	splash.present(clock, _footfalls, district.power)
+	splash.present(clock, _footfalls, Vector2(pole._at.x, pole.power))
 
 
 func _show_pins() -> void:
@@ -354,7 +348,10 @@ func present(drift: Vector2) -> void:
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), district.power, rail.train_x, gallery.bar_light())
-	shower.neon(Vector3(kitchen.ramen, district.power.y, district.power.z))
+	shower.neon(
+		Vector3(kitchen.ramen, district.power.y, district.power.z),
+		Vector4(pole._at.x, pole._at.y, 1. / 168., pole.power)
+	)
 	super(drift)
 	for i in 7:
 		_inside(i)

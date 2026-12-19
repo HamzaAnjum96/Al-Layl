@@ -40,7 +40,8 @@ func run() -> void:
 	stage = game.stage
 	_glass()
 	_circuit()
-	_cab()
+	_landing()
+	_lighting()
 	_counter()
 	_steam()
 	print("Tokyo street checks: ", checks, " failed: ", failed)
@@ -104,29 +105,57 @@ func _circuit() -> void:
 	expect(stage.rail._shops.bath.travel > .97, "Bathhouse shutter follows its sign")
 
 
-func _cab() -> void:
+func _landing() -> void:
 	game.reset()
-	var car = stage.street.taxi
 	shoot(Vector2(156, 203), "rope")
 	wait_until(.48)
-	expect(car.lights.z == 1., "Lamp taking flight")
+	expect(stage.pole.power == 1. and stage.pole._at.y > 378., "Light survives the fall")
 	game.pause(true)
 	var held: Vector2 = stage.pole._at
 	game._process(.12)
 	expect(held == stage.pole._at, "Fall paused")
 	game.pause(false)
-	wait_until(.82)
-	expect(car.lights.z == 0. and is_finite(car.alarm_at), "Lamp strikes taxi roof")
-	expect(car.lights.x == 1., "Other lights still work")
+	wait_until(.88)
+	var wet: Vector3 = stage.street._last
+	expect(Vector2(wet.x, wet.y) == stage.pole.CONTACT, "Lamp kicks up water at the kerb")
+	expect(stage.shower._pools[0].w == 0. and stage.pole.power == 0., "Reflected light lost")
+	expect(stage.gallery._bulbs == Vector4.ONE, "Stair sconces remain lit")
+	wait_until(1.5)
+	expect(stage.street._last == wet, "No duplicate splash after bounce")
+	shoot(stage.pole._at, "metal")
 	game.reset()
-	shoot(Vector2(143, 687), "glass")
-	var start: float = car.alarm_at
-	wait_until(.8)
-	shoot(Vector2(143, 687), "glass")
-	expect(car._hits[0] == 2 and start == car.alarm_at, "Window collapses without restarting horn")
-	wait_until(1.53)
-	shoot(Vector2(291, 692), "glass")
-	expect(car._missing > 1., "Loose wing mirror")
+	expect(stage.shower._pools[0].w == 1., "Lantern lights the rain again")
+
+
+func _lighting() -> void:
+	# Break each practical independently. A broken window has no bearing
+	# on which lamps drive the performers, the wall or the stage haze.
+	var inn = stage.district
+	for i in inn.LAMPS.size():
+		game.reset()
+		var row: int = i / 3
+		var light: Vector2 = inn.LAMPS[i].get_center()
+		var lit: Color = inn.actor_light(light, row)
+		shoot(light + inn._room.position, "glass")
+		var expected := Vector3.ONE
+		expected[row] = 2. / 3.
+		expect(inn.power.is_equal_approx(expected), "Independent lamp " + str(i))
+		expect(inn.actor_light(light, row) != lit, "Costume relit " + str(i))
+		var bar := Vector3.ONE
+		if i == 4:
+			bar = Vector3(0., 0., 1.)
+		if i == 5:
+			bar.z = 0.
+		expect(inn._beams.get_shader_parameter("spots") == bar, "Stage lighting " + str(i))
+	for i in 3:
+		game.reset()
+		shoot(Vector2(inn.BACK.SPOTS[i], 267) + inn._room.position, "glass")
+		var live := Vector3.ONE
+		live[i] = 0.
+		expect(inn._beams.get_shader_parameter("spots") == live, "Only struck beam goes dark")
+		expect(inn.power == Vector3.ONE, "Spot leaves the other fixtures lit")
+	game.reset()
+	expect(inn.power == Vector3.ONE, "Restart restores all room lights")
 
 
 func _counter() -> void:

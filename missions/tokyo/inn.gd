@@ -5,6 +5,7 @@ const FLOORS := preload("res://missions/tokyo/itinerary.gd").FLOORS
 const BACK := preload("res://missions/tokyo/inn_rooms.gd")
 const FRONT := preload("res://missions/tokyo/inn_gallery.gd")
 const FIXTURES := preload("res://missions/tokyo/inn_fixtures.gd")
+const BEAMS := preload("res://missions/tokyo/inn_beams.gdshader")
 const LIGHT := preload("res://missions/tokyo/inn.gdshader")
 const GLASS := preload("res://missions/tokyo/inn_glass.gdshader")
 const BREAK := preload("res://missions/tokyo/inn_break.gd")
@@ -35,7 +36,7 @@ const MULLIONS := [
 	[1350, 1510]
 ]
 const TINT := [Color("ffd487"), Color("ff7294"), Color("7de9ff"), Color("ffbc6e")]
-const ROOM_HUE := [Color("ffc072"), Color("ff6591"), Color("72edff")]
+const ROOM_HUE := [Color("ffd178"), Color("ff718a"), Color("7effea")]
 const RAILS := [Rect2(912, 173, 632, 38), Rect2(912, 519, 629, 39)]
 var power := Vector3.ONE
 var blade := 1.
@@ -54,6 +55,9 @@ var _sheets: Array[Rect2] = []
 var _cracks: Dictionary = {}
 var _broken: Dictionary = {}
 var _marks: Array[Node2D] = []
+var _spots := Vector3.ONE
+var _air := Node2D.new()
+var _beams := ShaderMaterial.new()
 var _back_light := ShaderMaterial.new()
 var _front_light := ShaderMaterial.new()
 
@@ -88,10 +92,21 @@ func _ready() -> void:
 	_room.material = _back_light
 	front.material = _front_light
 	_room.add_child(fixtures)
+	_beams.shader = BEAMS
+	_air.material = _beams
+	var sources := Vector3(BACK.SPOTS[0], BACK.SPOTS[1], BACK.SPOTS[2])
+	_beams.set_shader_parameter("sources", sources)
+	_back_light.set_shader_parameter("sources", sources)
+	_air.draw.connect(_light_bar)
+	_room.add_child(_air)
 	add_child(_room)
 	_shadows.draw.connect(_project)
 	add_child(_shadows)
 	reset()
+
+
+func _light_bar() -> void:
+	_air.draw_rect(Rect2(1144, 263, 352, 106), Color.WHITE)
 
 
 func project(actors: Array) -> void:
@@ -150,6 +165,7 @@ func reset() -> void:
 	_clock = 0.
 	_lamps.resize(LAMPS.size())
 	_lamps.fill(1.)
+	_spots = Vector3.ONE
 	fixtures.reset()
 	drums.resize(6)
 	drums.fill(-1000.)
@@ -162,6 +178,9 @@ func _light() -> void:
 	for i in 3:
 		power[i] = (_lamps[i * 3] + _lamps[i * 3 + 1] + _lamps[i * 3 + 2]) / 3.
 	fixtures.light(_lamps)
+	var bar := _spots * Vector3(_lamps[4], _lamps[4], _lamps[5])
+	_beams.set_shader_parameter("spots", bar)
+	_back_light.set_shader_parameter("spots", bar)
 	_glass.set_shader_parameter("power", power)
 	_glass.set_shader_parameter("blade", blade)
 	for mat in [_back_light, _front_light]:
@@ -184,7 +203,12 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	var now := 2. if reduced else t
 	_back_light.set_shader_parameter("elapsed", t)
 	_room.position = -drift * Vector2(4., 1.85)
+	# Draw commands for furniture and curtains have local transforms.
+	# Recover their positions in the same light field as the room.
+	var pose := _room.global_transform
+	_back_light.set_shader_parameter("plane", Vector3(pose.origin.x, pose.origin.y, 1. / pose.x.x))
 	_glass.set_shader_parameter("clock", now)
+	_beams.set_shader_parameter("clock", now)
 	_glass.set_shader_parameter("beam", Vector2.ZERO if reduced else _train)
 	_glass.set_shader_parameter("drift", drift)
 	_back_light.set_shader_parameter("clock", now)
@@ -222,6 +246,11 @@ func _fittings(at: Vector2) -> String:
 
 func _interior(at: Vector2) -> bool:
 	var local := at - _room.position
+	for i in BACK.SPOTS.size():
+		if local.distance_squared_to(Vector2(BACK.SPOTS[i], 267.)) < 8. * 8. and _spots[i] > 0.:
+			_spots[i] = 0.
+			_light()
+			return true
 	var hit := fixtures.strike(local)
 	if hit == FIXTURES.SILK:
 		_lamps[3] = 0.

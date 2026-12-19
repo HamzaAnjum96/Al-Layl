@@ -7,13 +7,12 @@ const TRAIN := .34
 const SHOP := .49
 const KERB := .68
 const STREET := .84
-const BONNET := 1.
+const LANTERN := 1.
 var distance := SHOP
 var subject := SHOP
 var _plate := Node2D.new()
 var _polygons: Array[PackedVector2Array] = []
 var _depths := PackedFloat32Array()
-var _car := PackedVector2Array()
 var _aim := Vector2.ZERO
 var _hold := 0.
 
@@ -52,13 +51,10 @@ func _planes(stage) -> void:
 	_quad(Rect2(547, 540, 64, 87), KERB)
 	_quad(Rect2(-19, -220, 39, 1000), 1., Transform2D(.087, Vector2(71, 0)))
 	_quad(Rect2(0, 171, 180, 38), 1.)
-	_quad(stage.pole.SHELL, 1., Transform2D(stage.pole._angle, stage.pole._at))
+	_quad(stage.pole.SHELL, LANTERN, Transform2D(stage.pole._angle, stage.pole._at))
 	for id in stage.BACK:
 		if stage.cast[id].pick(_aim) != "":
 			subject = _plane(id)
-	_car = stage.street.taxi.silhouette()
-	if Geometry2D.is_point_in_polygon(_aim, _car):
-		subject = BONNET
 	for id in stage.FORE:
 		if stage.cast[id].pick(_aim) != "":
 			subject = STREET
@@ -86,8 +82,6 @@ func _expose() -> void:
 	var stage := get_parent()
 	for id in stage.BACK:
 		_ink(id)
-	if not _car.is_empty():
-		_plate.draw_colored_polygon(_car, Color.WHITE)
 	for id in stage.FORE:
 		_ink(id)
 

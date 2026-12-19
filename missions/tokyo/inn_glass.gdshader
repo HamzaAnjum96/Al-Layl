@@ -79,7 +79,10 @@ void fragment() {
 	tint += vec3(.49,.73,1.)*lip;
 	float fog = .14 * smoothstep(.78,1.,v);
 	float sheen = .056 + .052*tilt + .19*blue + .18*streak;
-	float alpha = sheen + .13*edge + fog + .20*bead.y;
+	// Reflections dominate a dark interior. Backlit paper transmits
+	// much more than the recessed stage or an unlit room.
+	float transmission = key * (suite ? .64 : .32);
+	float alpha = sheen*(1.-transmission) + .135*edge + fog + .20*bead.y;
 	vec3 col = tint * (.74 + .18*blue);
 	col += vec3(.23,.36,.62)*(blue+.51*streak);
 	col += vec3(.34,.58,.75)*fog;
@@ -97,7 +100,7 @@ void fragment() {
 		col += vec3(1.,.75,.47)*pass;
 		alpha += .26*pass;
 	}
-	vec3 rim = suite ? vec3(1.,.77,.38) : (club ? vec3(1.,.45,.53) : vec3(.38,.88,1.));
+	vec3 rim = suite ? vec3(1.,.77,.38) : (club ? vec3(1.,.45,.53) : (at.x < 1350. ? vec3(.39,1.,.91) : vec3(1.,.66,.24)));
 	col += mix(vec3(.35,.54,.9),rim,key)*bead.x*1.65;
 	col += vec3(1.1)*bead.x*bead.x;
 	COLOR = vec4(col, clamp(alpha,0.,.69));

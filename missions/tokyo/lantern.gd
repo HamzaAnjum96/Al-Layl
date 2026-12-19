@@ -1,8 +1,9 @@
 extends "res://src/ink.gd"
 ## The near pole frames the station. The lamp is a world object, including
 ## its suspension chain and shifting hit region as it falls.
-signal landed
-const ROOF_CONTACT := .648
+signal landed(at: Vector2)
+const FALL_TIME := .79
+const CONTACT := Vector2(184., 803.)
 const HOOK := Vector2(156, 202)
 const SHELL := Rect2(-31, -34, 62, 74)
 var power := 1.
@@ -10,7 +11,7 @@ var disconnected := false
 var _cut_at := Vector2.ZERO
 var _trip := INF
 var _broken := Vector2.INF
-var _roof := false
+var _landed := false
 var _at := HOOK + Vector2(0, 54)
 var _cut := INF
 var _t := 0.
@@ -24,7 +25,7 @@ func reset() -> void:
 	_cut_at = Vector2.ZERO
 	_trip = INF
 	_broken = Vector2.INF
-	_roof = false
+	_landed = false
 	_cut = INF
 
 
@@ -33,20 +34,24 @@ func present(t: float, _drift: Vector2, reduced: bool) -> void:
 	_quiet = reduced
 	var age := maxf(0., t - _cut)
 	var gust := 0. if reduced else 2.4 * sin(.93 * t) + 1.1 * sin(1.62 * t)
-	if age < ROOF_CONTACT:
-		_angle = 1.91 * age - .012 * gust
-		_at = Vector2(HOOK.x + gust + 36. * age, 256. + 820. * age * age)
+	if age < FALL_TIME:
+		var u := age / FALL_TIME
+		_angle = 1.48 * u - .012 * gust * (1. - u)
+		_at.x = lerpf(HOOK.x + gust, CONTACT.x, u)
+		_at.y = lerpf(256., CONTACT.y - 31., u * u)
 	else:
-		var bounce := age - ROOF_CONTACT
+		# The rolled lip catches first. One short bounce and the frame
+		# settles on its broad side, with a single ripple at the impact.
+		var bounce := age - FALL_TIME
 		var slide := 1. - pow(1. - minf(1., bounce / .55), 2.)
-		var lift := maxf(0., bounce * (.405 - bounce)) * 857.
-		_at = V(179. - 62. * slide, 601. + 31. * slide - lift)
-		_angle = 1.25 + .43 * slide + lift * .013
-		if not _roof:
-			_roof = true
+		var lift := maxf(0., bounce * (.38 - bounce)) * 617.
+		_at = CONTACT + V(11. * slide, -31. + 4. * slide - lift)
+		_angle = 1.48 - .23 * slide + lift * .013
+		if not _landed:
+			_landed = true
 			_broken = V(6, 3)
 			power = 0.
-			landed.emit()
+			landed.emit(CONTACT)
 	queue_redraw()
 
 

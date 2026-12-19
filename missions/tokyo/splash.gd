@@ -3,7 +3,7 @@ extends Node2D
 signal footfall(at: Vector2)
 var _contacts := PackedVector4Array()
 var _next := .01
-var _power := Vector3.ONE
+var _lamp := Vector2.ZERO
 
 
 func reset() -> void:
@@ -12,11 +12,11 @@ func reset() -> void:
 	queue_redraw()
 
 
-func present(clock: float, steps: PackedVector4Array, levels: Vector3) -> void:
-	if _contacts == steps and _power == levels:
+func present(clock: float, steps: PackedVector4Array, lamp: Vector2) -> void:
+	if _contacts == steps and _lamp == lamp:
 		return
 	_contacts = steps.duplicate()
-	_power = levels
+	_lamp = lamp
 	for foot in _contacts:
 		if clock >= _next and foot.z == 0. and foot.w > .25 and foot.x > -24 and foot.x < 1624:
 			_next = clock + .20
@@ -31,8 +31,8 @@ func _draw() -> void:
 		var u := foot.z
 		var strength := minf(foot.w, 1.4)
 		var color := Color("ffe3aa") if foot.x > 795. and foot.x < 1350. else Color("d2efff")
-		var pink := smoothstep(15., 56., foot.x) * (1. - smoothstep(236., 315., foot.x))
-		color = color.lerp(Color("ff98d7"), pink * _power.y)
+		var gold := 1. - smoothstep(19., 119., absf(foot.x - _lamp.x))
+		color = color.lerp(Color("ffc686"), gold * _lamp.y)
 		color.a = (1. - u) * .71 * strength
 		var at := Vector2(foot.x, foot.y)
 		var radius := 4. + (9. + 6. * strength) * sqrt(u)

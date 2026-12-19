@@ -1,22 +1,6 @@
-"""Rebuild the three mechanical Tokyo cues with python3 -m tools.tokyo_street."""
+"""Rebuild the mechanical Tokyo cues with python3 -m tools.tokyo_street."""
 import numpy as np
 from tools.score import RATE, TAU, add, blank, clock, echo, impact, noise, rand, ring
-
-
-def horn():
-    # Twin diaphragm horns. Partial pressure at the leading edge bends
-    # both reeds. Leave an audible gap on the off-beat of each indicator.
-    x = blank(2.68)
-    for start in (.13, .93, 1.73):
-        t = clock(.405)
-        env = np.interp(t, [0, .038, .21, .27, .39], [0, .9, .86, .2, 0])
-        for f in (413, 491):
-            freq = f * (1 - .048 * np.exp(-t / .009) - .016 * t)
-            p = TAU * np.cumsum(freq) / RATE
-            reed = np.sin(p) + .34 * np.sin(2 * p) + .18 * np.sin(3 * p)
-            add(x, start, reed * env, .5, .09 if f > 450 else -.09)
-        add(x, start, ring(327, .082, 181), .21)
-    impact("tokyo_taxi", echo(x, .38, 1.36), -13, -28)
 
 
 def pipe():
@@ -43,6 +27,5 @@ def broth():
 
 
 if __name__ == "__main__":
-    horn()
     pipe()
     broth()

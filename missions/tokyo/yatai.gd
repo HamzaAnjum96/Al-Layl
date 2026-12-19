@@ -115,8 +115,8 @@ func actor_light(at: Vector2) -> Color:
 		var weight := brightness * (1. - smoothstep(12., 150., absf(dx)))
 		key += weight
 		direction += weight * clampf(dx * .021, -1., 1.)
-	var tone := Color("7175ac").lerp(Color("ffa144"), smoothstep(.04, .78, key))
-	tone = tone.lerp(Color("ffdf90"), smoothstep(.61, 1.38, key))
+	var tone := Color("7175ac").lerp(Color("ff983d"), smoothstep(.04, .75, key))
+	tone = tone.lerp(Color("ffecac"), smoothstep(.51, 1.19, key))
 	tone.a = clampf(.5 + .44 * direction / maxf(.31, key), 0., 1.)
 	return tone
 
@@ -158,7 +158,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_props.present(t, drift, reduced)
 	turntable.present(t, .25 * fixtures().y + .75 * counter.z)
 	_props.counter_light(room_power())
-	_fan.modulate = Color("382955").lerp(Color.WHITE, .34 * fixtures().y + .66 * counter.z)
+	_fan.modulate = Color("24224c").lerp(Color.WHITE, .11 * fixtures().y + .89 * counter.z)
 	_runoff.modulate = Color("633871").lerp(Color.WHITE, .62 * counter.x + .38 * counter.y)
 	_light.set_shader_parameter("pan", drift)
 	for mat in [_bar, _light]:
@@ -316,14 +316,14 @@ func _paint_plane() -> void:
 	g("ff9529", "862523", [1158, 632, 1328, 626, 1328, 700, 1158, 703], 0)
 	p("291025", [947, 597, 1338, 597, 1338, 621, 1244, 645, 1065, 632, 1000, 658, 947, 662])
 	# Shaded maple panels and a wall of shoji behind the cook.
-	g("bc3922", "ffd777", [1034, 629, 1206, 629, 1218, 701, 1026, 701])
+	g("da471c", "ffde78", [1034, 629, 1206, 629, 1218, 701, 1026, 701])
 	for i in 11:
 		var x := 1031. + i * 17.35
 		box("4d1222a2", x + 2., 632, 2.9, 72)
-		box("75231f", x, 632, 1.95, 72)
+		box("97311e", x, 632, 1.95, 72)
 		box("ffb345", x + 2., 637, .9, 57)
 	for y in [643, 659, 676, 691]:
-		box("962523", 1032, y, 178, 1.4)
+		box("b23f20", 1032, y, 178, 1.4)
 		box("ffce5d", 1032, y + 1, 176, .35)
 	for x in [1031, 1083, 1152, 1204]:
 		box("671622", x, 630, 5, 75)
@@ -372,7 +372,7 @@ func _paint_plane() -> void:
 			l("962526", [u + 1.5, top + 1, u + 4, top + 2.6], .46)
 		box("ac2822", x + 1.5, y + h - 3.9, 2.5, 2.1)
 	# The polished vent and guard behind a moving four-leaf fan.
-	box("642229", 1251, 646, 32, 33)
+	box("612b23", 1251, 646, 32, 33)
 	g("77312b", "e09751", [1253, 648, 1282, 648, 1282, 678, 1253, 678])
 	dot("401d29", 1267, 663, 13.)
 	dot("221425", 1267, 663, 11.7)
@@ -394,12 +394,14 @@ func _paint_plane() -> void:
 		box("ffb749", base + 24, 689, 1., 7)
 		box("842217", base - 2, 687, 33, 1.8)
 		box("feaa3c", base, 687, 30, .72)
-	glow(V(1108, 669), 87, "ffb93775", .78)
+	glow(V(1133, 669), 87, "ffb93765", .78)
 	glow(V(1155, 701), 94, "ffcf5b4b", .42)
-	glow(V(1021, 659), 62, "ff8c3730", .86)
-	for x in [1028, 1118, 1218]:
-		glow(V(x, 643), 62, "ffbf5b52", .86)
-		l("ffed9a", [x - 13, 639, x + 10, 639], 1.4)
+	glow(V(1021, 665), 75, "ff8c3248", .96)
+	for x in DOWNLIGHTS:
+		glow(V(x, 646), 69, "ffb12e3f", .86)
+	# Shallow, bright kick from the lacquer behind the counter props.
+	glow(V(1137, 701), 205, "ffb32953", .057)
+	g("ffb02f00", "ffd65557", [971, 694, 1316, 694, 1316, 703, 971, 703])
 	for x in [939, 1315]:
 		g("3b1025", "c54828", [x, 615, x + 21, 615, x + 21, 727, x, 727], 0)
 		box("ff882a", x + 19, 628, 1.4, 93)
@@ -493,7 +495,7 @@ func _shelf(x: float, y: float, w: float) -> void:
 func _fan_blades(a: Board) -> void:
 	for i in 4:
 		a.place(Vector2.ZERO, PI * .5 * i)
-		a.g("6d393a", "bb6939", [0, 1, 1, -4, 5, -10, 8, -8, 8, -5, 4, -1])
+		a.g("79432a", "ad522e", [0, 1, 1, -4, 5, -10, 8, -8, 8, -5, 4, -1])
 		a.l("ec9958", [1, -1, 8, -7], .61)
 	a.dot("d08d55", 0, 0, 2.7)
 	a.dot("52242d", 0, 0, 1.7)
@@ -525,7 +527,8 @@ func _counter(a: Board) -> void:
 		a.glow(V(x + 30, 744), 47, "ffa23659", .43)
 		a.box("511423", x, 711, 7., 42.)
 		a.box("ca5c29", x + 6., 714, .8, 32.)
-	a.g("47101ec4", "47101e00", [952, 711, 1334, 711, 1334, 731, 952, 731])
+	# The counter casts a deep shadow above a strip of warm reflected light.
+	a.g("201028e4", "3f111e00", [952, 711, 1334, 711, 1334, 735, 952, 735])
 	a.g("541828", "301027", [937, 751, 1350, 751, 1348, 763, 937, 763])
 	a.box("e35d24", 943, 753, 401, 1.2)
 	a.box("3b0d22", 944, 755, 401, 3)
@@ -539,14 +542,21 @@ func _counter(a: Board) -> void:
 			"27123729",
 			[x - 19, 731, x + 21, 731, x + 23 + edge, 762, x - 26 + edge, 762]
 		)
-		a.glow(V(x, 733), 33, "270f2eba", .46)
+		a.glow(V(x, 733), 35, "270f2eba", .56)
 	a.box("320f1c", 944, 706, 389, 9)
 	a.g("fff097", "a93f25", [948, 703, 1335, 703, 1342, 708, 940, 708])
 	a.box("581127", 942, 708, 398, 4)
 	a.box("ff9c2f", 942, 708, 396, 1.3)
 	a.box("ed6025", 945, 711, 393, 1.)
+	# Reflections in the front bevel of the counter. The pot and bowls
+	# break these up with contact shadows in the houseware layer.
+	for i in DOWNLIGHTS.size():
+		var x: int = DOWNLIGHTS[i]
+		a.g("ffde7700", "ffe6a1cd", [x - 44, 705, x, 705, x, 707, x - 44, 706], 0)
+		a.g("ffe6a1cd", "ffde7700", [x, 705, x + 44, 705, x + 44, 706, x, 707], 0)
+	a.g("1f0d218e", "2d102000", [944, 712, 1334, 712, 1334, 721, 944, 721])
 	a.l("fff6ac", [956, 705, 1335, 705], .76)
-	a.glow(V(1114, 704), 190, "ffa62da1", .05)
+	a.glow(V(1114, 704), 190, "ffa62d76", .044)
 	for x in [1020, 1170, 1290]:
 		_stool(a, x)
 	_noren(a)
@@ -561,18 +571,19 @@ func _utensils(a: Board) -> void:
 	for i in DOWNLIGHTS.size():
 		var x: int = DOWNLIGHTS[i]
 		a.box("28152b", x - 42, 588, 84, 5)
-		a.box("cf9454", x - 42, 588, 84, .63)
+		a.box("b07037", x - 42, 588, 84, .63)
 		a.box("734539", x - 42, 593, 84, .73)
 		if counter[i] > 0.:
-			a.glow(V(x, 592), 102, "ff7626a2", .24)
+			a.glow(V(x, 592), 91, "ff762660", .22)
 			a.box("ffa329", x - 40, 590., 80, 2.8)
-			a.box("fff7ae", x - 39, 590., 78, 1.7)
+			a.box("ffce87", x - 39, 590., 78, 1.7)
 			a.glow(V(x, 592), 45, "ffda7775", .19)
 		else:
 			a.p("513740", [x - 39, 590, x - 2, 590, x - 8, 592, x - 39, 592])
 			a.p("533949", [x + 8, 590, x + 39, 590, x + 39, 592, x + 4, 592])
 			a.l("ce7974", [x + 8, 590, x + 4, 592], .7)
 	# A black stockpot with a blue flame and light from both lanterns.
+	a.g("36112ab0", "5e1e2011", [1067, 701, 1097, 701, 1095, 707, 1062, 707])
 	a.box("421425", 1069, 701, 27, 3)
 	for i in 6 if _burner == INF else 0:
 		var x := 1071. + 4 * i
@@ -605,7 +616,7 @@ func _utensils(a: Board) -> void:
 			a.l("cc8633", [x + 9, 701, x + 21, 702], .8)
 			continue
 		# An unglazed foot, a decorated lip, chopsticks and a curl of noodles.
-		a.p("8c3519af", [x - 7, 703, x + 8, 703, x + 12, 704, x - 7, 704])
+		a.g("43192ac9", "5a1b2011", [x - 7, 703, x + 7, 703, x + 9, 708, x - 10, 708])
 		a.g(
 			"fff0b2",
 			"b9643c",
@@ -639,7 +650,8 @@ func _stool(a: Board, x: float) -> void:
 		a.p("4212249b", [vx, 729, vx + j * 9, 758, vx + j * 7, 758, vx - j * 5, 730])
 		a.l("421021", [vx, 729, vx + j * 2, 761], 2.8)
 		a.l("150e27", [vx, 732, vx + j * 5, 766], 2.3)
-		a.l("fe9037", [vx - .75, 732, vx + j * 5 - .75, 765], .66)
+		a.l("d16c31", [vx - .75, 732, vx + j * 5 - .75, 765], .66)
+		a.l("ffc16c", [vx - .75 + j, 739, vx - .75 + j * 2, 747], .48)
 		a.l("120c20", [vx + j * 5 - 1, 765, vx + j * 5 + 2, 765], 1.6)
 	a.l("151123", [x - 10., 747, x + 12., 747], 2.1)
 	a.l("ffc25a", [x - 10., 746, x + 12., 746], .74)
@@ -649,6 +661,7 @@ func _stool(a: Board, x: float) -> void:
 		"6f0923",
 		[x - 14, 728, x - 10, 725, x + 10, 725, x + 14, 728, x + 14, 731, x - 14, 731]
 	)
+	a.g("33102298", "36101c00", [x - 13, 733, x + 13, 733, x + 14, 736, x - 14, 736])
 	a.box("ff9441", x - 12, 726, 23, 1.)
 	a.box("ffb149", x - 11, 727, 7, 1.2)
 	a.box("ea472a", x - 13, 731, 5, 1.2)

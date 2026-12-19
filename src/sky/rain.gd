@@ -82,12 +82,14 @@ var _drift := Vector2.ZERO
 var _neon := Vector3(-1.,0.,0.)
 
 
-func neon(levels:Vector3) -> void:
+func neon(levels:Vector3, lamp:Vector4) -> void:
 	# The road in Tokyo sits over the backdrop. Let the rings draw over
-	# that plane, then keep them below the lowest tyre contact.
+	# that plane, then keep them below the foreground footfalls.
 	if _neon.x < 0.:
 		_ground.z_index = 0
 	_neon = levels
+	_pools[0] = lamp
+	bank.material.set_shader_parameter("pools",_pools)
 	bank.material.set_shader_parameter("signs",levels)
 	var bleed := clampf((get_viewport_rect().size.y - extent.y)*.5,0.,350.)
 	bank.material.set_shader_parameter("sky_bleed",bleed)
@@ -96,10 +98,10 @@ func neon(levels:Vector3) -> void:
 func _pool_ink(at:Vector2) -> Color:
 	var color := Color("7292e2")
 	var warmth := 1.-smoothstep(60.,246.,absf(at.x-1085.))
-	var pink := 1.-smoothstep(68.,256.,absf(at.x-88.))
+	var gold := 1.-smoothstep(19.,119.,absf(at.x-_pools[0].x))
 	var blue := 1.-smoothstep(59.,188.,absf(at.x-1421.))
 	color = color.lerp(Color("ffb171"),_neon.x*warmth)
-	color = color.lerp(Color("ff76b7"),_neon.y*pink)
+	color = color.lerp(Color("ffc686"),_pools[0].w*gold)
 	return color.lerp(Color("59dbff"),_neon.z*blue)
 
 

@@ -30,20 +30,33 @@ Try a run in which the first associate waits upstairs while the courier meets th
 
 - The [rooms](missions/tokyo/inn.gd) separate interior depth, actors, glass, rails and the lit eaves. Warm shoji, crimson karaoke and cyan washers provide the three visual addresses. A lamp can go out independently of its glass.
 - The [scope](missions/tokyo/focus.gd) uses a small second viewport only when magnified. It redraws the real posed silhouettes and uses the screen mip chain already available for bloom. The reticle and the shot coordinates stay sharp. The unscoped view skips this pass.
-- The [road](missions/tokyo/crosswalk.gd) receives individual light levels from the station, taxi, inn and restaurant. Its texture stays in street coordinates. Moving train lights, foot contact, ripples and broken lamps change the reflection.
+- The [road](missions/tokyo/crosswalk.gd) receives individual light levels from the station, lantern, inn and restaurant. Its texture stays in street coordinates. Moving train lights, foot contact, ripples and broken lamps change the reflection.
 - The [ramen counter](missions/tokyo/yatai.gd) plays the original instrumental *After the Last Train*. Shooting the player lifts the needle and silences the record. Rebuild it and the local foley with `python3 -m tools.tokyo_music`.
-- Try the two supports on the bar sign, the paper lantern cords, a vending cabinet, platform lamps, a bicycle tyre and the taxi lights. Each has an independent response.
+- Try the two supports on the bar sign, the paper lantern cords, a vending cabinet, platform lamps, a bicycle tyre and the stage spots. Each has an independent response.
 
 The quiet wait across glass takes a cue from *Lost in Translation*. The passing train takes its rhythm from *High and Low*. All artwork and sounds are original.
 
 ## Street reactions
 
 - The inn has twelve panes. The first shot leaves a star, the second drops that sheet onto the sill. A shot through the gap can strike the rear wall. The room keeps its light until a fixture is hit. Try the vase, pendant cord, microphone, clock, blind cord or any of the six washing machines.
-- The street lamp and four stair sconces share a supply wire. Cutting the chain instead drops the lamp onto the taxi roof. Watch the cab lights and their reflections. A hit on the mirror or antenna has its own response, and both the car windows and the tyres take lasting damage.
+- The street lamp and four stair sconces share a supply wire. Cut the chain to drop the lantern onto the wet street. Its light moves over the road and the rain, then goes out on the first splash. The lamp bounces and comes to rest. The stair sconces keep burning.
 - The station signal, individual train lights and bathhouse sign are independent. The bathhouse shutter comes down when its sign breaks. The ramen counter has three lighting circuits, a stockpot, loose bowls and two empty stools. Try shooting an ejected drink can as it rolls.
-- Rain, room shadows and glass highlights follow the local lighting. A passing train sends a glint through the facade. Use the valves, taxi and street reflections to check that pause, replay and reduced flashes agree. Rebuild the taxi horn, steam release and broth sounds with `python3 -m tools.tokyo_street`.
+- Rain, room shadows and glass highlights follow the local lighting. A passing train sends a glint through the facade. Use the valves, hanging lantern and street reflections to check that pause, replay and reduced flashes agree. Rebuild the steam release and broth sounds with `python3 -m tools.tokyo_street`.
+
+## Lighting the rooms
+
+The [room shader](missions/tokyo/inn.gdshader) lights the surfaces behind the six guests. Check the opening at 1× before adjusting the glow. The people and the case should read against the walls even when the lamps themselves are hidden behind a rail.
+
+- Upstairs, the paper screens transmit warm light. The lattice interrupts it and the lanterns leave narrow reflections on the floor.
+- The [karaoke beams](missions/tokyo/inn_beams.gdshader) occupy a single rectangle behind the performers. Three lamps share two circuits. A direct hit on one spot removes its shaft. Breaking a pane leaves the beams in place. Pause freezes the dust and reduced flashes holds the light steady.
+- The laundry strips illuminate the wall and washer enamel. The shelf casts a shadow and the desk lamp lights the blinds across the partition.
+- At the [ramen counter](missions/tokyo/yatai.gdshader), switch off the centre light to see the change in the stockpot, steam and polished wood.
 
 ## Reading
+
+- [The Level Design Book on lighting fixtures and light sources](https://book.leveldesignbook.com/process/lighting#fixture-vs-light-source)
+- [Godot on light falloff, shadows and additive sprites](https://docs.godotengine.org/en/stable/tutorials/2d/2d_lights_and_shadows.html)
+- [Cyanilux on shaping and fading light shafts](https://www.cyanilux.com/tutorials/god-rays-shader-breakdown/)
 
 - [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
 - [Godot 2D lights and shadows](https://docs.godotengine.org/en/stable/tutorials/2d/2d_lights_and_shadows.html)
@@ -61,4 +74,4 @@ godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
-The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, pane breakage and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
+The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, lamp circuits, the lantern landing, pane breakage and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.

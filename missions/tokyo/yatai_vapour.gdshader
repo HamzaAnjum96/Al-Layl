@@ -33,21 +33,26 @@ void fragment() {
 	float available = 1. - smoothstep(h*1.8, h*1.8+.53, drained);
 	float lean = warm*(18.*vent-12.+8.*sin(2.1*clock-h*6.));
 	float x = local.x - lean;
-	float w = 10.+22.*warm;
+	float w = 10.+18.*warm;
 	if(abs(x)>w*1.85 || available<=.001) discard;
 	vec2 p = vec2(x/w, h*4.5-clock*1.72);
 	vec2 swirl = vec2(gas(p*1.75),gas(p*1.34+11.3))-.5;
 	p += (.61+warm)*swirl;
 	float curl = gas(p*2.4+vec2(clock*.13,0.));
 	float fine = gas(p*6.6+swirl.yx*1.15);
-	float warp = .48*(curl-.5) + .23*(fine-.5);
+	float mist = gas(p*13.2+vec2(clock*.4,swirl.y)+curl*1.5);
+	float warp = .66*(curl-.5) + .32*(fine-.5) + .15*(mist-.5);
 	float band = p.x + warp;
 	float edge = 1. - smoothstep(.18,1.32,abs(band));
-	float veil = .47*edge*(.32+.82*curl+.42*fine);
+	float veil = .43*edge*(.26+.77*curl+.46*fine);
 	float threads = 1. - smoothstep(.04,.29,abs(abs(band+.19*swirl.x)-.41));
-	float volume = veil + .36*threads*(.51+.48*curl);
+	float volume = veil*(.64+.63*mist) + .19*threads*(.45+.47*curl);
+	// The brightest steam crosses the downlights just above the cook.
+	float beam = smoothstep(.07,.34,h)*(1.-smoothstep(.43,.69,h));
+	volume += .26*beam*edge*mist;
 	float density = available*smoothstep(.0,.056,h)*(1.-smoothstep(.26,1.,h));
-	vec3 silk = mix(vec3(.57,.56,.71),vec3(1.,.87,.67),lamp);
-	vec3 colour = silk+vec3(.18,.15,.095)*(threads+fine*.6);
+	vec3 silk = mix(vec3(.46,.46,.61),vec3(1.,.86,.72),lamp);
+	vec3 colour = silk+vec3(.16,.145,.14)*(.62*threads+fine*.64+beam*.64);
+	density *= (1.-smoothstep(1.47,1.85,abs(x)/w))*(1.-smoothstep(47.,59.,abs(local.x)));
 	COLOR = vec4(colour,density*volume);
 }

@@ -1,6 +1,7 @@
 extends "res://missions/tokyo/inn_plane.gd"
 ## Back walls, furniture and shallow reflections on the polished floors.
 ## Every room extends past its reveals so no gap opens on a pan.
+const SPOTS := [1291, 1368, 1445]
 
 
 func _paint_plane() -> void:
@@ -55,25 +56,32 @@ func _suite() -> void:
 	for i in 28:
 		box("54202a98", 921 + i * 6, 105, 2.4, 91)
 	box("241125", 972, 111, 77, 84)
-	grad("562335", "ffb749", 978, 116, 67, 80)
+	grad("a4452e", "ffce58", 978, 116, 67, 80)
 	for j in 6:
 		box("6021267b", 978, 119 + j * 12, 67, 1)
 	# Each shoji sits in a deeper rebate above a cedar wainscot. The paper
 	# is lit first so the lattice continues to silhouette against it.
-	grad("a04432", "ffc979", 1070, 64, 460, 129)
+	grad("b34b28", "ffbd68", 1070, 64, 460, 129)
 	for x in [1160, 1268, 1444]:
-		glow(V(x, 149), 99, "ffd378b3", 1.22)
+		glow(V(x, 143), 86, "ffda81af", 1.04)
 	for j in 7:
 		var x := 1080 + j * 63
 		grad("7b201c66", "de663200", x, 74, 10, 114, 0)
 		for i in 5:
 			var y := 79 + i * 22
-			box("78342a8b", x, y, 62, 1.3)
+			box("542328a8", x, y, 62, 1.3)
 			box("fff9c92f", x, y + 1.3, 62, .78)
 			box("85362773", x + 31, y, .88, 22)
 			box("ffe9ba18" if (i + j) % 3 else "901d2717", x + 1, y + 1, 29, 21)
 		box("612123a0", x, 71, 2., 117)
 		box("ffecac58", x + 1.8, 71, .87, 106)
+	# The light is behind the paper. Rafters block the high corners,
+	# leaving narrow strips of light at the joints.
+	for x in [1090, 1216, 1405, 1468]:
+		g("43122faf", "81361b00", [x, 98, x + 36, 98, x + 7, 144, x - 4, 144])
+		grad("63241e55", "df722c00", x, 98, 12, 79, 0)
+	grad("3610283a", "42123000", 1081, 98, 69, 77, 0)
+	grad("42123000", "36102861", 1433, 98, 80, 79, 0)
 	# A high row of narrow carved transoms and a second visible ceiling.
 	grad("240f23d0", "62273000", 1072, 68, 469, 64)
 	box("411421", 1111, 77, 408, 3.5)
@@ -94,6 +102,12 @@ func _suite() -> void:
 		l("70302c67", [x, 192, x + (x - 1241) * .05, 210], .9)
 	box("34102c", 928, 187, 603, 6)
 	box("faaf62", 928, 193, 603, .94)
+	# Long reflections of the two end lanterns broken by the planks.
+	for x in [1086, 1177, 1485]:
+		g("ffc266d8", "ff9d1933", [x, 194, x + 13, 194, x + 17, 211, x - 12, 211])
+		box("fff5b88b", x - 3, 197, 17, .84)
+		box("ffe67b9e", x + 3, 201, 17, .75)
+		box("fffed791", x - 7, 204, 12, .7)
 	place(V(-45, 0))
 	oval("3b152679", 1368, 196, 112, 6)
 	# Low table, seats, tea service and autumn ikebana.
@@ -158,12 +172,10 @@ func _lounge() -> void:
 	for x in [965, 1120, 1280, 1410]:
 		box("280f2b", x, 248, 3., 117)
 		box("ce3d5b8c", x + 3, 256, 1., 94)
-	# Pink light travels through haze, vanishing before it hits the stage.
-	g("f4495f2b", "ffa36600", [1251, 256, 1284, 256, 1382, 365, 1166, 365])
-	g("e22a7300", "ff628532", [1406, 256, 1423, 256, 1375, 364, 1174, 364])
-	glow(V(1280, 318), 118, "f63459aa", .85)
-	glow(V(1408, 343), 137, "e12e5674")
-	glow(V(1059, 282), 89, "ff6a3c83")
+	# The wall carries the colour behind each performer. Moving beams
+	# live in a separate layer above the furnishings.
+	glow(V(1342, 318), 155, "fa46665b", .73)
+	glow(V(1065, 300), 94, "ff714578")
 	grad("260c25", "561734", 942, 338, 569, 32)
 	box("210d28", 942, 335, 569, 6)
 	box("ee5a6c", 942, 336, 569, 1.25)
@@ -184,12 +196,14 @@ func _lounge() -> void:
 	box("fb4d4b", 1140, 253, 313, 1.35)
 	box("ff9256", 1239, 253, 152, .7)
 	grad("e4405118", "e4405100", 1140, 255, 313, 28)
-	for x in [1151, 1216, 1281, 1346, 1411, 1476]:
-		box("110c24", x, 242, 3, 12)
-		grad("100e24", "71203b", x - 3, 251, 9, 7, 0)
-		oval("f86956", x + 1, 258, 4.5, 1.8)
-		oval("ffecd6", x + 1, 258, 2.7, .91)
-		glow(V(x, 258), 10, "ff352fa4")
+	box("220f28", 1150, 260, 323, 5)
+	box("cc354f", 1150, 261, 323, 1)
+	for x in SPOTS:
+		box("110c24", x, 247, 3, 15)
+		grad("100e24", "71203b", x - 3, 260, 9, 7, 0)
+		oval("f86956", x + 1, 267, 4.5, 1.8)
+		oval("ffecd6", x + 1, 267, 2.7, .91)
+		glow(V(x, 267), 18, "ff625fbe")
 	for x in [983, 1048, 1365, 1430]:
 		_couch(x)
 	for x in [1054, 1324, 1438]:
@@ -235,12 +249,12 @@ func _table(x: int, lit: bool) -> void:
 	box("2f0e24", x - 24, 355, 48, 4)
 	box("ff794d", x - 24, 355, 47, 1)
 	if lit:
-		glow(V(x, 348), 34, "ff442eeb")
+		glow(V(x, 348), 25, "ff442e9a")
 		box("8b2a27", x - 1, 343, 2, 12)
 		g("efa469", "ffecab", [x - 5, 337, x + 5, 337, x + 8, 346, x - 8, 346])
 		box("ffc39b", x - 7, 345, 14, 1.7)
 		box("9d4036", x - 4, 353, 8, 1.5)
-		glow(V(x, 346), 13, "ffba7788")
+		glow(V(x, 346), 11, "ffac734c")
 	else:
 		for k in 2:
 			box("f74c56", x - 7 + 11 * k, 345, 6, 10)
@@ -248,7 +262,7 @@ func _table(x: int, lit: bool) -> void:
 
 
 func _wash() -> void:
-	grad("082441", "2395a3", 917, 399, 460, 148)
+	grad("0c3241", "369e98", 917, 399, 460, 148)
 	grad("0b2c4c", "1a4e64", 917, 518, 443, 24)
 	for i in 24:
 		box("031c3877", 919 + i * 18, 411, 1, 126)
@@ -258,12 +272,16 @@ func _wash() -> void:
 		box("08132a", x - 50, 429, 100, 9)
 		for z in [x - 43, x + 43]:
 			l("0b1930", [z, 409, z, 430], 2.)
-		glow(V(x, 438), 114, "2de3eead", .64)
+		glow(V(x, 451), 115, "42bcb479", .85)
 		g("bbfff133", "3fd3dc04", [x - 42, 435, x + 42, 435, x + 95, 535, x - 95, 535])
 		box("0db1b1", x - 47, 434, 94, 5)
 		box("e3fffe", x - 46, 435, 92, 3)
 		glow(V(x, 438), 78, "a2f8ffd9", .13)
 	# Narrow wall pipes, a brass valve and the slotted kick plate.
+	# Thin shadows under the shelf and behind the machines keep the
+	# fluorescent wall from merging into the enamel.
+	grad("11293c00", "061329ad", 951, 462, 248, 12)
+	grad("091c2c9e", "0a233100", 1235, 466, 68, 14)
 	for x in [1129, 1139]:
 		grad("0c2b3c", "bddad8", x, 418, 2.7, 55, 0)
 		for y in [445, 463]:
@@ -347,7 +365,7 @@ func _bottle(x: int, y: int, id: int) -> void:
 
 
 func _machine(x: int, y: int) -> void:
-	grad("71a6a9", "173955", x, y, 40, 66)
+	grad("83aaa6", "183354", x, y, 40, 66)
 	grad("a3e1e931", "17334b07", x + 1, y + 13, 13, 42, 0)
 	box("1a2e4d81", x + 1, y + 13, 1.4, 42)
 	box("243551a3", x, y + 12, 40, .69)

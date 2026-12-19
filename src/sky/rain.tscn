@@ -118,8 +118,8 @@ void vertex() {
 			catch_light(head, vec4(1143.,500.,1./263.,1.)));
 		float sky = 1.-smoothstep(130.,405.,head.y);
 		float city = 1.-smoothstep(461.,682.,head.x);
-		float key = max(tint.x,max(tint.y,tint.z));
-		heat = .65*tint.x;
+		float key = max(lantern,max(tint.x,max(tint.y,tint.z)));
+		heat = max(.65*tint.x,lantern);
 		dye = mix(vec3(.44,.62,.99),vec3(1.,.25,.65),tint.y);
 		dye = mix(dye,vec3(.19,.89,1.),tint.z);
 		visible = (.35+.31*key+.33*max(sky,city)+.12*depth)*(1.-smoothstep(680.,823.,head.y));

@@ -10,11 +10,10 @@ uniform vec4 alley = vec4(1.);
 uniform vec3 head = vec3(1.);
 uniform vec4 fixtures = vec4(1.);
 uniform vec3 signs = vec3(1.);
-uniform vec4 lights = vec4(1.);
+uniform float bath = 1.;
 uniform vec3 counter = vec3(1.);
 uniform vec4 seats = vec4(1.,0.,1.,0.);
-uniform vec4 cab; // rear bulb heights and indicator levels
-uniform vec2 axles = vec2(764.,749.);
+uniform vec4 lantern; // centre, rotation axis
 uniform vec2 bar;
 uniform vec3 wake;
 uniform vec3 levels;
@@ -83,7 +82,10 @@ vec3 shop_lights(float x, float depth) {
 		float paper = dot(pools*alley, vec4(.87,.69,.4,.94)) + .88*head.z*shaft(x+196.,24.);
 		light += vec3(1.,.49,.19)*paper;
 		light += vec3(.21,.42,.86)*(.47*shaft(x-478.,5.)+.53*shaft(x-288.,8.));
-		light += amber*(.25*pool(x-153.,70.)+.89*shaft(x-153.,18.))*signs.x;
+		light += vec3(1.,.49,.24)*bath*.85*shaft(x-354.,13.);
+		float height = smoothstep(276.,775.,lantern.y);
+		light += amber*signs.x*(.25*pool(x-lantern.x,70.)
+			+ (.89+.59*height)*shaft(x-lantern.x,18.+16.*height));
 		float offset = (x-train.x)*train.y;
 		float glow = train_light(offset);
 		light += beacon*(.14+.29*depth)*shaft(x-411.5,5.);
@@ -134,39 +136,24 @@ float crossing(vec2 p, float coarse, float speck, float distant) {
 	return zebra*smoothstep(.032,.30,speck+.14*coarse);
 }
 
-// Three-quarter cab mirror. Use the rear axle contact and the shallower
-// front tyre contact to recover the foreshortened line of the running board.
-vec3 cab_mirror(vec3 road, vec2 p, float fold, float polish, float chop) {
-	float x = p.x;
-	float side = clamp((x-216.)/109.,0.,1.);
-	float ground = 789.+5.*smoothstep(90.,234.,x)-20.*smoothstep(234.,322.,x);
-	float drop = p.y-ground;
-	float low = 772.-side*18.;
-	float sy = ground-drop*1.17 + fold*(4.+max(drop,0.)*.26);
-	float body = strip(x-207.,140.,7.) * smoothstep(669.,728.,sy) * smoothstep(-14.,0.,drop);
-	float shade = strip(x-207.,155.,19.) * (1.-smoothstep(1.,34.,drop))*smoothstep(-30.,-3.,drop);
-	road *= 1.-.86*max(body*polish,shade);
-	// Reflected sill, chrome strip and wheel rims, visible in the gaps
-	// between the red brake beams. Cab height changes when a tyre gives way.
-	float sag = mix(cab.x,cab.y,clamp((x-88.)/100.,0.,1.))-734.;
-	float bumper = strip(sy-low+9.-sag,2.9,1.4)*strip(x-201.,132.,10.);
-	float rim = length((vec2(x,sy)-vec2(234.,axles.x))*vec2(2.,1.));
-	float hub = length((vec2(x,sy)-vec2(322.,axles.y))*vec2(2.,1.));
-	float wheels = strip(rim-18.,2.8,2.1)+strip(hub-15.,2.3,2.)+.43*strip(min(rim,hub),8.,4.);
-	float bodyline = strip(sy-low+40.,6.,4.)*strip(x-278.,57.,9.);
-	road += vec3(.28,.34,.61)*bumper*body*chop;
-	road += vec3(.84,.52,.28)*wheels*body*(.16+.74*chop);
-	road += vec3(.47,.242,.08)*bodyline*body*chop;
-	// On dry patches only the very brightest lights survive.
-	float left = lights.x*shaft(x-87.,18.);
-	float right = lights.y*shaft(x-189.,17.);
-	float brakes = left*strip(sy-cab.x,10.,6.)+right*strip(sy-cab.y,10.,6.);
-	float sheet = smoothstep(-10.,8.,drop)*(1.-smoothstep(78.,159.,drop));
-	vec3 red = vec3(1.34,.018,.018)*(left+right) + vec3(.83,.29,.18)*brakes;
-	red += vec3(.98,.37,.025)*(right*cab.z+left*cab.w);
-	road += red*sheet*(.069+.88*chop);
-	road += vec3(1.,.68,.21)*shaft(x-182.,17.)*lights.z*chop*smoothstep(858.,918.,p.y);
-	road += vec3(1.,.72,.34)*shaft(x-352.,18.)*lights.w*(.18+chop)*strip(p.y-790.,30.,26.);
+// Use the same pose as the falling lantern. Wet stone smears the bright
+// core first and keeps a dark, broken reflection once the frame settles.
+vec3 lamp_mirror(vec3 road, vec2 p, float fold, float chop) {
+	const float pavement = 803.;
+	float drop = p.y-pavement;
+	float height = pavement-lantern.y;
+	float shadow = strip(p.x-lantern.x,38.,19.) * strip(drop,3.,4.);
+	road *= 1.-.82*shadow*(1.-smoothstep(31.,82.,height));
+	if (drop<=0.) return road;
+	vec2 delta = vec2(p.x-lantern.x, height-drop*1.34+fold*(6.+.48*drop));
+	vec2 q = mat2(vec2(lantern.z,-lantern.w),lantern.wz)*delta;
+	float frame = strip(q.y+4.,33.,6.)*strip(q.x,23.-.17*q.y,4.);
+	float cap = strip(q.y+22.,6.,4.)*strip(q.x,34.,6.);
+	float casing = max(frame,cap)*(1.-smoothstep(3.,79.,drop));
+	road *= 1.-.82*casing;
+	float rim = strip(q.y+17.,2.5,2.)*strip(q.x,33.,4.);
+	road += vec3(.49,.41,.56)*(rim+.23*frame)*chop;
+	road += vec3(1.,.73,.26)*frame*signs.x*(.52+.91*chop);
 	return road;
 }
 
@@ -263,8 +250,8 @@ void fragment() {
 		shadow += .64*strip(wheel-20.,2.3,1.)*(1.-smoothstep(5.,42.,rise));
 		road *= 1.-shadow;
 	}
-	if (p.x < 440.) {
-		road = cab_mirror(road,vec2(x,y),fold,.76+.24*wet,chop);
+	if (lantern.y>560. && abs(p.x-lantern.x)<102.) {
+		road = lamp_mirror(road,vec2(x,y),fold,chop);
 	}
 	vec2 rain = drops(p)*(1.-.47*distant);
 	road += (.31*lamps+vec3(.18,.248,.39))*(.94*rain.x+1.24*rain.y);

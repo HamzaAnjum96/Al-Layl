@@ -110,7 +110,7 @@ func main() -> void:
 	var first: float = s.case.rush
 	check(first == s.clock and s.street.lantern == 0., "Scenery hit starts escape and kills lamp")
 	step(.69)
-	shot(Vector2(91, 780), "tyre")
+	shot(Vector2(91, 780), "metal")
 	check(s.case.rush == first and s.case.seconds_left() < 6.3, "No second escape timer")
 	step(6.65)
 	check(g.result == "escape", "A live target got away")
@@ -149,15 +149,15 @@ func main() -> void:
 	check(s.district.blade == 0. and s.kitchen.ramen == 1., "Independent neon")
 	# Both clarity and distance are derived from the same camera transform.
 	replay()
-	g.aim = Vector2(180, 701)
+	g.aim = Vector2(156, 256)
 	g.power = 4
 	step(.84)
-	check(s.lens.distance == s.lens.BONNET, "Foreground in focus")
-	await snap("taxi")
+	check(s.lens.distance == s.lens.LANTERN, "Foreground in focus")
+	await snap("lantern")
 	g.aim = Vector2(305, 182)
 	step(.11)
 	var depth: float = s.lens.distance
-	check(depth > s.lens.SKY and depth < s.lens.BONNET, "Rack to tower takes time")
+	check(depth > s.lens.SKY and depth < s.lens.LANTERN, "Rack to tower takes time")
 	g.pause(true)
 	step(.31)
 	check(depth == s.lens.distance, "Pause during focus pull")
@@ -166,10 +166,10 @@ func main() -> void:
 	check(s.lens.distance == s.lens.SKY, "Tower in focus")
 	await snap("tower")
 	replay()
-	shot(Vector2(234, 764), "tyre")
+	shot(Vector2(234, 764), "water")
 	step(.6)
-	shot(Vector2(234, 764), "metal")
-	check(g.result == "" and s.case.known.is_empty(), "Puncture once, no free identities")
+	shot(Vector2(234, 764), "water")
+	check(g.result == "" and s.case.known.is_empty(), "Clear puddle on both shots, no free identities")
 	replay()
 	var soles := 0
 	for i in 30:

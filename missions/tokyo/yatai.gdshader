@@ -61,32 +61,21 @@ void fragment() {
 	float shade = dot(paper,vec2(1.)-fixtures.xy);
 	ink *= 1.-shade*vec3(.84,.73,.49)*deep;
 	ink += deep*lit*vec3(.21,.094,.022);
-	// Three pools of tungsten light recede up to the underside of the eave.
-	// The lanterns are on a separate circuit, so a surviving red rim can
-	// still pick out the edge of the store when all the bars are dark.
 	float interior = smoothstep(924.,960.,at.x) * (1.-smoothstep(1321.,1366.,at.x));
-	float spread = 45. + smoothstep(598.,702.,at.y)*38.;
-	vec3 q = (at.x-vec3(1018.,1138.,1258.))/spread;
-	vec3 beam = 1. / (1.+q*q*1.45);
+	// Three hoods cast separate cones. Retain a little bounce from neighbours
+	// in a broken circuit but let the pool directly underneath drop to night.
+	float path = smoothstep(592.,706.,at.y);
+	vec3 q = (at.x-vec3(1018.,1138.,1258.))/(48.+path*35.);
+	vec3 beam = 1. / (1.+q*q*1.34);
+	beam *= mix(vec3(.24),vec3(1.),beam);
 	float watt = dot(beam,counter)/dot(beam,vec3(1.));
-	float spill = min(1.,.82*dot(beam,counter));
+	float spill = min(1.,dot(beam,counter));
 	float switched = interior*(1.-watt)*smoothstep(579.,607.,at.y);
-	vec3 dusk = vec3(.043,.044,.126) + vec3(.47,.19,.043)*lit;
-	ink = mix(ink, ink*vec3(.085,.124,.48)+dusk, switched);
-	float belt = interior*pool(vec2((at.x-1130.)/205., (at.y-667.)/71.));
-	float warmth = (1.-smoothstep(714.,739.,at.y))*smoothstep(607.,652.,at.y);
-	ink += belt*warmth*spill*vec3(.082,.069,.023);
-	ink.g += ink.r*.047*spill*deep*interior;
+	// Lanterns survive a blown strip. Their spill reaches the screen at
+	// the back but falls off rapidly under the dark edge of the counter.
+	vec3 dusk = vec3(.052,.052,.146) + vec3(.53,.232,.051)*lit;
+	ink = mix(ink, ink*vec3(.105,.158,.53)+dusk, switched);
 	float x = (at.x-970.)/48.8;
-	// Slight scalloped shadow from the moving lower edge of each flag.
-	if (!outside && interior > .0) {
-		float tip = 649.+2.7*sin(floor(x)*7.63) -1.5*fract(x);
-		float slit = smoothstep(.012,.095,abs(fract(x)-.5)-.391);
-		float shadow = 1.-smoothstep(tip-2.,tip+2.,at.y);
-		ink *= 1.-interior*shadow*(1.-slit)*vec3(.15,.28,.12);
-		float half_light = 1. - smoothstep(0.,1.,abs(fract(x)-.52)*1.93);
-		ink += interior*vec3(.046,.033,.011)*spill*warmth*half_light;
-	}
 	float kanji = pool((at-vec2(876.,646.))/vec2(61.,112.));
 	ink += ramen*kanji*vec3(.295,.02,.108);
 	float chill = fixtures.z*pool((at-vec2(1407.,685.))/vec2(66.,83.));
@@ -97,31 +86,66 @@ void fragment() {
 		ink += burner*vec3(.127,.37,.59)*spot*(.85+.15*sin(13.*clock+at.x));
 		// Vertical wood grain on the slatted counter.
 		float grain_y = hash(floor(at*vec2(2.,.104)))-.5;
-		float slats = smoothstep(708.,726.,at.y)*(1.-smoothstep(747.,755.,at.y));
+		float slats = smoothstep(709.,714.,at.y)*(1.-smoothstep(747.,755.,at.y));
 		ink += grain_y*.046*slats;
 		float border = min(at.x-939.,1340.-at.x);
 		float edge = clamp(1.-border/114.,0.,1.);
 		ink *= 1. - (.34*edge+.08)*slats;
-		float lip = pool(vec2((at.x-1148.)/218.,(at.y-705.)/4.));
-		ink += vec3(.105,.166,.062)*lip*spill;
-		float ash = hash(floor(at*vec2(.62,.039)))-.5;
-		ink += ash*vec3(.073,.046,.02)*slats;
-		float base = pool(vec2((at.x-1150.)/181.,(at.y-756.)/7.));
-		ink += vec3(.158,.098,.018)*base*spill;
-	} else {
-		vec2 heat = (at-vec2(1107.,674.))/vec2(105.,61.);
-		ink += vec3(.145,.065,.025)*pool(heat)*watt;
-		float copper = interior*pool(vec2((at.x-1139.)/215.,(at.y-683.)/17.));
-		ink += vec3(.114,.056,.022)*watt*copper;
-		// Matte timber keeps the amber hot spots from flattening the service hatch.
-		ink *= 1.-interior*warmth*(1.-smoothstep(.28,.69,light))*vec3(.13,.21,.08);
-		float ledge = pool((at-vec2(1110.,686.))/vec2(83.,16.));
-		ink *= 1. - vec3(.33,.42,.18)*ledge;
+		// Light leaks out below the bar. Keep the bright streaks in
+		// the lacquer narrow enough to read as contact reflections.
+		float toe = pool(vec2(0.,(at.y-758.)/6.));
+		float lip = pool(vec2(0.,(at.y-705.)/3.8));
+		float stripe = smoothstep(.3,.75,light);
+		float lacquer = (lip*(.41+.62*stripe)+toe*.71)*interior*spill;
+		ink += vec3(.25,.21,.092)*lacquer;
+		ink *= 1. - vec3(.24,.19,.08)*slats;
+		float join = 1.-smoothstep(712.,722.,at.y);
+		ink *= 1.-.63*join*slats;
+		ink += vec3(.12,.067,.019)*slats*spill;
+		// Scattered light reaches the pot and tableware from one side.
+		// Darken the edges in between the three reflected highlights.
+		ink *= 1.-.33*(1.-spill)*lip*interior;
+	} else if (interior>.0 && at.y>621. && at.y<708.) {
+		// Diffused amber paper across the rear wall. The fan side has
+		// a second, smaller pool that separates the last diner's head.
+		float opening = smoothstep(621.,650.,at.y)*(1.-smoothstep(701.,708.,at.y));
+		float key = interior*opening*watt;
+		float paper_key = pool((at-vec2(1131.,664.))/vec2(67.,23.));
+		float side = pool((at-vec2(1302.,682.))/vec2(34.,29.));
+		float pot_shadow = pool((at-vec2(1075.,654.))/vec2(32.,38.));
+		float occlusion = smoothstep(641.,651.,at.y);
+		// The menu tickets behind the plume and shelves behind each
+		// diner sit in shade. Preserve contrast in the large silhouettes.
+		vec3 wall = mix(ink,vec3(.63,.268,.091),.115);
+		wall *= vec3(.77,.67,.58) + vec3(.29)*occlusion;
+		wall *= 1.-vec3(.53,.62,.33)*pot_shadow;
+		wall += vec3(.194,.141,.044)*(paper_key + .95*side);
+		float matte = smoothstep(.08,.45,light);
+		wall += vec3(.147,.079,.012)*spill*(.28+.72*matte);
+		// Keep occlusion in the vent and in the joints between shelves.
+		float vent = pool((at-vec2(1267.,663.))/vec2(24.,23.));
+		wall *= 1.-.78*vent*(1.-matte);
+		// Warm light bounced from the work surface catches the lower
+		// recess, leaving a contact shadow just underneath the sill.
+		float apron = smoothstep(681.,687.,at.y);
+		float bounce = apron*smoothstep(683.,704.,at.y);
+		wall *= 1.-.34*apron;
+		wall += vec3(.31,.178,.042)*bounce*(.17+.83*spill);
+		// Tangential pools reflected up from the lacquered worktop.
+		vec3 rem = (at.x-vec3(1024.,1152.,1251.))/vec3(38.,54.,32.);
+		vec3 lobes = 1./(1.+rem*rem);
+		wall += vec3(.34,.237,.056)*bounce*dot(lobes,counter);
+		ink = mix(ink,wall,key);
 	}
 	if (fabric>.5) {
 		float cloth = .49+.28*cos(x*6.283)+.24*sin(x*12.56-.78);
 		float hem = smoothstep(614.,641.,at.y);
-		ink *= 1.-.29*cloth;
+		// Cool cloth stays above the bright slot of the hatch. Warm
+		// bounce occurs at each fold and along the lower seam.
+		float seam = smoothstep(636.,647.,at.y);
+		ink *= 1.-.37*cloth;
+		ink *= mix(vec3(.68,.82,.91), vec3(1.),smoothstep(.32,.65,light));
+		ink += vec3(.205,.104,.027)*spill*seam;
 		ink += (1.-cloth)*watt*vec3(.049,.035,.067)*hem;
 		ink += vec3(.072,.039,.021)*spill*hem*hem;
 		for(int i=0;i<tear_count;i++) {

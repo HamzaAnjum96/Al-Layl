@@ -34,7 +34,13 @@ vec3 fibre(vec3 ink) {
 		float hoop = fract((delta.y-.055*delta.y*(1.-uv.x*uv.x))/3.23);
 		float edge = smoothstep(.11,.32,hoop)*(1.-smoothstep(.6,1.,hoop));
 		float woven = hot*(.61+.24*edge+.15*hash(floor(delta*1.45)));
-		ink += vec3(.25,.237,.028)*pulse*woven;
+		// Deep cochineal around an amber core. The ribs grow more
+		// pronounced as the paper wraps away from the viewer.
+		float edgewise = smoothstep(.31,.97,abs(uv.x));
+		float body = (1.-smoothstep(.89,1.02,abs(uv.x))) * (1.-smoothstep(.83,1.,abs(uv.y)));
+		ink *= 1.-body*(1.-edge)*vec3(.085,.18,.23);
+		ink *= 1.-body*edgewise*vec3(.24,.65,.67);
+		ink += vec3(.21,.305,.034)*pulse*woven;
 		ink += vec3(.13,.028,.004)*max(.0,1.-.39*centre);
 		ink += vec3(.149,.094,.012)*stroke(delta.x+8.+.002*delta.y*delta.y,1.2)*hot;
 	}

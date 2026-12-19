@@ -71,14 +71,6 @@ func _draw() -> void:
 	for i in 2:
 		_haze(V(965 + 365 * i, 637), CORAL.lerp(AMBER, .54), 115., practical[i] * .31 * veil, .56)
 		glow(V(1411 + 66 * i, 672), 73., Color(BLUE, practical[i + 2] * .21), 1.63)
-	var cab = _street.street.taxi
-	for i in 4:
-		var axis: Vector2 = cab._body.transform * cab.BULBS[i].get_center()
-		var live: float = cab.lights[i]
-		if i < 2:
-			_haze(axis, CORAL, 82., .26 * live, 1.12)
-		else:
-			_haze(axis, PEARL, 61., .29 * live, .93)
 	_haze(_street.pole._at, AMBER, 169., _street.pole.power * .19, .42)
 	_eaves()
 

@@ -8,11 +8,15 @@ uniform vec3 panels = vec3(1.);
 uniform vec3 lounge = vec3(1.);
 uniform vec3 wash = vec3(1.);
 uniform vec2 drift;
+uniform vec3 plane = vec3(0.,0.,1.);
+uniform vec3 sources;
+uniform vec3 spots = vec3(1.);
 uniform bool front;
 varying vec2 at;
 
 void vertex() {
-	at = VERTEX;
+	vec2 world = (MODEL_MATRIX * vec4(VERTEX, 0., 1.)).xy;
+	at = front ? VERTEX : (world-plane.xy)*plane.z;
 }
 
 float hash21(vec2 p) {
@@ -38,46 +42,60 @@ vec3 shadow(vec3 ink,float lit) {
 	return mix(moon,ink,lit);
 }
 
+// The saturated paints take colour differently. Rice paper transmits the
+// lamp behind it. The timber lattice and furniture sit in front of it.
 vec3 cedar(vec3 ink) {
-	float wet = halo(at-vec2(1092,128),vec2(62,64))*panels.x;
-	ink += vec3(.23,.079,.002)*wet;
-	ink += vec3(.14,.042,.001)*panels.y*halo(at-vec2(1189,96),vec2(86,124));
-	ink += vec3(.171,.057,.011)*panels.z*halo(at-vec2(1497,96),vec2(73,148));
-	if (!front) {
-		float x = at.x+6.*sin(at.y*.71)+3.*sin(at.y*.08);
-		float tooth = hash21(floor(vec2(x*.38,at.y*2.)));
-		ink += vec3(.095,.078,.049)*(tooth-.5);
-		float glow = halo(at-vec2(1100.,175.),vec2(37.,71.));
-		glow += halo(at-vec2(1269.,123.),vec2(69.,90.));
-		glow += halo(at-vec2(1460.,125.),vec2(83.,108.));
-		ink *= vec3(.84,.8,.85) + glow*vec3(.36,.30,.15);
-		ink += vec3(.09,.018,.007)*halo(at-vec2(1273.,121.), vec2(40.,72.));
-		ink = shadow(ink,falloff(panels,at.x,vec2(1130,1340),76.));
-	}
-	return ink;
+	float practical = halo(at-vec2(1092,128),vec2(42,54))*panels.x;
+	practical += halo(at-vec2(1189,96),vec2(64,68))*panels.y;
+	practical += halo(at-vec2(1497,96),vec2(62,82))*panels.z;
+	if (front) return ink + vec3(.19,.067,.008)*practical;
+
+	float paper = smoothstep(.27,.74,ink.r);
+	float lamp = falloff(panels,at.x,vec2(1124,1335),83.);
+	float shade = smoothstep(75.,123.,at.y)*(1.-smoothstep(163.,194.,at.y));
+	float screen = .90*halo(at-vec2(1064,148),vec2(50,69));
+	screen += halo(at-vec2(1190,143),vec2(61,71));
+	screen += halo(at-vec2(1387,136),vec2(94,67));
+	float diffuse = shade*(.13+screen*1.04);
+	vec3 gold = ink*vec3(1.04,.802,.65) + vec3(.154,.23,.162)*diffuse;
+	vec3 colour = mix(ink*vec3(.72,.62,.8),gold,paper);
+	colour += vec3(.153,.086,.023)*practical*(.23+.77*paper);
+	// Raking light through the door onto the boards, broken at each stile.
+	float floor_mask = smoothstep(187.,197.,at.y);
+	float strips = abs(fract((at.x+.38*(at.y-192.))/63.)-.5);
+	float step_light = floor_mask*(1.-smoothstep(.41,.51,strips));
+	colour += vec3(.34,.21,.057)*step_light*paper*(.45+.55*screen);
+	float grain = hash21(floor(vec2(at.x*.51+sin(at.y*.65),at.y*1.6)));
+	colour += vec3(.077,.066,.053)*(grain-.5)*paper;
+	return shadow(colour,lamp);
 }
 
 vec3 club(vec3 ink) {
-	float left = halo(at-vec2(1059,279),vec2(54,50));
-	float mid = halo(at-vec2(1324,344),vec2(33,39));
-	float right = halo(at-vec2(1438,344),vec2(32,40));
+	float left = halo(at-vec2(1059,279),vec2(45,43));
+	float mid = halo(at-vec2(1324,344),vec2(23,23));
+	float right = halo(at-vec2(1438,344),vec2(26,23));
 	float lamps = dot(lounge,vec3(left,mid,right));
-	ink += lamps*vec3(.27,.08,.018);
-	float warm = falloff(lounge,at.x,vec2(1189,1381),53.);
-	if (!front) {
-		float y = clamp((at.y-258.)/117.,0.,1.);
-		float x = at.x + (at.y-258.)*(.06+.11*sin(clock*.44));
-		float beam = 1.-smoothstep(8.+y*40.,19.+y*92.,abs(x-1280.));
-		float foot = halo(at-vec2(1262.,357.),vec2(75.,42.));
-		float pulse = .067*sin(clock*.89) + .92;
-		float cloud = halo(at-vec2(1372.,298.),vec2(87.,68.));
-		float spill = halo(at-vec2(1071.,320.),vec2(47.,35.));
-		ink *= mix(vec3(.66,.72,.89),vec3(1.1,.97,1.13),clamp(lamps+foot+.4*cloud,0.,1.));
-		ink += vec3(.18,.067,.084)*pulse*beam*(.58+.28*y);
-		ink += vec3(.24,.016,.058)*(foot+.94*cloud+spill);
-		ink = shadow(ink,warm);
+	if (front) return ink + lamps*vec3(.17,.058,.028);
+
+	float warm = falloff(lounge,at.x,vec2(1170,1380),54.);
+	float head = halo(at-vec2(1072,318),vec2(66,55));
+	float stage = halo(at-vec2(1320,315),vec2(103,71));
+	float booth = halo(at-vec2(1400,311),vec2(65,65));
+	float wall = smoothstep(250.,282.,at.y)*(1.-smoothstep(332.,346.,at.y));
+	float haze = (head+.65*stage+.67*booth)*wall;
+	vec3 dye = ink*vec3(.84,.78,.91);
+	dye += vec3(.28,.079,.12)*haze + vec3(.19,.059,.012)*lamps;
+	dye += vec3(.115,.029,.032)*halo(at-vec2(1300.,368.),vec2(134.,8.));
+	// The three small bulbs are brightest at the lip of their barn doors.
+	if (at.y < 287. && at.x > sources.x-28. && at.x < sources.z+28.) {
+		int slot = int(at.x > .5*(sources.y+sources.z)) + int(at.x > .5*(sources.x+sources.y));
+		vec2 d = at - vec2(sources[slot],267.);
+		float lit = spots[slot];
+		float face = halo(d,vec2(7.1,2.1));
+		dye = mix(dye,vec3(.084,.038,.097),(1.-lit)*smoothstep(.03,.49,face));
+		dye += vec3(.87,.24,.116)*lit*(face + .56*halo(d,vec2(15.,9.)));
 	}
-	return ink;
+	return shadow(dye,warm);
 }
 
 // Each washer has its own phase and failure time. A damaged door stops
@@ -117,22 +135,38 @@ vec3 laundry(vec3 ink) {
 	return ink;
 }
 
+// Fluorescent strips have broad rectangular footprints. The enamel takes
+// a second, narrower highlight, while the black rubber stays dark.
+float strip(float x) {
+	vec2 d = at-vec2(x,437.);
+	d.x = max(abs(d.x)-41.,0.);
+	return halo(d,vec2(76.,65.));
+}
+
 vec3 cleaners(vec3 ink) {
-	float key = wash.x*halo(at-vec2(1001,437),vec2(88,49));
-	key += wash.y*halo(at-vec2(1220,437),vec2(96,57));
-	ink *= vec3(.94,.96,.94);
-	ink += vec3(.043,.187,.213)*key;
-	ink += vec3(.125,.046,.012)*wash.z*halo(at-vec2(1447,516),vec2(36,41));
-	if (!front) {
-		if (at.x>=954. && at.x<1200. && at.y > 475.) ink = laundry(ink);
-		float h = smoothstep(435.,536.,at.y);
-		float pool = smoothstep(0.,25.,min(at.x-948.,1350.-at.x));
-		float spill = halo(at-vec2(1447,516),vec2(31,35));
-		ink *= mix(vec3(.74,.83,.87),vec3(1.04,1.02,1.),clamp(key+spill+.16*h,0.,1.));
-		ink += pool*h*vec3(.02,.019,.032);
-		ink = shadow(ink,falloff(wash,at.x,vec2(1110,1363),42.));
-	}
-	return ink;
+	float key = wash.x*strip(1001.) + wash.y*strip(1220.);
+	float spill = wash.z*halo(at-vec2(1447,516),vec2(42,39));
+	if (front) return ink + vec3(.03,.14,.14)*key + vec3(.157,.069,.011)*spill;
+	if (at.x>=954. && at.x<1200. && at.y > 475.) ink = laundry(ink);
+
+	float blue = 1.-smoothstep(1342.,1352.,at.x);
+	float enamel = smoothstep(.12,.59,ink.g);
+	float wall = smoothstep(422.,454.,at.y)*(1.-smoothstep(510.,549.,at.y));
+	// Keep the shelf labels and machine control strips dark enough to read.
+	float lip = smoothstep(451.,464.,at.y)*(1.-smoothstep(469.,490.,at.y));
+	float occlusion = lip*smoothstep(1226.,1241.,at.x)*(1.-smoothstep(1292.,1300.,at.x));
+	vec3 aqua = ink*vec3(.84,.875,.87);
+	aqua += vec3(.127,.18,.16)*key*(.21+.79*enamel);
+	aqua += vec3(.045,.127,.095)*wall*(.28+.72*enamel);
+	aqua += vec3(.032,.117,.08)*halo(at-vec2(1070,462),vec2(82,35));
+	aqua += vec3(.063,.131,.124)*halo(at-vec2(1263,486),vec2(58,58));
+	aqua *= 1.-.23*occlusion;
+	// Light passing the lower edge of the blind on the office wall.
+	float bounce = halo(at-vec2(1392,503),vec2(52,39));
+	vec3 office = ink*vec3(1.,.96,.9) + vec3(.25,.147,.023)*spill;
+	office += vec3(.22,.11,.028)*bounce;
+	float power = mix(wash.z,falloff(wash,at.x,vec2(1109,1372),70.),blue);
+	return shadow(mix(office,aqua,blue),power);
 }
 
 void fragment() {
@@ -162,6 +196,11 @@ void fragment() {
 		if (at.x<1514. && at.y>72.) {
 			ink *= mix(vec3(.31,.53,.92),vec3(1.),key);
 		}
+		// Wet gallery rails pick up a broken strip of the colour behind them.
+		float rail = 1.-smoothstep(.38,1.66,abs(at.y-(at.y<310. ? 175.:521.)));
+		vec3 tint = at.y<310. ? vec3(1.,.62,.18) : vec3(.27,.9,.97);
+		if (at.x>1350. && at.y>310.) tint = vec3(1.,.52,.16);
+		ink += tint*rail*key*(.074+.19*smoothstep(.05,.89,sin(.083*at.x)));
 		float angle = at.x + at.y*.32 + drift.x * 35.;
 		float glint = max(0.,1.-abs(sin(angle*.013))*5.);
 		ink += vec3(.028,.032,.058)*glint;

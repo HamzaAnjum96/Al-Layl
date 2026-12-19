@@ -1,9 +1,8 @@
 extends Node2D
-## The asphalt and light map share stage coordinates. Only the surface normals
-## move. The near taxi can stand between the reflected tram and its passengers.
+## The asphalt and light map share stage coordinates. Rain breaks up the
+## reflections of the passing train and the lamps lining the approach.
 const Grain := preload("res://missions/new_york/street_avenue.gd")
 const DRY := Vector3(0., 0., -10.)
-var taxi := preload("res://missions/tokyo/taxi.gd").new()
 var surface := ShaderMaterial.new()
 var lantern := 1.
 var ramen := 1.
@@ -41,7 +40,6 @@ func reset() -> void:
 	surface.set_shader_parameter("dark_panes", Vector3i.ZERO)
 	surface.set_shader_parameter("hit", DRY)
 	surface.set_shader_parameter("wake", DRY)
-	taxi.reset()
 
 
 func _draw() -> void:
@@ -79,7 +77,10 @@ func sources(rail, gallery, pole, district, kitchen) -> void:
 	surface.set_shader_parameter("beacon", light)
 	surface.set_shader_parameter("alley", glow)
 	surface.set_shader_parameter("head", head)
-	taxi.spill(Vector3(glow.x, ramen, blade))
+	var at: Vector2 = pole._at
+	var axis := Vector2.from_angle(pole._angle)
+	surface.set_shader_parameter("lantern", Vector4(at.x, at.y, axis.x, axis.y))
+	surface.set_shader_parameter("bath", 1. - rail._shops.bath.travel)
 	surface.set_shader_parameter("counter", kitchen.counter)
 	var a: Vector2 = kitchen._seats[0].transform.x
 	var b: Vector2 = kitchen._seats[1].transform.x
@@ -90,9 +91,6 @@ func present(t: float, fixtures: Vector4, power: Vector3, train_x: float, bar: V
 	if _time < _flow_until:
 		_gutter.queue_redraw()
 	_time = t
-	# Map the closest carriage to the cab glass.
-	var nearest := clampf(roundf((train_x - 185.) * direction / 452.), 0., 2.)
-	taxi.present(t, train_x - direction * 452. * nearest, lantern)
 	surface.set_shader_parameter("seconds", t)
 	surface.set_shader_parameter("fixtures", fixtures)
 	surface.set_shader_parameter("levels", power)
@@ -100,18 +98,6 @@ func present(t: float, fixtures: Vector4, power: Vector3, train_x: float, bar: V
 	surface.set_shader_parameter("bar", bar)
 	surface.set_shader_parameter("train", Vector2(train_x, direction))
 	surface.set_shader_parameter("stairs", lamps)
-	surface.set_shader_parameter("lights", taxi.lights)
-	var ride := taxi._body.transform
-	var cab := Vector4(
-		(ride * Vector2(87., 734.)).y,
-		(ride * Vector2(189., 734.)).y,
-		taxi._blink.modulate.a,
-		taxi.panic
-	)
-	surface.set_shader_parameter("cab", cab)
-	surface.set_shader_parameter(
-		"axles", Vector2(taxi.CENTERS[0].y + taxi._ride.x, taxi.CENTERS[1].y + taxi._ride.y)
-	)
 
 
 func strike(at: Vector2, t: float) -> String:
