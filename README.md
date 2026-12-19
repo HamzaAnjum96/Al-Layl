@@ -89,7 +89,7 @@ The preset targets Android 7 or newer on ARM64 with OpenGL ES 3.0. The GitHub bu
 
 ## Weather and optics
 
-**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The service wall carries a fire escape and three closed landing doors. Steam drifts from the kitchen vent beside a steel exit. Its caged bulb shares the hotel supply. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
+**The Last Ferry** has silver rain, low mist and moonlight. **The Crossing** stays clear so the rooftop searchlights lead the eye. **Five Thousand Windows** looks across a rain-soaked New York avenue at the Marlowe. The 6×3 directory covers all 18 street-facing rooms. All six windows on each floor face the camera squarely, set back behind projecting stone lintels. Panning changes the visible walls and ceiling behind each desk. The alley wall has no windows: a fire escape climbs it past steel doors, and a caged bulb hangs over the kitchen door. The alley between the hotel and the pharmacy on the right holds two transformers. Either one can knock out the entire hotel. The telephone junction box has a separate supply. Ordinary glass cracks without cutting the lights. Breaking a lamp or sign changes its reflection on the pavement.
 
 **Neon Rain** follows a red suitcase through a Tokyo railway district. The courier alternates his approach and changes both contacts on replay. Rest the reticle on each greeting until the gold seal appears. The case file holds your observations. The [Tokyo guide](TOKYO.md) covers the escape, shot orders, lighting and street interactions.
 
@@ -101,7 +101,7 @@ The Marlowe uses a [night lens](missions/new_york/night.gdshader) that scatters 
 
 The first shot disturbs the neighbourhood. On the quay and rooftops, watch for birds scattering and shutters opening across the water or behind the bridge. In New York, pigeons leave the elevated line, lights come on across the river and someone pulls back a curtain above the pharmacy. A dog answers from offscreen. These details preserve the nine solutions across those three contracts.
 
-Watch the alley as the ladder drops. A hit on a stair, rail or rung releases it once. The ring carries to rooms 206, 306 and 406 and the pedestrians below. At the river, follow the steam tug below the bridge and try hitting its running lights individually.
+Watch the alley as the ladder drops. A hit anywhere on the fire escape's steel, from the slide up to the gooseneck over the parapet, releases it once. The ring carries to rooms 206, 306 and 406 and the pedestrians below. At the river, follow the steam tug below the bridge and try hitting its running lights individually.
 
 The brass ring beside the objective counts down the quiet approach. The trigger ring shows when the next shot is ready. A red cross warns when a protected person blocks your shot.
 

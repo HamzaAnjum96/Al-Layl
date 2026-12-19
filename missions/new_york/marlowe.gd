@@ -3,6 +3,7 @@ extends "res://src/runtime/stage.gd"
 const P = preload("res://missions/new_york/projection.gd")
 const Room = preload("res://missions/new_york/room.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
+const Escape = preload("res://missions/new_york/fire_escape.gd")
 const REGISTER := [15, 8, 3, 12]
 const COLUMNS := P.COLUMNS
 const PERCH := Vector2(226., 495.)
@@ -12,9 +13,7 @@ var alley = preload("res://missions/new_york/passage.gd").new()
 var neighbour = preload("res://missions/new_york/neighbour.gd").new()
 var hotel = preload("res://missions/new_york/hotel.gd").new()
 var pigeons := preload("res://src/air/roost.gd").new()
-var exhaust := Polygon2D.new()
-var vapor := ShaderMaterial.new()
-var escape := preload("res://missions/new_york/fire_escape.gd").new()
+var escape := Escape.new()
 var lamplight = preload("res://missions/new_york/lamplight.gd").new()
 var service = preload("res://missions/new_york/service.gd").new()
 var street = preload("res://missions/new_york/street.gd").new()
@@ -47,20 +46,10 @@ func _ready() -> void:
 	shower.mist_centers = PackedVector2Array(
 		[Vector2(155, 593), Vector2(410, 530), Vector2(338, 731), Vector2(P.CORNER.x, 758)]
 	)
-	# A small intermittent breath from the louvers, behind the stairs.
-	# Share the avenue steam shader, but give the kitchen its own clock
-	# and a narrow profile turning into the crosswind from the river.
-	exhaust.polygon = PackedVector2Array(
-		[Vector2(-115, -162), Vector2(62, -162), Vector2(62, 4), Vector2(-115, 4)]
-	)
-	exhaust.scale = Vector2(-.35, .54)
-	vapor.shader = street.PLUME
-	exhaust.material = vapor
 	for layer in [
 		skyline,
 		alley,
 		hotel,
-		exhaust,
 		suites,
 		gutters.spray,
 		escape,
@@ -285,9 +274,9 @@ func idle(dt: float, at: float) -> void:
 	service.reduced = reduced
 	service.present(at, dt)
 	if escape.advance(dt):
-		# The stop rings through the three landings. Nearby walkers
-		# already running keep their original direction and timing.
-		var foot := escape.foot()
+		# The stop rings through the three landings to the corner rooms
+		# beside them. Walkers already running keep their direction.
+		var foot := escape.foot() + drift * P.LENS * P.return_depth(Escape.LADDER.x)
 		cue.emit("ladder", foot)
 		sidewalk.scare(foot - sidewalk.position)
 		for floor_index in P.FLOORS:
@@ -352,15 +341,15 @@ func present(lens_drift: Vector2) -> void:
 			r.interior.spill * r.level if r.lit else Color(1., .35, .08) * r._flare * .64
 		)
 	hotel.present(t, flash, sweep, service.powered)
-	exhaust.position = P.project(P.point(hotel.VENT), drift)
-	exhaust.modulate.a = .43 + .13 * sin(t * 1.73) + .08 * sin(t * 3.41)
-	vapor.set_shader_parameter("clock", t * .83 + 6.4)
-	vapor.set_shader_parameter("flash", flash)
-	vapor.set_shader_parameter("lamp", float(hotel.exit_lit()) * .52 + float(alley.lit) * .17)
 	lamplight.illuminate(t, hotel, flash)
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.river_lamp = bridge.lit
 	street.reduced = reduced
+	# Feed the iron, utility enamel and wet street from the same switch
+	# before moving the train. The escape receives the train's final pose below.
+	var kitchen_lit: bool = service.powered and escape.bulb_intact
+	street.kitchen_lit = kitchen_lit
+	service.kitchen_lit = kitchen_lit
 	service.alley_lit = alley.lit
 	service.wall_lit = (hotel.dark_lamps() & 8) == 0
 	neighbour.alley_lit = alley.lit
@@ -372,13 +361,16 @@ func present(lens_drift: Vector2) -> void:
 	street.present(t, drift, flash)
 	pigeons.present(t)
 	var train: Rect2 = street.train_rect()
-	escape.alley_lit = alley.lit
-	escape.present(t, drift, hotel, flash, train if street.headlight_on() else Rect2())
+	var express := Vector4(
+		train.position.x, train.end.x, float(street.headlight_on()), float(alley.lit)
+	)
+	escape.present(t, drift, flash, alley.lit, service.powered, express)
 	neighbour.present(t, drift, flash, train)
 	alley.present(t, drift, flash, train)
+	hotel.material.set_shader_parameter("express", express)
+	var bulb := Escape.BULB
 	hotel.material.set_shader_parameter(
-		"express",
-		Vector4(train.position.x, train.end.x, float(street.headlight_on()), float(alley.lit))
+		"exit_bulb", Vector4(bulb.x, bulb.y, bulb.z, float(escape.exit_lit()))
 	)
 	sidewalk.set_lighting(hotel.marquee_power, hotel.dark_lamps())
 	sidewalk.present(t, service.powered, flash)

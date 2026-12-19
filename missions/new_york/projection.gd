@@ -99,6 +99,32 @@ static func p(x: float, y: float) -> Vector2:
 	return point(Vector2(x, y))
 
 
+## A point off the return. u runs along the alley wall from the corner, y
+## is the architectural height and n is the distance out from the brick
+## in the units of y, so the same camera sees fittings and ironwork.
+static func wall(u: float, y: float, n := 0.) -> Vector2:
+	var h := SIDE * Vector3(u, y, 1.)
+	return Vector2(h.x + n, h.y) / h.z
+
+
+## The point on the brick that the camera sees behind wall(u, y, n), in
+## unfolded architectural coordinates. A recess drawn with these keeps
+## its true perspective inside the hotel mesh.
+static func lift(u: float, y: float, n: float) -> Vector2:
+	return behind(wall(u, y, n))
+
+
+## The point of the return's plane under a screen position, unfolded.
+static func behind(at: Vector2) -> Vector2:
+	var q := SIDE.inverse() * Vector3(at.x, at.y, 1.)
+	return Vector2(WIDTH + q.x / q.z, q.y / q.z)
+
+
+## Parallax of anything standing on or off the return at distance u.
+static func return_depth(u: float) -> float:
+	return depth(Vector2(wall(u, 0.).x, 0.))
+
+
 static func pose(
 	topleft: Vector2, size: Vector2, local: Vector2, drift := Vector2.ZERO
 ) -> Transform2D:

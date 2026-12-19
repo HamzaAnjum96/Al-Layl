@@ -2,6 +2,8 @@ extends "res://src/batch/plane.gd"
 ## Projected sandstone, recessed windows and brass uplights. The entrance
 ## uses the same drawing coordinates, with local transforms for its fittings.
 const P = preload("res://missions/new_york/projection.gd")
+const VENT_LIP := 3.5
+const Escape = preload("res://missions/new_york/fire_escape.gd")
 const INK := "0a0922"
 const BRASS := "e8af60"
 const IVORY := "fff4cb"
@@ -9,21 +11,18 @@ const IVORY := "fff4cb"
 const BRICK := 1
 const DRESSED := 10
 const RUSTICATED := 11
-const EXIT_DOOR := Rect2(947., 501., 63., 146.)
-const EXIT_BULB := Vector2(978.5, 477.)
-const VENT := Vector2(1046., 536.)
-const EXIT_CAGE := [-9, -18, 8, -18, 12, -12, 12, 9, 7, 15, -8, 15, -12, 9, -12, -12]
-const LOUVRE := Rect2(-25., -21., 51., 42.)
+const PAINT := 12
+const STAIN := 13
 const DIRS := [-1., 1.]
+# Cast-iron stars on the ends of the floor ties, level with the escape's
+# anchor plates, between the first two brackets of each landing.
+const ANCHORS := [Vector2(66., 163.), Vector2(66., 305.), Vector2(66., 447.)]
+# Advance of the narrow and wide capitals of the painted sign, as a share
+# of the cell the others fill.
+const ADVANCE := {"I": .5, "M": 1.14, "W": 1.14}
 var _layout := Transform2D.IDENTITY
 var _mains := true
 var _dead := 0
-var _exit_broken := false
-var exit_marks := PackedVector2Array()
-
-
-func exit_lit() -> bool:
-	return _mains and not _exit_broken
 
 
 func _project(a: Array, layout := Transform2D.IDENTITY) -> PackedVector2Array:
@@ -273,14 +272,56 @@ func _return_wall() -> void:
 		var y := row * 142.
 		g("0b0921b8", "0d0b2400", [900, y + 2, 1222, y + 2, 1222, y + 26, 900, y + 26])
 	_flush()
+	# Paint and stains sit in the brick. The shader lets the courses and
+	# the worn arrises through and flakes the old sign along the joints.
+	_ghost_sign()
+	_submit(PAINT)
+	_weathering()
+	_submit(STAIN)
 	_foundation()
 	_bonded_corner()
 	_submit(RUSTICATED)
 	for row in 4:
 		_string_course(row * 142., row)
+	_exit_lintel()
 	_submit(DRESSED)
+	for deck in Escape.DECKS:
+		_fire_door(deck)
+	_service_door()
+	_vent_grille()
+	for at in ANCHORS:
+		_anchor(at)
+	_flush()
 	_downspout()
-	_service_entry()
+
+
+# Each vertex is a (u, y, n) triple off the return. Draw it where the
+# camera sees it, in the hotel mesh's own unfolded coordinates.
+func _w(a: Array) -> Array:
+	var out := []
+	for i in range(0, a.size(), 3):
+		var at := P.lift(a[i], a[i + 1], a[i + 2])
+		out.append(at.x)
+		out.append(at.y)
+	return out
+
+
+func _face(c: Variant, d: Variant, a: Array, axis := 1) -> void:
+	g(c, d, _w(a), axis)
+
+
+# Draw a recessed face only where the opening in the brick shows it.
+func _inset(c: Variant, d: Variant, a: Array, opening: PackedVector2Array, axis := 1) -> void:
+	var seen := PackedVector2Array()
+	for i in range(0, a.size(), 3):
+		seen.append(P.wall(a[i], a[i + 1], a[i + 2]))
+	for part in Geometry2D.intersect_polygons(seen, opening):
+		var flat := []
+		for at in part:
+			var wall := P.behind(at)
+			flat.append(wall.x)
+			flat.append(wall.y)
+		g(c, d, flat, axis)
 
 
 func _foundation() -> void:
@@ -395,125 +436,464 @@ func _string_course(y: float, row: int) -> void:
 
 
 func _downspout() -> void:
-	# A rain-polished iron leader held off the brick by brass straps.
-	g("0c081fe6", "0c081e00", [929, 4, 948, 4, 948, 666, 929, 666], 0)
-	g("100b2300", "0d0921b7", [919, 0, 929, 0, 929, 666, 919, 666], 0)
-	g("30406a", "09091e", [925, -5, 936, -5, 936, 658, 925, 658], 0)
-	g("6d7091", "273256", [926, 0, 930, 0, 930, 651, 926, 651], 0)
-	box("191728", 931, 0, 2.9, 651)
-	box("696385", 934, 0, .67, 651)
+	# A rain-polished iron leader at the far end, held off the brick by
+	# straps. Its strips face the camera and the alley shade beside it.
+	var u := 314.
+	var axis := 6.5
+	var r := 3.6
+	var strips := 6
+	for y in [12., 152., 294., 436., 556.]:
+		_face("120c21a8", "120c2100", [u - 7, y, 0, u + 6, y, 0, u + 6, y + 13, 0, u - 7, y + 13, 0])
+	_face("0c081fb0", "0c081e00", [u - 2, -4, 0, u + 7, -4, 0, u + 7, 666, 0, u - 2, 666, 0], 0)
+	for j in strips:
+		var a := lerpf(-1.75, 1.3, float(j) / strips)
+		var b := lerpf(-1.75, 1.3, float(j + 1) / strips)
+		var lit := clampf(1.1 - absf((a + b) * .5 + .55), 0., 1.)
+		var top := Color("34466f").lerp(Color("8a94c4"), lit * lit)
+		var low := Color("0b0b20").lerp(Color("3a3d64"), lit)
+		_face(
+			top,
+			low,
+			[
+				u - cos(a) * r / .914,
+				-6,
+				axis + sin(a) * r,
+				u - cos(b) * r / .914,
+				-6,
+				axis + sin(b) * r,
+				u - cos(b) * r / .914,
+				664,
+				axis + sin(b) * r,
+				u - cos(a) * r / .914,
+				664,
+				axis + sin(a) * r
+			]
+		)
+	# Beads run down the lit flank and break at each joint.
 	for i in 15:
 		var y := 6. + 42. * i
 		var size := 8. + 12. * (1. + sin(1.89 * i))
-		p("bce3ff93", [926.5, y, 927.25, y + 3, 927.4, y + size, 926.2, y + size * .61])
-	for y in [11, 153, 295, 437, 554, 641]:
-		p("120c21b9", [921, y, 939, y, 947, y + 8, 939, y + 13, 923, y + 8])
-		g("936865", "392038", [921, y - 1, 939, y - 1, 939, y + 5, 921, y + 5], 0)
-		box("120c23", 922, y + 2, 17, 4.)
-		g("b3836e", "38263a", [924, y, 937, y, 937, y + 5, 924, y + 5], 0)
-		box("dda37c", 924, y, 13, .86)
-		box("c99982", 927, y, 1.5, 4.5)
-		box("0e091a", 934, y + 1, 2, 3)
-		box("b2a5b4", 933.6, y + .8, 1.4, 1.4)
-		box("4f506c", 925, y + 6, 11, 1.4)
-	p("0e0b22", [924, 641, 937, 641, 937, 650, 931, 663, 916, 660, 924, 650])
-	p("485575", [925, 644, 929, 644, 929, 651, 921, 659, 918, 659, 926, 649])
-	l("857b8f", [927, 644, 927, 650, 920, 658], 1.1)
-	l("755464", [916, 657, 931, 661], 2.2)
+		var side := axis + r * .95
+		_face(
+			"bce3ff93",
+			"bce3ff00",
+			[u - 1.4, y, side, u - 1., y, side, u - 1., y + size, side, u - 1.5, y + size * .6, side]
+		)
+	for y in [16., 156., 298., 440., 560.]:
+		# Strap, wall plate and the nut that clamps the band.
+		_face("2a1830", "120a1c", [u - 6, y - 4, 0, u + 6, y - 4, 0, u + 6, y + 6, 0, u - 6, y + 6, 0])
+		_face(
+			"b3836e",
+			"38263a",
+			[u - 5, y, axis + r + .6, u + 4, y, axis + r + .6, u + 4, y + 4, axis + r + .6, u - 5, y + 4, axis + r + .6]
+		)
+		_face("dda37c", "dda37c", [u - 5, y, axis + r + .7, u + 4, y, axis + r + .7, u + 4, y + .8, axis + r + .7, u - 5, y + .8, axis + r + .7])
+		_face("0e091a", "0e091a", [u - 6, y + 1, 0, u - 6, y + 1, 3, u - 6, y + 3, 3, u - 6, y + 3, 0])
+	# Leader head under the coping.
+	_face("4a5070", "141530", [u - 8, -12, 9, u + 6, -12, 9, u + 5, 4, 8, u - 7, 4, 8])
+	_face("8d93bd", "8d93bd", [u - 8, -12, 9.2, u + 6, -12, 9.2, u + 6, -11, 9.2, u - 8, -11, 9.2])
+	_face("070614", "1a1a34", [u - 7, 4, 8, u + 5, 4, 8, u + 5, 4, 0, u - 7, 4, 0])
 
 
-func _service_entry() -> void:
-	# All faces lie on the same receding plane as the hit polygons.
-	# The lintel and jamb return into a narrow, permanently closed door.
-	var a := EXIT_DOOR.position
-	var b := EXIT_DOOR.end
-	g("16112d45", "050615cf", [941, 493, 1017, 493, 1017, 653, 941, 653])
-	box("0a0818", a.x - 3, a.y - 5, EXIT_DOOR.size.x + 6, EXIT_DOOR.size.y + 6)
-	g("5a5065", "241832", [940, 494, 1017, 494, 1017, 500, 940, 500])
-	box("a38778", 941, 493, 76, 1.3)
-	g("21152b", "523a43", [944, 500, a.x, 505, a.x, b.y, 944, b.y])
-	box("483750", b.x, a.y, 2.5, EXIT_DOOR.size.y)
-	# Pressed blued steel with a burnished brass kick plate and handle.
-	g("4c5166", "151531", [a.x, a.y, b.x, a.y, b.x, b.y, a.x, b.y])
-	box("161029", a.x, a.y, EXIT_DOOR.size.x, 4.)
-	p("100e229c", [a.x, a.y, b.x, a.y, b.x, 510, 949, 539])
-	box("736987", a.x, 505, 1.5, 141.)
-	for pair in [Vector2(514, 565), Vector2(586, 622)]:
-		var y: float = pair.x
-		var end: float = pair.y
-		box("100e26", 955, y, 47, end - y)
-		g("25223d", "454360", [957, y + 2, 1000, y + 2, 1000, end - 2, 957, end - 2])
-		p("211d36", [955, y, 1002, y, 997, y + 5, 959, y + 5, 955, end])
-		box("655a70", 955, end, 47, 1.2)
-	for y in [514., 570., 622.]:
-		box("0a091b", 1005, y, 6., 12.)
-		box("836059", 1007, y, 2., 10.)
-		box("cca578", 1007, y, 2., 1.)
-	box("211329", 951, 567, 9, 18)
-	g("937050", "392139", [952, 567, 959, 567, 959, 583, 952, 583], 0)
-	box("18112a", 954, 573, 14, 3.7)
-	box("da9257", 953, 571, 14, 2.7)
-	box("ffdda2", 953, 571, 13, .84)
-	box("110e21", 953, 578, 3., 2.6)
-	g("695555", "242039", [949, 629, 1008, 629, 1008, 642, 949, 642])
-	box("887067", 949, 629, 59, .92)
-	for x in [951., 1005.]:
-		box("322133", x, 631, 1.4, 1.4)
-		box("322133", x, 639, 1.4, 1.4)
-	# The worn stone tread catches the narrow light reflected off the door.
-	g("76616b", "3f324f", [943, 647, 1014, 647, 1022, 654, 951, 654])
-	g("362745", "181229", [951, 654, 1022, 654, 1022, 666, 951, 666])
-	p("1c1428", [943, 647, 951, 654, 951, 666, 943, 658])
-	box("97828e", 951, 654, 71, 1.4)
-	box("0d0a1b", 950, 666, 75, 3)
-	for mark in exit_marks:
-		dot("b68c72", mark.x, mark.y + .55, 2.41)
-		dot("060613", mark.x, mark.y, 2.28)
-		l("95817d", [mark.x, mark.y + 2, mark.x - 2, mark.y + 5], .65)
-	_flush()
-	_cage()
-	_kitchen()
+func _ghost_sign() -> void:
+	# Painted when the hotel was new, then left to the weather. It sits
+	# between the lowest landing and the feeds, where the camera sees past
+	# the ironwork. Oxblood ground, cream gothic capitals and a ruled
+	# border. Seen this far round the corner the wall shortens every
+	# width, so the stems are cut heavy and the bars light.
+	var a := 94.
+	var b := 228.
+	var top := 460.
+	var bottom := 552.
+	p("4a1222dc", [900 + a, top, 900 + b, top, 900 + b, bottom, 900 + a, bottom])
+	var x0 := 900 + a + 5.
+	var x1 := 900 + b - 5.
+	var y0 := top + 4.
+	var y1 := bottom - 4.
+	var rule := "ead8aecc"
+	p(rule, [x0, y0, x1, y0, x1, y0 + 1.3, x0, y0 + 1.3])
+	p(rule, [x0, y1 - 1.3, x1, y1 - 1.3, x1, y1, x0, y1])
+	p(rule, [x0, y0 + 1.3, x0 + 3., y0 + 1.3, x0 + 3., y1 - 1.3, x0, y1 - 1.3])
+	p(rule, [x1 - 3., y0 + 1.3, x1, y0 + 1.3, x1, y1 - 1.3, x1 - 3., y1 - 1.3])
+	var mid := (a + b) * .5
+	_sign_line("HOTEL", mid, 470., Vector2(12., 12.), 4., Vector2(3.8, 1.5))
+	_sign_line("MARLOWE", mid, 487., Vector2(14., 28.), 1.5, Vector2(4.6, 1.9))
+	p(rule, [900 + a + 22, 520, 900 + b - 22, 520, 900 + b - 22, 521.3, 900 + a + 22, 521.3])
+	_sign_line("FIREPROOF", mid, 527., Vector2(11., 13.), 1.5, Vector2(3.4, 1.4))
 
 
-func _cage() -> void:
-	# A porcelain socket under a rolled metal hood. The cage survives
-	# a hit and the exposed filament goes dark with the hotel's circuit.
-	var on := exit_lit()
-	_layout = Transform2D(0., EXIT_BULB)
-	box("0e0b20", -4., -27, 7., 21)
-	box("79617a", -3., -27, 1.6, 20)
-	g("452944", "130f22", EXIT_CAGE)
-	g("877169", "262033", [-13, -7, -7, -13, 7, -13, 13, -7])
-	box("e9ad6e" if on else "746070", -13, -7, 26, 1.4)
-	p("ff9637" if on else "261b30", [-9, -6, 9, -6, 9, 6, 5, 11, -5, 11, -9, 6])
-	if on:
-		g("ffd784", "ff963c", [-7, -6, 7, -6, 7, 6, 4, 9, -4, 9, -7, 6])
-		dot("fff7c6", 0., 1., 5.45)
-		box("fff7d9", -2.6, -6, 5.2, 7.)
-	elif _exit_broken:
-		p("ad9284", [-7, -6, 5, -6, 1, -2, -3, -4, -6, -1])
-	for sign_x in DIRS:
-		l("291525", [sign_x * 5., -6, sign_x * 5., 6, sign_x * 2., 11], 1.6)
-	box("382032", -10, 5, 20, 1.55)
-	box("1c1228", -6, 10.2, 12, 1.7)
-	_flush()
-	_layout = Transform2D.IDENTITY
+## One line of capitals centred on `mid`: cells of `size`, `gap` apart,
+## with stems `pen.x` wide and bars `pen.y` high.
+func _sign_line(text: String, mid: float, y: float, size: Vector2, gap: float, pen: Vector2) -> void:
+	var width := -gap
+	for ch in text:
+		width += size.x * ADVANCE.get(ch, 1.) + gap
+	# The drop shade first, then the cream over it.
+	for pass_id in 2:
+		var shift := Vector2(2., 1.1) if pass_id == 0 else Vector2.ZERO
+		var tint := "12080cb0" if pass_id == 0 else "f3e3bfdc"
+		var x := mid - width * .5
+		for ch in text:
+			var cell := Vector2(size.x * ADVANCE.get(ch, 1.), size.y)
+			for shape in _glyph(ch, cell, pen):
+				var points := []
+				for k in range(0, shape.size(), 2):
+					points.append(900. + x + shift.x + shape[k] * cell.x)
+					points.append(y + shift.y + shape[k + 1] * cell.y)
+				p(tint, points)
+			x += cell.x + gap
 
 
-func _kitchen() -> void:
-	# A deep louvred vent. Keep the flue dark behind its wet blades.
-	_layout = Transform2D(0., VENT)
-	box("0a081bf2", LOUVRE.position.x, LOUVRE.position.y, LOUVRE.size.x, LOUVRE.size.y)
-	box("55465e", -24, -21, 48, 1.95)
-	box("67576a", 22, -20, 2, 39)
-	for i in 5:
-		var y := -18. + 7.35 * i
-		g("383246", "6f606e", [-22, y, 21, y, 18, y + 4, -22, y + 4])
-		box("947984", -22, y + 4, 40, .82)
-	box("1c132e", -24, 18, 49, 3)
-	box("766880", -24, 18, 47, 1.4)
-	_flush()
-	_layout = Transform2D.IDENTITY
+## The pieces of one gothic capital in a unit cell. Stems are `pen.x`
+## wide and bars `pen.y` high in a cell of `cell`. The pieces never
+## overlap, so thin paint keeps an even tone.
+static func _glyph(ch: String, cell: Vector2, pen: Vector2) -> Array:
+	var s := pen.x / cell.x
+	var b := pen.y / cell.y
+	var c := s * .6
+	match ch:
+		"H":
+			return [_cell(0., 0., s, 1.), _cell(1. - s, 0., 1., 1.), _cell(s, .47 - b * .5, 1. - s, .47 + b * .5)]
+		"O":
+			return [
+				[0., b, c, 0., 1. - c, 0., 1., b],
+				_cell(0., b, s, 1. - b),
+				_cell(1. - s, b, 1., 1. - b),
+				[0., 1. - b, 1., 1. - b, 1. - c, 1., c, 1.],
+			]
+		"T":
+			return [_cell(0., 0., 1., b), _cell(.5 - s * .5, b, .5 + s * .5, 1.)]
+		"E":
+			return [
+				_cell(0., 0., s, 1.),
+				_cell(s, 0., 1., b),
+				_cell(s, .47 - b * .5, .86, .47 + b * .5),
+				_cell(s, 1. - b, 1., 1.),
+			]
+		"L":
+			return [_cell(0., 0., s, 1.), _cell(s, 1. - b, 1., 1.)]
+		"F":
+			return [_cell(0., 0., s, 1.), _cell(s, 0., 1., b), _cell(s, .47 - b * .5, .84, .47 + b * .5)]
+		"I":
+			return [_cell(.5 - s * .5, 0., .5 + s * .5, 1.)]
+		"P", "R":
+			var m := .56 if ch == "P" else .54
+			var bowl := [
+				_cell(0., 0., s, 1.),
+				[s, 0., 1. - c, 0., 1., b, s, b],
+				_cell(1. - s, b, 1., m - b),
+				[s, m - b, 1., m - b, 1. - c, m, s, m],
+			]
+			if ch == "R":
+				bowl.append([.36, m, .36 + s, m, 1., 1., 1. - s, 1.])
+			return bowl
+		"A":
+			# Two legs meet in a flat head; the bar spans the counter.
+			var leg := s * .9
+			var head := .17
+			var inner := 1. - (.5 - leg) / (.5 - head)
+			var bar := [.62, .62 + b]
+			var edge := func(y: float) -> float: return leg + (.5 - head) * (1. - y)
+			return [
+				[0., 1., .5 - head, 0., .5, 0., .5, inner, leg, 1.],
+				[1., 1., 1. - leg, 1., .5, inner, .5, 0., .5 + head, 0.],
+				[
+					edge.call(bar[0]), bar[0], 1. - edge.call(bar[0]), bar[0],
+					1. - edge.call(bar[1]), bar[1], edge.call(bar[1]), bar[1],
+				],
+			]
+		"M", "W":
+			# Upright stems and a vee between them, open at the top for the
+			# M and at the foot for the W.
+			var v := (1. - 2. * s) * .4
+			var vee := [s, 0., s + v, 0., .5, .4, 1. - s - v, 0., 1. - s, 0., 1. - s, .3, .5, .68, s, .3]
+			if ch == "W":
+				for k in range(1, vee.size(), 2):
+					vee[k] = 1. - vee[k]
+			return [_cell(0., 0., s, 1.), _cell(1. - s, 0., 1., 1.), vee]
+	return []
+
+
+static func _cell(x0: float, y0: float, x1: float, y1: float) -> Array:
+	return [x0, y0, x1, y0, x1, y1, x0, y1]
+
+
+func _weathering() -> void:
+	# Rust bleeds from every anchor of the fire escape. The streaks are
+	# drawn on the brick so the shader can stretch them down the courses.
+	for deck in Escape.DECKS:
+		for u in Escape.BRACKETS:
+			var length := 34. + fposmod(u * 3.7 + deck * .61, 44.)
+			if deck == Escape.DECKS[2]:
+				# Short runs here leave the painted sign legible.
+				length = 9. + fposmod(u * .37, 6.)
+			g(
+				"6a2a1aa0",
+				"5c241700",
+				[
+					900 + u - 3.,
+					deck + 36,
+					900 + u + 3.,
+					deck + 36,
+					900 + u + 1.4,
+					deck + 36 + length,
+					900 + u - 1.8,
+					deck + 36 + length
+				]
+			)
+		for i in 15:
+			var u := Escape.SPAN.x + 5. + i * 11. + 3. * sin(i * 2.3 + deck)
+			var length := 9. + fposmod(i * 7.31 + deck * .37, 30.)
+			var w := .8 + .7 * fposmod(i * .618, 1.)
+			g(
+				"5a221684",
+				"4a1d1400",
+				[
+					900 + u - w,
+					deck + 3,
+					900 + u + w,
+					deck + 3,
+					900 + u + w * .4,
+					deck + 3 + length,
+					900 + u - w * .5,
+					deck + 3 + length
+				]
+			)
+		# Water off the door sill darkens the courses below each landing.
+		var a: float = 900 + Escape.DOOR.x
+		var b: float = 900 + Escape.DOOR.y
+		g("0c081488", "0c081400", [a - 4, deck + 6, b + 4, deck + 6, b + 1, deck + 40, a - 1, deck + 40])
+	# Grease and soot climb the brick above the kitchen vent in tongues
+	# that fade as they rise, tallest over the middle of the grille.
+	var vent: Vector4 = Escape.VENT
+	for i in 9:
+		var t := i / 8.
+		var u := lerpf(vent.x - 4., vent.y + 4., t) + 3. * sin(i * 2.7)
+		var half := 7. + 4. * fposmod(i * .618, 1.)
+		var reach := 70. + 120. * (1. - absf(t - .45) * 1.7) + 25. * sin(i * 1.9)
+		var foot := vent.z - 2.
+		g(
+			"08060c00",
+			"08060c66",
+			[
+				900 + u - half,
+				foot,
+				900 + u - half * .55,
+				foot - reach * .55,
+				900 + u + half * .2,
+				foot - reach,
+				900 + u + half * .7,
+				foot - reach * .5,
+				900 + u + half,
+				foot
+			]
+		)
+	# Each tie star weeps rust down the courses below it.
+	for at in ANCHORS:
+		var length := 16. + fposmod(at.x * .37 + at.y * .11, 22.)
+		g(
+			"6a2a1a90",
+			"5c241700",
+			[
+				900 + at.x - 2.6,
+				at.y + 3,
+				900 + at.x + 2.6,
+				at.y + 3,
+				900 + at.x + 1.2,
+				at.y + 3 + length,
+				900 + at.x - 1.6,
+				at.y + 3 + length
+			]
+		)
+	# Grease weeps from the bottom angle of the vent and runs down the
+	# courses, darkest at the frame.
+	for i in 6:
+		var u := lerpf(vent.x + 2., vent.y - 2., i / 5.) + 2.5 * sin(i * 3.1)
+		var length := 10. + fposmod(i * 11.3, 26.)
+		var w := .9 + .6 * fposmod(i * .618, 1.)
+		var foot := vent.w + 4.
+		g(
+			"2a160e90",
+			"2a160e00",
+			[
+				900 + u - w,
+				foot,
+				900 + u + w,
+				foot,
+				900 + u + w * .5,
+				foot + length,
+				900 + u - w * .4,
+				foot + length
+			]
+		)
+	# Damp spreads up from the alley along the foot of the wall.
+	for i in 9:
+		var u := 8. + i * 36. + 9. * sin(i * 1.7)
+		var rise := 20. + fposmod(i * 13.7, 28.)
+		g("0a081300", "0a0813a8", [900 + u - 18, 600 - rise, 900 + u + 18, 600 - rise, 900 + u + 22, 612, 900 + u - 20, 612])
+
+
+func _exit_lintel() -> void:
+	# Dressed stone over the service door, a little proud of the brick.
+	var a: float = Escape.EXIT.x - 7.
+	var b: float = Escape.EXIT.y + 7.
+	var top: float = Escape.EXIT_TOP - 13.
+	var low: float = Escape.EXIT_TOP - 2.5
+	_face("8a6474", "4a3048", [a, top, 1.6, b, top, 1.6, b, low, 1.6, a, low, 1.6])
+	_face("1a0f22", "2a1a30", [a, low, 1.6, b, low, 1.6, b, low, 0, a, low, 0])
+	_face("c49a8e", "c49a8e", [a, top, 1.7, b, top, 1.7, b, top + 1., 1.7, a, top + 1., 1.7])
+	var k := (a + b) * .5
+	_face("5e3a4c", "3a2236", [k - 4, top, 1.7, k + 4, top, 1.7, k + 3, low, 1.7, k - 3, low, 1.7])
+
+
+func _fire_door(deck: float) -> void:
+	_steel_door(Escape.DOOR.x, Escape.DOOR.y, deck - Escape.DOOR_HEIGHT, deck, 4., false)
+
+
+func _service_door() -> void:
+	_steel_door(Escape.EXIT.x, Escape.EXIT.y, Escape.EXIT_TOP, Escape.STEP_TOP, 5., true)
+
+
+func _steel_door(a: float, b: float, top: float, bottom: float, depth: float, kitchen: bool) -> void:
+	# The leaf sits back in the brick. From the pavement the camera sees
+	# the far cheek of the opening and the head, never the near cheek.
+	var back := -depth
+	var hole := PackedVector2Array(
+		[P.wall(a, top), P.wall(b, top), P.wall(b, bottom), P.wall(a, bottom)]
+	)
+	_face("0a07144a", "0a071400", [a - 6, top - 6, 0, b + 6, top - 6, 0, b + 6, bottom, 0, a - 6, bottom, 0])
+	_inset("3a394e", "232231", [a, top, back, b, top, back, b, bottom, back, a, bottom, back], hole)
+	# Two pressed panels on the hotel doors. The kitchen door is plate
+	# with rivets along its seams, a kick plate and a heavy pull.
+	var fields := [Vector2(top + 9., top + 33.), Vector2(top + 42., bottom - 14.)]
+	if kitchen:
+		fields = [Vector2(top + 7., bottom - 16.)]
+	for field in fields:
+		var x0 := a + 4.5
+		var x1 := b - 4.5
+		var y0: float = field.x
+		var y1: float = field.y
+		var e := 1.2
+		_inset("2b2a3a", "1d1c2a", [x0 + e, y0 + e, back, x1 - e, y0 + e, back, x1 - e, y1 - e, back, x0 + e, y1 - e, back], hole)
+		_inset("5a5a78", "5a5a78", [x0, y0, back, x1, y0, back, x1 - e, y0 + e, back, x0 + e, y0 + e, back], hole)
+		_inset("121120", "121120", [x0 + e, y1 - e, back, x1 - e, y1 - e, back, x1, y1, back, x0, y1, back], hole)
+		_inset("6b5a70", "4a4058", [x0, y0, back, x0 + e, y0 + e, back, x0 + e, y1 - e, back, x0, y1, back], hole)
+		_inset("15131f", "15131f", [x1 - e, y0 + e, back, x1, y0, back, x1, y1, back, x1 - e, y1 - e, back], hole)
+	if kitchen:
+		var rivets := []
+		for y in [top + 3.5, bottom - 11.5]:
+			for i in 7:
+				rivets.append(Vector2(a + 3. + i * (b - a - 6.) / 6., y))
+		for i in 9:
+			var y := top + 3.5 + i * (bottom - top - 15.) / 8.
+			rivets.append(Vector2(a + 2.4, y))
+			rivets.append(Vector2(b - 2.4, y))
+		for r in rivets:
+			_inset("8f86a0", "3a3850", [r.x - .7, r.y - .7, back, r.x + .7, r.y - .7, back, r.x + .7, r.y + .7, back, r.x - .7, r.y + .7, back], hole)
+	# Kick plate, worn bright along its upper edge.
+	_inset("4a4a5e", "2e2d3c", [a + 1.5, bottom - 9, back, b - 1.5, bottom - 9, back, b - 1.5, bottom - 1, back, a + 1.5, bottom - 1, back], hole)
+	_inset("9a96b4", "9a96b4", [a + 1.5, bottom - 9, back, b - 1.5, bottom - 9, back, b - 1.5, bottom - 8.3, back, a + 1.5, bottom - 8.3, back], hole)
+	# Hinges on the near side, a closer at the head and the handle.
+	for y in [top + 8., (top + bottom) * .5, bottom - 14.]:
+		_inset("0b0a16", "0b0a16", [a - .2, y, back + .4, a + 1.4, y, back + .4, a + 1.4, y + 7, back + .4, a - .2, y + 7, back + .4], hole)
+		_inset("8a7f92", "8a7f92", [a + .3, y, back + .5, a + .8, y, back + .5, a + .8, y + 7, back + .5, a + .3, y + 7, back + .5], hole)
+	if not kitchen:
+		_inset("4c4a62", "1e1d2c", [a + 2, top + 1.5, back + 3, a + 15, top + 1.5, back + 3, a + 15, top + 6, back + 3, a + 2, top + 6, back + 3], hole)
+		_inset("0c0b18", "0c0b18", [a + 2, top + 6, back + 3, a + 15, top + 6, back + 3, a + 15, top + 6, back, a + 2, top + 6, back], hole)
+		_inset("9a96b4", "9a96b4", [a + 15, top + 2.5, back + 2.5, b - 2, top + 1, back + 2.5, b - 2, top + 1.8, back + 2.5, a + 15, top + 3.3, back + 2.5], hole)
+	var grip := top + (bottom - top) * .52
+	_inset("0d0c1a", "0d0c1a", [b - 7, grip - 2.5, back, b - 3.5, grip - 2.5, back, b - 3.5, grip + 2.5, back, b - 7, grip + 2.5, back], hole)
+	if kitchen:
+		_inset("b4a8b8", "4a4458", [b - 6.2, grip - 9, back + 2.4, b - 4.6, grip - 9, back + 2.4, b - 4.6, grip + 9, back + 2.4, b - 6.2, grip + 9, back + 2.4], hole, 0)
+		_inset("15131f", "15131f", [b - 6.2, grip + 9, back + 2.4, b - 4.6, grip + 9, back + 2.4, b - 4.6, grip + 9, back, b - 6.2, grip + 9, back], hole)
+	else:
+		_inset("c9b9b8", "5a5068", [b - 5.8, grip - .9, back + 1.6, b - 15, grip - .2, back + 1.6, b - 15, grip + 1.2, back + 1.6, b - 5.8, grip + .9, back + 1.6], hole)
+	# Far cheek of the opening, the head soffit, then the steel frame.
+	_inset("3c2438", "1a1024", [b, top, back, b, top, 0, b, bottom, 0, b, bottom, back], hole)
+	_inset("09060f", "1a0f1f", [a, top, back, b, top, back, b, top, 0, a, top, 0], hole)
+	var f := 2.6
+	_face("4a4660", "26243a", [a - f, top - f, 1.2, a, top - f, 1.2, a, bottom, 1.2, a - f, bottom, 1.2])
+	_face("4a4660", "26243a", [b, top - f, 1.2, b + f, top - f, 1.2, b + f, bottom, 1.2, b, bottom, 1.2])
+	_face("5a5672", "3a364e", [a, top - f, 1.2, b, top - f, 1.2, b, top, 1.2, a, top, 1.2])
+	_face("0c0a18", "0c0a18", [a, top, 1.2, b, top, 1.2, b, top, 0, a, top, 0])
+	_face("8a87ad", "8a87ad", [a - f, top - f, 1.3, b + f, top - f, 1.3, b + f, top - f + .7, 1.3, a - f, top - f + .7, 1.3])
+	_face("9692b8", "4a4864", [a - f, top - f, 0, a - f, top - f, 1.2, a - f, bottom, 1.2, a - f, bottom, 0])
+	if kitchen:
+		return
+	# Rusted steel angle bridging the opening.
+	_face("6a3a36", "3a2030", [a - 8, top - 9, 2, b + 8, top - 9, 2, b + 8, top - 4, 2, a - 8, top - 4, 2])
+	_face("120a1a", "1e1222", [a - 8, top - 4, 2, b + 8, top - 4, 2, b + 8, top - 4, 0, a - 8, top - 4, 0])
+	_face("c08a70", "c08a70", [a - 8, top - 9, 2.1, b + 8, top - 9, 2.1, b + 8, top - 8.3, 2.1, a - 8, top - 8.3, 2.1])
+
+
+func _vent_grille() -> void:
+	# The kitchen exhaust: a sooty duct behind galvanised blades that
+	# slope down and out, in a bolted angle frame a little proud of the
+	# brick. Only the dull warmth of the fan shows low between the blades.
+	var a: float = Escape.VENT.x
+	var b: float = Escape.VENT.y
+	var top: float = Escape.VENT.z
+	var bottom: float = Escape.VENT.w
+	var hole := PackedVector2Array(
+		[P.wall(a, top), P.wall(b, top), P.wall(b, bottom), P.wall(a, bottom)]
+	)
+	_face("09060fa0", "09060f00", [a - 6, top - 4, 0, b + 6, top - 4, 0, b + 6, bottom + 8, 0, a - 6, bottom + 8, 0])
+	# The duct, its far side and the soffit over it. A power cut turns
+	# the warmth cold.
+	_inset("100a10", "3a1a12", [a, top, -9, b, top, -9, b, bottom, -9, a, bottom, -9], hole)
+	_inset("1a1020", "0a0610", [b, top, -9, b, top, 0, b, bottom, 0, b, bottom, -9], hole)
+	_inset("07050b", "07050b", [a, top, 0, b, top, 0, b, top, -9, a, top, -9], hole)
+	var blades := 6
+	var pitch := (bottom - top) / blades
+	for i in blades:
+		var y := top + i * pitch
+		# Each blade is dark where it meets the duct and catches the
+		# light along its lip. Grease dulls the middle of the run.
+		var grime := "26232f" if i % 2 == 0 else "2e2a36"
+		_inset(grime, "5c5a6e", [a, y, -5, b, y, -5, b, y + pitch - .6, 0, a, y + pitch - .6, 0], hole)
+		_inset("a8a6c0", "a8a6c0", [a, y + pitch - 1.1, -.4, b, y + pitch - 1.1, -.4, b, y + pitch - .6, 0, a, y + pitch - .6, 0], hole)
+	var f := VENT_LIP
+	_face("5a576e", "2a283c", [a - f, top - f, 1, b + f, top - f, 1, b + f, top, 1, a - f, top, 1])
+	_face("3e3c52", "222034", [a - f, bottom, 1, b + f, bottom, 1, b + f, bottom + f, 1, a - f, bottom + f, 1])
+	_face("4a475e", "2a283c", [a - f, top, 1, a, top, 1, a, bottom, 1, a - f, bottom, 1])
+	_face("4a475e", "2a283c", [b, top, 1, b + f, top, 1, b + f, bottom, 1, b, bottom, 1])
+	_face("0c0a16", "0c0a16", [a, top, 1, b, top, 1, b, top, 0, a, top, 0])
+	# The bottom angle sheds the rain: a lit nose over its shadow.
+	_face("9692b8", "9692b8", [a - f, bottom + f - .7, 1.1, b + f, bottom + f - .7, 1.1, b + f, bottom + f, 1.1, a - f, bottom + f, 1.1])
+	_face("0a0812", "0a081200", [a - f, bottom + f, 1, b + f, bottom + f, 1, b + f, bottom + f + 2.5, 0, a - f, bottom + f + 2.5, 0])
+	# Bolts at the corners and the middle of the long sides.
+	for at in [
+		Vector2(a - f * .5, top - f * .5), Vector2(b + f * .5, top - f * .5),
+		Vector2(a - f * .5, bottom + f * .5), Vector2(b + f * .5, bottom + f * .5),
+		Vector2((a + b) * .5, top - f * .5), Vector2((a + b) * .5, bottom + f * .5),
+	]:
+		_face("a4a0bc", "2c2a3c", [at.x - .9, at.y - .45, 1.4, at.x + .9, at.y - .45, 1.4, at.x + .9, at.y + .45, 1.4, at.x - .9, at.y + .45, 1.4])
+
+
+func _anchor(at: Vector2) -> void:
+	# A five-point star cast round the nut of a floor tie, rusted like the
+	# escape and proud of the brick. Its foot shows as a dark flank on the
+	# near side, and the alley shade throws its shadow away from the lamp.
+	var lamp: Vector3 = Escape.LAMP
+	var cast := (at - Vector2(lamp.x, lamp.y)) * (1.2 / (lamp.z - 1.2))
+	var face := []
+	var foot := []
+	var shade := []
+	for i in 10:
+		var turn := -PI * .5 + i * PI / 5.
+		var r := 7. if i % 2 == 0 else 2.9
+		var u := at.x + cos(turn) * r / .914
+		var y := at.y + sin(turn) * r
+		face.append_array([u, y, 1.2])
+		foot.append_array([u, y, 0.])
+		shade.append_array([u + cast.x - .4, y + cast.y + 1.2, 0.])
+	_face("0a061470", "0a061440", shade)
+	_face("2a1610", "120a0a", foot)
+	_face("7a4632", "321a14", face)
+	# The nut, a bright arris along its top and the tie's square end.
+	_face("9a6a4c", "3a2218", [at.x - 1.8, at.y - 1.8, 2.2, at.x + 1.8, at.y - 1.8, 2.2, at.x + 1.8, at.y + 1.8, 2.2, at.x - 1.8, at.y + 1.8, 2.2])
+	_face("e0a07a", "e0a07a", [at.x - 1.8, at.y - 1.8, 2.3, at.x + 1.8, at.y - 1.8, 2.3, at.x + 1.8, at.y - 1.2, 2.3, at.x - 1.8, at.y - 1.2, 2.3])
+	_face("b07a58", "4a2a1c", [at.x - .8, at.y - .8, 3., at.x + .8, at.y - .8, 3., at.x + .8, at.y + .8, 3., at.x - .8, at.y + .8, 3.])
 
 
 func _west_corner(x: float, b: float) -> void:

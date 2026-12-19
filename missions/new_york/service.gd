@@ -11,6 +11,8 @@ const LINE := 2
 const LINK := Rect2(13, -14, 11, 32)
 const PLINTH := Rect2(-24, 20, 88, 21)
 const BACK := Rect2(-23, -33, 84, 53)
+# The feeds leave the wall from a pull box beside the kitchen step.
+const PULL := Rect2(-41, -20, 16, 20)
 const IRON := "090b1b"
 const COPPER := "a76440"
 var wall_lit := true:
@@ -23,19 +25,25 @@ var alley_lit := true:
 		if alley_lit != value:
 			alley_lit = value
 			queue_redraw()
+var kitchen_lit := true:
+	set(value):
+		if kitchen_lit != value:
+			kitchen_lit = value
+			queue_redraw()
 var powered := true
 var connected := true
 var reduced := false
 var scars: Array[Vector2] = []
 var _feeds: Array[PackedVector2Array] = [
-	pts([-78, -13, -40, -13, -36, -17, -36, -42, -32, -46, 26, -46, 32, -40, 32, -27]),
-	pts([-78, -6, -33, -6, -29, -10, -29, -35, -25, -39, -11, -39, -5, -33, -5, -27]),
+	pts([-36, -20, -36, -42, -32, -46, 26, -46, 32, -40, 32, -27]),
+	pts([-29, -20, -29, -35, -25, -39, -11, -39, -5, -33, -5, -27]),
 ]
 var _fault := Vector2.ZERO
 var _age := 8.
 
 
 func reset() -> void:
+	kitchen_lit = true
 	wall_lit = true
 	alley_lit = true
 	powered = true
@@ -61,7 +69,7 @@ func lookup(point: Vector2) -> int:
 		if absf(d.x) <= 15. and d.y >= -27. and d.y < 22.:
 			return i
 	var local := point - BOX
-	if LINK.has_point(local) or Rect2(-85, -19, 11, 18).has_point(local):
+	if LINK.has_point(local) or PULL.has_point(local):
 		return 0
 	for path in _feeds:
 		for k in range(1, path.size()):
@@ -112,7 +120,7 @@ func _vault() -> void:
 	# Projecting stone shelf against the alley return. The shallow back
 	# panel keeps the porcelain and inspection lamps distinct at 1×.
 	draw_set_transform(BOX)
-	var rim := "f6b06d" if alley_lit else "6a749c"
+	var rim := "e09e63" if alley_lit else "6a749c"
 	var trim := "a66048" if alley_lit else "34304d"
 	var back := "514053" if alley_lit else "252341"
 	glow(V(13, 38), 93., Color("06051bf9"), .19)
@@ -141,6 +149,7 @@ func _vault() -> void:
 	l(trim, [59, 33, 59, 24, 66, 19], 1.2)
 	g("7191b6", "493d54", [-24, 24, 59, 24, 59, 26, -24, 25], 0)
 	l(rim, [38, 24, 59, 24], .65)
+	_wear(Rect2(-22, 25, 78, 6), 88, rim, 14)
 	for x in [-10., 43.]:
 		box("1c142b", x, 19, 7, 12)
 		box("6c5764", x + .7, 25, 5.6, 5.5)
@@ -149,32 +158,55 @@ func _vault() -> void:
 		box("160c1c", x + 2.8, 27.3, 1.35, .65)
 	glow(V(12, 21), 47., Color("080618ef"), .18)
 	# Two independent oil tanks share a copper link and hotel cutout.
-	g("201325", COPPER, [13, -14, 24, -14, 24, 18, 13, 18], 0)
+	g("201325", COPPER if alley_lit else "353251", [13, -14, 24, -14, 24, 18, 13, 18], 0)
 	for y in [-11., 12.]:
 		box(IRON, 9, y, 19., 5.)
 		g(rim, trim, [9, y, 28, y, 28, y + 3., 9, y + 3.])
-		l("fee3ba", [13, y, 19, y], .54)
-	# The feeds run under the sill, with a riser up the back edge of the frame.
-	box(IRON, -85, -19, 11., 18.)
-	g("63516a", "231a35", [-84, -18, -75, -18, -75, -2, -84, -2])
-	l(trim, [-85, -1, -85, -19, -75, -19], 1.1)
-	for y in [-13, -6]:
-		dot(IRON, -79, y, 3.18)
+		l("fee3ba" if alley_lit else "707e9d", [13, y, 19, y], .54)
+	# The feeds rise from a cast pull box beside the frame.
+	var pull := PULL
+	box(IRON, pull.position.x, pull.position.y, pull.size.x, pull.size.y)
+	var key := "e5ad7f" if _kitchen() else "545276"
+	l(key, [-41, 0, -41, -20, -25, -20], .92)
+	g("a77a5e" if _kitchen() else "474663", "342438", [-40, -19, -26, -19, -26, -1, -40, -1])
+	box("110d21", -40, -16, 14, 14)
+	g("6b4350" if _kitchen() else "363350", "1f192f", [-39, -15, -27, -15, -27, -2, -39, -2])
+	_wear(Rect2(-39, -16, 11, 12), 54, key, 9)
+	box("0c0a1c", -39, -15, 12, 1.)
+	box("8a7a92", -39, -15.8, 12, .6)
+	for at in [Vector2(-38, -17), Vector2(-28, -17), Vector2(-38, -3), Vector2(-28, -3)]:
+		dot(IRON, at.x, at.y, 1.)
+		dot(key, at.x - .2, at.y - .3, .45)
 	for j in _feeds.size():
 		var path := _feeds[j]
 		draw_polyline(path, Color("080619"), 4., true)
 		draw_polyline(path, Color("675569" if j else "594159"), 2.05, true)
-		draw_polyline(path, Color("9a96b7" if j else "ce895f"), .66, true)
+		draw_polyline(path, Color("667499" if j else "805864"), .66, true)
+		var x := path[1].x
+		l(key, [x - .62, path[0].y, x - .62, path[1].y, x + 3.7, path[2].y], .66)
+		l(
+			rim,
+			[path[3].x - 9, path[3].y - .42, path[3].x, path[3].y - .42, path[4].x, path[4].y],
+			.55
+		)
+		var ties := 1 if j else 3
+		for n in ties:
+			var collar := lerpf(path[2].x, path[3].x, (n + .5) / ties)
+			box(IRON, collar - 1.1, path[2].y - 2.3, 2.2, 4.6)
+			box(trim, collar - .55, path[2].y - 2.3, 1.1, 3.75)
+			box(key, collar - .55, path[2].y - 2.3, .51, 1.82)
 	# Cast iron collars, insulated ties and strain relief at the wall.
-	for x in [-74., -51., 15.]:
-		var y := -46. if x > 0. else -13.
-		box("17132a", x - 2., y - 3., 5., 7. if x > 0. else 14.)
-		box(trim, x - .53, y - 3., 2.9, 5. if x > 0. else 13.)
-		box(rim, x - .45, y - 3., 2.8, 1.)
-		dot("080819", x + .8, y + .31, .8)
+	box("17132a", 13., -49., 5., 7.)
+	box(trim, 14.47, -49., 2.9, 5.)
+	box(rim, 14.55, -49., 2.8, 1.)
+	dot("080819", 15.8, -45.69, .8)
+	for x in [-36., -29.]:
+		box("17132a", x - 3., -26., 7., 4.)
+		box(trim, x - 3., -25.4, 7., 1.3)
+		box(rim, x - 3., -26., 7., .7)
 	box(IRON, -39, -28, 13, 3)
-	box(trim, -39, -28, 13, 1)
-	dot(rim, -32.5, -27, .8)
+	box(key, -39, -28, 13, 1)
+	dot(key, -32.5, -27, .8)
 	for x in [-5., 32.]:
 		l("0d071a", [x + 10, -27, x + 15, -35, x + 16, -35, x + 19, -33, x + 19, -19], 2.2)
 		l(trim, [x + 10, -27, x + 15, -35, x + 16, -35, x + 19, -33, x + 19, -28], .7)
@@ -184,71 +216,132 @@ func _vault() -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _lip(y: float, c: String, hot: String) -> void:
-	g("0c0a21", "2e2543", [-15, y, 15, y, 15, y + 2.3, 9, y + 3.7, -8, y + 3.7, -15, y + 2.3])
-	l(c, [-14.8, y, -8, y + 1.5, 6, y + 1.5, 14.8, y], 1.54)
-	l("cad9ff", [-14.8, y - .6, -8, y + .85, -5, y + .85], .46)
-	l(hot, [6, y + 1, 15, y - .55], .71)
+func _kitchen() -> bool:
+	return powered and kitchen_lit
+
+
+func _wear(area: Rect2, seed_offset: int, wet: String, count: int) -> void:
+	# Place each blister in panel coordinates. Changing the lighting
+	# or moving the lens cannot shift the chips or rust trails.
+	for i in count:
+		var key := i + seed_offset
+		var x := area.position.x + fposmod(key * 12.382 + key * key * .1259, area.size.x)
+		var y := area.position.y + fposmod(key * 7.787 + key * key * .1872, area.size.y)
+		var w := .45 + fposmod(5.738 * key, 1.9)
+		var h := .43 + fposmod(2.113 * key, .75)
+		if key % 5 == 0:
+			var run := minf(area.end.y - y, 2. + fposmod(key * 3.63, 6.))
+			g("42162374", "a6471b00", [x, y, x + w, y, x + w * .6, y + run, x + .2, y + run])
+		p("100c216c", [x, y, x + w * .45, y - h * .5, x + w, y, x + w * .43, y + h])
+		if key % 3 != 0:
+			box("a3523658", x + .12, y, .6 * w, h * .52)
+			box(Color(wet, .29), x + .14, y + h * .71, w * .58, .34)
+
+
+func _lip(y: float, c: String, hot: String, glint: String) -> void:
+	# Rolled hoops, set back under the top and overhanging at the foot.
+	g("07071c", "271d32", [-15, y, 15, y, 15, y + 2.6, 9, y + 3.8, -8, y + 3.8, -15, y + 2.3])
+	g(glint, c, [-15, y - .6, -7, y + .67, -7, y + 2.8, -15, y + 1.2], 0)
+	g(c, "28213c", [-7, y + .67, 4, y + .67, 4, y + 2.7, -7, y + 2.8], 0)
+	g("3c2c42", hot, [4, y + .67, 15, y - .6, 15, y + 1.3, 4, y + 2.7], 0)
+	l("c6cde2bc", [-14.8, y - .57, -8, y + .54, -4.3, y + .54], .43)
+	l(hot, [8.8, y + .1, 14, y - .47], .61)
 	for x in [-12, -8, 8, 12]:
 		var h := y + (1.45 if absf(x) == 8 else .62)
 		box(IRON, x - .8, h - .7, 1.6, 1.5)
-		box("c2adac", x - .8, h - .95, 1.6, .51)
+		box("aa938f", x - .8, h - .95, 1.6, .51)
+
+
+func _warning(index: int, brass: String) -> void:
+	# Faded paint on a riveted sheet. The lightning cutout is visible at
+	# the closest stop, but carries no light of its own.
+	p("090615c7", [-6, -6, 6, -6, 8, 8, 7, 10, -6, 9])
+	g("1c1a2d", "604354", [-6.5, -6.9, 6.5, -6.9, 6.5, 8., -6.5, 8.])
+	g(brass, "764539", [-6.05, -6.4, 6.05, -6.4, 6.05, 7.45, -6.05, 7.45], 0)
+	g("372336", "1a152a", [-5.5, -5.86, 5.5, -5.86, 5.5, 6.82, -5.5, 6.82])
+	g(brass, "b98851" if alley_lit else "694457", [-4.78, 3.57, .0, -4.81, 4.78, 3.57])
+	p(IRON, [.1, -2.76, 1.45, -2.76, .10, -.47, 1.64, -.47, -1., 2.99, -.34, .44, -1.61, .44])
+	for i in 2:
+		box(brass, -3.7, 4.63 + i, 7.4 - i * 2, .48)
+	for x in [-4.25, 4.25]:
+		dot("080916", x, -4.64, .71)
+		box(brass, x - .41, -5.11, .7, .48)
+	_wear(Rect2(-5.86, -5., 10.5, 11.), index * 41 + 7, brass, 11)
+
+
+func _indicator() -> void:
+	# Amber glass set into a dark metal socket, under a shallow visor.
+	var cap := "f1bc81" if _kitchen() else "8183a0"
+	dot("131328", -7, -12.1, 3.3)
+	dot("69505b", -7, -12.57, 2.7)
+	dot("070922", -7, -12.9, 2.29)
+	draw_arc(V(-7, -12.6), 2.72, .14, 2.6, 12, Color(cap), .42, true)
+	if powered:
+		glow(V(-7, -12.4), 16., "ff523454")
+		glow(V(-7, -12.4), 6.7, "ff803060")
+		dot("c65729", -7, -12.66, 1.73)
+		dot("ffb945", -7, -12.7, 1.27)
+		dot("fff4ba", -7.36, -13.08, .73)
+		glass_glint(V(-7, -13), 7., "ffd19373")
+	else:
+		dot("3b1c33", -7, -12.66, 1.73)
+		# Only the struck surface receives a scar. Both pilot lights go dark.
+		l("78506c", [-8.47, -12.2, -7.77, -11.48, -6.39, -11.29], .39)
+	p("16162a", [-10, -13.74, -9.3, -15.2, -5, -15.2, -3.9, -13.66, -6.3, -14.29, -8, -14.3])
+	box(cap, -8.79, -15.32, 3.2, .5)
 
 
 func _transformer(index: int, hot: String) -> void:
-	var left := "7399c4" if powered else "485b82"
-	var face := "ae6145" if alley_lit else "392f51"
+	var glint := "96a7d1"
+	if _kitchen():
+		glint = "fcb47c" if index == 0 else "aa8589"
+	var left := "61789b" if powered else "374869"
+	var face := "ad6950" if alley_lit else "392f51"
 	for x in [-9., 9.]:
 		box(IRON, x - 3., 17, 6., 5.)
 		box("544059", x - 3., 20., 1.1, 2.)
-	# Cool hotel spill and warm alley light rake opposite sides of
-	# the drum. The alley lamp can go out independently of the hotel.
-	g("1c1f3b", left, [-14, -17, -8, -17, -8, 18, -14, 17], 0)
-	g(left, "14132c", [-8, -17, 3, -17, 3, 18, -8, 18], 0)
+	# Each shoulder sees a different lamp. The nearer drum screens the
+	# kitchen light from the ribs on the far one.
+	g("19152f", left, [-14, -17, -8, -17, -8, 18, -14, 17], 0)
+	g(left, "15102b", [-8, -17, 3, -17, 3, 18, -8, 18], 0)
 	g("14132c", face, [3, -17, 14, -17, 14, 17, 3, 18], 0)
+	g("14081800", "0b0a24b3", [-14, 1, 14, 1, 14, 17, -14, 17])
 	for x in [-13., -11., -8., -5., -2., 2., 6., 9., 12.]:
-		p("080d24", [x, -11.8, x + 1.6, -10, x + 1.6, 12.7, x, 14])
-		box(left if x < 0 else hot, x, -11.8, .56, 25.8)
-		box("b4bbdc", x, -11.8, 1.17, .48)
-	for i in 7:
+		var edge := left if x < 0 else hot
+		var lean := .85 if x > 0 else -.85
+		p("090c21cc", [x, -11.8, x + lean, -10, x + lean, 12.7, x, 14])
+		g(edge, "28243c", [x, -11.8, x + lean * .74, -10, x + lean * .74, 10.7, x, 14])
+		box(edge, x, -11.6, .46, 5.6 + absf(x) * .86)
+		box("9daac5", x, -11.8, 1.17, .48)
+	if _kitchen() and index == 0:
+		g("ef894656", "e3773400", [-14, -15, -6, -15, -6, 9, -14, 9])
+		l(glint, [-13, -14, -13.5, -9, -13.4, 2], .77)
+	# Mottled enamel, water tracks and sharp beads on the lips.
+	_wear(Rect2(-12, -13, 23, 27), 33 * index + 8, hot, 17)
+	for i in 6:
 		var x := -13. + fposmod(i * 9.12 + 4.53 * index, 26.)
 		var y := 12. - fposmod(i * 8.49, 21.)
 		var h := 1. + fposmod(4.3 * i, 3.1)
 		l("14112cad", [x, y - h, x + .18, y], .75)
 		dot("aec5df", x + .22, y + .29, .35)
-	l("bccfffc7", [-13, -15, -13.4, 7, -12.65, 12], .67)
-	l(hot, [14, -14, 14, 13], .71)
-	_lip(15.6, "797793", hot)
+	l("99b0dc87", [-13, -15, -13.4, 7, -12.65, 12], .67)
+	l(hot, [14, -14, 14, 4, 13.9, 11], .71)
+	_lip(15.6, "58627f", hot, glint)
 	g(left, "2d2749", [-15, -18, -10, -20, 9, -20, 15, -18, 7, -16, -7, -16])
-	_lip(-18., "71728c", hot)
-	# Porcelain bushings and shoulder nuts.
+	_lip(-18., "576080", hot, glint)
 	for x in [-5., 5.]:
+		box(IRON, x - 3., -18.71, 8., 1.4)
 		box(IRON, x - 2., -28., 4., 10.)
 		for j in 3:
 			var y := -26. + j * 2.53
-			g("ebe4d9", "756a82", [x - 2, y, x + 1.7, y, x + 3.1, y + 1.6, x - 3.2, y + 1.6], 0)
-			box("5a5570", x - 2.8, y + 1.52, 5.6, .67)
+			g("aabae0", "433552", [x - 2, y, x + 1.7, y, x + 3.1, y + 1.6, x - 3.2, y + 1.6], 0)
+			l(glint, [x - 2.69, y + 1.02, x - 1.83, y + .14, x - .4, y + .14], .58)
+			l(hot, [x + 1.2, y, x + 2.48, y + 1.09], .41)
+			box("362544", x - 2.8, y + 1.52, 5.6, .67)
 		box(COPPER, x - 1.3, -28.5, 2.6, 2.5)
-		box("f4c691", x - 1.3, -28.5, 1., 2.)
-	box(IRON, -7., -7.3, 14., 16.6)
-	g("c88b59", "58333c", [-6.4, -6.75, 6.4, -6.75, 6.4, 8, -6.4, 8])
-	box("201d2b", -5.8, -6.05, 11.6, 13.3)
-	var brass := Color("ffe28c") if powered else Color("956646")
-	glow(V(0, 1), 9., Color("ff96223e" if powered else "21112736"))
-	p(brass, [-5, 3.8, 0., -5.2, 5, 3.8])
-	p(IRON, [.1, -3, 1.56, -3, .18, -.47, 1.8, -.47, -1., 2.99, -.34, .44, -1.7, .44])
-	for i in 2:
-		box(brass, -3.82, 4.93 + i, 7.65 - i * 2, .51)
-	if powered:
-		glow(V(-7, -13), 27., Color("ff792d98"))
-		glow(V(-7, -13), 9., Color("ffb22ca6"))
-		glow(V(-6, -14), 16., Color("ff914382"), .19)
-		dot("ffad35", -7, -13, 1.58)
-		dot("fff4b9", -7.19, -13.15, 1.)
-		glass_glint(V(-7, -13), 12., Color("ffd193a9"))
-	else:
-		dot(IRON, -7, -13, 1.5)
-		l("100b20", [14, -8, 7, -5, 11, -3, 8, 3, 14, 1], 1.3)
+		box(glint, x - 1.3, -28.5, 1., 2.)
+	_warning(index, "edbb74" if alley_lit else ("b5a08d" if _kitchen() else "8c7c83"))
+	_indicator()
 
 
 func _exchange() -> void:
@@ -286,6 +379,7 @@ func _exchange() -> void:
 	g(metal, edge, [-15, -21, 15, -21, 14, -19, -14, -19], 0)
 	box(edge, -15, -19.9, 29.5, .59)
 	l("a6afd0a8", [-14.65, -20.67, -9.5, -20.67, -8.6, -20.34], .47)
+	l("51283275", [-14, -19.26, -6, -19.35, 8, -19.05, 10, -19.6], .45)
 	if not connected:
 		_terminals(lit)
 	var fold := .7 if connected else 10.
@@ -297,6 +391,15 @@ func _exchange() -> void:
 	if not connected:
 		g(base, edge, [2.5, 18, 12.5, 8, 8, 8.6, 4.7, 12])
 		l(edge, [2.5, 18, 4.7, 12, 8, 8.6, 12.5, 8], .49)
+	# Chipped lower corner and rust streaks below the pressed louvres.
+	_wear(Rect2(-11., -15., 19., 29.), 67, edge, 22)
+	for x in [-7., -2.4, 5.6]:
+		var h := 4. + fposmod(11. + 1.47 * x, 6.)
+		g("42141bb9", "96492b00", [x, -4, x + 1.5, -4, x + 1.2, h, x + .25, h * .61])
+	p("472130", [-11., 16., -9., 14., -8., 15., -7., 14., -5., 17., -11., 17.])
+	l("a36244b5", [-11., 16., -9., 14.8, -7., 15.8, -6., 15.7], .54)
+	if _kitchen():
+		l("dea37399", [14., -15., 14., -19., 9., -19.], .71)
 	# Stamped louvres, hinge pins and inset screws.
 	for i in 4:
 		var y := -12.7 + 2.53 * i

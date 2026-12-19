@@ -2,6 +2,7 @@ extends SceneTree
 ## Use real viewport events so a misplaced control, disconnected trigger or
 ## zoom-dependent coordinate error fails the run even if simulation tests pass.
 const P = preload("res://missions/new_york/projection.gd")
+const Escape = preload("res://missions/new_york/fire_escape.gd")
 const Depth = preload("res://tests/marlowe_depth.gd")
 var game
 var failed := 0
@@ -59,6 +60,25 @@ func room_point(room, local: Vector2) -> Vector2:
 
 func _facade(x: float, y: float) -> Vector2:
 	return P.project(P.p(x, y), game.stage.drift)
+
+
+# A point on the fire escape, off the alley wall, where the lens shows it.
+func _iron(u: float, y: float, n: float) -> Vector2:
+	return P.wall(u, y, n) + game.stage.drift * P.LENS * P.return_depth(u)
+
+
+# The first point of a steel door that shows between the ironwork.
+func _door_face(span: Vector2, top: float, bottom: float) -> Vector2:
+	var y := top + 3.
+	while y < bottom - 2.:
+		var u := span.x + 2.
+		while u < span.y - 2.:
+			var at := _facade(900. + u, y)
+			if not game.stage.escape.covers(at):
+				return at
+			u += 2.
+		y += 3.
+	return Vector2.INF
 
 
 func check_opening(s, room) -> void:
@@ -126,7 +146,7 @@ func pixels() -> PackedByteArray:
 
 
 func check_outage(s) -> void:
-	check(not s.hotel.exit_lit(), "Hotel mains also feed the service exit")
+	check(not s.escape.exit_lit(), "Hotel mains also feed the kitchen bulb")
 	check(not s.service.powered and s.service.connected, "Hotel dark, phone line still live")
 	check(
 		s.hotel.marquee_power == 0. and s.hotel.blade_power == 0. and s.hotel.dark_lamps() == 15,
@@ -142,7 +162,10 @@ func check_outage(s) -> void:
 
 
 func check_repair(s) -> void:
-	check(s.hotel.exit_lit() and s.hotel.exit_marks.is_empty(), "Service exit restored")
+	check(
+		s.escape.exit_lit() and s.escape.bulb_intact and s.hotel._dents.is_empty(),
+		"Kitchen exit restored"
+	)
 	check(s.service.powered and s.service.connected, "Replay restores the grid and phone line")
 	check(
 		s.hotel.marquee_power == 1. and s.hotel.blade_power == 1. and s.hotel.dark_lamps() == 0,
@@ -475,24 +498,117 @@ func _check_blinds(s) -> void:
 		check(not pane.cord_cut and is_zero_approx(pane.blind_lift), "Replay restrings the blind")
 
 
+func check_kitchen(s) -> void:
+	game.reset()
+	run_for(1.)
+	var vent := Escape.VENT
+	for direction in [Vector2(-1, 1), Vector2(1, -1), Vector2.ZERO]:
+		game.drift = direction
+		game.refresh()
+		var grille := P.project(P.wall((vent.x + vent.y) * .5, (vent.z + vent.w) * .5), direction)
+		var dents: int = s.hotel._dents.size()
+		check(
+			s._trigger(grille) == "metal" and s.hotel._dents.size() == dents + 1,
+			"Steel exhaust grille takes a dent under drift %s" % direction
+		)
+		check(
+			s._trigger(P.project(P.wall(vent.y + 16., vent.z), direction)) == "stone",
+			"Brick beside the vent stays solid"
+		)
+	check(s.service.powered and not s.escape.released, "Grille leaves the mains and ladder alone")
+	# Keep time, camera and rain fixed while comparing the light on the
+	# flags. A local failure must leave both transformer feeds live.
+	game.refresh()
+	await RenderingServer.frame_post_draw
+	var lit := root.get_texture().get_image()
+	var bulb := _iron(Escape.BULB.x, Escape.BULB.y, Escape.BULB.z)
+	var flags := Rect2i(roundi(bulb.x) - 11, 750, 16, 14)
+	check(s.escape.covers(bulb + Vector2.RIGHT), "Glass behind the cage")
+	check(s._trigger(bulb) == "lamp", "First round finds the kitchen bulb")
+	game.refresh()
+	await RenderingServer.frame_post_draw
+	var dark := root.get_texture().get_image()
+	var loss := mean_luma(lit, flags) - mean_luma(dark, flags)
+	print("Kitchen reflection change Δ", roundi(loss * 255.))
+	check(loss > .045, "Breaking the kitchen lamp removes its reflection")
+	check(
+		s.service.powered and not s.service.kitchen_lit and not s.street.kitchen_lit and s.alley.lit,
+		"Enamel and pavement lose only the kitchen light"
+	)
+	check(not s.escape.covers(bulb + Vector2.RIGHT), "Gap through the broken glass")
+	check(s.escape.covers(bulb) and s._trigger(bulb) == "metal", "The cage wire remains solid")
+	check(not s.escape.released, "The cage does not drop the ladder")
+	game.reset()
+	check(s.service.kitchen_lit and s.street.kitchen_lit, "Replay relights the alley")
+	var feed: Vector2 = s.service.transform * s.service.box_at(0)
+	check(s._trigger(feed) == "fuse", "Kitchen exhaust runs on the hotel circuit")
+	game.refresh()
+	run_for(1.)
+	var steam: float = s.escape._vent.modulate.a
+	check(steam > 0. and steam < 1., "Fan runs down after the mains trip")
+	game.pause(true)
+	run_for(.8)
+	check(s.escape._vent.modulate.a == steam, "Pause stops the plume")
+	game.pause(false)
+	run_for(1.55)
+	check(not s.escape._vent.visible, "Stopped exhaust leaves no new steam")
+	game.reset()
+	check(s.escape._vent.visible and s.escape._vent.modulate.a == 1., "Replay restarts the fan")
+
+
 func check_corner(s) -> void:
-	game.reset()
-	var wall = s.hotel
-	for local in [wall.EXIT_DOOR.get_center(), wall.EXIT_BULB]:
-		var point := P.project(P.point(local), s.drift)
-		check(s.room_at(point) == null and s.suite_at(point) == null, "No suite in alley")
+	# The alley return has no windows. Each steel door shows past the
+	# ironwork and only dents. The kitchen bulb breaks and nothing else on
+	# the hotel changes. The far end of the wall never belongs to a guest.
+	var doors: Array[Vector3] = []
+	for deck in Escape.DECKS:
+		doors.append(Vector3(deck - Escape.DOOR_HEIGHT, deck, 0.))
+	doors.append(Vector3(Escape.EXIT_TOP, Escape.STEP_TOP, 1.))
+	for door in doors:
+		var span: Vector2 = Escape.EXIT if door.z > 0. else Escape.DOOR
+		var point := _door_face(span, door.x, door.y)
+		check(point != Vector2.INF, "Door at %d shows past the ironwork" % door.y)
+		if point == Vector2.INF:
+			continue
+		check(
+			s.room_at(point) == null and s.suite_at(point) == null, "No suite behind %s" % point
+		)
 		check(not s.focus_label(point).begins_with("Room "), "No address at %s" % point)
-		var hit: String = game.fire(point)
-		if local == wall.EXIT_BULB:
-			check(hit == "lamp" and not wall.exit_lit(), "Break the exit bulb")
-		else:
-			check(hit == "metal" and wall.exit_lit(), "Door hit leaves bulb intact")
+		var dents: int = s.hotel._dents.size()
+		check(
+			game.fire(point) == "metal" and s.hotel._dents.size() == dents + 1,
+			"A shot dents the door at %s" % point
+		)
+		check(
+			game.result == "" and s.hotel._dead == 0 and s.hotel.dark_lamps() == 0,
+			"A dented door leaves the lights alone"
+		)
+		check(not s.escape.released, "The door is not part of the ironwork")
 		run_for(.85)
-		check(wall.exit_marks.size() == 1 and game.result == "", "One persistent exit dent")
-		check(s.service.powered and s.service.connected, "No alley shortcut")
-		check(s.alley.lit and s.neighbour.sign_lit and wall.dark_lamps() == 0, "Isolated damage")
+	for y in [40., 330., 600.]:
+		var far := _facade(1218., y)
+		check(s.room_at(far) == null and s.suite_at(far) == null, "Brick at the far end %d" % y)
+	var bulb := _iron(Escape.BULB.x, Escape.BULB.y, Escape.BULB.z)
+	check(s.escape.exit_lit(), "The kitchen bulb burns on the hotel circuit")
+	check(game.fire(bulb) == "lamp" and not s.escape.exit_lit(), "Break the kitchen bulb")
+	check(
+		(
+			s.service.powered
+			and s.service.connected
+			and s.alley.lit
+			and s.neighbour.sign_lit
+			and s.hotel.dark_lamps() == 0
+			and game.result == ""
+		),
+		"The kitchen bulb is the only light that goes"
+	)
+	check(s._trigger(bulb) == "metal", "A second impact hits the wire even after round five")
+	run_for(.85)
 	game.reset()
-	check(wall.exit_lit() and wall.exit_marks.is_empty(), "Replay repairs the service exit")
+	check(
+		s.hotel._dents.is_empty() and s.escape.bulb_intact and s.escape.exit_lit(),
+		"Replay clears the dents and replaces the bulb"
+	)
 	# Check actual impacts immediately outside the four inner edges.
 	# Even at the shallowest part, masonry must protect the glass.
 	var slot = s.rooms[11]
@@ -504,7 +620,7 @@ func check_corner(s) -> void:
 		)
 		run_for(.85)
 	game.reset()
-	# Show a lit opening and the service wall together, then inspect the room
+	# Show a lit opening and the closed side panes together, then inspect the room
 	# through the long lens. Hit the guest in their actual pose.
 	run_for(10.3)
 	var corner = s.rooms[11]
@@ -661,66 +777,44 @@ func check_escape(s) -> void:
 		if kind == "ladder":
 			calls.append(at)
 	s.cue.connect(listen)
-	var tread: Vector2 = stair._at(1060., 189.8, 15.)
-	var rung: Vector2 = stair._at(1132., 530., stair.FACE)
+	# A stringer in each flight, a landing, the fixed ladder, the sliding
+	# section and the roof ladder all belong to the same piece of ironwork.
+	var tread := Vector3(137.4, 205.7, 34.)
+	var rung := Vector3(8.25, 549.65, 12.)
+	var roof := Escape.GOOSENECK
+	var steel := [
+		tread,
+		tread + Vector3(0., 142., 0.),
+		Vector3(100., 276.3, 38.),
+		Vector3(10.9, 480., 5.),
+		rung,
+		Vector3(roof.x, 60., roof.z),
+	]
 	for direction in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2.ZERO]:
 		game.drift = direction
 		game.refresh()
-		for door in [Vector2(980, 86), Vector2(1072, 222), Vector2(980, 365)]:
-			var wall := P.project(P.point(door), direction)
+		for gap in [Vector3(8.25, 554.3, 12.), Vector3(60., 560., 30.), Vector3(100., 80., 38.), Vector3(86., 55., roof.z)]:
 			check(
-				s._trigger(wall) == "metal" and not stair.released, "Door stays closed at %s" % door
+				stair.strike(_iron(gap.x, gap.y, gap.z)) == "" and not stair.released,
+				"Clear sight through ironwork at %s" % gap
 			)
-			check(
-				(
-					not stair._doors.marks.is_empty()
-					and (stair.transform * stair._doors.marks[-1]).distance_to(wall) < .01
-				),
-				"Door dent follows masonry"
-			)
-		for gap in [stair._at(1132., 545., stair.FACE), stair._at(1060., 195., 15.)]:
-			check(
-				stair.strike(stair.transform * gap) == "" and not stair.released, "Gap at %s" % gap
-			)
-		for pos in [
-			tread,
-			stair._at(1088., 331.8, 16.),
-			stair._at(995., 101., stair.NOSE),
-			stair._at(1040., 417., stair.NOSE),
-			stair._at(1080., 510., stair.GUIDE),
-			rung
-		]:
-			var hit: Vector2 = stair.transform * pos
-			check(s.focus_label(hit) == "The Marlowe", "Unmarked steel")
+		for pos in steel:
+			var hit := _iron(pos.x, pos.y, pos.z)
+			check(s.focus_label(hit) in ["The Marlowe", "East River"], "Unmarked steel")
 			check(s._trigger(hit) == "metal" and stair.released, "Release on steel at %s" % pos)
 			stair.reset()
-		# The near and far post travel different distances on screen.
-		# Compare the painted geometry to a fresh side projection each tick.
-		stair.strike(stair.transform * rung)
-		for dt in [.23, .17, .21, .08, .19]:
-			stair.advance(dt)
-			for x in [stair.SLIDE_X.x, stair.SLIDE_X.y, 1132.]:
-				var rest: Vector2 = stair._at(x, 530., stair.FACE)
-				var aim: Vector2 = stair.transform * stair._at(x, 530. + stair.drop, stair.FACE)
-				var painted: Vector2 = s.to_local(stair._slide.to_global(rest))
-				check(
-					painted.distance_to(aim) < .02, "Both shoes track the return through the bounce"
-				)
-				check(
-					stair.strike(aim) == "metal" and stair._slide.marks[-1].distance_to(rest) < .02,
-					"Moving steel takes the dent"
-				)
-		stair.reset()
-	game.aim = stair.transform * rung
+	var at := _iron(rung.x, rung.y, rung.z)
+	game.aim = at
 	game.power = 4
 	game.zoom = 4.
 	game.refresh()
 	await snap("nyc-stairs")
 	check(game.fire(game.aim) == "metal" and stair.released, "Release the ladder")
 	check(
-		stair._slide.marks.size() == 1 and stair._slide.marks[0].distance_to(rung) < .01,
+		stair._slide.marks.size() == 1 and stair._slide.marks[0].distance_to(at) < 3.,
 		"Dent belongs to sliding rung"
 	)
+	# At 4×, 650 ms of wall time advances the stage by about 400 ms.
 	run_for(.65)
 	var drop: float = stair.drop
 	check(drop > 12. and drop < 74., "Free fall through the guides")
@@ -728,42 +822,44 @@ func check_escape(s) -> void:
 	run_for(.5)
 	check(is_equal_approx(stair.drop, drop) and calls.is_empty(), "Pause before landing")
 	game.pause(false)
-	check(s._trigger(stair.transform * tread) == "metal", "Second shot on upper stairs")
+	check(s._trigger(_iron(tread.x, tread.y, tread.z)) == "metal", "Second shot on upper stairs")
 	check(is_equal_approx(stair.drop, drop), "Second hit cannot rewind drop")
-	run_for(.5)
-	for floor_index in P.FLOORS:
-		var east: int = (floor_index + 1) * P.COLUMNS - 1
-		check(
-			s.rooms[east]._startle > .5 and s.rooms[floor_index * P.COLUMNS]._startle < 0.,
-			"Impact spooks eastern corner only"
-		)
-	run_for(.6)
-	check(stair.released and stair.drop == stair.TRAVEL, "Bottomed out on stop")
 	check(
-		calls.size() == 1 and calls[0].distance_to(stair.foot()) < 1. and calls[0].x > 1360.,
-		"One landing cue on the alley pavement"
+		stair.strike(_iron(rung.x, rung.y + drop, rung.z)) == "metal", "Moving ladder collision"
 	)
-	var deployed: Vector2 = stair.transform * stair._at(1132., 550., stair.FACE)
-	check(s._trigger(deployed) == "metal", "Hit the deployed step")
+	for direction in [Vector2(-1., 1.), Vector2(1., -1.)]:
+		game.drift = direction
+		game.refresh()
+		var crater: Vector2 = stair._slide.position + stair._slide.get_child(0).position
+		check(
+			crater.distance_to(_iron(rung.x, rung.y + drop, rung.z)) < .15,
+			"Rung dent tracks the slide during a pan"
+		)
+	run_for(.5)
+	var near := P.COLUMNS - 1
+	check(
+		s.rooms[near]._startle > .5 and s.rooms[2 * P.COLUMNS + near]._startle > .5,
+		"Impact spooks the rooms beside the landings"
+	)
+	check(s.rooms[0]._startle < 0. and s.rooms[2]._startle < 0., "Rooms on the river end sleep on")
+	run_for(.6)
+	check(stair.released and is_equal_approx(stair.drop, stair.TRAVEL), "Bottomed out on stop")
+	check(calls.size() == 1 and calls[0].y > 740., "One landing cue on the pavement")
+	check(
+		stair.strike(_iron(rung.x, rung.y + stair.TRAVEL, rung.z)) == "metal", "Hit the deployed step"
+	)
 	run_for(.8)
-	check(calls.size() == 1 and stair.drop == stair.TRAVEL, "Deployed ladder cannot fall twice")
-	game.aim = stair.transform * stair._at(1132., 490., stair.FACE)
+	check(
+		calls.size() == 1 and is_equal_approx(stair.drop, stair.TRAVEL),
+		"Deployed ladder cannot fall twice"
+	)
+	game.aim = _iron(10., 640., 12.)
 	game.refresh()
 	await snap("nyc-ladder")
 	s.cue.disconnect(listen)
 	game.reset()
-	var feed: Vector2 = stair.transform * stair._at(1132., 560., stair.FACE)
-	check(s._trigger(feed) == "fuse" and not stair.released, "Power feed covers the bottom rung")
-	game.reset()
-	check(not stair.released and stair.drop == 0., "Ladder stowed on retry")
-	check(
-		(
-			stair._slide.marks.is_empty()
-			and stair._frame.marks.is_empty()
-			and stair._doors.marks.is_empty()
-		),
-		"No old dents"
-	)
+	check(not stair.released and stair._slide.position.y == 0., "Ladder stowed on retry")
+	check(stair._slide.marks.is_empty() and stair._frame.marks.is_empty(), "No old dents")
 
 
 func main() -> void:
@@ -858,10 +954,10 @@ func main() -> void:
 	await snap("nyc-dark")
 	var dark := root.get_texture().get_image()
 	# Read broad patches of the sign, doorway and their broken reflections.
-	var bulb := Vector2i(P.point(s.hotel.EXIT_BULB))
+	var exit := Vector2i(P.wall(Escape.BULB.x, Escape.BULB.y + 8.))
 	var entry := roundi(P.p(450., 658.).x)
 	var samples := {
-		"Exit bulb": Rect2i(bulb - Vector2i(6, 7), Vector2i(12, 14)),
+		"Kitchen exit": Rect2i(exit - Vector2i(6, 6), Vector2i(12, 16)),
 		"Marquee": Rect2i(entry - 110, 515, 221, 40),
 		"Lobby": Rect2i(entry - 56, 629, 113, 93),
 		"Reflection": Rect2i(entry - 60, 785, 120, 43)
@@ -1094,6 +1190,7 @@ func main() -> void:
 	Depth.new().verify(self)
 	check_window_hits(s)
 	await check_district(s)
+	await check_kitchen(s)
 	await check_escape(s)
 	game.reset(true)
 	game.command("book")

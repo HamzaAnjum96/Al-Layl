@@ -18,7 +18,8 @@ uniform vec4 piers;
 uniform vec2 source_depth; // elevated line, pharmacy and alley lamp
 // Independent lamp, red sign and mains indicators, then each storefront.
 // Express is the moving interval on the track and the two car lenses.
-uniform vec3 district;
+uniform vec4 district; // w is the caged kitchen light
+uniform vec2 kitchen; // projected centre and signed parallax at the door
 uniform vec4 shops;
 uniform vec4 express;
 varying float foot;
@@ -168,6 +169,20 @@ void fragment(){
 		if(x>1270. && x<1478.) {
 			float shade = strip(x-1376.+19.*t,65.)*(1.-smoothstep(.07,.79,t));
 			col*=1.-.78*shade;
+		}
+		// The kitchen light reaches the flags at the foot of the granite
+		// step. Keep the wet streak on the filament's sightline through
+		// the bend in the pavement. The plinth clips its right shoulder.
+		if (district.w>.5 && abs(x-kitchen.x)<47.) {
+			float dx=x+travel.x-drift.x*lens.x*kitchen.y-kitchen.x;
+			float pool_width=24.+t*17.;
+			float cone=pool(dx,-t*6.,pool_width)*(1.-smoothstep(.14,1.,t));
+			float notch=1.-smoothstep(7.,19.,dx);
+			float edge=1.-smoothstep(0.,4.,abs(along-4.));
+			float ribbon=strip(dx+texture_scale*5.,4.+8.*t);
+			float facet=.62*glimmer+.41*rough+.25*edge;
+			col+=vec3(1.,.474,.137)*cone*notch*(.29+.24*facet);
+			col+=vec3(1.,.746,.392)*ribbon*facet*(1.-t)*.68;
 		}
 		col*=.46+.54*smoothstep(.1,6.,along);
 		col+=vec3(.13,.23,.59)*glimmer*(.27+.43*west);
@@ -323,6 +338,11 @@ void fragment(){
 			vec3 shop = storefront(u,33.+8.*d)*(1.-smoothstep(46.,93.,v));
 			vec3 glow_east = CORAL*red + SKY*far_light + .58*shop;
 			glow_east += vec3(1.,.486,.133)*(yard+cans) + vec3(.56,.58,.36)*hot;
+			// A short, broken reflection on the road. Use this lamp's own
+			// depth rather than pinning the glint to the pharmacy.
+			float door_dx=ray_x-drift.x*lens.x*kitchen.y-kitchen.x;
+			float door=strip(door_dx,6.+4.*d)*(1.-smoothstep(4.,48.,v));
+			glow_east+=vec3(.84,.446,.137)*district.w*door;
 			col+=glow_east*mirror*(1.-.57*thin*gap);
 			col+=.12*alley_light(u,1.,neon)*(.27+wet);
 		}

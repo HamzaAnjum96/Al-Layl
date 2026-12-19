@@ -70,5 +70,7 @@ void fragment() {
 	vec3 gold = vec3(1.,.69,.47);
 	vec3 tint = mix(moon,gold,lamp*(.23+.71*root+.2*cloud));
 	tint += vec3(.41,.31,.19)*(silk*.65+rim*.92+.41*billow);
-	COLOR = vec4(tint,clamp(density*(.96+steam*.59),0.,.84));
+	// The fan coasts down after a power cut. Preserve the node opacity
+	// when replacing the default canvas colour with the lit plume.
+	COLOR = vec4(tint,COLOR.a*clamp(density*(.96+steam*.59),0.,.84));
 }

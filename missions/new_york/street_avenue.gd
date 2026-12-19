@@ -2,6 +2,7 @@ extends "res://src/batch/plane.gd"
 ## Street level from the East River railing to the near traffic lane.
 ## Fixed world coordinates keep the flags and aggregate stable under zoom.
 const P := preload("res://missions/new_york/projection.gd")
+const Escape := preload("res://missions/new_york/fire_escape.gd")
 const Hotel := preload("res://missions/new_york/hotel.gd")
 const PIERS := preload("res://missions/new_york/viaduct.gd").PIERS
 const DETAIL := preload("res://missions/new_york/street_detail.gdshader")
@@ -24,7 +25,7 @@ var _pavement := Node2D.new()
 var _outline := PackedVector2Array()
 var _lamp_x := Vector4.ZERO
 var _entry_x := 0.
-var _district := Vector3.ZERO
+var _district := Vector4.ZERO
 var _shops := 0
 var _express := Vector4.ZERO
 
@@ -74,6 +75,10 @@ func _place_reflections() -> void:
 	# Projected sources at rest. Their mirror images follow the source
 	# during lens motion while the ripples stay on the asphalt.
 	_wet.set_shader_parameter("source_depth", Vector2(P.TRACK_DEPTH, P.SHOP_DEPTH))
+	var bulb := Escape.BULB
+	_wet.set_shader_parameter(
+		"kitchen", Vector2(P.wall(bulb.x, bulb.y, bulb.z).x, P.return_depth(bulb.x))
+	)
 	for i in 4:
 		_lamp_x[i] = P.p(Hotel.LAMPS[i], 547.).x
 	var panes := Vector3.ZERO
@@ -185,11 +190,12 @@ func district(
 	powered: bool,
 	shops: int,
 	head := true,
-	tail := true
+	tail := true,
+	kitchen := true
 ) -> void:
 	# Neighbours have their own service. Keep the wet street independent
 	# of the hotel's mains so breaking a lamp leaves a local gap.
-	var local := Vector3(float(alley_lit), float(sign_lit), float(powered))
+	var local := Vector4(float(alley_lit), float(sign_lit), float(powered), float(kitchen))
 	if _district != local:
 		_district = local
 		_wet.set_shader_parameter("district", local)

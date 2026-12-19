@@ -23,6 +23,7 @@ const TOP := 375.
 const HIGH := 118.
 const COACH_SCALE := Vector2(CAR / 456., HIGH / 107.)
 var river_lamp := true
+var kitchen_lit := true
 var _powered := true
 var _alley := true
 var _sign := true
@@ -211,7 +212,9 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 				_alley,
 				_sign
 			)
-	_street.district(_pass, _alley, _sign, _powered, _shops, _train[0].lens_on, _train[-1].lens_on)
+	_street.district(
+		_pass, _alley, _sign, _powered, _shops, _train[0].lens_on, _train[-1].lens_on, kitchen_lit
+	)
 	_street.present(t, flash, drift)
 	_cab.tick(t, drift, flash, _street.marquee, river_lamp, nose if rolling else 10000.)
 	_vapor.set_shader_parameter("clock", t)
