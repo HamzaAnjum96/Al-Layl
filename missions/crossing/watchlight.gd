@@ -34,6 +34,7 @@ var _alert := 0.
 var _listen := 0.
 var _fall := 0.
 var _recoil := 0.
+var _shield := 0.
 var _support := Tower.new()
 var _guard := Watchman.new()
 var _shaft := Ink.new()
@@ -73,6 +74,7 @@ func begin_round() -> void:
 	_listen = 0.
 	_fall = 0.
 	_recoil = 0.
+	_shield = 0.
 	_support.marks.clear()
 	_support.queue_redraw()
 	_refresh_art()
@@ -110,7 +112,9 @@ func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
 	if fallen and _fall == 1. and broken:
 		return
 	_time = t
-	_recoil = move_toward(_recoil, 0., dt*1.25)
+	_recoil = maxf(0., _recoil - dt)
+	if broken:
+		_shield = minf(1., _shield + dt / .31)
 	if fallen:
 		_fall = minf(1., _fall+dt*1.58)
 		# Released from the hands, the yoke pitches down onto its stop.
@@ -157,26 +161,33 @@ func resolve_shot(point: Vector2) -> String:
 	if not target.is_empty():
 		locked = false
 		diverted = 0.
-		_alert = 0.
+		# Let the alert posture relax on the next tick. Dropping it
+		# here moves the head on the frame the player actually hit.
 		if target == "operator":
 			fallen = true
 			_refresh_art()
 			return target
 		get_parent().cue.emit("blackout", position)
 		broken = true
-		_recoil = 1.
+		_flinch()
 		_refresh_art()
 		return "lamp"
 	var local := point * _support.scale
 	if point.length() < 30. or Rect2(-14,21,28,18).has_point(point):
-		_recoil = .86
+		_flinch()
 		return "metal"
 	if _support.stone(local):
-		_recoil = .86
+		_flinch()
 		_support.marks.append(local)
 		_support.queue_redraw()
 		return "stone"
 	return ""
+
+
+func _flinch() -> void:
+	# A second chip can mark the parapet without rewinding the guard.
+	if not fallen and _recoil <= 0.:
+		_recoil = .56
 
 
 func _refresh_art() -> void:
@@ -187,11 +198,11 @@ func _refresh_art() -> void:
 	post_light.set_shader_parameter("pan", -tilt)
 	_housing.rotation = tilt*.58
 	_housing.scale = V(.55*cos(tilt*.69),.55-.08*_fall)
-	var recoil := smoothstep(.45,.88,_recoil) * (1.-smoothstep(.88,1.,_recoil))
-	# The guard raises a hand to the broken glass as the initial
-	# recoil subsides. Do not skip ahead to the final pose on impact.
-	var shield := 1.-smoothstep(.63,.99,_recoil) if broken else 0.
-	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,shield)
+	# The short startle and the sustained shield have separate clocks.
+	# Later impacts can rock the shoulders without lowering the hand.
+	var recoil := smoothstep(0., .36, _recoil) * (1. - smoothstep(.36, .56, _recoil))
+	var shield := smoothstep(.04, 1., _shield)
+	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,shield,_handle())
 	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()

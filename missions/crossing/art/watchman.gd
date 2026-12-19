@@ -18,13 +18,17 @@ var _grip := Vector2.ZERO
 var _fall := 0.
 var _wind := 0.
 var _dark := 0.
+var _open := 0.
 
 
-func act(time: float, pan: float, alert: float, listen: float, recoil: float, fall: float, shield: float) -> void:
+func act(
+	time: float, pan: float, alert: float, listen: float, recoil: float,
+	fall: float, shield: float, handle: Vector2
+) -> void:
 	_fall = fall
 	_dark = shield
 	_wind = sin(time * 4.1) - 1.86 * Breeze.pulse(time, get_parent().position.x)
-	var brace := recoil * .39
+	var brace := recoil * .25
 	var lean := .12 + pan * .10 + alert * .16 + listen * .09 - brace - .18*shield
 	# The pivot stays at the hips. On impact the hands release first,
 	# then the shoulders roll back and settle behind the parapet.
@@ -35,13 +39,24 @@ func act(time: float, pan: float, alert: float, listen: float, recoil: float, fa
 	_shoulder = _pose * V(-6,-30)
 	_reach = _pose * V(7,-31)
 	var release := smoothstep(0.,.65,fall)
-	_grip = V(-25,4.-pan*7.).lerp(_pose * V(20,-3),maxf(maxf(recoil,release),shield))
-	var handle := V(-34,10.-pan*8.).lerp(_head * V(6,7),shield)
-	_hand = handle.lerp(_head * V(-7,0), maxf(listen,recoil))
+	# Both gloves share the control rod, including during a full diversion.
+	# Keep a live searchlight in the far hand through a near miss.
+	var released := maxf(release, shield)
+	_grip = V(-22,5).lerp(handle,.29).lerp(_pose * V(23,-6),released)
+	_grip.y += 8.*sin(PI*released)
+	_near_elbow = _reach.lerp(_grip,.48)+V(2.,-5.-alert+25.*released)
+	# Withdraw the near hand in an arc. An intact lamp can be regripped;
+	# after a lens break the palm stays between the face and the shards.
+	_open = 1.-(1.-listen)*(1.-recoil)*(1.-shield)
+	var target := _head * V(9.-15.*listen,6.-3.*listen)
+	_hand = handle.lerp(target,_open)
+	_hand.x += 8.*sin(PI*_open)
 	_hand = _hand.lerp(_pose*V(-21,-3),release)
-	var lifted := maxf(maxf(shield,recoil),listen)
-	_elbow = _shoulder.lerp(_hand,.48)+V((12.*shield-9.*listen)-6.*recoil,15.-4.*alert+8.*lifted)
-	_near_elbow = _reach.lerp(_grip,.48)+V(2.,-5.-alert)
+	_open *= 1.-release
+	var arm := _hand-_shoulder
+	var bend := sqrt(maxf(0., 30.*30.-.25*arm.length_squared()))
+	var outside := -arm.orthogonal().normalized()
+	_elbow = _shoulder + .5*arm + outside.lerp(Vector2.DOWN,.28)*bend
 	queue_redraw()
 
 
@@ -117,7 +132,9 @@ func _paint_plane() -> void:
 	_sleeve(_reach, _near_elbow, 6.4, "141936")
 	_sleeve(_near_elbow, _grip, 4., INK)
 	l(gold, [_near_elbow.x,_near_elbow.y-4,_grip.x,_grip.y-3], 1.35)
-	dot(INK,_grip.x,_grip.y,4.)
+	var cuff_back := _near_elbow.lerp(_grip,.72)
+	_sleeve(cuff_back,cuff_back.lerp(_grip,.35),3.9,"b88562")
+	_glove(_grip,.13 + 1.7*maxf(_fall,_dark),.42*_dark)
 	place_matrix(_pose)
 	p(INK,[-7,-49,9,-49,8,-36,-4,-29])
 	p(INK,[-22,-34,-6,-41,12,-39,18,-30,11,-2,-14,6])
@@ -164,4 +181,15 @@ func _paint_plane() -> void:
 	_sleeve(_elbow, cuff, 5.3, "252a58")
 	_sleeve(cuff, cuff.lerp(_hand,.36), 4.6, "c3704e")
 	l(gold, [cuff.x,cuff.y-4,_hand.x,_hand.y-3], 1.1)
-	dot(INK,_hand.x,_hand.y,4.1)
+	_glove(_hand,-.18-.24*_open,_open)
+
+
+func _glove(at: Vector2, angle: float, spread: float) -> void:
+	# Curl around the brass at rest. Fan the fingers as the wrist
+	# clears the rod, with the same silhouette in the shot mask.
+	place_matrix(Transform2D(angle,at))
+	var gold := Color(RIM).lerp(Color("787aaf"), _dark)
+	p(INK,[-5,1,-4,-4,3,-5,5,-2,4,4,-2,5])
+	var reach := 7.*spread
+	p(INK,[-4,-2,-4,-4-reach,-2,-5-reach,-1,-4,0,-6-reach,2,-6-reach,2,-3,4,-4-.8*reach,5,-3-.8*reach,4,1])
+	p(gold,[3,-4,5,-2,4,3,3,0])

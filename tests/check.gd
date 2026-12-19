@@ -898,6 +898,7 @@ func test_crossing() -> void:
 		not stage.left.off and not stage.right.off and game.result == "ghost", "Divert both beams"
 	)
 	check(game.solutions.size() == 3, "Discover all three rooftop paths")
+	test_watchmen(stage)
 	for hz in [30, 60, 120]:
 		stage.start()
 		stage.shoot(stage.left.position)
@@ -908,6 +909,69 @@ func test_crossing() -> void:
 			not stage.runner.visible and scarf_cleared(stage.runner, jamb),
 			"The whole scarf clears the rooftop arch"
 		)
+
+
+func test_watchmen(stage) -> void:
+	stage.start()
+	for lamp in stage.lamps:
+		var guard = lamp._guard
+		for sweep in [-350., -160., 0., 160., 350.]:
+			lamp.aim = sweep
+			lamp._refresh_art()
+			var rod: Vector2 = lamp._handle()
+			var contact := Geometry2D.get_closest_point_to_segment(guard._grip, Vector2(-22, 5), rod)
+			check(guard._grip.distance_to(contact) < .01 and guard._hand.distance_to(rod) < .01,
+				"Both hands stay on the moving lever")
+	var west = stage.left
+	var man = west._guard
+	for hz in [30, 60, 120]:
+		var dt: float = 1. / hz
+		stage.start()
+		var previous: Vector2 = man._hand
+		var chip: Vector2 = west.position + Vector2(-78, 60)
+		check(stage.shoot(chip) == "stone", "Parapet chip starts a flinch")
+		var fastest := 0.
+		for frame in int(hz * .7):
+			stage.advance(dt)
+			if frame == int(hz * .1):
+				var remaining: float = west._recoil
+				stage.shoot(west.position + Vector2(0, 28))
+				check(remaining > 0. and west._recoil == remaining, "Do not replay a flinch")
+			fastest = maxf(fastest, previous.distance_to(man._hand) * hz)
+			previous = man._hand
+		check(fastest < 710., "No wrist pop after a stone or metal impact at %d Hz" % hz)
+		check(man._hand.distance_to(west._handle()) < .01, "Regrip the live control")
+		stage.shoot(west.position)
+		for frame in int(hz * .8):
+			stage.advance(dt)
+		var tip: Vector2 = man._hand + Vector2(1, -10).rotated(-.42)
+		check(stage.sight(west.position + tip * man.scale) == "operator", "Pick the raised fingers")
+		stage.shoot(chip)
+		previous = man._hand
+		stage.advance(dt)
+		check(previous.distance_to(man._hand) < 4. and man._dark == 1.,
+			"The hand stays raised after the lens is gone")
+
+		# A flinch in the middle of a stride cannot produce a second
+		# splash on the supporting side when the courier starts up again.
+		stage.start()
+		stage.shoot(west.position)
+		stage.shoot(stage.right.position)
+		var rain = stage.get_node("Rain")
+		var foot := -1
+		var count := 0
+		var grounded := true
+		for frame in int(hz * 3.4):
+			if frame == int(hz * 1.8):
+				stage.shoot(Vector2(825, 116))
+			var mark: Vector3 = rain._heel
+			stage.advance(dt)
+			if mark == rain._heel:
+				continue
+			count += 1
+			grounded = grounded and foot != rain._last_foot and rain._heel.y == stage.runner.position.y
+			foot = rain._last_foot
+		check(grounded and count >= 5, "Wet prints follow alternating landings at %d Hz" % hz)
 
 
 func test_cutoff() -> void:

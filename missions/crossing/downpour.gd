@@ -179,15 +179,21 @@ func _light_pools() -> void:
 
 
 func _footfalls(clock: float) -> void:
-	var runner = get_parent().runner
 	while not _steps.is_empty() and clock - _steps[0].z >= .39:
 		_steps.remove_at(0)
-	if not runner.visible or runner.speed < 1. or runner.position.x > 1525.:
-		_last_foot = -1
+
+
+func track_footfall(runner, clock: float) -> void:
+	# A flinch pauses the stride. The planted shoe stays planted on
+	# recovery, even when the run starts blending back in mid-cycle.
+	if not runner.visible or runner.action != "run" or runner.speed < 1. or runner.position.x > 1525.:
 		return
 	var foot := 1 - floori(runner.stride * 2.) % 2
 	if _last_foot != foot:
 		var at: Vector2 = runner.transform * runner.rig.sole(foot)
+		if absf(at.y - runner.position.y) > .25:
+			return
+		at.y = runner.position.y
 		_steps.append(Vector4(at.x, at.y, clock, 1.27))
 		_last_foot = foot
 		_toe = _heel

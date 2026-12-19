@@ -233,6 +233,9 @@ func _run_through_arch() -> void:
 	# restarting behind it made the courier hitch while still in view.
 	var end := Vector2($Arch.position.x + right_jamb + 197. * runner.scale.x, runner.spawn.y)
 	var beyond: bool = runner.advance(end, pace, "run")
+	# Record the heel on the simulation tick. A slow display can skip
+	# the whole contact interval or present a paused pose repeatedly.
+	$Rain.track_footfall(runner, clock + offset)
 	if not _safe and runner.position.x >= $Arch.position.x:
 		_safe = true
 		cue.emit("cloth", runner.position)
