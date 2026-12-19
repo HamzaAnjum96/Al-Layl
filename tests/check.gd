@@ -34,6 +34,7 @@ func run() -> void:
 	test_innocents()
 	test_escape()
 	test_exits()
+	test_doorway()
 	test_ammo()
 	test_trap()
 	test_props()
@@ -228,6 +229,42 @@ func scarf_cleared(actor, jamb: float) -> bool:
 			if (placement * tip).x < jamb:
 				return false
 	return true
+
+
+func test_doorway() -> void:
+	var stage = game.stage
+	var crowd = stage.crowd
+	var car = stage.car
+	var actor = crowd._sender
+	var rig = actor.rig
+	# Negative samples catch the same movement reversed after a puncture.
+	for sample in [.20, .50, .80, 1., -.80, -.50, -.20]:
+		stage.start()
+		stage.shoot(CABLE)
+		for frame in 120:
+			stage.advance(1. / 30.)
+			if crowd.board >= (1. if sample < 0. else sample):
+				break
+		if sample < 0.:
+			stage.shoot(car.transform * car.AXLES[0])
+			for frame in 30:
+				stage.advance(1. / 30.)
+				if crowd.board <= -sample:
+					break
+		var label := "Doorway at %.2f" % sample
+		check(absf(crowd.board - absf(sample)) < .05, label + " reached")
+		var neck: int = rig._coat + 2
+		var head: Vector2 = rig._bone[neck] * Vector2(0, -6)
+		var at: Vector2 = actor.transform * (head * Vector2(rig._facing, 1.))
+		check(stage.sight(at) == "body" and stage.shoot(at) == "body", label + " visible hit")
+		var start_y: float = rig._bone[neck].origin.y
+		var rise := 0.
+		for frame in 18:
+			stage.advance(1. / 30.)
+			rise = maxf(rise, start_y - rig._bone[neck].origin.y)
+		check(rise < 1., label + " falls without rising through the roof")
+		check(actor.action == ("down" if absf(sample) < .3 else "slump"), label + " posture")
+		check((crowd._drop_age >= 0.) == (sample < 1.), label + " drops only an unstowed letter")
 
 
 func test_exits() -> void:

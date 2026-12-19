@@ -65,6 +65,9 @@ var projection: Callable
 
 const JAMB := preload("res://src/actors/jamb.gdshader")
 const BESIDE_DOOR := 42.
+# The shoulders fold under the far door frame before the envelope
+# disappears below the sill. The same poses play in reverse on exit.
+const BENT_AT_DOOR := .28
 const SEATED := .855
 
 func _mask(item: CanvasItem) -> void:
@@ -330,7 +333,10 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 					var travel := dt*_car_speed
 					car.position.x -= travel
 					actor.position.x -= travel
-				actor.pose("slump" if seated else "down",minf(1.,_wound_age*2.2))
+				# Never play the standing fall through the roof. The envelope
+				# still comes loose until it has been stowed in the cabin.
+				var bent: bool = actor == _owner and board >= BENT_AT_DOOR
+				actor.pose("slump" if bent else "down",minf(1.,_wound_age*2.2))
 				if actor == _owner and not seated: _drop(dt)
 			elif actor == _owner:
 				# Keep driving through the result beat so the plume and
