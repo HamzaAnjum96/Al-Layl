@@ -55,6 +55,10 @@ mkdir -p build
 godot --headless --import
 godot --headless --script tests/check.gd
 godot --headless --script tests/aftershot.gd
+godot --headless --script tests/room_motion.gd
+godot --headless --script tests/motion_rates.gd
+godot --headless --script tests/prop_contacts.gd
+godot --headless --script tests/tokyo_street.gd
 godot --resolution 1600x900 --script tests/screen.gd
 godot --resolution 1600x900 --script tests/planes.gd
 godot --resolution 1600x900 --script tests/skyline.gd
@@ -72,6 +76,8 @@ done
 ```
 
 The simulation suite checks rules, targeting, reset and props. It also measures hand movement and tests the arch and far-side boarding at 30, 60 and 120 simulation steps per second. The aftershot suite follows the birds, lights, disturbed water and delayed sound across shots, pause and retry. The screen suite sends touch events to the viewport and writes frames into `build/`. It compares rendered pixels before pausing and immediately after resuming with cargo in free fall, rain falling over a broken lamp and an active searchlight lock. It solves the first six paths. The skyline test compares window addresses against GPU output and checks hits on the moving tug and its reflected lights. The New York test plays all three hotel solutions and checks touch controls, pause, wrong-room shots, obstructions and the sliding fire escape.
+
+The motion tests compare the same hands, heads and carried objects at 30, 60 and 120 simulation steps per second. The room test follows the sash and telephone and probes the visible edges of handheld objects. The contact test checks when a case, newspaper and cup meet the ground or counter. Regenerate these three sounds with `python3 -m tools.prop_foley` and reimport in Godot.
 
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 

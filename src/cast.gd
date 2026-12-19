@@ -117,7 +117,7 @@ const LINING_LIGHT := Color("d71938")
 
 func pose(role:String, action:String, t:float, progress:float, facing:int,
 		yaw:=2., span:=Motion.WALK_STEP, slope:=0., velocity_x:=0.,
-		ground:=Vector2.ZERO, ground_scale:=Vector2.ONE) -> void:
+		ground:=Vector2.ZERO, ground_scale:=Vector2.ONE, since_cue:=-1.) -> void:
 	var index:int = ROLE.get(role,0)
 	var dt := t - _last_t
 	if t < _last_t or index!=_role or t==0.:
@@ -129,7 +129,14 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 		var saved := _last
 		_last = _stance
 		_stance = saved
-		_fade_started = t - minf(.0333,dt)
+		# Scheduled gestures can finish between two rendered frames.
+		# Start the blend at the cue and use the final recoil pose, so
+		# a slower display sees the same hand path through the crouch.
+		if since_cue >= 0. and _action == "startle" and action == "duck":
+			_fade_started = t - since_cue
+			_last.sample(role,_action,_fade_started,1.,1.74*index,span,slope)
+		else:
+			_fade_started = t - minf(1./30.,dt)
 		_launch_x = _ground.x
 		match action:
 			"startle","down","board": _blend_time = .15

@@ -374,7 +374,7 @@ func _slip(dt: float) -> void:
 	elif _spill_age < .42:
 		_owner.pose("startle",_spill_age/.42)
 	else:
-		_owner.pose("duck",smoothstep(.42,.83,_spill_age))
+		_owner.pose("duck",smoothstep(.42,.83,_spill_age),0,_spill_age-.42)
 	_drop(dt)
 	# Keep paper on the ground until the fingers close around its edge.
 	if _spill_age >= pickup:
@@ -425,7 +425,7 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 		if _route_age < .33:
 			_owner.pose("startle",smoothstep(0.,.33,_route_age))
 		else:
-			_owner.pose("duck",smoothstep(.33,.82,_route_age))
+			_owner.pose("duck",smoothstep(.33,.82,_route_age),0,_route_age-.33)
 		_drop(dt)
 		return
 	if _spill_age >= 0. or (not interrupted and _owner.position.distance_squared_to(_spill) < spill_radius*spill_radius):
