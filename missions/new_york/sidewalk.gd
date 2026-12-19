@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## Three independent figures between the door and the curb. The same
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
+signal landed(kind: String, at: Vector2)
 const Breeze = preload("res://src/air/breeze.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
@@ -8,6 +9,8 @@ const Wet = preload("res://missions/new_york/sidewalk.gdshader")
 const BASE := [Vector2(509, 776), Vector2(P.DOOR_X - 83., 765), Vector2(P.DOOR_X + 241., 773)]
 const ORDER := [Cuts.PORTER, Cuts.READER, Cuts.LADY]
 const HELD := [Vector2(0, -49), Vector2(0, 16), Vector2(-26, -10)]
+const CASE_LAND := .54
+const PAPER_LAND := 1.53
 const NEXT := 1.e6
 
 
@@ -169,8 +172,8 @@ class Person:
 			Cuts.PORTER:
 				# Pivot over the lower right brass corner.
 				var hinge := Vector2(14, 35)
-				var angle := lerpf(initial, PI * .5, smoothstep(.02, .54, elapsed))
-				angle -= .14 * sin(PI * smoothstep(.54, .83, elapsed))
+				var angle := lerpf(initial, PI * .5, smoothstep(.02, CASE_LAND, elapsed))
+				angle -= .14 * sin(PI * smoothstep(CASE_LAND, .83, elapsed))
 				# If he was lifting the case, the right corner starts above
 				# the pavement. Land that corner before pivoting onto its side.
 				var corner := drop_pose * hinge
@@ -178,7 +181,7 @@ class Person:
 				corner.y += smoothstep(0., .36, elapsed)
 				bones[Cuts.OBJECT] = Transform2D(angle, corner - hinge.rotated(angle))
 			Cuts.READER:
-				var u := smoothstep(0., 1.53, elapsed)
+				var u := smoothstep(0., PAPER_LAND, elapsed)
 				var reach := 80. + 44. * Breeze.pulse(released, point.x)
 				point += Vector2(-reach * u + 15. * sin(u * TAU * 1.5), -16. * sin(u * PI))
 				point.y = lerpf(point.y, ground - 1.8, u)
@@ -252,7 +255,7 @@ func strike(at: Vector2) -> String:
 	p.detach(_clock)
 	scare(at)
 	if contact.y == 1:
-		return "metal" if id == Cuts.LADY else "wood"
+		return ["metal", "wood", "paper"][id]
 	return "body"
 
 
@@ -268,6 +271,7 @@ func scare(at: Vector2) -> void:
 
 
 func present(t: float, _powered: bool, flash: float) -> void:
+	var previous := _clock
 	_clock = t
 	for i in 3:
 		var p := people[i]
@@ -283,6 +287,10 @@ func present(t: float, _powered: bool, flash: float) -> void:
 		p.hem = incident.sample(p.anchor)
 		p.prop = incident.sample(prop(i))
 		p.show_pose(t, flash)
+		if i != Cuts.LADY and p.released < NEXT:
+			var land := p.released + (CASE_LAND if i == Cuts.PORTER else PAPER_LAND)
+			if previous < land and land <= t:
+				landed.emit("prop_case" if i == Cuts.PORTER else "prop_news", position + prop(i))
 	queue_redraw()
 
 

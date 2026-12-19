@@ -32,6 +32,7 @@ const SPRAY := {
 	"rope": [["fiber",8,274,17],["fiber",3,316,8]],
 	"metal": [["spark",16,408,6],["steel",5,219,5]],
 	"pot": [["clay",10,243,17],["clay",7,265,8]],
+	"newsprint": [["scrap",9,205,9]],
 	"paper": [["sheet",6,259,19],["scrap",7,315,8],["seal",1,95,9]],
 	"glass": [["glass",9,246,17],["glass",8,315,8]],
 	"water": [["drop",14,264,6],["drop",10,357,3]],
@@ -176,13 +177,14 @@ func burst(at:Vector2, kind:String, floor_y:=INF) -> void:
 	var hit := Hit.new()
 	hit.point = at
 	hit.floor_y = deck
-	hit.kind = kind if SPRAY.has(kind) else "stone"
+	var spray := kind if SPRAY.has(kind) else "stone"
+	hit.kind = "paper" if spray == "newsprint" else spray
 	hit.phase = _rng.randf()*TAU
 	match hit.kind:
 		"water": hit.life = 1.38
 		"crate", "lamp": hit.life = 1.06
 		"stone", "pot": hit.life = .79
-	for layer in SPRAY[hit.kind]:
+	for layer in SPRAY[spray]:
 		for i in layer[1]:
 			var f := Fragment.new()
 			f.style = layer[0]

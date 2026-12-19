@@ -74,6 +74,7 @@ func _ready() -> void:
 	]:
 		add_child(layer)
 	street.place_sidewalk(sidewalk, service)
+	sidewalk.landed.connect(cue.emit)
 	yard = Vector2(1414., 574.)
 	street.viaduct.add_child(pigeons)
 	pigeons.setup(PERCH, 6, 1.28, -1.)
@@ -268,7 +269,8 @@ func impact_material(at: Vector2, kind: String, fallback: String) -> String:
 func burst(at: Vector2, kind: String) -> void:
 	var r := room_at(at)
 	var floor_y := room_point(r.index, Vector2(54., 89.)).y if r else minf(861., at.y + 68.)
-	fx.burst(at / fx.scale, kind, floor_y / fx.scale.y)
+	# The street paper and hotel newspaper carry no wax seal.
+	fx.burst(at / fx.scale, "newsprint" if kind == "paper" else kind, floor_y / fx.scale.y)
 
 
 func advance(dt: float) -> void:

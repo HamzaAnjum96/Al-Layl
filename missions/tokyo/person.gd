@@ -1,6 +1,7 @@
 extends "res://src/ink.gd"
 ## One retained paper-cut puppet. Hit tests, the depth plate, wet reflections
 ## and drawing use the same triangles after articulation and cloth motion.
+signal prop_contact(kind: String, at: Vector2)
 const Breeze = preload("res://src/air/breeze.gd")
 const Cel := preload("res://missions/tokyo/cast_ink.gd")
 const Wet := preload("res://missions/tokyo/cast.gdshader")
@@ -24,6 +25,7 @@ var _heel_time := PackedFloat64Array([-INF, -INF])
 var _cycle := Vector2i(-1, -1)
 var interrupted_at := INF
 var _cup_broken := INF
+var _lifted := false
 var _pour := 0.
 var _hold: Array[Transform2D] = []
 var _release := INF
@@ -82,6 +84,7 @@ func reset() -> void:
 	_hold.clear()
 	interrupted_at = INF
 	_cup_broken = INF
+	_lifted = false
 	_holes.clear()
 	_spin = 4.7
 	if style >= Cel.LADY:
@@ -119,6 +122,7 @@ func detach(t: float) -> void:
 		_hold = _bones.duplicate()
 		for slot in Cel.COUNT:
 			_hold[slot].origin -= _feet
+		_lifted = style == Cel.COURIER
 		_momentum = _speed
 		_floor = _feet.y
 		_sign = signf(_bones[Cel.COAT].x.x)
@@ -363,6 +367,13 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		if _cup_broken < INF:
 			_bones[Cel.UTENSIL] = Transform2D(Vector2.ZERO, Vector2.ZERO, _feet)
 			guard = maxf(guard, smoothstep(.0, .34, _clock - _cup_broken))
+		elif meal > .18:
+			_lifted = true
+		elif _lifted and meal < .004:
+			# The cup has returned to the lacquer, even when an alarm
+			# cuts a sip short. Repainting the same frame stays silent.
+			_lifted = false
+			prop_contact.emit("prop_tea", root * cup)
 		var arc := sin(PI * guard)
 		grip = (tea * V(6., 1.)).lerp(neck + V(11., -14.), guard)
 		grip += V(3., -9.) * arc
@@ -852,6 +863,9 @@ func _dropped_case(u: float) -> Transform2D:
 	tx = tx.rotated_local(tilt - initial)
 	tx.x *= width / size
 	tx.origin = V(_released.origin.x + slide, drop)
+	if _lifted and (drop + corner >= _floor - .001 or u >= hit):
+		_lifted = false
+		prop_contact.emit("prop_case", V(tx.origin.x, _floor))
 	return tx
 
 

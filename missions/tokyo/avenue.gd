@@ -55,6 +55,7 @@ func _ready() -> void:
 	for i in 15:
 		var actor := Person.new()
 		actor.configure(i)
+		actor.prop_contact.connect(cue.emit)
 		cast.append(actor)
 	cast[10].hide_below = 704.
 	_poses.resize(15)

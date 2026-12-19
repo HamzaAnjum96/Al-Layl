@@ -63,6 +63,9 @@ const CUES := {
 	"lose": preload("res://audio/lose.ogg"),
 	"body": preload("res://audio/body.ogg"),
 	"click": preload("res://audio/click.ogg"),
+	"prop_case": preload("res://audio/prop_case.ogg"),
+	"prop_news": preload("res://audio/prop_news.ogg"),
+	"prop_tea": preload("res://audio/prop_tea.ogg"),
 }
 const STEPS := [CUES["step"], preload("res://audio/step2.ogg"), preload("res://audio/step3.ogg")]
 const VOICES := 8
@@ -358,7 +361,7 @@ func _process(delta: float) -> void:
 func play(cue: String, pan := 0.) -> void:
 	if not _started or not CUES.has(cue):
 		return
-	if _ended and cue in ["hounds", "pigeons"]:
+	if _ended and cue in ["hounds", "pigeons", "prop_case", "prop_news", "prop_tea"]:
 		return
 	if cue == "shot":
 		_duck = 1.

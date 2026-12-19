@@ -460,7 +460,7 @@ func check_pedestrians(s) -> void:
 		)
 		game.reset()
 		check(not s.sidewalk.down(i), "Pedestrian %d restored on replay" % i)
-	var materials := ["metal", "wood", "wood"]
+	var materials := ["metal", "wood", "paper"]
 	for i in 3:
 		run_for(1.6)
 		var item: Vector2 = s.sidewalk.prop(i)
