@@ -11,8 +11,24 @@ uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform float cabin = 0.;
 uniform float arch = 0.;
 uniform bool mirrored = false;
+// Per headlamp: lens position, output and the car's signed scale. A
+// negative scale means the beam reaches toward smaller x.
+uniform vec4 beam_a = vec4(0.);
+uniform vec4 beam_b = vec4(0.);
 varying vec2 stage;
 varying vec4 ink;
+
+// Strength of one low headlamp beam at a point of the costume. The upper
+// edge follows the painted haze, about 13 degrees below the lens, so the
+// light reaches the shins and boots of a figure standing near the bumper.
+float headlamp(vec4 lamp, vec2 p) {
+	if (lamp.z <= 0.) return 0.;
+	vec2 rel = (p - lamp.xy) / abs(lamp.w);
+	float along = rel.x * sign(lamp.w);
+	float edge = -6. + .234 * along;
+	float reach = 1. - clamp(along / 285., 0., 1.);
+	return lamp.z * smoothstep(edge - 5., edge + 7., rel.y) * smoothstep(-2., 9., along) * reach * sqrt(reach);
+}
 
 void vertex() {
 	ink = COLOR;
@@ -74,6 +90,18 @@ void fragment() {
 	float fold = smoothstep(-.12,.09,side*(stage.x-stance.x)*.053 + height-.39);
 	float reflectance = cloth * (1.-smoothstep(.45,.94,value));
 	dye += vec3(.17,.087,.034) * bounce * reflectance * (.38+.62*fold);
+	// Headlamps light the side of a figure that faces the car. The dye sets
+	// the fill, so black boots keep their value and take a narrow warm catch
+	// on the edge nearest the lens while pale cloth glows.
+	float beam = headlamp(beam_a, stage) + headlamp(beam_b, stage);
+	if (beam > .002) {
+		float toward = -sign(beam_a.w + beam_b.w);
+		float edge = 1.-texture(TEXTURE,UV + toward*2.2*dx).a;
+		float near = 1.-texture(TEXTURE,UV + toward*8.*dx).a;
+		vec3 halogen = vec3(1.,.8,.52);
+		dye += base * halogen * beam * (.38 + 1.1*near);
+		dye += halogen * beam * edge * (.2 + .45*cloth);
+	}
 	COLOR.rgb = dye * mix(vec3(.39,.43,.68),vec3(1.),source.w);
 	// A dashboard edge and a cooler strip of headcloth remain legible
 	// through the two layers of tinted glass as the courtesy light dies.

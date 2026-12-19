@@ -24,6 +24,11 @@ var _harbor
 var _contacts: Node2D
 var _wet: Node2D
 var _spill := preload("res://src/lighting/spill.gd").new()
+# Headlamp haze beyond the car's nose and the floor shadows of anyone
+# standing in a beam.
+var _beams: Node2D
+# Per headlamp: lens position, output and the car's signed scale.
+var _lenses: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 
 
 func setup(crowd, wharf, sedan, rain := false) -> void:
@@ -39,6 +44,16 @@ func setup(crowd, wharf, sedan, rain := false) -> void:
 		_wet.setup(crowd, wharf, sedan, light_map)
 	add_child(_spill)
 	_spill.setup(wharf, rain)
+	# The headlamp haze hangs in the air above the paving. Paint the part
+	# beyond the car's nose under the cast and the jars, so a figure in the
+	# beam keeps a solid profile. The glare over the bumper stays on the car.
+	# The figure is lit on the side facing the car and blocks the floor light.
+	_beams = preload("res://src/ink.gd").new()
+	_beams.name = "Headlamps"
+	_beams.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(_beams)
+	_beams.draw.connect(_draw_beams)
+	sedan.beams_elsewhere = true
 	var effects = get_parent().get_node_or_null("Effects")
 	if effects:
 		effects.light_map = light_map
@@ -149,6 +164,8 @@ func render_world(clock: float, _drift: Vector2) -> void:
 			# vanishes below the sill even before the glass hits the ground.
 			var visible_power := power * (1. - smoothstep(520., 599., _pier.at.y))
 			_harbor.sky.set_shader_parameter("pier", Vector2(_pier.at.x, visible_power))
+	for i in _lenses.size():
+		_lenses[i] = _car.headlight_beam(i) if _car.visible else Vector4.ZERO
 	if _car.visible:
 		for i in _car.LIGHTS.size():
 			if not _car.headlight_lit(i):
@@ -157,6 +174,9 @@ func render_world(clock: float, _drift: Vector2) -> void:
 			light_map.pool(lamp - V(54, 0), V(243, 85), Field.LIME, .31)
 			_sources.append(Vector4(lamp.x, lamp.y, .39, 163. * _car.scale.x))
 	light_map.publish()
+	for finish in _props:
+		finish.set_shader_parameter("beam_a", _lenses[0])
+		finish.set_shader_parameter("beam_b", _lenses[1])
 	for i in _crowd.actors.size():
 		var actor = _crowd.actors[i]
 		if not actor.visible:
@@ -169,8 +189,12 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		fill.set_shader_parameter("arch", gate_power * open)
 		fill.set_shader_parameter("stance", actor.position)
 		fill.set_shader_parameter("cabin", 1. - light.w if _crowd.board > 0. else 0.)
+		fill.set_shader_parameter("beam_a", _lenses[0])
+		fill.set_shader_parameter("beam_b", _lenses[1])
 	if _wet:
 		_wet.reflect(clock, gate_power * open, _illumination)
+		_wet.headlamps(_lenses[0], _lenses[1])
+	_beams.queue_redraw()
 	_spill.queue_redraw()
 	_contacts.queue_redraw()
 	_crowd.shadow.queue_redraw()
@@ -254,6 +278,73 @@ func _draw_contacts() -> void:
 					level = 1. - smoothstep(edge - 20., edge, point.x)
 				var color := Color(.017, .009, .086, .96 * level * grounded)
 				_contacts.glow(point, 25. * scale_xy.x, color, .19)
+
+
+func _draw_beams() -> void:
+	if not _car.visible:
+		return
+	_car.draw_beams(_beams)
+	# A planted foot near the bumper blocks part of each beam. The shin's
+	# shadow lies on the lit paving away from that lamp's floor point. It
+	# widens and fades toward the knee, where the beam's upper edge ends.
+	var ground: float = _car.position.y
+	for actor in _crowd.actors:
+		if not actor.visible:
+			continue
+		var scale_xy: Vector2 = actor.scale
+		for foot in 2:
+			var sole: Vector2 = actor.rig.sole(foot) * scale_xy
+			var grounded := 1. - smoothstep(.1, 14., maxf(0., -sole.y))
+			var point: Vector2 = actor.position + V(sole.x, maxf(0., sole.y))
+			var depth := point.y - ground
+			var band := smoothstep(-46., -32., depth) * (1. - smoothstep(22., 38., depth))
+			if grounded * band <= .001:
+				continue
+			for lens in _lenses:
+				if lens.z <= 0.:
+					continue
+				var size := absf(lens.w)
+				var along := (point.x - lens.x) * signf(lens.w) / size
+				var reach := 1. - clampf(along / 285., 0., 1.)
+				var light := lens.z * smoothstep(-2., 10., along) * reach * sqrt(reach)
+				var strength := light * grounded * band
+				if strength <= .01:
+					continue
+				# The lamp's height over its floor point, and how much of the
+				# leg stands below the beam's upper edge.
+				var height := ground - lens.y
+				var top := lens.y + size * (-6. + .234 * along)
+				var lit := clampf(point.y - top, 0., minf(46. * scale_xy.y, .8 * height))
+				# Foreshorten the bearing across the paving. A foot just
+				# behind the lane still throws its shadow mostly sideways.
+				var away := point - V(lens.x, ground)
+				away.y *= .35
+				var spread := height / (height - lit)
+				var length := clampf(away.length() * (spread - 1.), 16., 130.)
+				_umbra(point, away.normalized(), length, 3.6 * scale_xy.x, 3.6 * scale_xy.x * spread, .58 * strength)
+
+
+# Soft-sided wedge of shadow from a foot. It is darkest at the sole and
+# fades along its length; both long sides are feathered.
+func _umbra(start: Vector2, toward: Vector2, length: float, near: float, far: float, opacity: float) -> void:
+	var side := toward.orthogonal()
+	var ink := Color(.03, .012, .095)
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for step in 5:
+		var t := step / 4.
+		var centre := start + toward * length * t
+		var half := lerpf(near, minf(far, 17.), t)
+		var shade := Color(ink, opacity * pow(1. - t, 1.6))
+		points.append_array([centre - side * half, centre, centre + side * half])
+		colors.append_array([Color(ink, 0.), shade, Color(ink, 0.)])
+		if step > 0:
+			var a := (step - 1) * 3
+			var b := step * 3
+			for lane in 2:
+				indices.append_array([a + lane, a + lane + 1, b + lane + 1, a + lane, b + lane + 1, b + lane])
+	RenderingServer.canvas_item_add_triangle_array(_beams.get_canvas_item(), indices, points, colors)
 
 
 func draw_cast(canvas: Node2D) -> void:
