@@ -33,7 +33,6 @@ var _footfalls := PackedVector4Array()
 var _poses: Array[Vector4] = []
 var _faces := PackedFloat32Array()
 var _retreat := PackedFloat64Array()
-var _report := -INF
 var _last_train := -1
 
 
@@ -89,7 +88,6 @@ func _ready() -> void:
 
 func start() -> void:
 	super()
-	_report = -INF
 	_last_train = -1
 	case.reset(previous)
 	_retreat.fill(INF)
@@ -182,8 +180,6 @@ func shoot(at: Vector2) -> String:
 			kind = rail.strike(at)
 		if kind.is_empty():
 			kind = "air"
-	if clock - _report > 1.15:
-		_report = clock
 	if case.alarm == INF:
 		for id in FORE:
 			_retreat[id] = clock + .09 + .051 * (id % 4)
@@ -202,27 +198,18 @@ func _lantern_drop(at: Vector2) -> void:
 	cue.emit("water", at)
 
 
-func _flinch(id: int) -> float:
-	var age := clock - _report - .035 * (id % 4)
-	return -smoothstep(.03, .34, age) * (1. - smoothstep(.72, 1.17, age))
-
-
 func _inside(id: int) -> Vector4:
 	var m := case.motion(id, clock)
 	var greeting := case.touching(id)
 	var actor := cast[id]
-	var face := case.trip.facing if id == 0 else (-1. if id % 2 == 0 or greeting > 0. else 1.)
+	var face := case.trip.facing if id == 0 else (-1. if id % 2 == 0 or id == case.trip.contact else 1.)
 	if case.rush < INF and case.suspect(id):
 		face = -1. if case.at_door(id) else 1.
 	actor.hide_left = case.DOOR if case.at_door(id) else -9999.
 	actor.hide_right = case.right_edge(id)
-	var gesture := greeting + _flinch(id)
-	if case.rush < INF and clock - case.rush > 1.2:
-		gesture = 0.
+	var gesture := greeting - case.shield(id)
 	if case.rush < INF and case.suspect(id):
 		gesture = lerpf(gesture, -1., case.duck_steam(id, clock))
-	if case.rush < INF and not case.suspect(id):
-		gesture = -smoothstep(case.rush + .05, case.rush + .49, clock)
 	_apply(id, m, face, gesture)
 	return m
 

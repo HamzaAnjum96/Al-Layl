@@ -46,6 +46,7 @@ func run() -> void:
 	_lighting()
 	_counter()
 	_diners()
+	_reports()
 	_turn()
 	_release()
 	_set_down()
@@ -405,6 +406,73 @@ func _diners() -> void:
 	wait_until(report + 2.35)
 	shoot(stage.cast[8].center(), "body")
 	expect(stage.case.hits[8] < INF, "A visible diner in cover remains hittable")
+
+
+func _reports() -> void:
+	game.reset()
+	var net = stage.case
+	var trip = net.trip
+	var id := int(trip.meetings[0].y)
+	# Hold the scope away until the signal is fully extended.
+	game.aim = Vector2(380, 838)
+	game.refresh()
+	wait_until(trip.meetings[0].x + .9)
+	expect(net.known.is_empty() and net.touching(id) > .99, "Unobserved signal")
+	var witness = stage.cast[id]
+	var wrist: Vector2 = witness._bones[Cel.GLOVE].origin
+	shoot(Vector2(380, 838), "water")
+	game.aim = net.between()
+	game.refresh()
+	expect(wrist.distance_to(witness._bones[Cel.GLOVE].origin) < .01, "Greeting releases from the hand")
+	var start: float = net.alarm
+	wait_until(start + .62)
+	shoot(Vector2(380, 838), "water")
+	game.aim = net.between()
+	game.refresh()
+	wait_until(start + 1.18)
+	for actor in 7:
+		expect(net.shield(actor) > .97, "No halfway rise during a burst %d" % actor)
+	wait_until(start + 1.59)
+	expect(net.known.is_empty() and net.evidence == 0., "Hidden greeting earns no evidence")
+	var at := PackedVector2Array()
+	for actor in 7:
+		at.append(stage.cast[actor]._bones[Cel.PROFILE].origin)
+	shoot(Vector2(380, 838), "water")
+	game.aim = net.between()
+	game.refresh()
+	for actor in 7:
+		var neck: Vector2 = stage.cast[actor]._bones[Cel.PROFILE].origin
+		expect(neck.distance_to(at[actor]) < .01, "Rise interrupted without a head jump %d" % actor)
+	game.pause(true)
+	var held: PackedVector2Array = witness.posed.duplicate()
+	game._process(.1)
+	expect(witness.posed == held, "Pause holds the interrupted greeting")
+	game.pause(false)
+	wait_until(start + 3.48)
+	expect(net.known.has(id), "Visible hands can identify the contact again")
+
+	# A bystander cannot be pulled out of cover by a shot during pursuit.
+	game.reset()
+	net.known = trip.pair.duplicate()
+	shoot(Vector2(380, 838), "water")
+	wait_until(1.16)
+	var peak := 0.
+	for frame in 12:
+		if frame == 1:
+			shoot(Vector2(380, 838), "water")
+		at.clear()
+		for actor in 7:
+			at.append(stage.cast[actor]._bones[Cel.PROFILE].origin)
+		game._process(1. / 60.)
+		for actor in 7:
+			var neck: Vector2 = stage.cast[actor]._bones[Cel.PROFILE].origin
+			peak = maxf(peak, neck.distance_to(at[actor]))
+	expect(peak < 2., "Smooth recovery as pursuit begins")
+	for actor in range(1, 7):
+		if not net.suspect(actor):
+			expect(net.shield(actor) == 1., "Hold witness in cover until the end")
+	game.reset()
+	expect(net.shield(id) == 0., "Reset clears room reactions")
 
 
 func _turn() -> void:

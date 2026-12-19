@@ -15,6 +15,12 @@ var hits := PackedFloat64Array()
 var when := PackedFloat64Array()
 var rush := INF
 var alarm := INF
+# Each room has its own delay. Remember the amount of cover already taken
+# on a second report, including a witness halfway through standing up.
+var _report := -INF
+var _tuck := PackedFloat64Array()
+var _lowering := 0.
+var _meeting := 0
 var aim := Vector2.INF
 var magnification := 1.
 var evidence := 0.
@@ -39,6 +45,11 @@ func reset(previous: Vector3i) -> void:
 	when.fill(INF)
 	rush = INF
 	alarm = INF
+	_report = -INF
+	_tuck.resize(7)
+	_tuck.fill(0.)
+	_lowering = 0.
+	_meeting = 0
 	_departures.resize(7)
 	_departures.fill(INF)
 	_braked.resize(7)
@@ -70,7 +81,7 @@ func study(t: float, dt: float) -> void:
 	if id != _held:
 		_held = id
 		evidence = 0.
-	if not id or known.has(id) or trip.gesture < .25 or (alarm < INF and t - alarm < 1.1):
+	if not id or known.has(id) or t - _report < 1.1 or touching(id) - shield(id) < .25:
 		evidence = 0.
 		return
 	# Either participant fits inside the witness area. It remains possible
@@ -89,14 +100,36 @@ func study(t: float, dt: float) -> void:
 func touching(id: int) -> float:
 	if id != 0 and id != trip.contact:
 		return 0.
-	# Let the raised hand come down before the flinch takes over. The
-	# evidence check still stops on the exact frame of the first shot.
-	var age := elapsed - alarm
-	var lift := 1. - smoothstep(.0, .225, age) + smoothstep(1.1, 1.31, age)
-	return trip.gesture * minf(lift, 1. - smoothstep(.0, .225, elapsed - rush))
+	# The hands separate before the shoulders duck. Never let a hidden
+	# gesture earn evidence during cover, even on the second report.
+	var age := elapsed - _report
+	var release := _lowering * (1. - smoothstep(0., .29, age))
+	if rush < INF:
+		return release
+	return release + trip.gesture * smoothstep(1.10, 1.40, age)
+
+
+func shield(id: int) -> float:
+	var lag := .035 * (id % 4)
+	if _lowering > .1 and (id == 0 or id == _meeting):
+		lag += .13
+	var age := elapsed - _report - lag
+	var down := lerpf(_tuck[id], 1., smoothstep(.03, .36, age))
+	if rush < INF and not suspect(id):
+		return down
+	return down * (1. - smoothstep(.72, 1.17, age))
 
 
 func report(victim: int) -> void:
+	# Once the chase starts, the suspects finish their first movement
+	# into a run and the other guests remain under cover.
+	if rush == INF:
+		for id in 7:
+			_tuck[id] = shield(id)
+		_lowering = touching(0)
+		_meeting = trip.contact
+		_report = elapsed
+		evidence = 0.
 	alarm = minf(elapsed, alarm)
 	if victim >= 0 and hits[victim] == INF:
 		hits[victim] = elapsed
