@@ -72,10 +72,9 @@ jobs:
           MESA_GLES_VERSION_OVERRIDE: '3.0'
         run: |
           set -euo pipefail
-          if ! dpkg-query -W -f='${Status}' libgles2 2>/dev/null | grep -q 'install ok installed'; then
-            sudo apt-get update -q
-            sudo apt-get install -y libgles2 libegl-mesa0
-          fi
+          # The Mesa vendor driver and the EGL loader are separate Ubuntu packages.
+          sudo apt-get update -q
+          sudo apt-get install -y libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri
           for test in wet_lights tokyo_light; do
             log="$RUNNER_TEMP/${test}-gles.log"
             timeout 150s xvfb-run -a -s "-screen 0 1600x900x24" \
