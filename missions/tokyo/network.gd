@@ -6,6 +6,7 @@ signal confirmed(id: int)
 const Journey := preload("res://missions/tokyo/itinerary.gd")
 const STUDY := .30
 const WINDOW := 6.6
+const HESITATION := 1.60
 const DOOR := 917.
 var trip := Journey.new()
 var known := PackedInt32Array()
@@ -22,6 +23,8 @@ var _from := Vector2.ZERO
 var _running_left := false
 var _held := 0
 var _departures := PackedFloat64Array()
+# Each valve is independent. Only runners heading for its doorway recoil.
+var _braked := PackedFloat64Array()
 
 
 func reset(previous: Vector3i) -> void:
@@ -36,6 +39,8 @@ func reset(previous: Vector3i) -> void:
 	alarm = INF
 	_departures.resize(7)
 	_departures.fill(INF)
+	_braked.resize(7)
+	_braked.fill(INF)
 	aim = Vector2.INF
 	evidence = 0.
 	_held = 0
@@ -111,6 +116,36 @@ func report(victim: int) -> void:
 		fact.emit("pursuit")
 
 
+func vent(row: int) -> void:
+	if rush == INF:
+		return
+	for id in [0, trip.pair[0], trip.pair[1]]:
+		if hits[id] < INF or _braked[id] < INF or not at_door(id):
+			continue
+		var m := motion(id, elapsed)
+		if absf(m.y - Journey.FLOORS[row]) < 2. and m.x > DOOR + 26.:
+			_braked[id] = elapsed
+			_departures[id] += HESITATION
+
+
+func duck_steam(id: int, t: float) -> float:
+	var age := t - _braked[id]
+	return smoothstep(.03, .34, age) * (1. - smoothstep(1.34, 1.81, age))
+
+
+func _held_time(id: int, t: float) -> float:
+	# Integrate a short deceleration and acceleration. Position stays continuous
+	# even if the fitting is hit halfway through a dash.
+	var age := maxf(0., t - _braked[id])
+	const BRAKE := .22
+	if age < BRAKE:
+		return age * age / (2. * BRAKE)
+	if age <= HESITATION:
+		return age - .5 * BRAKE
+	var tail := maxf(0., HESITATION + BRAKE - age)
+	return HESITATION - tail * tail / (2. * BRAKE)
+
+
 func seconds_left() -> float:
 	var soonest := INF
 	for id in [0, trip.pair[0], trip.pair[1]]:
@@ -126,13 +161,15 @@ func at_door(id: int) -> bool:
 func _exit_x(id: int, t: float, x: float) -> float:
 	# A brief duck, then an accelerating dash. Nearer runners hesitate
 	# longer so the first escape window stays fair on all routes.
+	t -= _held_time(id, t)
+	var exit_at := _departures[id] - (HESITATION if _braked[id] < INF else 0.)
 	var dist := x - (DOOR - 36.)
 	# Leave cover in two beats. Even a contact beside the door moves as
 	# soon as the initial flinch finishes, without a sprint in place.
 	var first := minf(dist * .22, 46.)
 	var breakaway := smoothstep(rush + .78, rush + 2.36, t)
 	var span := clampf(dist / 125., 1.38, WINDOW - .72)
-	var u := clampf(1. + (t - _departures[id]) / span, 0., 1.05)
+	var u := clampf(1. + (t - exit_at) / span, 0., 1.05)
 	return first * breakaway + (dist - first) * u * u * (1.61 - .61 * u)
 
 

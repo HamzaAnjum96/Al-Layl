@@ -2,6 +2,7 @@ extends "res://src/batch/plane.gd"
 ## The cook stands between the recess and the bar. The mat, stools and
 ## counter guests have the same contact line on the pavement.
 signal spill(at: Vector2)
+signal broth(at: Vector2)
 const FIXTURES := preload("res://missions/tokyo/district_goods.gd")
 const WET := preload("res://missions/tokyo/yatai.gdshader")
 const INK := "0b0a20"
@@ -9,10 +10,22 @@ const BLADE := Rect2(854, 578, 46, 126)
 const FAN := Vector2(1267, 663)
 const POTS := [1359, 1537]
 const POT := Rect2(1068, 686, 28, 19)
+const DOWNLIGHTS := [1018, 1138, 1258]
+const BOWLS := [1023, 1124, 1169, 1294]
+const VACANT := [1092, 1232]
 const BIKE := Rect2(856, 701, 113, 68)
 var front := Board.new()
 var turntable := preload("res://missions/tokyo/turntable.gd").new()
 var ramen := 1.
+var counter := Vector3.ONE
+var _fractured: Array[int] = []
+var _chipped := {}
+var _scars := PackedVector2Array()
+var _houseware := Board.new()
+var _burner := INF
+var _runoff := Runoff.new()
+var _topple := PackedFloat64Array([INF, INF])
+var _seats: Array[Board] = []
 var _sign := Board.new()
 var _props := FIXTURES.new()
 var _steam := ShaderMaterial.new()
@@ -51,7 +64,16 @@ func _ready() -> void:
 	_fan.paint_board = _fan_blades
 	_fan.position = FAN
 	add_child(_fan)
-	front.add_child(_props)
+	_houseware.paint_board = _utensils
+	_houseware.material = _bar
+	front.add_child(_houseware)
+	front.add_child(_runoff)
+	for x in VACANT:
+		var seat := Board.new()
+		seat.paint_board = _stool.bind(x)
+		seat.material = _bar
+		_seats.append(seat)
+		front.add_child(seat)
 	front.add_child(_sign)
 	front.add_child(turntable)
 	front.add_child(_bicycle)
@@ -62,12 +84,12 @@ func _ready() -> void:
 		pot.scale = Vector2.ONE * (.78 if i == 0 else 1.)
 		_planters.append(pot)
 		front.add_child(pot)
+	# A released can travels in front of the planters.
+	front.add_child(_props)
 	var steam := Polygon2D.new()
-	steam.polygon = pts([-155, 0, 65, 0, 65, -210, -155, -210])
-	steam.position = V(1085, 687)
-	steam.scale = V(.55, .42)
-	_steam.shader = preload("res://missions/new_york/street_steam.gdshader")
-	_steam.set_shader_parameter("lamp", 1.)
+	steam.polygon = pts([-64, 0, 59, 0, 59, -92, -64, -92])
+	steam.position = V(1082, 686)
+	_steam.shader = preload("res://missions/tokyo/yatai_vapour.gdshader")
 	steam.material = _steam
 	front.add_child(steam)
 
@@ -76,7 +98,43 @@ func fixtures() -> Vector4:
 	return _props.fixtures()
 
 
+func room_power() -> float:
+	return .20 + .80 * (counter.x + counter.y + counter.z) / 3.
+
+
+# Side of the key and its temperature follow the remaining fixtures.
+func actor_light(at: Vector2) -> Color:
+	var lamps := fixtures()
+	var key := 0.
+	var direction := 0.
+	for i in 5:
+		var is_lantern := i >= 3
+		var x: float = FIXTURES.LAMPS[i - 3] if is_lantern else DOWNLIGHTS[i]
+		var brightness: float = .54 * lamps[i - 3] if is_lantern else counter[i]
+		var dx := x - at.x
+		var weight := brightness * (1. - smoothstep(12., 150., absf(dx)))
+		key += weight
+		direction += weight * clampf(dx * .021, -1., 1.)
+	var tone := Color("7175ac").lerp(Color("ffa144"), smoothstep(.04, .78, key))
+	tone = tone.lerp(Color("ffdf90"), smoothstep(.61, 1.38, key))
+	tone.a = clampf(.5 + .44 * direction / maxf(.31, key), 0., 1.)
+	return tone
+
+
 func reset() -> void:
+	counter = Vector3.ONE
+	_burner = INF
+	_runoff.hide()
+	_fractured.clear()
+	if not _chipped.is_empty():
+		_chipped.clear()
+		queue_redraw()
+	_scars.clear()
+	front.queue_redraw()
+	_topple.fill(INF)
+	for seat in _seats:
+		seat.transform = Transform2D.IDENTITY
+	_houseware.queue_redraw()
 	_props.reset()
 	turntable.reset()
 	ramen = 1.
@@ -97,15 +155,27 @@ func reset() -> void:
 func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_time = t
 	var heat := 2. if reduced else t
-	_props.present(t)
-	turntable.present(t, fixtures().y)
+	_props.present(t, drift, reduced)
+	turntable.present(t, .25 * fixtures().y + .75 * counter.z)
+	_props.counter_light(room_power())
+	_fan.modulate = Color("382955").lerp(Color.WHITE, .34 * fixtures().y + .66 * counter.z)
+	_runoff.modulate = Color("633871").lerp(Color.WHITE, .62 * counter.x + .38 * counter.y)
 	_light.set_shader_parameter("pan", drift)
 	for mat in [_bar, _light]:
 		mat.set_shader_parameter("clock", heat)
 		mat.set_shader_parameter("fixtures", fixtures())
 		mat.set_shader_parameter("ramen", ramen)
+		mat.set_shader_parameter("counter", counter)
+		mat.set_shader_parameter("burner", float(_burner == INF))
 	_steam.set_shader_parameter("clock", heat)
-	_steam.set_shader_parameter("steam", .10 + .056 * sin(heat * 1.46))
+	_steam.set_shader_parameter("drained", minf(3., maxf(0., t - _burner)))
+	_steam.set_shader_parameter("lamp", .5 * (counter.x + counter.y))
+	_steam.set_shader_parameter("vent", 1. - smoothstep(.0, 1.2, t - _cut))
+	if _burner < INF:
+		_runoff.present(t - _burner)
+	for i in VACANT.size():
+		if _topple[i] < INF:
+			_tip(i, t - _topple[i])
 	if t < _cut:
 		_fan_angle = heat * 8.4
 		_fan.rotation = _fan_angle
@@ -152,7 +222,47 @@ func strike(at: Vector2) -> String:
 			_pot_cracks[i] = _time
 			_planters[i].queue_redraw()
 			return "pot"
-	return _surfaces(at)
+	var hit := _wares(at)
+	return _surfaces(at) if hit.is_empty() else hit
+
+
+func _tip(i: int, age: float) -> void:
+	# Pivot on a single foot. A seat bounces once against the pavement.
+	var d := 1. if i == 0 else -1.
+	var spin := 1.57 * minf(1., age * (1.35 + 2.65 * age))
+	if age > .41:
+		spin -= .20 * absf(sin(24. * (age - .41))) * exp(-9. * (age - .41))
+	var anchor := V(VACANT[i] + d * 14., 765)
+	_seats[i].transform = Transform2D(d * spin, anchor - anchor.rotated(d * spin))
+
+
+func _wares(at: Vector2) -> String:
+	for i in DOWNLIGHTS.size():
+		if absf(at.y - 591.) < 6. and absf(at.x - DOWNLIGHTS[i]) <= 43.:
+			if counter[i] == 0.:
+				return "metal"
+			counter[i] = 0.
+			_houseware.queue_redraw()
+			return "lamp"
+	for i in VACANT.size():
+		var local := _seats[i].transform.affine_inverse() * at
+		if Rect2(VACANT[i] - 14, 725, 28, 41).has_point(local):
+			_topple[i] = minf(_topple[i], _time)
+			return "wood"
+	if POT.has_point(at):
+		if _burner == INF:
+			_burner = _time
+			_runoff.show()
+			_runoff.present(0.)
+			_houseware.queue_redraw()
+			broth.emit(at)
+		return "metal"
+	for x in BOWLS:
+		if not x in _fractured and Rect2(x - 10, 692, 21, 12).has_point(at):
+			_fractured.append(x)
+			_houseware.queue_redraw()
+			return "pot"
+	return ""
 
 
 func _surfaces(at: Vector2) -> String:
@@ -167,15 +277,34 @@ func _surfaces(at: Vector2) -> String:
 				_bicycle.queue_redraw()
 				return "wheel"
 		return "metal"
-	if POT.has_point(at) or Rect2(907, 558, 650, 26).has_point(at):
+	if Rect2(907, 558, 650, 26).has_point(at):
 		return "metal"
-	if Rect2(969, 596, 347, 44).has_point(at):
+	if Rect2(969, 596, 347, 49).has_point(at):
 		if _tears.size() < 8:
 			_tears.append(at)
 			_bar.set_shader_parameter("tears", _tears)
 			_bar.set_shader_parameter("tear_count", _tears.size())
 		return "curtain"
-	return "wood" if Rect2(910, 558, 650, 207).has_point(at) else ""
+	return _cabinet(at)
+
+
+func _cabinet(at: Vector2) -> String:
+	if not Rect2(910, 558, 650, 207).has_point(at):
+		return ""
+	for cabinet in [Vector3(982, 641, 64), Vector3(1199, 637, 95)]:
+		var column := floori((at.x - cabinet.x - 3.) / 8.)
+		if column < 0 or column >= floori(cabinet.z / 8.1):
+			continue
+		var row := 0 if at.y < cabinet.y + 21. else 1
+		var base: float = cabinet.y + 20. + row * 23.
+		var slot := Vector2(cabinet.x + 4. + column * 8., base)
+		if at.y > base - 15. and at.y <= base and not _chipped.has(slot):
+			_chipped[slot] = true
+			queue_redraw()
+			return "pot" if row == 0 and column % 4 < 2 else "glass"
+	_scars.append(at)
+	front.queue_redraw()
+	return "paper" if Rect2(1048, 646, 145, 32).has_point(at) else "wood"
 
 
 func _paint_plane() -> void:
@@ -187,30 +316,61 @@ func _paint_plane() -> void:
 	g("ff9529", "862523", [1158, 632, 1328, 626, 1328, 700, 1158, 703], 0)
 	p("291025", [947, 597, 1338, 597, 1338, 621, 1244, 645, 1065, 632, 1000, 658, 947, 662])
 	# Shaded maple panels and a wall of shoji behind the cook.
-	g("dc5428", "ffe690", [1034, 629, 1206, 629, 1218, 701, 1026, 701])
+	g("bc3922", "ffd777", [1034, 629, 1206, 629, 1218, 701, 1026, 701])
 	for i in 11:
 		var x := 1031. + i * 17.35
-		box("902721", x, 632, 1.95, 72)
+		box("4d1222a2", x + 2., 632, 2.9, 72)
+		box("75231f", x, 632, 1.95, 72)
 		box("ffb345", x + 2., 637, .9, 57)
 	for y in [643, 659, 676, 691]:
-		box("aa3220", 1032, y, 178, 1.4)
+		box("962523", 1032, y, 178, 1.4)
 		box("ffce5d", 1032, y + 1, 176, .35)
 	for x in [1031, 1083, 1152, 1204]:
 		box("671622", x, 630, 5, 75)
 		box("c94b28", x + 4, 633, 1.4, 71)
-	p("ff833344", [1134, 636, 1208, 637, 1210, 691, 1093, 696])
+	p("ff953336", [1134, 636, 1208, 637, 1210, 691, 1093, 696])
+	# Deep reveals and an offset edge of the small sliding window.
+	p("45102499", [1118, 632, 1128, 632, 1148, 681, 1138, 681])
+	box("601723", 1151, 637, 4, 43)
+	box("ffab53", 1155, 637, .8, 43)
+	box("521624", 1160, 634, 2.6, 48)
+	box("46101d", 1150, 659, 4, 9)
+	box("e37c39", 1153, 660, .7, 7)
+	# A glazed crock of chopsticks and knives above the board.
+	for i in 9:
+		var x := 1178. + i * 1.24
+		var y := 649. + fmod(2.4 * i, 5.)
+		l("671923", [x + (i - 4) * 1.1, y, x, 677], 1.42)
+		l("ffad57", [x + (i - 4) * 1.1 - .48, y, x - .48, 677], .51)
+		box("712025", x + (i - 4) * 1.1 - 1., y, 2, 2)
+	g("571426", "a0532a", [1174, 665, 1192, 665, 1191, 679, 1176, 679], 0)
+	box("ffb448", 1174, 665, 18, 1.1)
+	box("fccf64", 1189, 666, .82, 11)
+	for i in 3:
+		box("741927", 1178 + 3 * i, 668, 1.2, 7)
+
 	_shelf(982, 641, 64)
 	_shelf(1199, 637, 95)
-	# Pinned hand-written order slips.
+	# Four order tickets clipped to a rail at different angles. Paper
+	# curls cast shadows and carry a small red stamp under the writing.
+	box("621021", 1044, 641, 39, 1.9)
 	for i in 4:
-		var x := 1048. + i * 8.
-		var y := 642. + i * 1.3
-		g("a35729", "e28746", [x, y, x + 7, y, x + 6., y + 19, x, y + 20])
+		var x := 1047. + i * 8.
+		var y := 642. + fmod(i * 5.4, 2.)
+		var lean := sin(i * 2.3)
+		var h := 19. + 2.8 * cos(i * 1.32)
+		p("4a0719a2", [x + 1, y, x + 9, y, x + 11 - lean, y + h + 3, x + 3, y + h + 4])
+		g("ab5429", "ffbe60", [x, y, x + 7, y, x + 7 - lean, y + h, x + lean, y + h - .34])
+		l("ffcb60", [x + lean, y + h - .34, x + 7 - lean, y + h], .82)
+		box("693323", x + 2, y - 2, 3, 2.5)
+		box("ffa83d", x + 3, y - 1, 1., 1.)
 		for j in 3:
-			var top := y + 3. + 4. * j
-			box("9b3326", x + 1.5, top, 3.5, 1)
-			box("993422", x + 2.3, top, 1., 2.6)
-		box("ec4232", x + 1.5, y + 16., 2.5, 1.6)
+			var top := y + 2. + 4. * j
+			var u := x + .46 * lean * j
+			box("672027", u + 1.5, top, 3.5, .9)
+			box("7a211f", u + 2.3 + j * .31, top, .81, 2.66)
+			l("962526", [u + 1.5, top + 1, u + 4, top + 2.6], .46)
+		box("ac2822", x + 1.5, y + h - 3.9, 2.5, 2.1)
 	# The polished vent and guard behind a moving four-leaf fan.
 	box("642229", 1251, 646, 32, 33)
 	g("77312b", "e09751", [1253, 648, 1282, 648, 1282, 678, 1253, 678])
@@ -272,21 +432,33 @@ func _paint_plane() -> void:
 
 
 func _shelf(x: float, y: float, w: float) -> void:
-	g("1e0f21", "7f2a27", [x, y, x + w, y, x + w, y + 44, x, y + 44])
+	g("180b22", "67231f", [x, y, x + w, y, x + w, y + 44, x, y + 44])
 	box("420e20", x - 2, y, 3.7, 47)
 	box("e88427", x + 1.6, y, .7, 46)
 	for row in 2:
 		var base := y + 20 + row * 23
 		for i in floori(w / 8.1):
 			var b := x + 4 + i * 8.
+			if _chipped.has(V(b, base)):
+				p(
+					"924627",
+					[b, base, b + 1, base - 5, b + 3, base - 1, b + 6, base - 4, b + 7, base]
+				)
+				l("ffbe50", [b + 3, base - 1, b + 6, base - 4], .64)
+				continue
 			var top := base - 11. - fmod(i * 1.73 + row * 2., 6.)
+			var shade := 1. if x < 1100 else -1.
+			p(
+				"20071e87",
+				[b, base, b + shade * 6, top + 3, b + shade * 6 + 4, top + 3, b + 5, base]
+			)
 			if row == 0 and i % 4 < 2:
-				for j in 4:
+				for j in 3 + i % 3:
 					var k := base - j * 2.5
-					p("e39041", [b, k, b + 5, k, b + 7, k - 2., b - 1, k - 2.])
+					p("cb6932", [b, k, b + 5, k, b + 7, k - 2., b - 1, k - 2.])
 					box("ffda78", b - 1, k - 2.3, 8, .72)
 			else:
-				var tint := Color("c35c25" if i % 2 else "a83e1e")
+				var tint := Color(["702224", "8d3124", "533028", "a44922"][i % 4])
 				p(
 					tint,
 					[
@@ -308,9 +480,11 @@ func _shelf(x: float, y: float, w: float) -> void:
 						top + 4
 					]
 				)
-				box("e57725", b + 1, top, 4, 1.3)
-				box("ffce69" if i % 3 else "e76726", b, top + 6., 5, 3.9)
+				box("ae4b27", b + 1, top, 4, 1.3)
+				box("ffce69" if i % 3 else "ee5925", b, top + 6., 5, 4.9)
+				box("732624", b + 1.8, top + 6.9, .8, 2.7)
 				box("ffb947", b + 4, top + 4, .6, 7.)
+				box("ffc058", b + .75, base - 1.7, 3.77, .48)
 		box("461024", x - 2, base, w + 4, 3)
 		box("ffa944", x - 2, base, w + 4, .86)
 		box("2d0e2166", x - 2, base + 3, w + 4, 4)
@@ -357,6 +531,15 @@ func _counter(a: Board) -> void:
 	a.box("3b0d22", 944, 755, 401, 3)
 	a.glow(V(1148, 761), 225, "ff71256b", .024)
 	a.box("fc7b29", 971, 759, 340, 1.2)
+	# Long shadows of the occupied stools crossing the lower kickboard.
+	for x in [1020, 1170, 1290]:
+		var edge: float = (x - 1138) * .087
+		a.g(
+			"210c24ad",
+			"27123729",
+			[x - 19, 731, x + 21, 731, x + 23 + edge, 762, x - 26 + edge, 762]
+		)
+		a.glow(V(x, 733), 33, "270f2eba", .46)
 	a.box("320f1c", 944, 706, 389, 9)
 	a.g("fff097", "a93f25", [948, 703, 1335, 703, 1342, 708, 940, 708])
 	a.box("581127", 942, 708, 398, 4)
@@ -364,9 +547,34 @@ func _counter(a: Board) -> void:
 	a.box("ed6025", 945, 711, 393, 1.)
 	a.l("fff6ac", [956, 705, 1335, 705], .76)
 	a.glow(V(1114, 704), 190, "ffa62da1", .05)
+	for x in [1020, 1170, 1290]:
+		_stool(a, x)
+	_noren(a)
+	_roof(a)
+	for scar in _scars:
+		a.dot("c8784c", scar.x, scar.y + .58, 2.55)
+		a.dot("110b22", scar.x, scar.y, 2.43)
+		a.p("32102b", [scar.x, scar.y - 5, scar.x - .3, scar.y, scar.x + 1.6, scar.y + 5])
+
+
+func _utensils(a: Board) -> void:
+	for i in DOWNLIGHTS.size():
+		var x: int = DOWNLIGHTS[i]
+		a.box("28152b", x - 42, 588, 84, 5)
+		a.box("cf9454", x - 42, 588, 84, .63)
+		a.box("734539", x - 42, 593, 84, .73)
+		if counter[i] > 0.:
+			a.glow(V(x, 592), 102, "ff7626a2", .24)
+			a.box("ffa329", x - 40, 590., 80, 2.8)
+			a.box("fff7ae", x - 39, 590., 78, 1.7)
+			a.glow(V(x, 592), 45, "ffda7775", .19)
+		else:
+			a.p("513740", [x - 39, 590, x - 2, 590, x - 8, 592, x - 39, 592])
+			a.p("533949", [x + 8, 590, x + 39, 590, x + 39, 592, x + 4, 592])
+			a.l("ce7974", [x + 8, 590, x + 4, 592], .7)
 	# A black stockpot with a blue flame and light from both lanterns.
 	a.box("421425", 1069, 701, 27, 3)
-	for i in 6:
+	for i in 6 if _burner == INF else 0:
 		var x := 1071. + 4 * i
 		a.p("5ac2ff", [x, 702, x + 1, 698, x + 2.5, 702])
 		a.box("d1ffff", x + 1, 701, 1.4, 1)
@@ -374,24 +582,53 @@ func _counter(a: Board) -> void:
 	a.box("561725", 1084, 688, 7, 11)
 	a.box("ffcc67", 1072, 688, 2, 10)
 	a.box("ff792b", 1081, 688, .7, 11)
+	a.p("3c132a", [1067, 684, 1070, 682, 1093, 682, 1097, 684, 1093, 686, 1070, 686])
+	a.box("ee873a", 1071, 683, 21, 2)
+	a.l("ffdb71", [1070, 683, 1094, 683], .75)
 	a.box("9d3525", 1068, 684, 28, 3)
 	a.box("fff398", 1067, 684, 28, 1.1)
 	a.box("60172a", 1066, 691, 5, 2)
 	a.box("501628", 1093, 691, 5, 2)
-	a.glow(V(1080, 701), 18, "4594ff89", .24)
-	for x in [1023, 1124, 1169, 1294]:
-		a.g("fff59a", "c86337", [x - 9, 695, x + 10, 695, x + 4, 703, x - 3, 703])
-		a.box("7b1825", x - 4, 702, 9, 2)
-		a.l("be291f", [x - 8, 697, x + 8, 697], 1.)
-		a.l("f7cf65", [x + 1, 695, x + 11, 686], 1.)
-		a.l("be4822", [x + 3, 695, x + 13, 687], .75)
+	a.box("ffb644", 1075, 686, 1.2, 12)
+	a.box("d96a38", 1092, 687, .7, 10)
+	a.box("fead53", 1073, 699, 19, .75)
+	if _burner == INF:
+		a.glow(V(1080, 701), 18, "4594ff89", .24)
+	else:
+		a.dot("ffad43", 1079, 693, 2.6)
+		a.dot("230e1e", 1079, 693, 2.)
+	for x in BOWLS:
+		if x in _fractured:
+			a.p("6d231f", [x - 14, 703, x + 14, 702, x + 3, 704, x - 5, 704])
+			a.p("faba6a", [x - 10, 702, x - 8, 697, x - 4, 702])
+			a.p("ffed9e", [x, 703, x + 3, 699, x + 12, 703])
+			a.l("cc8633", [x + 9, 701, x + 21, 702], .8)
+			continue
+		# An unglazed foot, a decorated lip, chopsticks and a curl of noodles.
+		a.p("8c3519af", [x - 7, 703, x + 8, 703, x + 12, 704, x - 7, 704])
+		a.g(
+			"fff0b2",
+			"b9643c",
+			[x - 10, 695, x + 10, 695, x + 8, 699, x + 4, 702, x - 4, 702, x - 8, 699]
+		)
+		a.box("5d2331", x - 4, 702, 9, 2)
+		a.box("f6b74f", x - 4, 702, 6, .82)
+		a.p("ffc780", [x - 9, 696, x - 6, 697, x - 4, 701, x - 7, 700])
+		a.p("8c3534", [x + 5, 696, x + 9, 695, x + 7, 699, x + 3, 702, x + 1, 702])
+		a.box("7b2736", x - 9, 696, 18, 1)
+		a.box("9f3028", x - 2, 698, 3, 2.2)
+		a.box("ffda72", x - 1, 698.5, 1.2, 1.)
+		if x == 1124:
+			a.p("492321", [x - 2, 695, x - 4, 687, x - 1, 686, x, 694])
+			a.p("b85122", [x - 2, 692, x - 2, 687, x - 1, 687, x, 694])
+		a.p("411e2a", [x + 2, 694, x + 10, 685, x + 10.97, 686, x + 4, 695])
+		a.p("ee9c36", [x + 2, 694, x + 9, 685, x + 10, 685, x + 3, 694])
+		a.p("91341e", [x + 4, 695, x + 13, 686, x + 14, 687, x + 5, 695])
 		a.box("fff29f", x - 10, 694, 21, 1.4)
-		for j in 3:
-			a.box("b23f22", x - 2. + j * 3, 693. + sin(j), 1.8, 1.4)
-	for x in [1020, 1092, 1170, 1232, 1290]:
-		_stool(a, x)
-	_noren(a)
-	_roof(a)
+		a.p("dc6125", [x - 8, 694, x - 3, 691.5, x + 3, 692, x + 8, 694])
+		a.p("554322", [x + 2, 694, x + 2, 690, x + 5, 689, x + 4, 694])
+		a.box("ffbf44", x - 6, 692.31, 5, .84)
+		a.box("ffc850", x - 3, 693.41, 5, .61)
 
 
 func _stool(a: Board, x: float) -> void:
@@ -425,7 +662,7 @@ func _noren(a: Board) -> void:
 	# is painted in the same batch so it cannot slip across the folds.
 	for i in 7:
 		var x := 970. + 48.8 * i
-		var edge := 642. + sin(i * 7.63) * 2.6
+		var edge := 646. + sin(i * 7.63) * 2.6
 		for j in 3:
 			var b := x + 4 + j * 17.
 			a.box("151226", b, 594, 5.3, 8)
@@ -437,6 +674,14 @@ func _noren(a: Board) -> void:
 		a.l("9d614e", [x + 4, edge - 1, x + 45, edge - 1.8], .62)
 		a.l("5f475c", [x + 46, 607, x + 45, edge - 4], .76)
 		a.l("7b4547", [x + 2, 601, x + 47, 601], .7)
+		a.l("ffb66c", [x + 3, edge + .3, x + 46, edge - .58], .83)
+		a.l("93513f", [x + 43, 601, x + 44, edge - 3], .63)
+		for row in 3:
+			var fold := x + 6. + 16. * row
+			a.p("6e41592f", [fold, 600, fold + 3., 600, fold - 1.8, 622])
+		for stitch in 10:
+			var sx := x + 5. + stitch * 4.
+			a.box("ad624e92", sx, edge - 3. - stitch * .1, 2., .54)
 		if i == 3:
 			# A simple ceramic bowl with three wisps of steam.
 			a.p(
@@ -505,10 +750,6 @@ func _roof(a: Board) -> void:
 	a.box("723031", 930, 587, 417, 1.7)
 	a.box("ed6024", 952, 588, 372, .86)
 	a.box("7d3a32", 975, 595, 345, 1.)
-	for i in 6:
-		var x := 991. + i * 57.
-		a.glow(V(x, 591), 54, "ff7134ae", .31)
-		a.l("ffd26f", [x - 17, 592, x + 16, 592], .85)
 	# Three rows of glazed kawara. The eave tips lift at both ends.
 	a.g("242844", "0c0b24", [910, 558, 1557, 558, 1566, 580, 898, 580])
 	for i in 46:
@@ -688,3 +929,64 @@ func _cycle(a: Board) -> void:
 	a.l("b23d3d", [-42, -37, -18, -37], .68)
 	a.dot("520e25", -41, -37, 1.6)
 	a.glow(V(-41, -37), 5.9, "eb3336b9")
+
+
+class Runoff:
+	extends "res://src/ink.gd"
+	var age := 0.
+
+	func present(t: float) -> void:
+		if age == 2.8 and t >= 2.8:
+			return
+		age = minf(t, 2.8)
+		queue_redraw()
+
+	func _draw() -> void:
+		# Escape pressure drops with the stock level. The edge of the bar
+		# catches the jet and breaks it into three slower streams.
+		var amount := 1. - smoothstep(.15, 1.6, age)
+		var wet := smoothstep(.07, .49, age)
+		if amount > 0. and age > 0.:
+			var curve := PackedVector2Array()
+			for j in 10:
+				var f := float(j) / 9. * smoothstep(0., .09, age)
+				curve.append(V(1079. - f * (4. + 16. * amount), 693. + f * (20. * f - 7.)))
+			draw_polyline(curve, Color("b63817"), 3.1 * amount + .3, true)
+			draw_polyline(curve, Color("ffdc80"), 1.2 * amount + .16, true)
+		if wet == 0.:
+			return
+		var extent := V(6. + wet * 10., 1.8)
+		draw_set_transform(V(1065., 706.), 0., extent)
+		glow(Vector2.ZERO, 1.4, "ec73246f")
+		draw_set_transform(Vector2.ZERO, 0.)
+		for i in 3:
+			var x: float = 1059. + [0., 4., 10.7][i]
+			var fall := maxf(.0, age - .116 * i - .08)
+			var h := minf(58., 235. * fall * fall)
+			var dribble := 1. - .83 * smoothstep(1.2, 2.4, age)
+			if h < .02:
+				continue
+			var width := dribble * (.98 + .22 * sin(23. * age + i))
+			var trail := PackedVector2Array()
+			for j in 7:
+				var damp := j / 6.
+				trail.append(V(x + .68 * sin(i * 81. + j * 1.08), 706. + h * damp))
+			draw_polyline(trail, Color("58221bac"), width + .51, true)
+			draw_polyline(trail, Color("f8a04996"), width, true)
+			if fall < .50:
+				dot("ffd088", trail[-1].x, trail[-1].y, width * .75)
+			if fall > .49:
+				var n := smoothstep(.49, 1.30, fall)
+				glow(V(x, 765), 19. * n, "dc5728cd", .2)
+				box("ffc889a3", x - 5., 765 + i, 10. * n, .73)
+				if fall < 1.67:
+					var r := fmod(fall - .49, .28)
+					var pos := V(x, 761. - 134. * r * (.28 - r))
+					var fly := V(54. * r * (1. - 2. * (i % 2)), 0.)
+					draw_line(pos + fly, pos + fly + V(.43, .95), Color("ffca7b99"), .72, true)
+		for i in 10:
+			var t := age - .05 - i * .09
+			if t > .0 and t < .54:
+				var r := V(1059. + 1.7 * i, 705.)
+				var u := V(15. * sin(84. * i), -42. + 300. * t)
+				draw_line(r + u * t, r + u * (t + .021), Color("ffcf70"), 1.36, true)

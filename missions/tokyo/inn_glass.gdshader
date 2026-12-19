@@ -1,0 +1,104 @@
+shader_type canvas_item;
+render_mode unshaded;
+// One transparent sheet per opening. The reflected street moves across each
+// cut of glass with the eye, while water runs in local window coordinates.
+uniform vec2 drift;
+uniform vec2 beam;
+uniform float clock;
+uniform float blade;
+uniform vec3 power;
+varying vec2 at;
+
+void vertex() {
+	at = VERTEX;
+}
+
+float hash(vec2 p) {
+	vec3 q = fract(p.xyx*vec3(.1031,.103,.0973));
+	q += dot(q,q.zyx+31.32);
+	return fract((q.x+q.y)*q.z);
+}
+
+float shine(float a, float width) {
+	float t = a / width;
+	return 1. / (1. + t*t);
+}
+
+// Drops cling to the same track even during a pan. A short tail only forms
+// under the moving beads. The backlit edge is opposite the shaded lip.
+vec2 rivulet(vec2 p) {
+	float col = floor(p.x/12.);
+	float seed = hash(vec2(col,15.));
+	float flow = clock*(7. + seed*28.) + 9.*sin(clock*1.7 + seed*37.);
+	vec2 v = vec2(p.x, p.y - flow - seed*127.);
+	vec2 uv = mod(v,vec2(12.,93.));
+	float jitter = hash(floor(v / vec2(12.,93.)));
+	float wiggle = sin(p.y*.084 + seed*35.) + .52*cos(p.y*.15);
+	float axis = uv.x - 2. - jitter * 8. + .54*wiggle;
+	vec2 bead = vec2(axis,(uv.y-62.)*.52);
+	float r = dot(bead,bead) / (.14 + seed*.94);
+	float thread = smoothstep(8.+jitter*42.,62.,uv.y)*step(uv.y,62.);
+	thread *= 1. - smoothstep(.04,.64,abs(axis));
+	float lip = 1.-smoothstep(.18,1.14,r);
+	return vec2(lip*smoothstep(-.67,.4,bead.y)+.43*thread,lip+.19*thread);
+}
+
+vec3 reflection(vec2 coord, float height) {
+	// Reflections of apartments across the street, broken at the mullions.
+	vec2 cell = coord / vec2(24.,1.);
+	float roof = 75. - 64.*hash(vec2(floor(cell.x),19.));
+	float shade = smoothstep(roof,roof+1.5,coord.y);
+	vec2 grid = vec2(cell.x*5.,coord.y*.18);
+	vec2 d = abs(fract(grid)-.5);
+	float window = hash(floor(grid));
+	float pixel = 1. - smoothstep(.11,.38,max(d.x,d.y));
+	vec3 windows = mix(vec3(.32,.56,1.),vec3(1.,.53,.28),step(.91,window));
+	vec3 building = vec3(.04,.09,.29) + windows*pixel*step(.76,window)*.95;
+	vec3 sky = mix(vec3(.16,.25,.52),vec3(.28,.53,.99),height);
+	return mix(sky,building,shade);
+}
+
+void fragment() {
+	bool suite = at.y < 215.;
+	bool club = at.y > 220. && at.y < 400.;
+	float top = suite ? 79. : (club ? 243. : 420.);
+	float floor_y = suite ? 211. : (club ? 390. : 556.);
+	float y = at.y - top;
+	float v = y / (floor_y - top);
+	float key = suite ? power.x : (club ? power.y : power.z);
+	vec2 bead = rivulet(at);
+	float tilt = COLOR.r;
+	float left = at.x + drift.x*28. + 13.*tilt;
+	float angle = left + y*.36 + 11.*sin(y*.014);
+	float blue = shine(mod(angle,219.)-52.,17.);
+	float streak = shine(mod(angle,219.)-31.,1.5);
+	float edge = max(1.-smoothstep(0.,24.,y),smoothstep(.89,1.,v));
+	vec2 ray = vec2(left, y + 13.*drift.y + .038*(left-1220.));
+	vec3 tint = reflection(ray,v);
+	float lip = shine(y-13.-.012*(left-1200.),.56);
+	tint += vec3(.49,.73,1.)*lip;
+	float fog = .14 * smoothstep(.78,1.,v);
+	float sheen = .056 + .052*tilt + .19*blue + .18*streak;
+	float alpha = sheen + .13*edge + fog + .20*bead.y;
+	vec3 col = tint * (.74 + .18*blue);
+	col += vec3(.23,.36,.62)*(blue+.51*streak);
+	col += vec3(.34,.58,.75)*fog;
+	col *= 1. - .62*edge;
+	// The red sign lies almost flush with the right edge of the window.
+	float red = blade * shine(left-1494.,6.)*shine(at.y-310.,94.);
+	col += vec3(1.,.16,.08)*red;
+	alpha += .19*red;
+	// The approaching train briefly skims the pane beside the washers.
+	if (beam.y > 0. && at.y > 412.) {
+		vec2 line = vec2(left-beam.x, at.y-467.-tilt*13.);
+		float keylight = shine(line.x,28.)*shine(line.y,6.);
+		float flare = shine(line.x,97.)*shine(line.y,1.15);
+		float pass = (keylight + .57*flare) * beam.y;
+		col += vec3(1.,.75,.47)*pass;
+		alpha += .26*pass;
+	}
+	vec3 rim = suite ? vec3(1.,.77,.38) : (club ? vec3(1.,.45,.53) : vec3(.38,.88,1.));
+	col += mix(vec3(.35,.54,.9),rim,key)*bead.x*1.65;
+	col += vec3(1.1)*bead.x*bead.x;
+	COLOR = vec4(col, clamp(alpha,0.,.69));
+}

@@ -23,6 +23,9 @@ const TAILS := {
 	TOKYO: preload("res://audio/report_tokyo.ogg"),
 }
 const CUES := {
+	"taxi": preload("res://audio/tokyo_taxi.ogg"),
+	"vent": preload("res://audio/tokyo_vent.ogg"),
+	"broth": preload("res://audio/tokyo_broth.ogg"),
 	"needle": preload("res://audio/tokyo_needle.ogg"),
 	"soda": preload("res://audio/tokyo_soda.ogg"),
 	"puddle": preload("res://audio/tokyo_puddle.ogg"),

@@ -10,7 +10,13 @@ The fourth contract follows a courier across a rainy Tokyo block. He carries a r
 4. After both identifications, the first shot starts the escape. It takes about 6.6 seconds for a runner to get through the stairwell door. Take out all three in the same attempt. Use the wide view to change floors quickly.
 5. The courier's position in the order determines the seal. Earn **Head of the ring** for first, **Between two fires** for second and **Last man standing** for last. Either order of the two associates works.
 
-A civilian hit, an early takedown, an escape, running out of ammunition or reaching the deadline ends the attempt. Shots against scenery before both meetings disturb the neighbourhood and spend ammunition. A missed shot after identification starts the same escape as a hit. A second shot never buys more time.
+A civilian hit, an early takedown, an escape, running out of ammunition or reaching the deadline ends the attempt. Shots against scenery before both meetings disturb the neighbourhood and spend ammunition. A missed shot after identification starts the same escape as a hit. Shooting again never restarts the pursuit.
+
+## What can change the chase
+
+Three copper valves run beside the stairwell. Look for a small wisp of steam where each landing meets the inn. After identifying both contacts you can spend a round to rupture a valve. Anyone still running toward that particular door checks their stride for 1.6 seconds. The timer tracks the earliest remaining escape. Other exits stay clear, a second hit on a broken valve does nothing and the 90-second mission deadline still applies.
+
+Try a run in which the first associate waits upstairs while the courier meets the second downstairs. Open the upstairs valve, take the two downstairs first and return to the first associate. A fifth round gives you room for one miss.
 
 ## Replay and staging
 
@@ -30,6 +36,13 @@ A civilian hit, an early takedown, an escape, running out of ammunition or reach
 
 The quiet wait across glass takes a cue from *Lost in Translation*. The passing train takes its rhythm from *High and Low*. All artwork and sounds are original.
 
+## Street reactions
+
+- The inn has twelve panes. The first shot leaves a star, the second drops that sheet onto the sill. A shot through the gap can strike the rear wall. The room keeps its light until a fixture is hit. Try the vase, pendant cord, microphone, clock, blind cord or any of the six washing machines.
+- The street lamp and four stair sconces share a supply wire. Cutting the chain instead drops the lamp onto the taxi roof. Watch the cab lights and their reflections. A hit on the mirror or antenna has its own response, and both the car windows and the tyres take lasting damage.
+- The station signal, individual train lights and bathhouse sign are independent. The bathhouse shutter comes down when its sign breaks. The ramen counter has three lighting circuits, a stockpot, loose bowls and two empty stools. Try shooting an ejected drink can as it rolls.
+- Rain, room shadows and glass highlights follow the local lighting. A passing train sends a glint through the facade. Use the valves, taxi and street reflections to check that pause, replay and reduced flashes agree. Rebuild the taxi horn, steam release and broth sounds with `python3 -m tools.tokyo_street`.
+
 ## Reading
 
 - [Godot screen-reading shaders](https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html)
@@ -42,9 +55,10 @@ The quiet wait across glass takes a cue from *Lost in Translation*. The passing 
 ```sh
 godot --headless --import
 godot --headless --script tests/tokyo_routes.gd
+godot --headless --script tests/tokyo_street.gd
 godot --resolution 780x360 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
-The route test covers 288 combinations of contact order, approach and shot order. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
+The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, pane breakage and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.

@@ -12,92 +12,110 @@ class Coat:
 
 
 const BLACK := "06061a"
+const Grain := preload("res://missions/new_york/street_avenue.gd")
+const MIRROR := Vector2(291, 692)
+const AERIAL := Vector2(258, 663)
+const MAST := Vector2(-11, -27)
 const PANES := [
-	[99, 702, 117, 671, 123, 668, 190, 667, 202, 669, 215, 701],
-	[222, 699, 216, 669, 230, 669, 249, 698],
-	[254, 698, 235, 669, 260, 671, 267, 675, 285, 698],
-	[265, 670, 272, 673, 301, 699, 292, 698]
+	[96, 705, 110, 674, 119, 666, 198, 665, 205, 673, 214, 704],
+	[214, 668, 234, 668, 243, 703, 222, 704],
+	[243, 668, 260, 669, 265, 674, 281, 701, 253, 703],
+	[270, 670, 275, 672, 299, 701, 291, 701]
 ]
 const CENTERS := [Vector2(234, 764), Vector2(322, 749), Vector2(91, 762)]
-const RADII := [Vector2(16, 28), Vector2(11, 23), Vector2(15, 25)]
+const RADII := [Vector2(15, 30), Vector2(11, 25), Vector2(14, 26)]
 const SHELL := [
 	66,
 	722,
-	71,
-	714,
-	92,
-	705,
+	70,
+	712,
+	94,
+	703,
 	110,
-	669,
-	118,
-	663,
-	148,
+	668,
+	119,
+	661,
+	149,
 	660,
-	163,
+	162,
 	660,
-	166,
-	647,
+	165,
+	645,
 	196,
-	647,
+	645,
 	201,
 	660,
-	253,
+	254,
 	663,
 	270,
 	666,
 	278,
-	672,
-	304,
+	674,
+	298,
 	699,
-	341,
-	705,
-	349,
-	716,
-	350,
-	745,
 	342,
+	704,
+	350,
+	713,
+	352,
+	742,
+	343,
+	750,
+	333,
 	752,
-	332,
-	754,
-	311,
-	756,
-	252,
+	309,
+	757,
+	257,
 	768,
-	218,
+	217,
 	773,
 	206,
-	775,
-	108,
-	773,
+	777,
+	107,
+	777,
 	77,
-	772,
+	777,
 	64,
 	766,
-	61,
+	60,
 	756,
 	65,
 	752
 ]
 const BULBS := [
-	Rect2(66, 725, 39, 22),
-	Rect2(168, 725, 42, 22),
-	Rect2(162, 644, 40, 16),
-	Rect2(339, 709, 12, 21)
+	Rect2(66, 723, 39, 23),
+	Rect2(171, 723, 46, 23),
+	Rect2(161, 644, 41, 16),
+	Rect2(339, 710, 12, 20)
 ]
 const TREAD := 7.
+const HAZARD := 2.4
 var lights := Vector4.ONE
+var alarm_at := -INF
+var panic := 0.
+var _spill := Vector3.ONE
+var _missing := -INF
 var _body := Node2D.new()
+var _paint := ShaderMaterial.new()
+var _aerial: Coat
+var _bent := INF
+var _mirror: Coat
+var _reflection: Coat
+var _start_angle := 0.
+var _start_scale := 1.
+var _mirror_start := Vector2.ZERO
+var _mirror_end := Vector2.ZERO
+var _hazard: Coat
 var _tires: Array[Coat] = []
+var _caps: Array[Coat] = []
 var _damage: Array[Vector2] = []
-var _glass: Array[bool] = []
+var _glass: Array[int] = []
+var _hits := Vector4i.ZERO
 var _lamps: Array[Coat] = []
 var _blink: Coat
-var _arrival: Coat
-var _streetlight: Coat
 var _chips: Coat
 var _drips: Coat
 var _time := 0.
-var _train := -900.
 var _flat := Vector3.INF
 var _ride := Vector3.ZERO
 
@@ -115,37 +133,66 @@ func _ready() -> void:
 		var tyre := _layer(self, _tyre.bind(i))
 		tyre.position = CENTERS[i]
 		_tires.append(tyre)
+		if i < 2:
+			var cap := _layer(self, _hub.bind(i))
+			cap.position = CENTERS[i]
+			_caps.append(cap)
 	add_child(_body)
-	_layer(_body, _shell)
-	_layer(_body, _windows)
-	_layer(_body, _trim)
-	_streetlight = _layer(_body, _canopy)
-	_arrival = _layer(_body, _passing)
-	_layer(_body, _rain)
-	_drips = _layer(_body, _drops)
+	var shell := Sprite2D.new()
+	shell.texture = preload("res://missions/tokyo/taxi.svg")
+	shell.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	shell.position = V(56, 656)
+	shell.centered = false
+	shell.scale = V(302, 123) / shell.texture.get_size()
+	_paint.shader = preload("res://missions/tokyo/taxi.gdshader")
+	_paint.set_shader_parameter("grain", Grain.aggregate())
+	shell.material = _paint
+	_body.add_child(shell)
+	_layer(_body, _roof)
+	_aerial = _layer(_body, _mast)
+	_aerial.position = AERIAL
 	for i in 4:
 		_lamps.append(_layer(_body, _lamp.bind(i)))
 	_blink = _layer(_body, _flasher)
+	_hazard = _layer(_body, _turn_left)
+	_drips = _layer(_body, _drops)
 	_chips = _layer(_body, _impacts)
+	_reflection = _layer(self, _wet_mirror)
+	_mirror = _layer(self, _mirror_face)
 	reset()
 	present(0., -900., 1.)
+
+
+func spill(levels: Vector3) -> void:
+	_spill = levels
 
 
 func reset() -> void:
 	_damage.clear()
 	_glass.clear()
+	_hits = Vector4i.ZERO
 	_flat = Vector3.INF
 	_ride = Vector3.ZERO
+	_missing = -INF
+	_bent = INF
+	alarm_at = -INF
+	panic = 0.
+	_spill = Vector3.ONE
 	lights = Vector4.ONE
 	if _chips:
 		_chips.queue_redraw()
+		present(0., -900., 1.)
 
 
 func present(t: float, train_x: float, lantern: float) -> void:
 	_time = t
-	_train = train_x
 	if not _drips:
 		return
+	_paint.set_shader_parameter("seconds", t)
+	_paint.set_shader_parameter("train_x", train_x)
+	_paint.set_shader_parameter("shop", _spill)
+	_paint.set_shader_parameter("lantern", lantern)
+	_paint.set_shader_parameter("roof", lights.z)
 	for i in 3:
 		var age := t - _flat[i]
 		var sag := smoothstep(.01, .34, age)
@@ -155,19 +202,49 @@ func present(t: float, train_x: float, lantern: float) -> void:
 		_tires[i].scale.y = 1. - _ride[i] / RADII[i].y
 		_tires[i].scale.x = 1. + .082 * sag
 		_tires[i].position.y = CENTERS[i].y + _ride[i]
+		if i < 2:
+			_caps[i].position.y = _tires[i].position.y
+			_caps[i].modulate = Color("d9cacc").lerp(Color("9b96bb"), 1. - _spill.x)
 	var far := (_ride.x + _ride.y) * .36
 	_body.rotation = atan2(far - _ride.z * .8, 151.)
 	var hub := Vector2(84., 750.)
 	_body.position = hub - hub.rotated(_body.rotation) + Vector2.DOWN * _ride.z * .8
-	_streetlight.modulate.a = lantern
 	for i in 4:
 		_lamps[i].visible = lights[i] > .5
-	_blink.modulate.a = lights.y * smoothstep(.47, .73, sin(t * 5.3))
+	var alarm := t - alarm_at
+	panic = 1. - smoothstep(.26, .40, fmod(alarm, .8)) if alarm < HAZARD else 0.
+	_hazard.modulate.a = panic * lights.x
+	_blink.modulate.a = lights.y * (panic if alarm < HAZARD else smoothstep(.47, .73, sin(t * 5.3)))
 	_drips.queue_redraw()
-	_arrival.visible = absf(train_x - 185.) < 402.
-	if _arrival.visible:
-		_arrival.modulate.a = 1. - smoothstep(206., 402., absf(train_x - 185.))
-		_arrival.queue_redraw()
+	# Fold the radio mast around its socket. Let the spring settle even
+	# when another shot lands on a different part of the cab.
+	var age_aerial := maxf(0., t - _bent)
+	var spring := maxf(0., age_aerial - .22)
+	_aerial.rotation = (
+		-1.09 * smoothstep(0., .22, age_aerial) + .19 * sin(27. * spring) * exp(-7. * spring)
+	)
+	_fall(t)
+
+
+func _fall(t: float) -> void:
+	if is_inf(_missing):
+		_reflection.hide()
+		_mirror.scale = Vector2.ONE
+		_mirror.position = _body.transform * MIRROR
+		_mirror.rotation = _body.rotation
+		return
+	var u := clampf((t - _missing) / .49, 0., 1.)
+	var rebound := clampf((t - _missing - .49) / .19, 0., 1.)
+	var height := 131. if _mirror_start.y < 750. else 51.
+	_mirror.position = (
+		_mirror_start.lerp(_mirror_end, u)
+		+ V(11. * rebound, height * u * (u - 1.) + 29. * rebound * (rebound - 1.))
+	)
+	_mirror.rotation = _start_angle * (1. - u) + 5.7 * u + .72 * rebound
+	_mirror.scale.y = lerpf(_start_scale, .58, rebound)
+	_reflection.position = V(_mirror.position.x, 783.)
+	_reflection.visible = u > .51
+	_reflection.modulate.a = smoothstep(.6, 1., u)
 
 
 func silhouette() -> PackedVector2Array:
@@ -187,15 +264,46 @@ func silhouette() -> PackedVector2Array:
 func strike(at: Vector2) -> String:
 	var local := transform.affine_inverse() * at
 	var q := _body.transform.affine_inverse() * local
+	if is_inf(_bent) and q.y < 662.:
+		var point := Geometry2D.get_closest_point_to_segment(q, AERIAL, AERIAL + MAST)
+		if point.distance_to(q) < 2.:
+			_bent = _time
+			_trigger()
+			return "metal"
+	if Rect2(-10, -6, 20, 13).has_point(_mirror.transform.affine_inverse() * local):
+		return _knock_mirror()
 	for i in 3:
-		var point: Vector2 = _tires[i].transform.affine_inverse() * local / RADII[i]
+		var hit: Vector2 = _tires[i].transform.affine_inverse() * local
+		if i < 2:
+			hit.x = maxf(hit.x, minf(0., hit.x + 4.2))
+		var point: Vector2 = hit / RADII[i]
 		if point.length_squared() <= 1. and (i != 2 or q.y > 773.):
+			_trigger()
 			if is_inf(_flat[i]):
 				_flat[i] = _time
 				return "tyre"
 			return "metal"
 	if not Geometry2D.is_point_in_polygon(q, pts(SHELL)):
 		return ""
+	_trigger()
+	return _pierce(q)
+
+
+func _knock_mirror() -> String:
+	var attached := is_inf(_missing)
+	if not attached and _time - _missing < .68:
+		return "metal"
+	_start_angle = _mirror.rotation
+	_start_scale = _mirror.scale.y
+	_missing = _time
+	_mirror_start = _mirror.position
+	_mirror_end = V(359, 778) if attached else _mirror_start + V(24., 0.)
+	if attached:
+		_trigger()
+	return "glass" if attached else "metal"
+
+
+func _pierce(q: Vector2) -> String:
 	var kind := "metal"
 	for i in BULBS.size():
 		if lights[i] > .5 and BULBS[i].has_point(q):
@@ -203,552 +311,339 @@ func strike(at: Vector2) -> String:
 			_lamps[i].hide()
 			kind = "lamp"
 			break
-	for pane in PANES:
-		if Geometry2D.is_point_in_polygon(q, pts(pane)):
-			kind = "glass"
+	var glass := -1
+	for i in PANES.size():
+		if Geometry2D.is_point_in_polygon(q, pts(PANES[i])):
+			_hits[i] += 1
+			if _hits[i] <= 2:
+				kind = "glass"
+				glass = i
+			else:
+				return "metal"
 			break
 	_damage.append(q)
-	_glass.append(kind == "glass")
+	_glass.append(glass)
 	_chips.queue_redraw()
 	return kind
 
 
+func _trigger() -> void:
+	if _time - alarm_at >= HAZARD:
+		alarm_at = _time
+
+
 func _shadow(a: Coat) -> void:
-	a.glow(V(208, 769), 190, "010217e3", .21)
-	a.p("020218ca", [65, 764, 343, 735, 352, 763, 252, 779, 230, 784, 75, 779])
-	a.p("02021887", [62, 771, 211, 760, 233, 784, 122, 786, 74, 784, 50, 779])
-	# The wheel wells stay in shadow even when the body leans on a flat.
-	a.dot("040418", 233, 747, 17.)
-	a.dot("05041b", 322, 736, 17.)
+	a.glow(V(208, 770), 179, "010113f7", .18)
+	a.glow(V(124, 779), 108, "010216e8", .15)
+	a.glow(V(290, 764), 103, "020217cd", .14)
+	a.glow(V(232, 782), 61, "05031ae9", .21)
+	a.glow(V(320, 763), 41, "05031ad2", .24)
+	# Keep unlit suspension behind the arches at all wheel compressions.
+	a.p("030418", [69, 762, 228, 748, 337, 732, 337, 751, 250, 767, 210, 774, 73, 774])
+	a.dot("040418", 233, 747, 19.)
+	a.dot("05041b", 322, 736, 16.)
+	a.p("0d0a20", [301, 748, 311, 736, 311, 756, 296, 758])
 	for i in 3:
 		var base: Vector2 = CENTERS[i] + V(0, RADII[i].y)
 		a.glow(base, 38, "030314", .29)
 		a.glow(base, 24, "010114", .14)
 		a.glow(base + V(0, 15), 24, "050520d9", .92)
-		a.p(
-			"000111ce",
-			[
-				base.x - 21,
-				base.y,
-				base.x + 14,
-				base.y - 2,
-				base.x + 26,
-				base.y,
-				base.x + 9,
-				base.y + 1,
-				base.x - 27,
-				base.y + 1
-			]
+		a.glow(base + V(-4, -.5), 33, "010112f3", .086)
+
+
+func _ring(a: Coat, r: float, outer: float, colors: Array) -> void:
+	var n := 48
+	for j in n:
+		var b := Vector2.from_angle(TAU * j / n)
+		var d := Vector2.from_angle(TAU * (j + 1) / n)
+		var first := _chrome(colors, b)
+		var second := _chrome(colors, d)
+		a.shade_shape(
+			PackedVector2Array([b * r, b * outer, d * outer, d * r]),
+			PackedColorArray([first, first, second, second])
 		)
+
+
+func _chrome(colors: Array, spoke: Vector2) -> Color:
+	var p := (.5 + .5 * (spoke.y * .96 - spoke.x * .28)) * (colors.size() - 1)
+	var j := clampi(floori(p), 0, colors.size() - 2)
+	return Color(colors[j]).lerp(Color(colors[j + 1]), p - j)
 
 
 func _tyre(a: Coat, i: int) -> void:
 	var half: Vector2 = RADII[i]
 	var ratio := half.x / half.y
-	a.place(V(-5, 0), 0, V(ratio, 1))
-	a.dot("040318", 0, 0, half.y)
-	a.place(V(0, 0), 0, V(ratio, 1))
+	a.place(V(-4.2 if i < 2 else 0., 0), 0, V(ratio, 1))
 	var r := half.y
-	a.dot("090921", 0, 0, r)
-	a.dot("131530", 0, 0, r * .88)
-	a.dot("090b21", 0, 0, r * .86)
+	a.dot("040319", 0, 0, r)
 	if i == 2:
+		_ring(a, r * .88, r * .96, ["10081f", "08091d", "210f25", "180e23"])
 		return
-	a.dot("655271", 0, 0, r * .68)
-	a.dot("182446", 0, 0, r * .59)
-	a.dot("0b0c25", 0, 0, r * .47)
-	for j in 8:
-		var dir := Vector2.from_angle(TAU * j / 8.)
-		var p := dir * r
-		var q := p.rotated(.22)
-		var color := "ac93a0" if j < 4 else "353965"
-		a.p(
-			color,
-			[p.x * .18, p.y * .18, q.x * .21, q.y * .21, q.x * .46, q.y * .46, p.x * .55, p.y * .55]
+	for j in range(2, 15):
+		var dir := Vector2.from_angle(PI * j / 16.)
+		a.l("24234371", [r * dir.x - 1, r * dir.y - 1, r * dir.x + 6, r * dir.y], .47)
+	a.place(V(0, 0), 0, V(ratio, 1))
+	a.dot("090920", 0, 0, r)
+	_ring(a, r * .84, r * .96, ["0c0a20", "202349", "10142b", "20203a", "08091d"])
+	_ring(a, r * .77, r * .81, ["121332", "364065", "101633", "151635"])
+	_ring(a, r * .68, r * .75, ["050414", "0b091b", "222140", "0f0d23"])
+
+
+func _hub(a: Coat, i: int) -> void:
+	# Only the rubber compresses. The rigid chrome cap follows the axle.
+	var half: Vector2 = RADII[i]
+	var r := half.y
+	a.place(V(.3, 0), 0, V(half.x / r, 1.))
+	a.dot("080819", 0, 0, r * .66)
+	_ring(
+		a,
+		r * .602,
+		r * .677,
+		["372139", "8c625e", "fff1bd", "ca8684", "77455c", "bd8a86", "ffbf86", "fff7c9"]
+	)
+	_ring(
+		a,
+		r * .509,
+		r * .598,
+		["2d2436", "5b3143", "c67948", "7e4a42", "594156", "573549", "1c192b"]
+	)
+	_ring(a, r * .324, r * .493, ["4a3237", "cf8668", "641d29", "8e5a56", "f8ba7c", "ffeebd"])
+	for j in 12:
+		var spoke := Vector2.from_angle(TAU * j / 12.) * r
+		var offset := spoke.orthogonal() * .06
+		var q := spoke * .405
+		a.fill_shape(
+			PackedVector2Array([q - offset, q - spoke * .056, q + offset, q + spoke * .057]),
+			Color("171028")
 		)
-		a.l("a79ba5", [p.x * .6, p.y * .6, q.x * .6, q.y * .6], .75)
-	a.dot("342843", 0, 0, r * .27)
-	a.dot("9d8299", 0, 0, r * .19)
-	a.dot("f7bf7f", 0, 2, r * .117)
-	a.l("7c75ae", [-9, r * .58, 0, r * .65, 11, r * .45], .8)
-	a.p("fed697", [r * .46, r * .39, r * .62, r * .18, r * .58, r * .36, 2, r * .69])
+	_ring(a, r * .243, r * .328, ["c48a70", "815251", "39243e", "ca8e63", "56354e", "b47a53"])
+	a.dot("302439", 0, 0, r * .242)
+	a.dot("b3764c", 0, 0, r * .17)
+	a.dot("ffd58d", -.8, r * .042, r * .115)
+	a.dot("fff7d4", -r * .098, r * .092, r * .048)
+	for j in 5:
+		var point := Vector2.from_angle(TAU * j / 5.) * r * .215
+		a.dot("fee0a2", point.x, point.y, .5)
 
 
-func _shell(a: Coat) -> void:
-	# Views converge towards the right fender. The broad rear plane
-	# stays blue-black with two low shoulders to catch the red brake lamps.
-	a.g(
-		"625c9e",
-		"080821",
-		[
-			69,
-			719,
-			95,
-			704,
-			116,
-			665,
-			132,
-			662,
-			219,
-			661,
-			267,
-			666,
-			299,
-			696,
-			342,
-			705,
-			348,
-			714,
-			344,
-			733,
-			335,
-			733,
-			331,
-			725,
-			321,
-			723,
-			314,
-			726,
-			308,
-			734,
-			304,
-			752,
-			258,
-			764,
-			251,
-			745,
-			245,
-			739,
-			235,
-			734,
-			220,
-			739,
-			211,
-			768,
-			67,
-			769
-		]
-	)
-	a.g(
-		"353b6d",
-		"0c102e",
-		[63, 726, 84, 708, 102, 701, 217, 699, 301, 696, 344, 705, 302, 718, 215, 736, 80, 734]
-	)
-	a.p("090621", [67, 718, 185, 718, 212, 709, 201, 709, 93, 709])
-	a.p("544470", [69, 716, 94, 702, 102, 706])
-	a.p("8074b4", [96, 704, 223, 700, 242, 702, 98, 706])
-	a.p("101334", [74, 722, 82, 717, 206, 716, 219, 702, 233, 702, 212, 724])
-	a.g("202347", "08091f", [66, 722, 211, 721, 214, 763, 66, 763])
-	a.p("111330", [81, 720, 180, 720, 199, 722, 67, 723])
-	a.p("36365f", [214, 723, 304, 698, 344, 704, 338, 714, 216, 743])
-	a.g(
-		"141330",
-		"03051c",
-		[
-			215,
-			721,
-			345,
-			706,
-			347,
-			722,
-			338,
-			731,
-			330,
-			721,
-			323,
-			719,
-			310,
-			729,
-			304,
-			754,
-			260,
-			764,
-			252,
-			741,
-			244,
-			734,
-			233,
-			732,
-			222,
-			739,
-			215,
-			753
-		]
-	)
-	a.p("19193c", [300, 698, 347, 708, 341, 712, 239, 712])
-	a.p("614465", [271, 703, 302, 696, 341, 705, 290, 708])
-	a.p("b17a86", [282, 701, 302, 697, 339, 704, 308, 704])
-	a.p("3c2c53", [266, 749, 300, 731, 302, 747, 268, 757])
-	a.p("5c4e7f", [256, 745, 304, 733, 264, 750])
-	a.p("15264d", [279, 721, 300, 719, 300, 731, 277, 740])
-	a.g("7f4d55", "362347", [287, 725, 299, 722, 295, 738, 280, 749])
-	a.p("d78a5c", [296, 723, 299, 723, 298, 730])
-	a.p("ef9a506e", [279, 727, 283, 725, 279, 741])
-	a.l("6bb9daaf", [267, 752, 301, 743], 1.06)
-	a.p("44456f", [277, 742, 298, 729, 299, 732])
-	a.p("2e336a", [259, 754, 302, 741, 264, 756])
-	# Shoulders of the pressed aluminium wheel arches.
-	a.p(
-		"3e477b",
-		[
-			212,
-			762,
-			216,
-			740,
-			222,
-			731,
-			235,
-			727,
-			244,
-			729,
-			253,
-			739,
-			259,
-			760,
-			255,
-			762,
-			250,
-			745,
-			245,
-			738,
-			236,
-			735,
-			226,
-			738,
-			219,
-			745
-		]
-	)
-	a.p(
-		"202040",
-		[
-			211,
-			769,
-			215,
-			746,
-			223,
-			736,
-			232,
-			731,
-			242,
-			732,
-			250,
-			738,
-			258,
-			755,
-			258,
-			763,
-			253,
-			763,
-			249,
-			745,
-			244,
-			740,
-			237,
-			737,
-			229,
-			738,
-			223,
-			745,
-			219,
-			770
-		]
-	)
-	a.p("a86172", [215, 760, 216, 743, 222, 735, 235, 729, 242, 730, 225, 735, 218, 743])
-	a.p("efa275", [229, 731, 236, 729, 245, 731, 251, 738, 244, 733])
-	a.p(
-		"07112b",
-		[
-			300,
-			757,
-			303,
-			731,
-			313,
-			720,
-			323,
-			717,
-			332,
-			722,
-			336,
-			733,
-			333,
-			736,
-			328,
-			728,
-			323,
-			726,
-			316,
-			728,
-			311,
-			734,
-			309,
-			755
-		]
-	)
-	a.l("dca161", [302, 749, 305, 732, 313, 723, 322, 720, 330, 724, 333, 730], 1.3)
-	a.p("361d3a", [335, 716, 348, 713, 348, 734, 337, 738])
-	a.p("0b0c27", [62, 753, 96, 752, 215, 753, 213, 768, 208, 775, 74, 773, 62, 766])
-	a.p("070a22", [334, 735, 350, 729, 351, 743, 349, 748, 334, 753])
+func _mast(a: Coat) -> void:
+	a.l("110e27", [0, 0, MAST.x, MAST.y], 1.12)
+	a.l("9db9fc82", [-1, -2, MAST.x, MAST.y + .4], .39)
+	a.dot("383751", MAST.x, MAST.y, .73)
+	a.dot("17152b", 0, 0, 1.45)
 
 
-func _windows(a: Coat) -> void:
-	a.g(
-		"465185",
-		"101231",
-		[91, 705, 112, 666, 124, 662, 197, 659, 260, 663, 274, 668, 306, 700, 217, 707]
-	)
-	a.p("78658f", [116, 667, 126, 662, 183, 659, 241, 661, 269, 665, 262, 667, 181, 663])
-	a.p("ffe2a9", [122, 664, 157, 659, 210, 660, 262, 665, 160, 661])
-	a.p("f49560", [161, 662, 177, 661, 213, 662, 251, 666])
-	a.p("ffbf75", [205, 664, 211, 665, 219, 680, 224, 700, 216, 698])
-	a.p("121832", [213, 668, 265, 668, 302, 700, 222, 701])
-	for pane in PANES:
-		a.g("0f1337", "282957", pane)
-		a.stroke(pts(pane), Color("71537c"), 2.8)
-		a.stroke(pts(pane), Color("e2a271"), 1.)
-	a.p("121133", [104, 698, 132, 677, 166, 674, 200, 683, 213, 699])
-	a.p(
-		"080920",
-		[
-			115,
-			701,
-			122,
-			683,
-			127,
-			681,
-			138,
-			682,
-			142,
-			689,
-			168,
-			688,
-			173,
-			682,
-			181,
-			682,
-			188,
-			685,
-			189,
-			692,
-			205,
-			691,
-			213,
-			701
-		]
-	)
-	# Oblique sky and railway reflections across the rear glass.
-	a.p("4f66a279", [118, 672, 121, 669, 130, 668, 116, 700, 101, 700])
-	a.p("90a6de69", [133, 668, 139, 668, 131, 683, 121, 697])
-	a.p("4f72c07d", [154, 668, 164, 668, 139, 701, 133, 701])
-	a.p("ed959075", [193, 668, 202, 670, 212, 696, 180, 675])
-	a.p("375585", [208, 685, 213, 699, 183, 699])
-	for i in 7:
-		var y := 673. + i * 4.
-		a.l("9b669c54", [117. - i * 2.2, y, 200. + i * 1.7, y - .5], .45)
-	a.p("090c2a", [216, 667, 231, 668, 246, 696, 238, 696])
-	a.p("9caed366", [225, 683, 231, 675, 241, 691, 231, 696])
-	a.p("090b26", [244, 672, 257, 673, 275, 698, 256, 697])
-	a.p("2c4064", [254, 671, 264, 673, 282, 698, 273, 697])
-	a.p("bd9596", [254, 674, 260, 675, 269, 691])
-	a.p("6d82bc", [302, 698, 296, 698, 271, 672])
-	a.p("0f1437", [228, 666, 234, 666, 255, 698, 249, 699])
-	a.l("cb9372", [235, 669, 254, 699], .9)
-	a.l("e4915b", [220, 702, 292, 699], 1.26)
-	a.l("ffefbb", [216, 702, 229, 701], 1.4)
-	a.l("8e7893", [88, 705, 218, 703], 1.1)
-	# Lamp fitting and roof antenna.
-	a.l("17142e", [258, 665, 246, 634], .9)
-	a.l("8789ab", [257, 665, 249, 643], .5)
-	a.p("171528", [158, 660, 166, 645, 196, 645, 203, 661])
-	a.p("372741", [166, 647, 193, 647, 191, 658, 163, 658])
+func _roof(a: Coat) -> void:
+	a.p("211d37", [159, 660, 165, 645, 196, 645, 203, 661])
+	a.p("462642", [164, 658, 166, 646, 194, 646, 197, 658])
+	a.l("826275", [162, 659, 199, 659], .89)
+	a.p("71475a", [194, 646, 198, 648, 203, 660, 196, 659])
 
 
-func _trim(a: Coat) -> void:
-	# Enamel yellow checked belt and rain gutters in the door reveals.
-	a.p("c7743d", [210, 720, 342, 705, 345, 712, 213, 729])
-	a.p("f4ca70", [212, 720, 343, 705, 342, 709, 212, 725])
-	for i in 24:
-		var x := 215. + 5. * i
-		var y := 720. - (x - 211.) * .112
-		if i % 2:
-			y += 3.
-		a.p("130d24", [x, y, x + 4.9, y - .5, x + 5.5, y + 2.4, x + .5, y + 3.])
-	a.l("ffd084", [210, 719, 340, 705], 1.)
-	a.l("c18fa4", [256, 757, 303, 745], 1.3)
-	a.l("976f76", [254, 762, 305, 751], 1.)
-	a.l("895371", [243, 713, 339, 704], .94)
-	a.l("04061b", [253, 701, 269, 744, 269, 758], 1.15)
-	a.l("b79193", [255, 704, 270, 743, 270, 756], .79)
-	a.l("060721", [290, 700, 302, 720, 304, 729], 1.25)
-	for x in [234, 268]:
-		var y: float = 712. - (x - 234.) * .083
-		a.p("06051b", [x, y, x + 12, y - .8, x + 13, y + 2, x + 2, y + 3.2])
-		a.l("cfb1ac", [x + 2, y, x + 11, y - .7], 1.24)
-	a.l("dd8061", [220, 720, 240, 717], 1.6)
-	a.p("0c0d24", [283, 690, 297, 685, 302, 686, 308, 691, 306, 696, 293, 697])
-	a.p("7483a5", [292, 689, 300, 686, 306, 691, 296, 692])
-	a.l("ffaf43", [293, 686, 302, 685, 308, 691], 1.)
-	a.l("a96b88", [301, 693, 305, 692], 1.12)
-	a.p("101333", [322, 704, 324, 692, 332, 691, 335, 695, 329, 699, 327, 704])
-	a.p("fdbc75", [322, 695, 325, 691, 332, 692])
-	# Four thin crown rails and the chromed bumper tipping into the street.
-	a.box("0b0b25", 65, 724, 146, 28)
-	a.box("35274d", 105, 724, 64, 6)
-	a.box("665278", 66, 721, 144, 1.58)
-	a.box("d2b9be", 72, 722, 125, .61)
-	a.p("231f44", [64, 747, 207, 748, 203, 752, 69, 752])
-	a.p("434776", [60, 751, 209, 751, 215, 754, 208, 763, 65, 761, 60, 757])
-	a.p("7d75a0", [61, 752, 211, 752, 211, 755, 67, 755])
-	a.p("d5b7be", [61, 753, 155, 753, 66, 754])
-	a.p("050418", [62, 758, 209, 759, 211, 762, 66, 762])
-	a.p("935573", [63, 764, 205, 765, 205, 766, 78, 767])
-	a.p("292952", [335, 737, 352, 731, 350, 737, 335, 743])
-	a.l("f1c791", [338, 738, 351, 733], 1.)
-	a.l("ce94a8", [66, 760, 105, 760], .8)
-	a.l("e8bdb0", [112, 752, 164, 752], 1.1)
-	a.l("d98e91", [170, 753, 204, 753], 1.1)
-	for x in [68, 173]:
-		a.box("39192e", x, 725, 35, 21)
-		a.l("995066", [x, 745, x + 35, 745], .7)
-		for j in 3:
-			a.box("741634", x + 1, 727 + 6 * j, 32, 3.65)
-	# Recessed green number plate, stainless surround, chromed crest.
-	a.box("0a071e", 115, 730, 44, 22)
-	a.box("6c5471", 117, 731, 40, 19)
-	a.box("142a39", 118, 732, 38, 17)
-	a.l("d4a683", [119, 732, 155, 732], .9)
-	for i in 7:
-		a.box("abaca0", 126 + i * 3, 734, 1.5 if i % 2 else 2., 1.3)
-	a.l("cecfae", [123, 738, 126.4, 738, 126.4, 745, 123, 745, 123, 738], .81)
-	a.l("dcd4b1", [132.5, 745, 132.5, 738, 129.3, 742.5, 134, 742.5], .82)
-	a.l("cecfb4", [141, 738, 144.5, 738, 144.5, 745, 141, 745], .83)
-	a.l("cecfb4", [141.5, 741.5, 144.5, 741.5], .8)
-	a.l("dcd3b5", [147, 738, 151, 738, 148.7, 745], .82)
-	a.l("bec5c2", [136, 742, 138, 742], .89)
-	a.p("d2ad93", [131, 724, 137, 726, 143, 724, 137, 729])
+func _wet_mirror(a: Coat) -> void:
+	a.glow(V(0, 0), 26, "09051df0", .24)
+	a.glow(V(0, 4), 19, "342d55a4", .44)
+	a.l("231b38ed", [-10, 1, 10, 1], 1.45)
+	a.l("f5b97793", [-5, 4, 3, 4], .54)
+	a.l("35435fac", [-9, 6, 5, 6], .66)
 
 
-func _canopy(a: Coat) -> void:
-	a.glow(V(152, 665), 70, "f38c383a", .42)
-	a.p("ffbc65", [144, 662, 153, 659, 199, 661, 156, 661])
-	a.p("e5935168", [142, 669, 162, 668, 130, 699])
-	a.p("e393655f", [91, 710, 177, 705, 151, 709])
-	a.l("ffd895", [125, 705, 160, 705], .94)
-
-
-func _passing(a: Coat) -> void:
-	for j in 24:
-		var x := 170. + (_train - 170.) * (240. / 452.) + (j - 12) * 16.
-		if x < 121. or x > 189.:
-			continue
-		a.p("ffbe7078", [x, 680, x + 10, 680, x + 4, 696, x - 5, 696])
-		a.l("ffdf8b", [x - 5, 698, x + 6, 698], .92)
-		a.p("56e1cd75", [x - 9, 706, x + 12, 706, x + 5, 708, x - 15, 709])
-	var shine := 168. + 79. * sin(TAU * (_train - 174.) / 452.)
-	a.glow(V(shine, 695), 55, "fff1a84f", .68)
-	a.glow(V(shine + 11, 708), 57, "56d4e991", .068)
-
-
-func _rain(a: Coat) -> void:
-	# Thin pearlescent trails run off the sill. Broken edge lights
-	# suggest beading, especially as the carriage passes.
-	for i in 32:
-		var x := 76. + 128. * absf(sin(i * 4.173 + 1.))
-		var y := 717. - absf(cos(i * 3.287)) * 6.
-		a.l("c8baff52", [x, y, x + 1.95, y - .35], .33)
-	for i in 38:
-		var x := 117. + fmod(i * 13.71, 87.)
-		var y := 672. + fmod(i * 5.29, 25.)
-		a.l("9cc8e367", [x, y, x + .39, y - .91], .42)
-	for i in 18:
-		var x := 221. + i * 6.5
-		var y := 724. - (x - 221.) * .128
-		a.l("d5b8dd63", [x, y, x + .26, y + 2. + 2. * cos(i * 7.)], .49)
+func _mirror_face(a: Coat) -> void:
+	a.p("0c0819", [-9, 9, -8, 1, -10, -2, -8, -5, 3, -6, 9, -3, 9, 1, 7, 3, -4, 5, -6, 9])
+	a.g("755d73", "1b1329", [-9, -2, -7, -5, 2, -6, 7, -3, 8, 0, 1, 2, -7, 2])
+	a.p("443e69", [-6, -3, 2, -4, 6, -1, 6, 1, -6, 2])
+	a.p("ffb35b", [-10, -3, -8, -5, 3, -6, 8, -3, 1, -4])
+	a.l("f3f4e2", [-5, -4, 0, -5], .65)
+	a.p("967793", [-6, -2, -1, -3, -3, 1, -5, 2])
+	a.l("df8392", [-5, 3, 5, 2], .53)
 
 
 func _drops(a: Coat) -> void:
-	for i in 9:
+	if _hits.x >= 2:
+		return
+	for i in 12:
 		var u := fmod(_time * (.31 + .19 * fmod(4.53 * i, 1.)) + i * .81, 1.)
 		var x := 122. + fmod(i * 33.4, 77.) + sin(i * 9.) * 6. * u
 		var y := 671. + 29. * smoothstep(.22, 1., u)
 		var trail := smoothstep(.47, 1., u) * 12.
-		var hue := Color("93ceff", .81 * sin(PI * u))
-		a.l(Color(hue, hue.a * .5), [x, y, x + .17 * trail, y - trail], .74)
-		a.l(hue, [x - .12, y, x + .3, y + .91], .98)
+		var hue := Color("93ceff", .68 * sin(PI * u))
+		a.l(Color(hue, hue.a * .5), [x, y, x + .17 * trail, y - trail], .29)
+		a.l(hue, [x - .12, y, x + .17, y + .65], .65)
 
 
 func _lamp(a: Coat, i: int) -> void:
 	if i < 2:
-		var x := 69. if i == 0 else 174.
-		a.glow(V(x + 16, 735), 60, "ff003d99", .69)
-		a.glow(V(x + 16, 735), 40, "fa132d99", .6)
+		var x := 69. if i == 0 else 173.
+		var center := V(x + 16, 734)
+		# A separate red layer for each side, including its grazing light
+		# in the deep bumper and the wet paint above the tail housing.
+		a.glow(center, 75, "ff002fb6", .78)
+		a.glow(center, 44, "ff0a1fe3", .88)
+		a.glow(center, 31, "ff350cee", .44)
+		a.glow(center + V(0, -15), 29, "ff3039b5", .17)
+		a.glow(center + V(0, 17), 29, "ff120ede", .11)
 		for j in 3:
-			var y := 727. + 6. * j
-			a.box("f41529", x, y, 31, 4.)
-			a.box("ff5e45", x, y + .63, 30, 2.35)
-			a.box("ffcc91", x + 1, y + .63, 28, 1.04)
-			a.box("ad0022", x + 17, y, 1., 4.)
-		a.l("fa533c", [x, 753, x + 33, 753], 1.6)
-		a.p("de2d354f", [x, 718, x + 10, 709, x + 34, 706, x + 30, 716])
-		a.l("f95a3d8a", [x + 2, 716, x + 30, 715], .94)
+			var y := 726. + 6. * j
+			var k := 11. if i == 0 else 24.
+			a.box("dd0823", x, y - .67, 35, 5)
+			a.box("ff401b", x, y - .15, 35, 3.65)
+			a.box("ff7834", x + .3, y + .3, 33, 2.6)
+			a.box("ffcf8c", x + 1, y + .98, 31, 1.04)
+			a.box("b3011e", x + k, y - .54, 1.6, 4.54)
+			for b in 8:
+				a.box("f93f284e", x + b * 4. + 2., y, .23, 3.)
+		a.p("ff202081", [x, 751, x + 16, 750, x + 34, 751, x + 30, 754, x + 6, 753])
+		a.l("ff7054", [x + 3, 751, x + 31, 751], 1.1)
+		a.l("ff493fbd", [x + 2, 762, x + 33, 763], .6)
+		a.l("ff574577", [x + 5, 718, x + 31, 718], .68)
+		a.glow(V(152, 702), 23, "ff110d75", .3)
+		a.l("ff322f", [142, 702, 161, 702], .86)
 		a._flush()
-		a.glass_glint(V(x + 15, 734), 45., Color("ff4535"))
+		a.glass_glint(center, 73., Color("ff3938"))
+		a.glow(center, 18, "fff35877", .63)
+		a.glass_glint(center + V(-6, 1), 41., Color("ff88764a"))
 	elif i == 2:
-		a.glow(V(181, 650), 38, "ffa336be", .71)
-		a.p("ffaa34", [166, 646, 195, 646, 196, 658, 163, 658])
-		a.p("ffe27b", [167, 647, 193, 647, 194, 657, 164, 657])
-		a.p("ff81294b", [155, 670, 174, 661, 208, 673])
-		a.l(BLACK, [169, 649, 174, 649], 1.24)
-		a.l(BLACK, [171.5, 649, 171.5, 655], 1.29)
-		a.l(BLACK, [175, 655, 177.5, 649, 180, 655], 1.27)
-		a.l(BLACK, [176, 653, 179, 653], .91)
-		a.l(BLACK, [182, 649, 186, 655], 1.28)
-		a.l(BLACK, [182, 655, 186, 649], 1.28)
-		a.l(BLACK, [189, 649, 189, 655], 1.26)
+		a.glow(V(181, 650), 54, "ff8f22dc", .72)
+		a.glow(V(181, 650), 34, "ffbc32ac", .38)
+		a.p("ffaa34", [165, 646, 195, 646, 197, 658, 163, 658])
+		a.p("ffed85", [166, 646, 194, 646, 195, 657, 164, 657])
+		a.p("ffb532", [195, 646, 197, 647, 201, 658, 197, 658])
+		a.l("fffabf", [168, 647, 193, 647], .69)
+		a.l(BLACK, [169, 649, 174, 649], .87)
+		a.l(BLACK, [171.5, 649, 171.5, 655], .87)
+		a.l(BLACK, [175, 655, 177.5, 649, 180, 655], .87)
+		a.l(BLACK, [176, 653, 179, 653], .65)
+		a.l(BLACK, [182, 649, 186, 655], .87)
+		a.l(BLACK, [182, 655, 186, 649], .87)
+		a.l(BLACK, [189, 649, 189, 655], .87)
 	else:
-		a.glow(V(346, 718), 59, "ffa54d88", .56)
-		a.glow(V(343, 718), 21, "fff3958d")
-		a.glow(V(366, 748), 67, "ffeabc40", .26)
-		a.p("ffc971", [340, 712, 348, 712, 349, 724, 341, 724])
-		a.p("fff3ca", [346, 712, 348, 712, 349, 722, 346, 723])
+		a.glow(V(346, 718), 52, "ffa54087", .58)
+		a.glow(V(347, 718), 18, "fff389bf")
+		a.glow(V(376, 746), 77, "ffeabc3a", .21)
+		a.p("ff9731", [341, 714, 349, 712, 350, 724, 342, 725])
+		a.l("ffdd8c", [342, 716, 346, 715], .68)
+		a.l("ffdd8c", [343, 721, 347, 720], .67)
+		a.p("fffae1", [346, 714, 349, 712, 350, 723, 347, 724])
 		a._flush()
-		a.glass_glint(V(348, 717), 49., Color("ffcd94"))
+		a.glass_glint(V(349, 718), 54., Color("ffcd94"))
 
 
 func _flasher(a: Coat) -> void:
-	a.glow(V(208, 733), 34, "ff8f229b", .65)
-	a.p("ffac26", [203, 727, 212, 725, 212, 739, 204, 743])
-	a.l("fff999", [205, 729, 210, 728], 1.5)
-	a.l("fff999", [205, 734, 210, 733], 1.5)
+	a.glow(V(210, 733), 34, "ffa721bc", .62)
+	a.p("ff8e2a", [199, 726, 211, 726, 211, 743, 199, 743])
+	a.p("ffb025", [211, 726, 218, 724, 217, 739, 211, 744])
+	for j in 3:
+		var y := 727. + 6. * j
+		a.box("ffee73", 200, y, 10, 2.31)
+		a.l("fffca8", [213, y, 216, y - 1.3], 1.4)
+
+
+func _turn_left(a: Coat) -> void:
+	a.glow(V(74, 733), 36, "ff851cc1", .72)
+	a.box("ff9e23", 68, 726, 12, 17)
+	for j in 3:
+		a.box("ffef7a", 69, 727. + 6. * j, 10, 2.31)
+
+
+func _shatter(a: Coat, index: int) -> void:
+	# Safety glass stays in the rubber seal after a single impact. A second
+	# punch releases it and exposes the headrests, far windows and ironwork.
+	var pane := pts(PANES[index])
+	a.fill_shape(pane, Color("08071ad9"))
+	if index == 0:
+		a.g("1a1d37", "14132a", [116, 678, 193, 677, 204, 694, 108, 695])
+		a.g("383555", "555687", [127, 681, 185, 680, 197, 693, 117, 693])
+		a.p("1b193c", [121, 690, 137, 689, 141, 692, 168, 687, 190, 689, 197, 693, 117, 693])
+		a.p(
+			"12112a",
+			[150, 677, 152, 677, 152, 680, 158, 680, 158, 683, 146, 683, 146, 680, 150, 680]
+		)
+		a.p("211f3b", [108, 694, 200, 694, 211, 701, 102, 703])
+		a.l("777994", [142, 695, 161, 695], .42)
+		a.p("090e22", [141, 696, 148, 692, 167, 695, 171, 699, 141, 700])
+		a.p("08091e", [154, 677, 158, 676, 160, 684, 159, 682])
+		for x in [117, 165]:
+			a.g(
+				"211b36",
+				"0b0b21",
+				[x, 701, x + 2, 687, x + 6, 684, x + 17, 684, x + 20, 686, x + 20, 701]
+			)
+			a.l("c7916b", [x + 4, 685, x + 16, 684], .55)
+			a.l("463758", [x + 2, 690, x + 19, 689], .43)
+			a.l("625881", [x + 3, 687, x + 1, 695], .55)
+			a.p("101127", [x - 6, 701, x - 4, 697, x + 19, 696, x + 24, 701])
+			a.l("25345f", [x, 701, x + 19, 701], .56)
+	else:
+		var origin := pane[0].lerp(pane[2], .38)
+		a.glow(origin, 5, "43457785")
+	# Retain a few angled fragments right around the reveal.
+	var mid := Vector2.ZERO
+	for corner in pane:
+		mid += corner
+	mid /= pane.size()
+	for i in pane.size():
+		var lo := pane[i - 1]
+		var hi := pane[i]
+		var n := maxi(2, ceili(lo.distance_to(hi) / 3.))
+		for j in n:
+			var v := lo.lerp(hi, float(j) / n)
+			var w := lo.lerp(hi, (j + .95) / n)
+			var size := sin(j * 2.3 + i * 17.) + sin(j * 12.38 - i)
+			if size < -.08:
+				continue
+			var tip := v.lerp(w, .5 + .41 * cos(j * 13. + i)).move_toward(mid, .79 + 1.42 * size)
+			if absf((w - v).cross(tip - v)) < .29:
+				continue
+			a.fill_shape(PackedVector2Array([v, w, tip]), Color("7aace46a"))
+			a.l("b6efff8a", [w.x, w.y, tip.x, tip.y], .24)
+
+
+func _crack(a: Coat, q: Vector2, pane: PackedVector2Array) -> void:
+	var last := q
+	for j in 15:
+		var dir := Vector2.from_angle(TAU * j / 15. + q.x + .13 * sin(17. * j))
+		var tip := q + dir * (16. + 10. * cos(13. * j + q.y))
+		if not Geometry2D.is_point_in_polygon(tip, pane):
+			for k in pane.size():
+				var cut: Variant = Geometry2D.segment_intersects_segment(
+					q, tip, pane[k - 1], pane[k]
+				)
+				if cut is Vector2:
+					tip = cut
+					break
+		if q.distance_to(tip) < 2.:
+			continue
+		var kink := q.lerp(tip, .66) + dir.orthogonal() * .57
+		var near := q.lerp(kink, .46)
+		var split := q.lerp(tip, .49) - dir.orthogonal() * 1.6
+		a.l("8ad2ffd4", [q.x, q.y, kink.x, kink.y], .31)
+		a.l("bcdaff96", [kink.x, kink.y, tip.x, tip.y], .18)
+		if j % 2 == 0:
+			a.l("bcdaff98", [near.x, near.y, split.x, split.y], .21)
+			a.fill_shape(PackedVector2Array([q, near, split]), Color("ceedff77"))
+		if j > 0 and j % 3 != 0:
+			a.l("a3e2ffb1", [last.x, last.y, near.x, near.y], .26)
+		last = near
 
 
 func _impacts(a: Coat) -> void:
+	for window in PANES.size():
+		if _hits[window] >= 2:
+			_shatter(a, window)
 	for i in _damage.size():
 		var q := _damage[i]
-		if _glass[i]:
-			for pane in PANES:
-				var glass := pts(pane)
-				if not Geometry2D.is_point_in_polygon(q, glass):
-					continue
-				# A splinter stops at its own rubber reveal.
-				for j in 9:
-					var d := Vector2.from_angle(TAU * j / 9. + q.x + .24 * sin(17. * j))
-					var tip := q + d * (9. + 4. * sin(13. * j + q.y))
-					if not Geometry2D.is_point_in_polygon(tip, glass):
-						for k in glass.size():
-							var cut: Variant = Geometry2D.segment_intersects_segment(
-								q, tip, glass[k - 1], glass[k]
-							)
-							if cut is Vector2:
-								tip = cut
-								break
-					if q.distance_to(tip) < 3.:
-						continue
-					var fracture := q.lerp(tip, .57) + d.orthogonal()
-					a.stroke(PackedVector2Array([q, fracture, tip]), Color("b4dcffc1"), .74)
-					if j % 3 == 0:
-						var shard := q.lerp(tip, .41) - d.orthogonal()
-						a.fill_shape(PackedVector2Array([q, fracture, shard]), Color("d6f7ff82"))
-				break
-		a.dot("a3bad6", q.x, q.y + .6, 2.65)
-		a.dot("060315", q.x, q.y, 2.35)
+		var window := _glass[i]
+		if window >= 0:
+			if _hits[window] > 1:
+				continue
+			_crack(a, q, pts(PANES[window]))
+		# Torn metal catches hard rim highlights at the lower edge.
+		var edge := PackedVector2Array()
+		for j in 12:
+			var dir := Vector2.from_angle(TAU * j / 12.)
+			edge.append(q + dir * (2.14 + .67 * sin(j * 33.4)))
+		a.fill_shape(edge, Color("070519"))
+		for j in [1, 3, 4, 6, 9]:
+			var p := edge[j - 1]
+			var r := edge[j]
+			a.l("cae4ff" if j < 5 else "826895", [p.x, p.y, r.x, r.y], .39)

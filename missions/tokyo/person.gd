@@ -20,6 +20,9 @@ var _bones: Array[Transform2D] = []
 var _heel_time := PackedFloat64Array([-INF, -INF])
 var _cycle := Vector2i(-1, -1)
 var _release := INF
+var _momentum := 0.
+var _speed := 0.
+var _spin := 4.7
 var _holes := PackedVector2Array()
 var _impact := -INF
 var _turn := -INF
@@ -63,6 +66,10 @@ func _notification(what: int) -> void:
 func reset() -> void:
 	_release = INF
 	_holes.clear()
+	_spin = 4.7
+	if style >= Cel.LADY:
+		for layer in [self, mirror]:
+			layer.material.set_shader_parameter("punctures", 0)
 	_impact = -INF
 	_turn = -INF
 	_facing = 0.
@@ -87,8 +94,25 @@ func detach(t: float) -> void:
 	if _release == INF and (style == Cel.COURIER or style >= Cel.LADY):
 		_release = t
 		_released = _bones[Cel.PROP]
+		_momentum = _speed
 		_floor = _feet.y
 		_sign = signf(_bones[Cel.COAT].x.x)
+
+
+func puncture(at: Vector2, t: float) -> void:
+	if style < Cel.LADY or _holes.size() >= 5:
+		return
+	var local := _bones[Cel.PROP].affine_inverse() * at
+	_holes.append(local)
+	# A second hit can tear another hole, but it never restarts the spin.
+	if _release == INF:
+		_spin = 4.2 + minf(absf(local.x) * .034, 1.6)
+		detach(t)
+	var cuts := _holes.duplicate()
+	cuts.resize(5)
+	for layer in [self, mirror]:
+		layer.material.set_shader_parameter("tears", cuts)
+		layer.material.set_shader_parameter("punctures", _holes.size())
 
 
 func dent(at: Vector2, t: float) -> void:
@@ -102,6 +126,20 @@ func pick(at: Vector2) -> String:
 	if at.x < hide_left or at.x > hide_right or at.y > hide_below or not _bound.has_point(at):
 		return ""
 	var prop := ""
+	var canopy := Vector2.ZERO
+	var through := false
+	if style >= Cel.LADY:
+		canopy = _bones[Cel.PROP].affine_inverse() * at
+		# Local frayed cuts, shared with the shader even as the ribs tumble.
+		for tear in _holes:
+			var offset := canopy - tear
+			var cut := absf(offset.x) * .68 + absf(offset.y + .35 * offset.x) * 1.28
+			if cut < 6.:
+				cut += .71 * sin(offset.x * 2.4 + offset.y * .94)
+				cut += .56 * sin(offset.y * 2.3 - offset.x)
+			if cut < 3.75:
+				through = true
+				break
 	for j in range(indices.size() - 3, -1, -3):
 		if Geometry2D.point_is_inside_triangle(
 			at, posed[indices[j]], posed[indices[j + 1]], posed[indices[j + 2]]
@@ -110,7 +148,9 @@ func pick(at: Vector2) -> String:
 				return "body"
 			if style == Cel.COURIER:
 				return "metal"
-			if style == Cel.LADY and (_bones[Cel.PROP].affine_inverse() * at).y < -36.:
+			if through:
+				continue
+			if style == Cel.LADY and canopy.y < -36.:
 				return "canopy"
 			prop = "cloth"
 	return prop
@@ -125,9 +165,9 @@ func _render(layer: Node2D) -> void:
 
 func _fold(slot: int, point: Vector2) -> Vector2:
 	if slot == Cel.SILK:
-		var u := clampf(-point.x / 81., 0., 1.)
-		var wave := _clock * 5.1 - 8.7 * u
-		point.y += u * (sin(wave) * (6.1 + _wind) + sin(1.58 * wave) * 3.2 - _wind * 8.)
+		var u := clampf(-point.x / 77., 0., 1.)
+		var wave := _clock * 4.5 - 8.5 * u
+		point.y += u * (sin(wave) * (6.3 + _wind) + sin(1.52 * wave) * 2.7 - _wind * 5.)
 		point.x -= u * u * (_wind * 4. + 2.5 * sin(wave - 1.8))
 		point.y = lerpf(point.y, point.y * .25 + 9. * u, _rest)
 		point.x *= 1. - .35 * _rest
@@ -218,6 +258,7 @@ func pose(
 ) -> void:
 	_clock = t
 	_feet = at
+	_speed = step_rate
 	_light = light
 	if struck >= 0.:
 		detach(t - struck)
@@ -238,14 +279,21 @@ func pose(
 	var run := smoothstep(132., 225., step_rate) * pace
 	var incline := _incline()
 	incline.y *= face
-	var step_length := 102. + 3. * (style % 3)
+	var step_length := 104. + 3. * (style % 3)
+	if style == Cel.LADY:
+		step_length = 92.
+	elif style == Cel.HOSTESS:
+		step_length = 86.
 	var step := stride / (step_length * _size) + .5 + .33 * style
-	var gait := cos((step - .27) * TAU)
+	var gait := cos((step - .055) * TAU)
 	var phi := 1.94 * t + style * 1.51
 	var breath := sin(phi)
-	var bob := (2.1 + 2.45 * run) * cos((step - .075) * 2. * TAU) * pace
+	var bob := (1.8 + 2.15 * run) * cos((step - .063) * 2. * TAU) * pace
 	_wind = (run + .62 * sin(t * 2.4) + .34 * sin(t * 3.9 + 1.5)) * (1. - fall)
-	var hip := V(breath * 1.1 - 4. * recoil, -74. + bob + breath * .5 + run * 4. + duck * 33.)
+	# Root and planted foot remain in the street plane. The trailing hip rolls
+	# by one or two pixels while the shoulder on the other side comes forward.
+	var hip := V(breath * .73 - 4. * recoil - .64 * gait * pace,
+		-74. + bob + breath * .48 + run * 4. + duck * 33.)
 	if seated:
 		hip = V(0, -47.)
 	hip = hip.lerp(V(8, -12), knees)
@@ -257,14 +305,16 @@ func pose(
 		var phase := fposmod(step + .5 * leg, 1.)
 		var swing := maxf(phase - stance, 0.) / (1. - stance)
 		var kick := sin(PI * swing) * pace
-		var toe := kick * (.42 + .52 * cos(PI * swing))
+		var toe := kick * (.35 + .46 * cos(PI * swing))
+		toe -= .10 * pace * (1. - smoothstep(.0, .085, phase))
 		var lift := kick * (10. + 17. * run + absf(incline.y) * 13.) * (1. + .34 * cos(PI * swing))
 		var reach := step_length * (.5 * stance - phase + smoothstep(0., 1., swing))
-		var spread := 7. if style == Cel.HOSTESS else 12.
+		var spread := 6. if style == Cel.HOSTESS else (8. if style in [Cel.SINGER, Cel.LADY] else 11.)
 		var shoe := V(edge * spread, -5.)
 		shoe = shoe.lerp(incline * reach + V(0, -5. - lift), pace)
 		if seated:
-			shoe = V(edge * 15., -13. + 4. * leg)
+			var foot_swing := smoothstep(.4, 1., sin(phi * .62)) if leg else 0.
+			shoe = V(edge * 15. - 5. * foot_swing, -13. + 4. * leg - 2. * foot_swing)
 		shoe = shoe.lerp(V(-38. + edge * 9., -6. - 3. * leg), knees)
 		var knee := _bend(joint, shoe, 1., 34.3 + 1.25 * pace)
 		if seated:
@@ -277,9 +327,12 @@ func pose(
 			boot.x *= edge * .8
 		_bones[base + 2] = boot
 		_plant(leg, floori(step + .5 * leg), boot.origin, (.6 + run * .4) * pace)
-	var lean := .034 + .022 * breath + .32 * run - .19 * recoil + .46 * duck - .17 * incline.y
+	var lean := .031 + .018 * breath + .29 * run - .19 * recoil + .46 * duck - .17 * incline.y
+	lean -= .022 * gait * pace
+	if style == Cel.SINGER:
+		lean += .065 * sin(phi) * (1. - pace)
 	if courier:
-		lean += _gesture * .31
+		lean += _gesture * .238
 	if seated:
 		lean = .03 * breath + .42 * duck
 	lean = lerpf(lean, 1.46, rest)
@@ -292,7 +345,7 @@ func pose(
 	var nod := smoothstep(.35, .92, sin(phi * .91)) * .16 - .058
 	nod += .047 * pace * sin(step * TAU * 2.) + .21 * duck
 	if courier:
-		nod += _gesture * .14
+		nod += _gesture * (.086 + .051 * sin(phi * 1.62))
 	elif seated or style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
@@ -300,7 +353,7 @@ func pose(
 	# The folds finish reversing after the courier plants his heel.
 	# On collapse the scarf lays flat on the kerb.
 	var lag := smoothstep(.02, .36, t - _turn)
-	cloth.x *= lerpf(-1., 1., lag)
+	cloth.x *= lerpf(-1., 1., lag) * (.82 + .18 * pace)
 	cloth.x.y -= sin(PI * lag) * .18
 	_bones[Cel.SILK] = (
 		cloth.interpolate_with(root * Transform2D(0., axis * V(-5, -32)), rest)
@@ -309,7 +362,7 @@ func pose(
 	)
 	if style == Cel.STUDENT:
 		_bones[Cel.SILK] = (
-			_bones[Cel.PROFILE] * Transform2D(.17 * sin(step * TAU - .76), V(-9, -19))
+			_bones[Cel.PROFILE] * Transform2D(.17 * sin(step * TAU - .76), V(-5, -17))
 		)
 	_arms(root, axis, bob, gait, pace, run, knees, rest, duck)
 	_mesh()
@@ -330,19 +383,21 @@ func _arms(
 		var near := arm == 1
 		var base := Cel.ARM if near else Cel.BACK_ARM
 		var edge := -1. if near else 1.
-		var joint := axis * V(edge * (19. if _seated() else 8.), -26)
+		var joint := axis * V(edge * (19. if _seated() else 8.) - 1.5 * gait * pace, -26)
 		var swing := -edge * gait
 		var grip := V(edge * 9. + 6. + 19. * swing * pace, -62. + bob - 6. * pace * pow(swing, 2.))
 		grip = grip.lerp(V(20. + 32. * swing, -83. - 18. * swing + bob), run)
 		var bind := _release == INF
 		if near and bind and style == Cel.COURIER:
-			grip = V(-5. + 7. * gait * pace + _gesture * 36., -60. + bob - 34. * _gesture)
+			var carry := V(-10. + 9. * gait * pace, -59. + bob - 5. * run)
+			var offer := V(36. + .65 * sin(_clock * 2.), -94. + 1.3 * sin(_clock * 2.4))
+			grip = carry.lerp(offer, _gesture)
 		elif near and bind and style >= Cel.LADY:
 			grip = V(21. + 2. * gait * pace + 8. * run, -110. + bob)
 		elif style == Cel.COURIER and not near:
-			grip = grip.lerp(V(46., -105.), _gesture)
+			grip = grip.lerp(V(58., -114. + 1.1 * sin(_clock * 2.7)), _gesture)
 		elif _seated():
-			var lift := pow(maxf(0., sin(_clock * 2.07 + style)), 3.) if near else 0.
+			var lift := smoothstep(.0, .85, sin(_clock * 2.07 + style)) if near else 0.
 			grip = V(21. * edge + lift * 11., -82. - 18. * lift)
 		elif style == Cel.CHEF:
 			grip = V(
@@ -354,7 +409,13 @@ func _arms(
 		var guard := V(20. + edge * 12., -70.) if _seated() else V(23. + 13. * arm, -64.)
 		grip = grip.lerp(guard, duck)
 		grip = grip.lerp(V(41. + 17. * arm, -6. - 3. * arm), knees)
-		var elbow := _bend(joint, grip, -1., 29.7)
+		var elbow := _bend(joint, grip, -1., 28.9)
+		if near and bind and style == Cel.COURIER:
+			# Keep the forearm behind the handle, avoiding a silhouette
+			# tangent between the briefcase, free hand and cuff at full reach.
+			elbow = elbow.lerp(V(6., -87.), _gesture)
+		elif style == Cel.COURIER and bind:
+			elbow = elbow.lerp(V(36., -102.), _gesture)
 		if _seated():
 			elbow = V(edge * 28., -60. + 2. * sin(_clock * 2.5))
 		elbow = elbow.lerp(V(16. + 10. * arm, -7. - 4. * arm), rest)
@@ -363,10 +424,12 @@ func _arms(
 		if near:
 			var fingers := (grip - elbow).angle() + PI * .5
 			if style == Cel.COURIER or style >= Cel.LADY:
-				fingers = 0.
+				fingers = -.028 if bind else fingers
+			elif style >= Cel.BUYER and style <= Cel.FAN:
+				fingers = lerp_angle(fingers, .34, _gesture)
 			_bones[Cel.GLOVE] = root * Transform2D(fingers, grip)
 			if style >= Cel.BUYER and style <= Cel.FAN:
-				_bones[Cel.GLOVE].y *= .42 + .58 * _gesture
+				_bones[Cel.GLOVE].y *= .69 + .31 * _gesture
 			_prop(root, grip, bob, gait, pace, run)
 
 
@@ -374,19 +437,23 @@ func _greeting(near: bool) -> Vector2:
 	var wave := sin(2.1 * _clock + style)
 	if not near:
 		if style == Cel.SINGER:
-			return V(26., -117. + wave * 6.)
-		return V(9. + 7. * wave, -75.)
-	var habits := [V(8, -71), V(21, -91), V(23, -83), V(-1, -66), V(8, -79), V(18, -77), V(11, -65)]
+			return V(25., -116. + wave * 3.)
+		if style == Cel.HOSTESS:
+			return V(11., -86. + wave * 1.3)
+		if style == Cel.BUYER:
+			return V(8., -79. + wave * 1.3)
+		return V(5. + 4. * wave, -76.)
+	var habits := [V(8, -71), V(13, -84), V(15, -87), V(-10, -85), V(8, -79), V(18, -77), V(11, -65)]
 	var hand: Vector2 = habits[style]
 	# Moments of independent business: straighten a tie, brush a stray
 	# lock of hair, tip the fedora, reach up to an earpiece.
 	var target := [
-		V(0, 0), V(13, -110), V(10, -122), V(-14, -85), V(21, -136), V(0, -96), V(-3, -132)
+		V(0, 0), V(9, -108), V(10, -122), V(10, -79), V(18, -136), V(1, -96), V(-4, -130)
 	]
 	var reach := smoothstep(.32, .92, sin(.84 * _clock + style * 2.3))
 	hand = hand.lerp(target[style], reach)
 	hand += V(1.2 * wave, 2. * wave)
-	return hand.lerp(V(37. + 4. * sin(_clock * 5.1), -133. + 2. * wave), _gesture)
+	return hand.lerp(V(34. + 1.7 * sin(_clock * 3.1), -127. + 1.9 * wave), _gesture)
 
 
 func _prop(
@@ -396,29 +463,47 @@ func _prop(
 		return
 	var u := maxf(0., _clock - _release)
 	if style == Cel.COURIER:
-		var swing := -.16 * gait * pace + .037 * sin(_clock * 2.3)
+		var swing := -.105 * gait * pace + .029 * sin(_clock * 2.3)
 		if _impact > -INF:
 			var age := _clock - _impact
 			swing += .31 * sin(27. * age) * exp(-6. * age)
-		var tx := root * Transform2D(swing, grip + V(0, 22).rotated(swing))
+		var tx := root * Transform2D(swing, grip + V(0, 19.36).rotated(swing))
+		tx = tx.scaled_local(Vector2(.88, .88))
 		if _release < INF:
-			var land := _floor - 16. * _size
-			var hit := sqrt(maxf(0., land - _released.origin.y) / 690.)
-			var bounce := maxf(0., u - hit)
-			var decay := exp(-11. * bounce)
-			var drop := minf(land, _released.origin.y + 690. * u * u)
-			drop -= absf(sin(22. * bounce)) * 11. * decay
-			tx = _released.rotated_local(.28 * sin(15. * u) * decay)
-			tx.origin = V(_released.origin.x - 10. * _sign * (1. - exp(-4. * u)), drop)
+			tx = _dropped_case(u)
 		_bones[Cel.PROP] = tx
 		case_at = tx.origin
 	else:
-		var angle := -.20 + .054 * sin(_clock * 1.9) + .07 * run + .019 * bob
+		var angle := -.20 + .042 * sin(_clock * 1.9) + .058 * run + .012 * bob
 		var umbrella := root * Transform2D(angle, grip)
 		if _release < INF:
-			umbrella = _released.rotated_local(-_sign * 4.7 * u)
-			umbrella.origin += V(-148. * u - 117. * u * u, -185. * u + 91. * u * u)
+			# Wind catches the crown. The handle trails the tumbling canopy.
+			var crown := V(0, -60)
+			umbrella = _released.rotated_local(-_sign * _spin * u)
+			umbrella.origin += _released.basis_xform(crown) - umbrella.basis_xform(crown)
+			umbrella.origin += V(-148. * u - 117. * u * u, -185. * u - 16. * u * u)
 		_bones[Cel.PROP] = umbrella
+
+
+func _dropped_case(u: float) -> Transform2D:
+	# A corner touches first, the opposite edge settles after a short slide.
+	# Integrate from the original release pose so a pause or a second shot
+	# cannot restart the bounce.
+	var size := _released.x.length()
+	var fall := maxf(0., _floor - size * 16. - _released.origin.y)
+	var hit := maxf(.001, sqrt(fall / 690.))
+	var bounce := maxf(0., u - hit)
+	var decay := exp(-8.8 * bounce)
+	var initial := atan2(_released.x.y, absf(_released.x.x))
+	var tilt := (initial + .49 * smoothstep(0., hit, u)) * cos(24. * bounce) * decay
+	var corner := size * (16. * absf(cos(tilt)) + 25. * absf(sin(tilt)))
+	var drop := minf(_floor - corner, _released.origin.y + 690. * u * u)
+	drop -= absf(sin(22. * bounce)) * 13. * decay
+	var speed := 21. + minf(_momentum, 152.) * .38
+	var slide := _sign * speed * (minf(hit, u) + .15 * (1. - exp(-6.6 * bounce)))
+	var tx := _released.rotated_local(tilt - initial)
+	tx.origin = V(_released.origin.x + slide, drop)
+	return tx
 
 
 func _draw() -> void:
@@ -430,6 +515,9 @@ func _draw() -> void:
 			var ankle := _bones[Cel.BACK_BOOT + leg * 3].origin
 			if ankle.y > _feet.y - 6.:
 				glow(V(ankle.x, _feet.y), 17., "020311c1", .14)
+	if style == Cel.COURIER and _release < INF and case_at.x >= hide_left and case_at.x < hide_right:
+		var shade := 1. - smoothstep(10., 58., _floor - case_at.y)
+		glow(V(case_at.x, _floor), 30., Color(.014, .01, .06, .76 * shade), .14)
 	_render(self)
 	if style >= Cel.LADY and _release == INF:
 		_rain()
@@ -445,7 +533,7 @@ func _draw() -> void:
 		style in [Cel.BUYER, Cel.HOSTESS, Cel.SINGER, Cel.TRADER, Cel.WORKER, Cel.FAN]
 		and _gesture > .1
 	):
-		var point := _bones[Cel.GLOVE].origin
+		var point := _bones[Cel.GLOVE] * V(-1.7, -8.3)
 		if point.x < hide_left or point.x > hide_right:
 			return
 		var gleam := Color("ffbd53")

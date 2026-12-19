@@ -70,7 +70,7 @@ The exit review tracks the full cast before camera zoom and saves `build/lanes-1
 
 The squint test renders the first three contracts across the full 780×360 display. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
 
-The phone suite simulates an asymmetric cutout and gesture bar, checks the outer edges for letterboxing, exercises touch and zoom and wins the first three contracts. The Tokyo suite uses touch to play the fourth contract, tests both ways to stop the car and checks the exchange on either side of the time limit. The Marlowe print test measures pier flames, wall highlights and desk-lamp colour. See [camera review](NEW_YORK.md#camera-review) for repeatable motion captures.
+The phone suite simulates an asymmetric cutout and gesture bar, checks the outer edges for letterboxing, exercises touch and zoom and wins the first three contracts. The Tokyo suite checks identification, all three shot orders, the escape timer and street interactions, including shots through broken glass. The Marlowe print test measures pier flames, wall highlights and desk-lamp colour. See [camera review](NEW_YORK.md#camera-review) for repeatable motion captures.
 
 For rendered tests on a headless Linux runner, prefix the Godot command with `env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 2400x1080x24"`. All suites disable writes to player progress.
 

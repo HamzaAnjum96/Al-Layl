@@ -7,9 +7,115 @@ const LAMP := [
 ]
 const INK := "080d25"
 const SIZES := [1., .68, .43, 1.23, 1.24]
+var bath := Baths.new()
 var _broken := {}
 var _marks := PackedVector2Array()
 var _pass := Glow.new()
+var _circuit := {}
+
+
+# The bathhouse at the end of the alley closes independently of the
+# foreground. Only this small rectangle redraws as the shutter rolls down.
+class Baths:
+	extends "res://src/batch/plane.gd"
+	const SIGN := Rect2(331., 634., 47., 26.)
+	const DOOR := Rect2(331., 660., 47., 34.)
+	var cut := INF
+	var travel := 0.
+	var _now := 0.
+	var _holes := PackedVector2Array()
+	var _metal := PackedVector2Array()
+
+	func reset() -> void:
+		cut = INF
+		travel = 0.
+		_holes.clear()
+		_metal.clear()
+		queue_redraw()
+
+	func present(t: float) -> void:
+		_now = t
+		if cut == INF:
+			return
+		var age := t - cut
+		var next := clampf(age * age * 3.52, 0., 1.)
+		if age > .533 and age < .78:
+			next -= .079 * sin((age - .533) * PI / .247)
+		if next != travel:
+			travel = next
+			queue_redraw()
+
+	func strike(at: Vector2) -> String:
+		if SIGN.has_point(at):
+			if cut == INF:
+				cut = _now
+				queue_redraw()
+				return "neon"
+			return "metal"
+		if DOOR.has_point(at):
+			if at.y < 660. + travel * 34.:
+				_metal.append(at - Vector2(0., travel * 34.))
+				queue_redraw()
+				return "metal"
+			_holes.append(at)
+			queue_redraw()
+			return "glass"
+		return ""
+
+	func _paint_plane() -> void:
+		# Glazed blue tiles, a brass lintel and the hot spring steam crest.
+		box("131b44", 330., 647., 49., 48.)
+		g("ab4840", "ffca73", [332, 660, 377, 660, 377, 693, 332, 693])
+		for j in 4:
+			var a := 332. + 11. * j
+			box("532e43", a, 659., 1.84, 34.)
+			box("ffebbe", a + 2., 666., .82, 24.)
+			box("48304e", a, 689., 11., 4.)
+			box("442040", a, 670., 11., .79)
+			box("442040", a, 682., 11., .79)
+			p("ffeacf50", [a + 2., 679., a + 9., 667., a + 9., 673., a + 2., 685.])
+		box("341d41", 332., 662., 45., 7.)
+		for j in 5:
+			box("9a2256", 333 + 8.7 * j, 661., 7.8, 7.)
+			box("e94b50", 333 + 8.7 * j, 661., 7.8, 1.1)
+		for at in _holes:
+			star("ffeba8", at.x, at.y, 3.4)
+			dot("331735", at.x, at.y, 1.84)
+		var edge := travel * 34.
+		if edge > .001:
+			g("19214a", "465883", [332, 660, 377, 660, 377, 660 + edge, 332, 660 + edge])
+			for j in range(0, int(edge), 3):
+				box("222949", 332., 660. + edge - j, 45., 1.36)
+				box("7496bd", 332., 660. + edge - j, 45., .44)
+			box("101735", 331., 658. + edge, 47., 2.)
+			for at in _metal:
+				star("8e96b6", at.x, at.y + edge, 2.4)
+				dot("040923", at.x, at.y + edge, 1.9)
+		box("332b49", 327., 655., 55., 5.)
+		box("7794c5", 328., 655., 53., .82)
+		box("100c27", 329., 659., 52., 1.42)
+		for i in 13:
+			box("635471", 329. + i * 4., 657., 3.5, 1.3)
+		box("17244d", 331., 636., 47., 19.)
+		var lit := cut == INF
+		var neon := "ffdc93" if lit else "5b5370"
+		box("8b1b3d" if lit else "1e2243", 333., 637., 43., 17.)
+		l("ff524b" if lit else "4a3659", [334, 638, 375, 638, 375, 653, 334, 653, 334, 638], .7)
+		l(neon, [346., 647., 348., 650., 351., 651., 358., 651., 361., 650., 363., 647.], .93)
+		for i in 3:
+			var u := 350. + 4.16 * i
+			l(neon, [u, 647., u + .67, 645., u - .85, 642., u + .51, 639.7], .93)
+		if lit:
+			glow(V(354, 645), 45., "fd534978", .68)
+			box("ff8244", 333., 654., 43., .87)
+		if travel < 1.:
+			glow(V(354, 680), 38., Color("ffad6a", .43 * (1. - travel)), .68)
+			glow(V(354, 696), 40., Color("ffa56a", .73 * (1. - travel)), .29)
+			for j in 9:
+				var u := 354. + sin(j * 3.7) * 15.
+				box(Color("ffc16c", (1. - travel) * .85), u, 696. + j * 2.5, 8., .93)
+		glow(V(345, 660), 115., "6294f65c", .72)
+		glow(V(347, 681), 89., "6d9cee52", .38)
 
 
 class Glow:
@@ -21,18 +127,22 @@ class Glow:
 
 
 func _ready() -> void:
+	add_child(bath)
 	add_child(_pass)
 
 
 func reset() -> void:
 	_marks.clear()
 	_broken.clear()
+	_circuit.clear()
+	bath.reset()
 	queue_redraw()
 
 
-func present(t: float, x: float, reduced: bool) -> void:
+func present(t: float, x: float, reduced: bool, beam := 1.) -> void:
+	bath.present(t)
 	_pass.position = V(x, 520)
-	_pass.modulate.a = .51 if reduced else .76 + .24 * cos(t * 5.1)
+	_pass.modulate.a = beam * (.51 if reduced else .76 + .24 * cos(t * 5.1))
 	_pass.visible = x < 747 and x > -569
 
 
@@ -44,15 +154,32 @@ func strike(at: Vector2) -> String:
 			_broken[i] = true
 			queue_redraw()
 			return "paper"
-	if at.y < 532 or at.x < 163. or at.x > 495.:
+	var shop := bath.strike(at)
+	if not shop.is_empty():
+		return shop
+	return _facade_hit(at)
+
+
+func _facade_hit(at: Vector2) -> String:
+	if Rect2(261., 549., 20., 83.).has_point(at):
+		var lamp := 0 if at.y < 590. else 1
+		_circuit[lamp] = true
+		queue_redraw()
+		return "neon"
+	if at.y < 547. or at.x < 163. or at.x > 495. or Rect2(318., 713., 127., 4.).has_point(at):
 		_marks.append(at)
 		queue_redraw()
 		return "metal"
-	if at.x > 395. or at.x < 315.:
-		_marks.append(at)
-		queue_redraw()
-		return "glass" if at.y > 568. else "wood"
-	return ""
+	for x in [292, 323, 384]:
+		if at.distance_to(V(x + 14., 613.)) < 5.:
+			_circuit[x] = true
+			queue_redraw()
+			return "glass"
+	if at.y >= 694. and at.x >= 315. and at.x <= (445. if at.y >= 709. else 395.):
+		return "water"
+	_marks.append(at)
+	queue_redraw()
+	return "glass" if at.y > 568. else "wood"
 
 
 func _paint_plane() -> void:
@@ -91,48 +218,90 @@ func _town() -> void:
 					box(Color(tint, luma * .46), x + 12 + c * 8, y + 7 + r * 12, 2, 3)
 			if r % 3 == 1:
 				box("162c5858", x, y + 5 + r * 12, w, 2.)
-	for j in [287, 335, 360, 381]:
-		box("22336a", j, 611, 30, 84)
-		box("3f517f", j + 3, 619, 25, 2.)
-		g("fba455", "ffc87b", [j + 6, 626, j + 17, 626, j + 17, 657, j + 6, 657])
-		for k in 5:
-			box("aa5d53", j + 8, 629 + k * 5, 5 + (k % 2) * 2, 2.3)
-		box("1b2750", j, 660, 26, 31)
-		for k in 3:
-			box("ffb482", j + 4 + 7 * k, 665, 5., 22.)
-			box("8c3744", j + 4 + 7 * k, 669, 5., 3.)
-	glow(V(353, 639), 127, "578bffc9", .98)
-	glow(V(362, 683), 57, "efa16c86", .66)
-	glow(V(289, 582), 98, "4871c5a2", 1.4)
-	for x in [292, 343, 384]:
+	# Recurring balconies, maintenance ladders and signs down the far block.
+	for x in [307., 366., 420.]:
+		box("1e2e5d", x, 568., 2.41, 111.)
+		box("4769af", x + 1.94, 568., .84, 106.)
+	for y in [556., 583., 610.]:
+		box("182a5a", 282., y, 163., 1.9)
+		box("6379a6", 282., y + 1.83, 163., .85)
+		box("252f67", 282., y - 7., 163., .74)
+		for j in 35:
+			box("1e2b59", 283. + j * 4.6, y - 7., .67, 7.)
+	for i in 4:
+		var x := 301. + i * 27.
+		g("1c315e", "10173c", [x, 622., x + 26., 622., x + 26., 695., x, 695.])
+		box("6487bd", x, 622, 26, .86)
+		for j in 3:
+			box("c47554", x + 3. + j * 7, 628., 6., 22.)
+			box("fcc77a", x + 4. + j * 7, 632., 4., 17.)
+		box("171d40", x + 2, 639, 23, .91)
+		box("141b42", x, 652, 27, 6.)
+		box("bd5c54", x + 1, 653., 26., 1.3)
+		for j in 3:
+			box("ffb482", x + 4 + 7 * j, 665, 5., 22.)
+			box("8c3744", x + 4 + 7 * j, 669, 5., 3.)
+			box("97514d", x + 4 + 7 * j, 683, 5., 1.25)
+	for i in 2:
+		var x := 344. + 45. * i
+		box("182c5a", x, 579. + i * 11, 8., 29.)
+		box("dd5e57" if i == 0 else "ef9f4b", x + 1., 581. + i * 11, 6., 25.)
+		for j in 5:
+			box("ffdca1", x + 2., 582. + i * 11 + 5. * j, 4., 2.3)
+	glow(V(349, 591), 64, "db5c7b64", 1.7)
+	glow(V(353, 601), 162., "5780e2a2", .75)
+	glow(V(353, 653), 135., "799aed98", .65)
+	glow(V(289, 582), 98, "4871c5b9", 1.4)
+	for x in [292, 323, 384]:
 		box("141d44", x, 566, 4, 132)
 		box("202c56", x - 7, 576, 18, 2)
 		l("1b2a52", [x, 621, x + 8, 611, x + 18, 611], 1.5)
-		glow(V(x + 14, 613), 18, "ffe5aaad")
-		box("ffdc98", x + 10, 612, 8, 1.9)
+		box("26365e", x + 9, 611, 10, 3.2)
+		if not _circuit.has(x):
+			glow(V(x + 14, 613), 19., "ffe5aabf")
+			box("ffdc98", x + 10, 612, 8, 1.9)
+			g("ffc0763d", "af886000", [x + 10, 614, x + 18, 614, x + 26, 637, x + 1, 637])
 		box("394780", x + 3, 573, .74, 120)
 
 
 func _lane() -> void:
-	g("3a4579", "18223e", [179, 694, 547, 694, 547, 773, 179, 773])
-	glow(V(354, 697), 108, "719aff87", .59)
+	g("303f71", "101735", [179, 694, 547, 694, 547, 728, 179, 728])
+	glow(V(354, 697), 108, "739bea5e", .59)
+	for j in 7:
+		var ny := 696. + pow(j, 1.53) * 2.57
+		box("1b254f5a", 289., ny, 177., .81)
+		box("8eb3e252", 289., ny + .79, 177., .41)
 	for x in [300, 450, 366, 397]:
 		l("637cb34d", [x, 695, 361 + (x - 361) * 3., 744], 1.)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 51078
-	for k in 156:
+	for k in 216:
 		var x := rng.randf_range(223., 489.)
-		var y := rng.randf_range(695., 759.)
+		var y := rng.randf_range(695., 735.)
 		var hot := absf(fposmod(x + 14., 41.) - 21.)
 		var c := Color("ffa255") if hot < 5.3 else Color("82aafe")
 		box(
-			Color(c, rng.randf_range(.19, .79)),
+			Color(c, rng.randf_range(.08, .58)),
 			x,
 			y,
 			rng.randf_range(2.2, 13.),
 			rng.randf_range(.5, 1.5)
 		)
-	glow(V(436, 719), 57., "eb873c72", .67)
+	# Runoff meets the street at a shallow, slotted trench drain.
+	box("090f29", 318., 713., 127., 3.6)
+	box("69789b", 318., 713., 127., .57)
+	for i in 43:
+		var u := 319. + i * 2.9
+		l("3a4869", [u, 715.9, u + (365. - u) * .059, 713.4], .8)
+	for i in [320., 351., 382., 413.]:
+		box("52638b", i, 713., 1.76, 3.6)
+	box("455981", 318., 716., 127., .68)
+	glow(V(436, 719), 57., "eb873c4d", .49)
+	for i in 15:
+		var x := 283. + sin(31.84 * i) * 80. + i * 8.
+		var y := 694. + fposmod(i * 7.1, 25.)
+		var w := 3.3 + (y - 694.) * .23
+		g("6f91da00", "b9d7ffbd", [x - w, y, x, y, x, y + .62, x - w, y + .62], 0)
 
 
 func _west() -> void:
@@ -166,14 +335,42 @@ func _west() -> void:
 		l("e29b762b", [x + 19, y, x + 18, 681.], 1.4)
 	# Tall brass blade for the little corner bar, with descending lights.
 	g("151739", "582a42", [261, 553, 281, 547, 281, 630, 261, 633])
-	box("f27648", 263, 558, 16, 65.)
-	for i in 8:
-		var a := 561 + i * 8
-		box("ffcb7e", 264, a, 14, 6.)
-		box("814354", 267, a + 1, 9 - (i % 3) * 2, 2.)
-		box("894057", 269 + i % 4, a, 1.5, 6.)
-	glow(V(271, 590), 41, "e9744578", 1.55)
+	box("160f29", 262, 555, 18, 72.)
+	# Hand-lettered スナック on two separate fluorescent strips.
+	for i in 2:
+		var y := 557. + i * 34.
+		var on := not _circuit.has(i)
+		var ink := "8f2942" if on else "464261"
+		box("f2773e" if on else "222440", 263, y, 16., 33.)
+		box("ffbf78" if on else "242441", 264, y + 1., 14., 31.)
+		if i == 0:
+			l(ink, [267, 562, 275, 562, 273, 567, 266, 572], 1.56)
+			l(ink, [272, 567, 276, 572], 1.58)
+			l(ink, [266, 579, 276, 579], 1.66)
+			l(ink, [272, 576, 272, 582, 268, 586], 1.68)
+		else:
+			l(ink, [266, 596, 267, 599], 1.38)
+			l(ink, [270, 595, 271, 598], 1.41)
+			l(ink, [275, 596, 273, 601, 269, 604], 1.41)
+			l(ink, [270, 609, 269, 612, 266, 615], 1.61)
+			l(ink, [269, 611, 275, 611, 273, 616, 268, 620], 1.64)
+		if on:
+			glow(V(271, y + 16.), 39, "ea683c7f", 1.12)
+		box("614353", 262., y - 1., 18., .86)
 	glow(V(291, 656), 66, "678aff6a", 1.27)
+	for i in 5:
+		var x := 220 + 20 * i
+		var y := 672 + i * 2
+		var w := 16. - 1.76 * i
+		box("121a38", x, y, w, 11.)
+		box("374674", x + .7, y + 1., w - 2., 8.)
+		for k in 3:
+			box("121b3a", x + 1.7, y + 2 + 2 * k, w - 4., 1.1)
+		box("b49586", x + .61, y + 1., w - 2., .5)
+		l("293960", [x + w - 1., y - 9., x + w - 1., y - 3., x + w - 4., y], .98)
+	for y in [670., 688., 698.]:
+		l("081330", [217., y, 310., y - .37 * (y - 670.)], 1.47)
+	l("405082", [217., 697., 310., 687.], .75)
 
 
 func _shops() -> void:
@@ -266,7 +463,20 @@ func _shops() -> void:
 				e + 4 * ratio
 			]
 		)
-		glow(V(x + 19 * ratio, b + 69 * ratio), 53 * ratio, "ff813b7b", 1.53)
+		for i in 6:
+			var u := x + 2. + i * w * .17
+			var v := b + 43. * ratio - i * 8.5 * ratio
+			l("521e2f", [u, v, u, v + ratio * 22.], 1.28 * ratio)
+			l(
+				"f58048",
+				[u + ratio * 1.4, v + 5 * ratio, u + ratio * 1.4, v + ratio * 14.],
+				1.27 * ratio
+			)
+		for row in range(1, 4):
+			var v := e - 16 * ratio - .07 * w - row * 15.1 * ratio
+			l("471e29", [x, v, x + w, v - 4. * ratio], 1.6 * ratio)
+			l("ffcb6951", [x, v + ratio, x + w, v - 3. * ratio], .84 * ratio)
+		glow(V(x + 19 * ratio, b + 69 * ratio), 58 * ratio, "ff813b6e", 1.32)
 
 
 func _street_lights() -> void:
@@ -276,15 +486,15 @@ func _street_lights() -> void:
 	for i in [266, 309, 353, 363, 372, 407, 443, 461]:
 		var hue := Color("f98c62") if i > 360 and i != 372 else Color("82baff")
 		glow(V(i, 710), 26, Color(hue, .51), 1.19)
-		for k in 10:
-			var w := rng.randf_range(2., 12.)
-			var u: float = i + rng.randf_range(-5., 5.)
+		for k in 25:
+			var w := rng.randf_range(1., 10.)
+			var u: float = i + rng.randf_range(-7., 6.)
 			box(
-				Color(hue, rng.randf_range(.14, .71)),
+				Color(hue, rng.randf_range(.12, .61)),
 				u - w * .5,
-				696. + k * 2.5,
+				696. + k * 1.35,
 				w,
-				rng.randf_range(.72, 1.58)
+				rng.randf_range(.31, 1.29)
 			)
 	# A few points of pure sodium light disappear behind the girder.
 	for x in [216, 243, 254, 287]:
@@ -349,6 +559,12 @@ func _girders() -> void:
 	box(INK, -386, 505, 951, 18)
 	box("282f51", -386, 512, 951, 2.)
 	box("374773", -386, 519, 951, 1.14)
+	for x in range(-335, 560, 41):
+		l("101a3c", [x, 523., x + 21., 543., x + 41., 523.], 3.65)
+		l("2d4264", [x + 2, 522., x + 21., 541., x + 40., 522.], .88)
+		box("5f6882", x + 20., 540., 1.65, 1.56)
+	box("0d1431", -353., 543., 906., 4.5)
+	box("334d76", -353., 546.6, 906., .79)
 	for i in range(-373, 560, 34):
 		box("14172e", i, 522, 7, 8)
 		box("354164", i + 1, 523, 5, 3)

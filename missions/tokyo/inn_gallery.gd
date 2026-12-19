@@ -8,6 +8,7 @@ func _paint_plane() -> void:
 	rng.seed = 200876
 	_frames()
 	_doors()
+	_glass_rims()
 	_rail(917, 1140, 175)
 	_rail(1234, 1540, 175)
 	_rail(917, 1538, 521)
@@ -37,8 +38,7 @@ func _frames() -> void:
 			box("fbb9617a", x, y - 4, 3.3, 10)
 	post(1113, 58, 13, 153, "ffc472")
 	post(1516, 59, 17, 150, "994a49")
-	post(1348, 407, 16, 150, "646e8e")
-	post(1366, 408, 4, 149, "403c5b")
+	post(1346, 407, 8, 150, "646e8e")
 	for y in [251, 420]:
 		l("f4925c97", [944, y, 944, y + 124], 1.2)
 
@@ -50,21 +50,13 @@ func _doors() -> void:
 		var x := 1090 if pair.x < 140 else 945
 		var y: float = pair.x
 		var w := 1510 - x
-		grad("0b081be8", "170b2600", x, y, w, 34)
+		grad("0b081bb0", "170b2600", x, y, w, 23)
 		grad("0e0927b0", "100d2500", x, y, 18, height, 0)
 		grad("10091e00", "11091e96", 1495, y, 17, height, 0)
 		box("3c224368", x, y, w, 5)
 		box("171129", x, y, w, 3)
 		box("0c1120", x, pair.y - 2, w, 2)
 		box("ffe2c264", x, pair.y - 1, w, .85)
-		for x0 in range(1072, 1500, 112):
-			if x0 <= x + 42:
-				continue
-			p("6863bf0e", [x0, y + 6, x0 + 23, y + 6, x0 - 24, pair.y - 3, x0 - 48, pair.y - 3])
-			p(
-				"9498fe12",
-				[x0 + 29, y + 6, x0 + 34, y + 6, x0 - 16, pair.y - 3, x0 - 20, pair.y - 3]
-			)
 	for x in [1106, 1164, 1248, 1358, 1462, 1504]:
 		box("42162d", x, 74, 4, 135)
 		box("d38343", x, 76, 1, 132)
@@ -74,10 +66,50 @@ func _doors() -> void:
 		box("a82d53", x + 5, 260, 1, 127)
 		box("f55564", x - 1, 271, .85, 97)
 	box("f378884e", 953, 381, 547, 2)
-	for x in [946, 1108, 1198, 1350, 1501]:
+	for x in [946, 1108, 1198, 1501]:
 		post(x, 412, 5, 145, "61b1c9")
 	box("0d273d", 940, 460, 414, 3)
 	box("7eedef99", 941, 460, 412, .85)
+
+
+func _glass_rims() -> void:
+	# Sunk brass tracks, thin wet side returns and catches on the moving
+	# leaves. Reflections are drawn behind these, before the balcony rail.
+	for item in [
+		[1125, 1516, 80, 209, "ec9e5e"],
+		[949, 1502, 248, 389, "ee5479"],
+		[949, 1349, 418, 556, "63bddb"],
+		[1353, 1501, 418, 556, "ada8c3"]
+	]:
+		var x: int = item[0]
+		var w: int = item[1] - x
+		var y: int = item[2]
+		var lower: int = item[3]
+		var hue := Color(item[4])
+		box("100b25", x, y, w, 4.)
+		box(Color(hue, .81), x, y + 4., w, .83)
+		box(Color(hue, .55), x + 1, y + 4, .87, lower - y - 5)
+		box(Color(hue, .46), x + w - 4, y + 8, .84, lower - y - 9)
+		box("100b24", x, lower - 4, w, 4.)
+		box(Color(hue, .76), x, lower - 4, w, .71)
+		for i in 7:
+			var offset := x + 6. + (w - 18.) * float(i) / 7.
+			box("dab4be57", offset, y + 3, 10., .67)
+			box("130b24", offset, y + 2, 1.2, 3)
+	for x in [1120, 1344]:
+		grad("ca8269", "6a2d44", x + 1., 313, 2, 17)
+		for y in [310, 329]:
+			box("281024", x - 1, y, 6, 4)
+			box("ffb164", x + .75, y + .4, 2.4, .56)
+			box("50213d", x - 1, y + 3, 5., 1)
+	# Horizontal transom catches the red strip high in the lounge.
+	grad("73152a00", "f3284848", 1133, 251, 372, 14)
+	box("47112790", 1130, 265, 371, 2.2)
+	box("ff575aca", 1130, 265, 371, .69)
+	box("ff956a82", 1251, 265, 124, .82)
+	for x in [1159, 1216, 1273, 1330, 1387, 1444]:
+		box("120e2295", x, 253, 2, 12)
+		box("fa797f65", x + 2, 255, .7, 8)
 
 
 func _rail(start: int, end: int, y: int) -> void:
@@ -95,6 +127,10 @@ func _rail(start: int, end: int, y: int) -> void:
 	box("241536", start, y + 7, w, 2.)
 	box("8f7e8a", start, y + .1, w, 1.1)
 	box("ffbd69b0", start + 7, y, w * .35, 1.1)
+	for i in range(start + 12, end - 22, 33):
+		var shine := absf(sin(i * .074))
+		box(Color(.95, .91, .86, .64 * shine), i, y - .37, 2. + shine * 10., .7)
+		oval("add1fccc", i + .84, y - .39, .81, .56)
 	box("c5ddff94", end - w * .22, y, w * .21, 1.)
 	box("e5b38b6d", start, y + 9, w, .73)
 
@@ -109,7 +145,7 @@ func _roof(left: int, right: int, base: int, rise: int, rng: RandomNumberGenerat
 	var n := roundi((right - left) / 13.)
 	var top := base - rise
 	# Indigo undercroft and the shadow cast across the room.
-	grad("0a0619fa", "0f0a2800", left + 36, base - 3, right - left - 72, 28)
+	grad("0a0619e5", "0f0a2800", left + 36, base - 3, right - left - 72, 19)
 	for j in range(left + 22, right - 12, 33):
 		var y := base + _profile(float(j - left) / (right - left))
 		p("110e29", [j, y - 10, j + 12, y - 10, j + 9, y + 8, j + 3, y + 8])
@@ -294,9 +330,19 @@ func _pine(rng: RandomNumberGenerator) -> void:
 
 
 func _needles(x: float, y: float, rng: RandomNumberGenerator) -> void:
-	var w := rng.randf_range(24., 53.)
-	var h := rng.randf_range(8., 15.)
-	oval("06132f", x, y, w * .96, h)
+	var w := rng.randf_range(27., 56.)
+	var h := rng.randf_range(10., 17.)
+	oval("07122c", x, y + 1, w * .96, h)
+	for k in 11:
+		var off := float(k - 5) / 5.
+		var j := x + off * w
+		var b := y - h * .5 * (1. - off * off)
+		oval("162230", j, b + 7, w * .14, 6.)
+		for n in 6:
+			var tip := j + sin((j + n) * 2.8) * 8.
+			var t := b + 3.5 + sin(1.83 * (j + n)) * 5.
+			p("22393c" if n % 2 else "405645", [j - 1, b + 8, tip, t, j + 1, b + 8])
+			l("8389547c", [j, b + 6, tip, t], .57)
 	for j in 19:
 		var t := (j - 9) / 9.
 		var u := sqrt(maxf(0., 1. - t * t))
@@ -319,6 +365,7 @@ func _needles(x: float, y: float, rng: RandomNumberGenerator) -> void:
 		l("3e5944", [a + 4, low - 2, a, low], .8)
 		if j % 4 == 0:
 			l("f5b34e", [a, b - 1, a + 4, b - 3], 1.14)
+			l("fff2ba", [a + 1, b - 1.2, a + 2.8, b - 2.9], .67)
 
 
 func _sign() -> void:

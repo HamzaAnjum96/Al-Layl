@@ -837,8 +837,8 @@ func _surveillance() -> void:
 	_pose()
 	label("Case file", V(160, 156), 28, PALE, FONT)
 	if game.contract.motif == "tokyo":
-		for i in 2:
-			tick_mark(V(274+i*40,146),i<game.stage.case.known.size(),.79)
+		for i in game.stage.case.known.size():
+			tick_mark(V(266 + i * 29, 146), true, .72)
 		return
 	if game.zoom <= 1.8:
 		return

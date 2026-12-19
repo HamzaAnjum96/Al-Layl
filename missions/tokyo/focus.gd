@@ -103,10 +103,10 @@ func adjust(film: ShaderMaterial, aim: Vector2, zoom: float, frame: float, view:
 	_planes(get_parent())
 	# A cuff or a gap between two fingers should not make the lens hunt.
 	if previous != subject:
-		_hold = .055
+		_hold = .035
 	_hold = maxf(0., _hold - frame)
 	if _hold == 0.:
-		distance = move_toward(distance, subject, frame * 3.6)
+		distance = move_toward(distance, subject, frame * 5.2)
 	var scale := Vector2(size) / view.size
 	canvas_transform = Transform2D(Vector2(scale.x, 0), Vector2(0, scale.y), -view.position * scale)
 	_plate.queue_redraw()

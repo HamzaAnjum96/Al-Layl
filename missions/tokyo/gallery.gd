@@ -78,6 +78,24 @@ func courier_light(at: Vector2) -> Color:
 	return Color("91bfff").lerp(Color("ffb158"), minf(warmth, 1.))
 
 
+func cut_feed() -> void:
+	_bulbs = Vector4.ZERO
+	_refresh()
+
+
+func key_side(at: Vector2) -> float:
+	var chest := at - Vector2(0., 47.)
+	var side := .25
+	for i in INK.LAMPS.size():
+		var dir: Vector2 = INK.LAMPS[i] - chest
+		side += (
+			_bulbs[i]
+			* (smoothstep(-38., 38., dir.x) - .25)
+			* (1. - smoothstep(22., 150., dir.length()))
+		)
+	return clampf(side, 0., 1.)
+
+
 func strike(at: Vector2) -> String:
 	if at.x < 475. or at.x > 917. or at.y > 766.:
 		return ""

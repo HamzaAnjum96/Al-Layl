@@ -8,6 +8,7 @@ const PERIOD := 14.
 const STEP := 452.
 const SPEED := 273.
 var train_x := 0.
+var ambient := Vector2.ONE
 var direction := 1.
 var coaches: Array[Node2D] = []
 var front := Rail.new()
@@ -15,10 +16,11 @@ var _bay := CITY.new()
 var _shops := ALLEY.new()
 var _steel := Trestle.new()
 var _trip := -1
+var _signal := SignalLamp.new()
 
 
 func _ready() -> void:
-	for part in [_bay, _shops, _steel]:
+	for part in [_bay, _shops, _steel, _signal]:
 		add_child(part)
 	for i in 3:
 		var coach := COACH.new()
@@ -31,6 +33,10 @@ func _ready() -> void:
 func reset() -> void:
 	_trip = -1
 	_shops.reset()
+	_signal.broken.clear()
+	_steel.marks.clear()
+	_steel.queue_redraw()
+	_signal.queue_redraw()
 	front.holes.clear()
 	front.queue_redraw()
 	present(0., Vector2.ZERO, false)
@@ -45,21 +51,28 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 		_trip = trip
 		for coach in coaches:
 			coach.reset()
+	_signal.show_block(age < 6.8)
 	var nose := -67. + age * SPEED if direction > 0 else 588. - age * SPEED
 	train_x = nose - direction * 223.
 	for j in coaches.size():
-		coaches[j].move(train_x - j * direction * STEP, direction, t)
-	_shops.present(t, train_x + direction * 205., reduced)
+		coaches[j].move(train_x - j * direction * STEP, direction, t, ambient)
+	var beam := train_x + direction * 205.
+	var dark: int = coaches[0].dark
+	var headlights := .5 * (float((dark & 1) == 0) + float((dark & 2) == 0))
+	_shops.present(t, beam, reduced, headlights)
+	front.gleam(beam, headlights)
 
 
 func strike(at: Vector2) -> String:
 	if at.x > 566.:
 		return ""
+	if _signal.BODY.has_point(at):
+		return _signal.strike(at)
 	if (
 		(at.y >= 492. and at.y <= 510.)
-		or absf(at.y - 455.) < 3.
-		or absf(at.y - 471.) < 2.
-		or (at.y > 455. and at.y < 492. and absf(fposmod(at.x + 12., 26.) - 13.) < 2.2)
+		or absf(at.y - 455.) < 2.1
+		or absf(at.y - 482.) < 1.3
+		or (at.y > 455. and at.y < 492. and absf(fposmod(at.x + 12., 26.) - 13.) < 1.35)
 	):
 		front.holes.append(at)
 		front.queue_redraw()
@@ -70,18 +83,31 @@ func strike(at: Vector2) -> String:
 			return kind
 	if at.y > 510.:
 		return _shops.strike(at)
-	if (at.y >= 357. and at.y < 375.) or (at.y > 352. and absf(at.x - 411) < 5.):
-		return "metal"
-	return ""
+	return _steel.strike(at)
 
 
 class Trestle:
 	extends "res://src/batch/plane.gd"
 	const STEEL := "101b3e"
+	var marks := PackedVector2Array()
+
+	func strike(at: Vector2) -> String:
+		var cross := absf(fposmod(at.x, 25.) - 12.5)
+		var span := (
+			(at.y > 357. and at.y < 361.5)
+			or (at.y >= 371. and at.y < 375.)
+			or absf(372. - cross - at.y) < 1.83
+		)
+		var post := at.y > 342. and absf(at.x - 411.) < 5.
+		if not (span or post):
+			return ""
+		marks.append(at)
+		queue_redraw()
+		return "metal"
 
 	func _paint_plane() -> void:
 		# Insulators and a long span of overhead wires high above the bay.
-		for j in 6:
+		for j in [0, 1, 4]:
 			var line := PackedVector2Array()
 			for i in 41:
 				var u := i / 40.
@@ -107,6 +133,12 @@ class Trestle:
 		box(STEEL, -380, 358, 940, 3.4)
 		box(STEEL, -380, 371, 940, 3)
 		box("51689b", -380, 357, 940, 1.3)
+		for j in 20:
+			var x := -363 + j * 50
+			box("0c1231", x - 2., 358., 5., 15.)
+			box("6576a5", x - 1.62, 358., 2.4, .86)
+			box("334778", x - .8, 362., 1.8, 1.45)
+			box("2c4071", x - .8, 370., 1.8, 1.45)
 		for a in [-244, 65, 423]:
 			l(STEEL, [a, 363, a, 386], 2.5)
 			for j in 4:
@@ -119,24 +151,92 @@ class Trestle:
 				stroke(path, Color(STEEL), 1.)
 		box("101738", -377, 481, 943, 12)
 		box("586f9a", -377, 480, 943, 1.2)
+		for v in marks:
+			star("e7b06b", v.x, v.y, 2.68)
+			dot("090d20", v.x, v.y, 1.56)
+
+
+class SignalLamp:
+	extends "res://src/batch/plane.gd"
+	const BODY := Rect2(405., 318., 13., 28.)
+	var broken := {}
+	var _stop := true
+
+	func show_block(occupied: bool) -> void:
+		if _stop != occupied:
+			_stop = occupied
+			queue_redraw()
+
+	func strike(at: Vector2) -> String:
+		var slot := int(at.y > BODY.get_center().y)
+		if slot in broken:
+			return "metal"
+		broken[slot] = true
+		queue_redraw()
+		return "glass"
+
+	func _paint_plane() -> void:
+		box("0d1432", 409, 342, 4, 12)
+		box("8697bc", 412, 344, .82, 8.)
+		p(
+			"090f27",
+			[405, 322, 408, 318, 415, 318, 418, 322, 418, 341, 415, 346, 408, 346, 405, 341]
+		)
+		box("575978", 417, 323, .63, 17.)
+		for i in 2:
+			var v := 326. + i * 11.
+			var red := i == 0
+			dot("252e4c", 411.5, v, 3.95)
+			if i in broken:
+				star("040716", 411.5, v, 5.)
+			elif _stop == red:
+				glow(V(411.5, v), 19., "ff392db8" if red else "68ea9688")
+				dot("ff4834" if red else "66d29d", 411.5, v, 3.)
+				dot("ffc198" if red else "ddfed3", 411., v - .6, 1.3)
+			else:
+				dot("451c30" if red else "103436", 411.5, v, 2.54)
+			box("526085", 407., v - 4.3, 9., .8)
 
 
 class Rail:
 	extends "res://src/batch/plane.gd"
 	var holes := PackedVector2Array()
+	var _flame := Glint.new()
+
+	class Glint:
+		extends "res://src/batch/plane.gd"
+
+		func _paint_plane() -> void:
+			glow(V(0, 455), 87., "ffb0656d", .085)
+			glow(V(0, 492), 78., "ffa7647e", .09)
+			glow(V(0, 454.4), 47., "ffd985a3", .033)
+			glow(V(0, 491.7), 36., "ffdda8b7", .037)
+
+	func _ready() -> void:
+		add_child(_flame)
+
+	func gleam(x: float, power: float) -> void:
+		_flame.position.x = x
+		_flame.modulate.a = power * (1. - smoothstep(439., 544., x))
+		_flame.visible = power > 0. and x > -460. and x < 545.
 
 	func _paint_plane() -> void:
-		box("10152b", -385, 455, 951, 3.)
-		box("596293", -385, 454, 951, 1.)
-		box("161830", -385, 470, 951, 2.)
+		box("10152b", -385, 454.9, 951, 1.72)
+		box("707da9", -385, 454.1, 951, .79)
+		box("121730cf", -385, 481.6, 951, 1.03)
+		box("89667591", -385, 481.1, 951, .54)
+		for x in [-180., 42., 98., 174., 436., 502.]:
+			var tint := "ffce8cba" if x >= 0. else "abc2f9ae"
+			g("595dac00", tint, [x - 42., 454., x, 454., x, 454.93, x - 42., 454.93], 0)
+			g(tint, "595dac00", [x, 454., x + 40., 454., x + 40., 454.93, x, 454.93], 0)
 		for x in range(-389, 566, 26):
 			var heavy: bool = (x - 1) % 78 == 0
-			box("10132c", x - 1.3, 455, 3.6 if heavy else 2.2, 39)
-			box("3c4567", x - 1.4, 456, .68, 33)
+			box("10132c", x - 1. if heavy else x - .65, 455, 2. if heavy else 1.26, 39)
+			box("bb86616b" if x > 426 else "456387ab", x - 1.15 if heavy else x - .79, 456, .46, 31)
 			if heavy:
-				box("12172e", x - 3.4, 451, 7, 5)
-				box("909abb", x - 3.4, 451, 7, 1.)
-				box("0b1024", x - 4, 483, 9, 10)
+				box("12172e", x - 2.45, 451.8, 5., 4.2)
+				box("ffd395" if x > 426 else "909abb", x - 2.45, 451.7, 5., .95)
+				box("0b1024", x - 3., 484, 6., 9)
 		g("364266", "10122d", [-380, 492, 570, 492, 570, 511, -380, 511])
 		box("687aa4", -380, 491, 950, 1.36)
 		box("0a0e24", -380, 496, 950, 1.85)
