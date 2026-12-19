@@ -128,6 +128,11 @@ func check_moving_lens(room) -> void:
 	# A one-frame delay here makes sleeves and curtains bleed onto the brick
 	# only during a zoom. Compare the live clipping uniforms to the reticle.
 	run_for(.1)
+	check_mask(room)
+	run_for(.55)
+
+
+func check_mask(room) -> void:
 	var local := Vector2(101, 81)
 	var pixel: Vector2 = game.screen(room_point(room, local))
 	var sample := Vector3(pixel.x, pixel.y, 1.)
@@ -136,7 +141,34 @@ func check_moving_lens(room) -> void:
 		var down: Vector3 = surface.get_shader_parameter("down")
 		var drawn := Vector2(sample.dot(across), sample.dot(down))
 		check(drawn.distance_to(local) < .05, "Room %d stays in its frame during zoom" % room.index)
-	run_for(.55)
+
+
+func check_photo(s) -> void:
+	var time_before: float = s.clock
+	var pose: Transform2D = game.get_node("World").transform
+	game.pause(true)
+	game.command("photo")
+	game.photo.tick(3.)
+	for centre in [Vector2(879., 258.), Vector2(1160., 379.), Vector2(307., 748.)]:
+		game.photo.scale = 4.
+		game.photo.centre = centre
+		game.photo.compose()
+		await RenderingServer.frame_post_draw
+		for room in s.rooms:
+			check_mask(room)
+		var road = s.street._street
+		var view: Vector3 = road._detail.get_shader_parameter("view")
+		var point: Vector2 = road.global_transform * road.STEAM
+		var world := (point - Vector2(view.x, view.y)) * view.z
+		check(world.distance_to(road.STEAM) < .02, "The street grate stays in its frame")
+	game.photo.leave()
+	await RenderingServer.frame_post_draw
+	check(
+		game.get_node("World").transform == pose and s.clock == time_before, "Restore frozen frame"
+	)
+	for room in s.rooms:
+		check_mask(room)
+	game.pause(false)
 
 
 func pixels() -> PackedByteArray:
@@ -304,14 +336,22 @@ func check_street(s) -> void:
 	# The trestle's lamp is close to the player, so its drop must be tracked
 	# in world space. The shot severs the chain before the lamp can break.
 	var start: Vector2 = s.bridge.lamp_at()
+	check(
+		s.bridge.strike(s.bridge.position + Vector2(161, 217)) == "metal" and s.bridge.lit,
+		"Solid lamp bracket"
+	)
+	check(s.bridge.strike(s.bridge.position + Vector2(168, 202)) == "", "Air behind the bracket")
 	check(s.bridge.lit and game.fire(start) == "lamp" and not s.bridge.lit, "Break the glass")
 	game.reset()
 	check(s.bridge.lit and game.fire(s.bridge.hook_at()) == "rope", "Cut the hanger")
 	run_for(.3)
+	var corner: Vector2 = s.bridge.lamp_at() + Vector2(27, -22).rotated(s.bridge._angle())
+	check(s.bridge.strike(corner) == "metal" and s.bridge.lit, "Strike the tilted shade in mid-air")
 	check(s.bridge.lamp_at().y > start.y, "The lamp falls under its severed chain")
 	run_for(1.7)
 	check(not s.bridge.lit and s.service.powered, "The lamp lands without tripping the hotel")
 	game.reset()
+	check(s.bridge._chips.is_empty() and s.bridge._dents.is_empty(), "Repair the bracket and shade")
 	check(game.fire(_facade(170, 115)) == "neon", "Break the uplight between rooms")
 	run_for(1.)
 	check(game.fire(_facade(170, 115)) == "metal", "A broken fixture stays dark")
@@ -532,7 +572,12 @@ func check_kitchen(s) -> void:
 	print("Kitchen reflection change Δ", roundi(loss * 255.))
 	check(loss > .045, "Breaking the kitchen lamp removes its reflection")
 	check(
-		s.service.powered and not s.service.kitchen_lit and not s.street.kitchen_lit and s.alley.lit,
+		(
+			s.service.powered
+			and not s.service.kitchen_lit
+			and not s.street.kitchen_lit
+			and s.alley.lit
+		),
 		"Enamel and pavement lose only the kitchen light"
 	)
 	check(not s.escape.covers(bulb + Vector2.RIGHT), "Gap through the broken glass")
@@ -570,9 +615,7 @@ func check_corner(s) -> void:
 		check(point != Vector2.INF, "Door at %d shows past the ironwork" % door.y)
 		if point == Vector2.INF:
 			continue
-		check(
-			s.room_at(point) == null and s.suite_at(point) == null, "No suite behind %s" % point
-		)
+		check(s.room_at(point) == null and s.suite_at(point) == null, "No suite behind %s" % point)
 		check(not s.focus_label(point).begins_with("Room "), "No address at %s" % point)
 		var dents: int = s.hotel._dents.size()
 		check(
@@ -692,6 +735,14 @@ func check_district(s) -> void:
 	check(shop.strike(Vector2(360, 268)) == "", "Shop never wraps onto the sky")
 	check(s.focus_label(bulb) == "Alley lamp", "Find the independent alley light")
 	check(train.headlight_on() and tail.lens_on, "Both lamps on at approach")
+	for p in [Vector2(104, 43), Vector2(188, 37), Vector2(53, 43), Vector2(9, 31)]:
+		check(
+			s.impact_material(head.transform * p, "train", "metal") == "glass", "Train pane %s" % p
+		)
+	for p in [Vector2(118, 43), Vector2(104, 33), Vector2(53, 35), Vector2(17.5, 37)]:
+		check(
+			s.impact_material(head.transform * p, "train", "metal") == "metal", "Train frame %s" % p
+		)
 	await snap("nyc-local")
 	var live := root.get_texture().get_image()
 	var bank = s.service
@@ -718,6 +769,27 @@ func check_district(s) -> void:
 	var dim := root.get_texture().get_image()
 	var lens := Rect2i(Vector2i(nose) - Vector2i(8, 8), Vector2i(16, 16))
 	check(mean_luma(dark, lens) - mean_luma(dim, lens) > .14, "Headlight glow disappears")
+	var passing: Vector4 = s.rooms[8].glass._rain.get_shader_parameter("passing")
+	check(
+		passing.z == 0. and passing.y > passing.x, "Keep the coaches in the glass after a lens hit"
+	)
+	var glazing := Vector2(104., 43.)
+	check(
+		(
+			s._trigger(head.transform * glazing) == "train"
+			and head.holes[-1].distance_to(glazing) < .01
+		),
+		"Pane intercepts shot"
+	)
+	s.clock += .12
+	game.refresh()
+	check(
+		head.holes.size() == 3 and not head.lens_on and train.glazing_at(head.transform * glazing),
+		"This carriage keeps moving damage"
+	)
+	s.clock += train.INTERVAL
+	game.refresh()
+	check(head.lens_on and head.holes.is_empty(), "The next local has undamaged windows")
 	check(s._trigger(bulb) == "lamp" and s._trigger(bulb) == "metal", "Alley lamp breaks once")
 	check(
 		s._trigger(sign_at) == "neon" and s._trigger(sign_at) == "metal",
@@ -793,7 +865,12 @@ func check_escape(s) -> void:
 	for direction in [Vector2(-1, -1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2.ZERO]:
 		game.drift = direction
 		game.refresh()
-		for gap in [Vector3(8.25, 554.3, 12.), Vector3(60., 560., 30.), Vector3(100., 80., 38.), Vector3(86., 55., roof.z)]:
+		for gap in [
+			Vector3(8.25, 554.3, 12.),
+			Vector3(60., 560., 30.),
+			Vector3(100., 80., 38.),
+			Vector3(86., 55., roof.z)
+		]:
 			check(
 				stair.strike(_iron(gap.x, gap.y, gap.z)) == "" and not stair.released,
 				"Clear sight through ironwork at %s" % gap
@@ -824,9 +901,7 @@ func check_escape(s) -> void:
 	game.pause(false)
 	check(s._trigger(_iron(tread.x, tread.y, tread.z)) == "metal", "Second shot on upper stairs")
 	check(is_equal_approx(stair.drop, drop), "Second hit cannot rewind drop")
-	check(
-		stair.strike(_iron(rung.x, rung.y + drop, rung.z)) == "metal", "Moving ladder collision"
-	)
+	check(stair.strike(_iron(rung.x, rung.y + drop, rung.z)) == "metal", "Moving ladder collision")
 	for direction in [Vector2(-1., 1.), Vector2(1., -1.)]:
 		game.drift = direction
 		game.refresh()
@@ -846,7 +921,8 @@ func check_escape(s) -> void:
 	check(stair.released and is_equal_approx(stair.drop, stair.TRAVEL), "Bottomed out on stop")
 	check(calls.size() == 1 and calls[0].y > 740., "One landing cue on the pavement")
 	check(
-		stair.strike(_iron(rung.x, rung.y + stair.TRAVEL, rung.z)) == "metal", "Hit the deployed step"
+		stair.strike(_iron(rung.x, rung.y + stair.TRAVEL, rung.z)) == "metal",
+		"Hit the deployed step"
 	)
 	run_for(.8)
 	check(
@@ -896,6 +972,7 @@ func main() -> void:
 			rooms += 1
 		check_opening(s, r)
 	check(rooms == 2, "Two rooms fit the dossier")
+	await check_photo(s)
 	run_for(5.)
 	await snap("nyc-wide")
 	var lit := root.get_texture().get_image()
@@ -990,9 +1067,7 @@ func main() -> void:
 	run_for(1.)
 	check(at == s.clock and paused == await pixels(), "Frozen scene, optics and match during pause")
 	tap(game.hud.CONTINUE.get_center())
-	check(
-		not game.paused and game.power == 4 and game.rounds == 4, "Resume at 4× without a reset"
-	)
+	check(not game.paused and game.power == 4 and game.rounds == 4, "Resume at 4× without a reset")
 	winner("match")
 	await snap("nyc-win")
 	tap(game.hud.AGAIN.get_center())

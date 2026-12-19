@@ -69,6 +69,7 @@ var _plates: Array[MeshInstance2D] = []
 var _art: Array[Node2D] = []
 var _roofs: Array[Node2D] = []
 var _chimneys: Array[Painter] = []
+var _horizon: Painter
 var _sky: Painter
 var _clouds: Node2D
 var _storm: Node2D
@@ -93,6 +94,7 @@ func _ready() -> void:
 	_clouds = _make_art(Painter.CLOUD)
 	_make_art(Painter.MOON)
 	_storm = _make_art(Painter.FLASH)
+	_horizon = _make_art(Painter.DISTRICT)
 	# Preserve all original building IDs and the seeded animation of their
 	# 5,000 windows. Reserve the high half of the byte for the new blocks.
 	var core := 0
@@ -120,6 +122,7 @@ func _ready() -> void:
 	_water = _make_art(Painter.WATER)
 	_water.material.set_shader_parameter("dark_cars", _dark_cars)
 	_bridge = _make_art(Painter.BRIDGE)
+	_water.material.set_shader_parameter("bridge_light", _bridge.radiance)
 	add_child(_tug)
 	_art.append(_tug)
 	present(0., Vector2.ZERO, 0.)
@@ -188,6 +191,7 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	_storm.position = Vector2(-57. * sin(floor((t + 12.) / 27.) * 12.79), 0.)
 	_storm.visible = flash > 0.
 	_storm.modulate.a = clampf(flash, 0., 1.)
+	_horizon.position = drift * P.LENS * 1.42
 	_veil.position = drift * P.LENS * .87
 	_veil.material.set_shader_parameter("wind", t)
 	_bridge.position = drift * P.LENS * .43

@@ -84,30 +84,12 @@ func crack(at: Vector2) -> void:
 	queue_redraw()
 
 
-func _reflections(cut: float) -> void:
-	# The glass moves with its beads of water. Far-bank glints only appear
-	# on the strip of glass that still covers the opening.
-	var fade := lerpf(1., .34, illuminance) if _lit else 1.
-	var cold := Color("9edbff")
-	var y := 35. + fposmod(index * 23.5, 24.)
-	for i in 6:
-		var x := 3. + 18. * i
-		var roof := y + 9. * sin(index * 27. + i * 1.9)
-		if cut < roof + 3.:
-			continue
-		var strength := fade * (.072 + _glint * .09)
-		var base := minf(cut - 1., roof + 26.)
-		g(
-			Color(cold, strength),
-			Color(cold, 0.),
-			[x, roof, x + 16, roof - .6, x + 15, base, x, base]
-		)
-		if x < 27. or x > 70.:
-			for j in 3:
-				var h := roof + 3. + j * 4.
-				if h < base - 1.:
-					var px := x + 2. + fposmod((i + j + index) * 4.999, 11.)
-					box(Color(cold, .24 * fade), px, h, 1.12, 1.3)
+func reflect_street(mid: Vector2, train: Vector4, drift: Vector2, reduced: bool) -> void:
+	var passage := Vector4.ZERO
+	if train.y > train.x and mid.y > 206.:
+		passage = Vector4(train.x, train.y, train.z, .48 if reduced else 1.)
+	_rain.set_shader_parameter("block", Vector4(mid.x, mid.y, drift.x, drift.y))
+	_rain.set_shader_parameter("passing", passage)
 
 
 func _stops() -> void:
@@ -186,7 +168,6 @@ func _draw() -> void:
 		Color(blue, .036 + _glint * .17),
 		[shift + 17, 0, shift + 20, 0, shift + 20 - cut * .56, cut, shift + 17 - cut * .56, cut]
 	)
-	_reflections(cut)
 	if index % 4 == 0:
 		g("ff974514", "ff802400", [0, 4, 6, 4, 6, cut, 0, cut], 0)
 		l("ffc07867", [2., 3, 2, cut], .9)

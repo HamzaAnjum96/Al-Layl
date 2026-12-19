@@ -243,6 +243,12 @@ func shoot(at: Vector2) -> String:
 	return report(at, kind)
 
 
+func impact_material(at: Vector2, kind: String, fallback: String) -> String:
+	if kind == "train" and street.glazing_at(at):
+		return "glass"
+	return fallback
+
+
 func burst(at: Vector2, kind: String) -> void:
 	var r := room_at(at)
 	var floor_y := room_point(r.index, Vector2(54., 89.)).y if r else minf(861., at.y + 68.)
@@ -368,13 +374,17 @@ func present(lens_drift: Vector2) -> void:
 	neighbour.present(t, drift, flash, train)
 	alley.present(t, drift, flash, train)
 	hotel.material.set_shader_parameter("express", express)
+	# The moving reflection belongs to the street. The drops stay on the
+	# sash as it lifts. Use this frame's light state, including a broken lens.
+	for i in P.COUNT:
+		rooms[i].glass.reflect_street(center(i), express, drift, reduced)
 	var bulb := Escape.BULB
 	hotel.material.set_shader_parameter(
 		"exit_bulb", Vector4(bulb.x, bulb.y, bulb.z, float(escape.exit_lit()))
 	)
 	sidewalk.set_lighting(hotel.marquee_power, hotel.dark_lamps())
 	sidewalk.present(t, service.powered, flash)
-	bridge.present(t, drift)
+	bridge.present(t, drift, flash, express)
 	var at: Vector2 = bridge.lamp_at()
 	shower.bank.material.set_shader_parameter(
 		"pools",

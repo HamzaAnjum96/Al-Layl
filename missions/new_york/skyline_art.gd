@@ -1,7 +1,8 @@
 extends "res://src/batch/plane.gd"
 ## The far bank seen between the girder and the hotel. The linework stays
 ## in retained meshes. The river and chimney steam use the mission clock.
-enum { SKY = 4, CLOUD, MOON, FLASH, WATER, BRIDGE, VAPOUR, VEIL }
+enum { SKY = 4, CLOUD, MOON, FLASH, WATER, BRIDGE, VAPOUR, VEIL, DISTRICT }
+const Horizon := preload("res://missions/new_york/skyline_horizon.gd")
 const Street := preload("res://missions/new_york/side_street.gd")
 const SHORE_LIGHTS := 25
 const Air := preload("res://missions/new_york/skyline_air.gdshader")
@@ -22,9 +23,16 @@ var blocks: Array = []
 var bulbs: Array[Vector2] = []
 var lamps: Array[Vector3] = []
 var dark: Array[int] = []
+# A four-kilobyte strip of river light in bridge coordinates. Only the
+# bridge needs it. The water shader smears this strip along the waves.
+var radiance: ImageTexture
+var _bank: Image
 
 
 func _ready() -> void:
+	if kind == BRIDGE:
+		_bank = Image.create(1024, 1, false, Image.FORMAT_RGBA8)
+		radiance = ImageTexture.create_from_image(_bank)
 	if kind in [SKY, WATER, VAPOUR, VEIL]:
 		var light := ShaderMaterial.new()
 		light.shader = Water if kind == WATER else Air
@@ -45,6 +53,8 @@ func _paint_plane() -> void:
 			box("ffffff", 575, -30, 725, 152)
 		CLOUD:
 			_clouds()
+		DISTRICT:
+			Horizon.district(self)
 		MOON:
 			_crescent()
 		FLASH:
@@ -63,10 +73,14 @@ func _paint_plane() -> void:
 		BRIDGE:
 			bulbs.clear()
 			lamps.clear()
+			_bank.fill(Color.BLACK)
 			_shore()
 			_bridge()
+			radiance.update(_bank)
 		_:
 			_roofs()
+			if kind == 0:
+				Horizon.lantern_tower(self)
 			if kind == 1:
 				_steel()
 				_spire()
@@ -251,16 +265,6 @@ func _clouds() -> void:
 	place(Vector2.ZERO)
 
 
-func _boiler(x: float, y: float, high: float) -> void:
-	# A narrow utility stack with moonlight catching the flared rim.
-	var h := y - high
-	p("182958", [x - 2.5, y, x - 1.6, h, x + 1.6, h, x + 2.5, y])
-	g("7584bc", "25366c", [x - 2.3, y, x - 1.52, h, x, h, x, y], 0)
-	box("1b2350", x - 2.24, h, 4.48, 1.3)
-	box("a197b5", x - 2.2, h, 3.6, .5)
-	box("2a3c7a", x - 3.9, y - 4., 7.8, 4.)
-
-
 func _roofs() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1980 + kind * 7733
@@ -337,7 +341,7 @@ func _roofs() -> void:
 			box(side, left + 5., y - 2., 1., 2.)
 	Street.district(self, kind, stone)
 	for stove in STACKS[kind]:
-		_boiler(stove.x, stove.y, stove.z)
+		Horizon.boiler(self, stove.x, stove.y, stove.z)
 	# Pool the mist close to the wharves, below the highest landmarks.
 	match kind:
 		0:
@@ -445,6 +449,7 @@ func _sheds() -> void:
 			box("203368", x + 2.2, sill + 1.1, 11.9, 644. - sill)
 			if roundi(x) % 3 != 2:
 				for i in 4:
+					_reflection(x + 3.77 + i * 2.89, 1.73, 2)
 					box("dd987ab9", x + 2.9 + i * 2.89, sill + 1.51, 1.74, 643.8 - sill)
 				box("293469", x + 1.9, sill + 3.18, 12., .47)
 				g(
@@ -569,6 +574,39 @@ func _spire() -> void:
 		l("ff9b54", [side * 8., -15., side * 11., -22.], .53)
 		l("ffac63", [side * 9., -18., side * 11., -18.], .52)
 		box("ffdb85", side * 13., -18., .82, 3.)
+	# The illuminated crown sits over two lower projecting shoulders.
+	# Thin stone ribs stay between the actual addressable window bays.
+	for i in 11:
+		var x := -20. + 4. * i
+		var end := 15. if i in [0, 10] else 34. + 10. * sin(2. * i)
+		g("ee9a646a", "dd543500", [x - .38, 0., x + .38, 0., x + .48, end, x - .48, end])
+	for dir in [-1., 1.]:
+		var x: float = dir * 20.
+		p(
+			"333569",
+			[
+				x,
+				8.,
+				x + dir * 4.,
+				8.,
+				x + dir * 4.,
+				43.,
+				x + dir * 7.,
+				43.,
+				x + dir * 7.,
+				61.,
+				x,
+				61.
+			]
+		)
+		box("ffe69d", x, 8., dir * 4., .71)
+		box("b67d9a", x, 43., dir * 7., .75)
+		g("ffa24cbb", "ef734400", [x, 9., x + dir * 3., 9., x + dir * 3., 32., x, 32.])
+		box("5a5090", x + dir * 2.13, 8., dir * .72, 32.)
+		box("8269a3", x + dir * 3.38, 9., dir * .44, 33.)
+		for j in 8:
+			box("2f2e645e", x + dir * .18, 11. + 3.89 * j, dir * 3.8, .59)
+		g("ffc78266", "fc654200", [x, 44., x + dir * 6., 44., x + dir * 6., 58., x, 58.])
 	glow(V(0, -17), 35., "ff9b5361")
 	glow(V(0, -34), 20., "fdcd8377")
 	glow(V(0, -74), 7., "ffabb36b")
@@ -618,12 +656,28 @@ func _bulb(at: Vector2, size: float, world := Vector2.INF) -> void:
 	lamps.append(Vector3(point.x, point.y, size))
 
 
+# Deck lamps, suspension lights and the warehouse windows have distinct
+# angles of incidence. Add each to a different channel on redraw. Broken
+# lamps skip the strip at the same time their halos go dark.
+func _reflection(x: float, width: float, band: int) -> void:
+	var centre := x + 352.
+	var begin := maxi(0, floori(centre - 3. * width))
+	var end := mini(_bank.get_width(), ceili(centre + 3. * width))
+	for u in range(begin, end):
+		var d := (u + .5 - centre) / width
+		var value := _bank.get_pixel(u, 0)
+		value[band] = maxf(value[band], 1. / (1. + d * d) - .1)
+		_bank.set_pixel(u, 0, value)
+
+
 func _illuminate() -> void:
 	# Finish the steelwork before laying the light on it. Batch every
 	# diffuse lobe with the same texture, then draw the small glass cores.
 	for lamp in lamps:
 		var at := V(lamp.x, lamp.y)
 		var r := lamp.z
+		if at.x < 545. and at.y < 642.:
+			_reflection(at.x, 1.35 * r, 0 if at.y > _deck(at.x) - 11. else 1)
 		glow(at, 23. * r, "ff725257")
 		glow(at, 9.5 * r, "ff98419b")
 		glow(at, 4.3 * r, "ffcd7cdb")
@@ -662,7 +716,7 @@ func _deck(x: float) -> float:
 
 func _span(left: Vector2, right: Vector2, sag: float, width: float, count: int) -> void:
 	var last := left
-	var last_back := left + V(-8., 1.)
+	var last_back := left + V(-8., 3.)
 	for i in range(1, count + 1):
 		var u := float(i) / count
 		var end := left.lerp(right, u) + V(0., 4. * sag * u * (1. - u))
@@ -670,16 +724,37 @@ func _span(left: Vector2, right: Vector2, sag: float, width: float, count: int) 
 		var r := width * (1. - .24 * u)
 		if i < count:
 			var length := _deck(end.x) - end.y
-			box("283273b7", rear.x - .3, rear.y, .46 * r, length - 3.)
-			box("11205fa8", end.x - .28, end.y, .43 * r, length)
-			box("27376c", end.x - 1., end.y + 1., 2., 1.)
+			# Flat straps on either side of a fine round hanger. Keep the
+			# heel of each strap clear of the illuminated lane below it.
+			if length > 4.:
+				box("283273b7", rear.x - .3, rear.y, .46 * r, length - 4.)
+				box("11205fba", end.x - .33, end.y, .44 * r, length)
+				box("213065", end.x - .75 * r, end.y + .4, 1.5 * r, r)
+				box("151d4b", end.x - .82 * r, end.y + length - 1.7, 1.64 * r, 1.8)
+				box("dba58a99", end.x - .17, end.y + length - 7., .27, 5.1)
 		l("222f68ac", [last_back.x, last_back.y, rear.x, rear.y], r * .61)
 		l("15245b", [last.x, last.y, end.x, end.y], r)
-		l("5163b573", [last.x, last.y - r * .59, end.x, end.y - r * .59], r * .47)
+		l("98a4fb88", [last.x, last.y - r * .59, end.x, end.y - r * .59], r * .38)
+		l("1b2251aa", [last.x, last.y - 3.1, end.x, end.y - 3.1], r * .26)
 		if i % 2 == 1 and i < count:
-			_bulb(end, r * .79)
+			box("172355", end.x - r, end.y - 1.74, 2. * r, 3.47)
+			box("6573a7", end.x - 1.21 * r, end.y - 1.9, 2.42 * r, .6)
+			_bulb(end, r * .76)
 		last = end
 		last_back = rear
+
+
+# Fanned diagonal stays share the saddles with the main suspension wire.
+# Their angle and interval close up as the road recedes over the river.
+func _stays(centre: Vector2, k: float) -> void:
+	for side in [-1., 1.]:
+		var start := centre + V(10.4 * side, 4.3) * k
+		for i in 6:
+			var end: float = start.x + side * (17. + 9.2 * i) * k
+			var y := _deck(end)
+			l("1a215daf", [start.x, start.y, end, y], .42 * k)
+			l("ffb58035", [lerpf(start.x, end, .81), lerpf(start.y, y, .81), end, y], .34 * k)
+			box("162456", end - 1.2 * k, y - 1.8 * k, 2.4 * k, 1.9 * k)
 
 
 func _archway(ink: Color, blue: Color) -> void:
@@ -759,6 +834,17 @@ func _archway(ink: Color, blue: Color) -> void:
 		var y := 88. + 3.9 * j
 		l("525e8a", [10., y, 12., y], .42)
 	box("495982", 9.5, 88., .58, 25.)
+	# Slivers of amber bounce from the opposite quay in the vaulted
+	# opening. A broken lamp leaves this masonry in indigo shadow.
+	if not dark.has(4):
+		g("fb895300", "c0756483", [-7., 97., -5.6, 101., -5.6, 121., -7., 121.])
+		g("de7a6200", "fa9a72d7", [2.8, 100., 3.7, 99., 3.7, 121., 2.8, 121.])
+	for j in 9:
+		var x := 7.2 * cos(PI * j / 8.)
+		var y := -9.3 * sin(PI * j / 8.)
+		l("111940", [x * .92, 101. + y * .92, x * 1.36, 101. + y * 1.36], .43)
+		l("586aa199", [x * 1.17, 101. + y * 1.17, x * 1.34, 101. + y * 1.34], .52)
+	g("161b5182", "17235200", [-16., 86., 16., 86., 17., 96., -16., 97.])
 
 
 func _pier(pos: Vector2, k: float) -> void:
@@ -783,19 +869,35 @@ func _pier(pos: Vector2, k: float) -> void:
 	box(pale, -20., 121., 40., .65)
 	# A pointed portal carries the cross-braces. The back tower peeks
 	# through the opening several yards behind the near pair of posts.
-	box(blue, -4.5, 5., 3.8, 67.)
-	p(ink, [-10., 8., 10., 8., 10., 31., 5., 23., 0., 18., -5., 23., -10., 31.])
+	p("172152", [-13., 2., -4., 7., -4.1, 70., -13., 70.])
+	g("344d84", "242e67", [-8., 7., -4., 7., -4.1, 70., -8., 70.], 0)
+	p(ink, [-10., 6., 10., 6., 10., 31., 5., 23., 0., 18., -5., 23., -10., 31.])
 	p(blue, [-8., 23., 0., 16., 8., 23., 8., 26., 0., 18., -8., 26.])
+	l("9485a8", [-6., 21.6, 0., 16.3], .55)
+	for side in [-1., 1.]:
+		l("0d1436", [side * 6., 19.4, 0., 14.5], .63)
+		l("0d1436", [side * 2., 16.1, side * 3., 19.4], .43)
+	p("131e50", [-1.2, 13.8, 1.2, 13.8, .64, 18.7, -.64, 18.7])
 	for j in 2:
 		var y := 35. + 15. * j
-		l("223068", [-7., y, 6., y + 14.], 1.33)
-		l("1a265a", [6., y, -7., y + 14.], 1.44)
-		l("384584", [-7., y + 13., 6., y + 13.], .91)
+		p("223068", [-7., y, -5.4, y, 7., y + 14., 5.4, y + 14.])
+		p("151d48", [5.27, y, 7., y, -5.27, y + 14., -7., y + 14.])
+		l("576492", [5.7, y, -6.5, y + 13.2], .33)
+		box("243671", -7., y + 13., 14., 1.46)
+		box("455694", -7., y + 13., 14., .4)
 	for dx in [-10., 10.]:
 		p(ink, [dx - 4., 0., dx + 4., 0., dx + 4.8, 84., dx - 4.8, 84.])
-		box(blue, dx - 3.97, 0., 2.69, 68.)
-		box(pale, dx - 3.98, 0., .62, 62.)
-		box("17245b", dx + .35, 3., 2.49, 65.)
+		g("465594", "273b71", [dx - 3.97, 0., dx - 1.4, 0., dx - 1.4, 68., dx - 4.6, 68.], 0)
+		box("868ab7", dx - 3.98, 0., .47, 62.)
+		box("101846", dx + .35, 3., 2.49, 65.)
+		box("425492", dx + 2.71, 3., .45, 65.)
+		g("37224900", "c26059ab", [dx - 1.4, 27., dx + 4., 35., dx + 4., 67., dx - 1.4, 67.])
+		# Alternating blocks and stepped drip edges come out at 4×.
+		for j in 16:
+			var y := 5. + 4. * j
+			box("0e1c408a", dx - 3.9, y, 8., .42)
+			box("0d153c74", dx - .27 + 1.58 * (j % 2), y - 3.57, .36, 3.57)
+			box("8693be7a", dx - 3.8, y + .42, 2.45, .39)
 		for j in 7:
 			box(ink, dx - 4.4, 4. + 8.3 * j, 8.8, .72)
 			box(pale, dx - 4.3, 4. + 8.3 * j, 2.7, .57)
@@ -806,9 +908,15 @@ func _pier(pos: Vector2, k: float) -> void:
 		box(ink, dx - .8, -9., 1.6, 6.)
 		box(copper, dx - 1.8, -7.2, 3.6, .68)
 		_bulb(V(dx, -8.), maxf(.95, 1.12 * k), pos + V(dx, -8.) * k)
+		if not dark.has(bulbs.size() - 1):
+			box("ffd595", dx - 5.1, -.88, 9.5, .58)
+			g("ffab638d", "ff815200", [dx - 1.49, 3., dx + 1.5, 3., dx + 3., 23., dx - 1.49, 26.])
 	for y in [5., 8., 32., 67.]:
 		box(ink, -6.44, y, 13., 2.)
 		box(blue, -6.4, y, 13., .66)
+	for j in 7:
+		box("0c1543", -5.54 + 1.66 * j, 10., 1.05, 3.6)
+		box("6775ac", -4.59 + 1.66 * j, 10., .44, 3.6)
 	box(ink, -17., 81., 34., 4.)
 	box(blue, -17., 81., 34., 1.3)
 	box(ink, -18., 84., 36., 1.2)
@@ -820,10 +928,12 @@ func _bridge() -> void:
 	var east := V(357, 589)
 	var bank := V(443, 604)
 	_span(V(-361, 463), V(-92, 572), 19., 1.76, 26)
-	_span(V(-92, 572), west, 31., 1.53, 30)
-	_span(west, east, 29., 1.49, 25)
-	_span(east, bank, 12., 1.12, 12)
-	_span(bank, V(579, 614), 5.8, .91, 14)
+	_span(V(-92, 572), west - V(10.6, -3.), 26., 1.53, 30)
+	_span(west + V(10.6, 3.), east - V(4.9, -1.4), 24., 1.49, 25)
+	_span(east + V(4.9, 1.4), bank - V(3.6, -1.), 6., 1.12, 12)
+	_span(bank + V(3.6, 1.), V(579, 614), 5.8, .91, 14)
+	_stays(west, 1.063)
+	_stays(east, .49)
 	_pier(west, 1.063)
 	_pier(east, .49)
 	_pier(bank, .36)
@@ -860,7 +970,13 @@ func _bridge() -> void:
 			box(ink, x - 1.51, ty - 2., 3., 2.7)
 			box(ink, x - 2., ty - 2., 4., .63)
 			p(ink, [x - 2., ty - 2., x, ty - 3., x + 2., ty - 2.])
-			_bulb(V(x, ty), 1.88 - .9 * u)
+			_bulb(V(x, ty), 1.79 - .85 * u)
+			if not dark.has(bulbs.size() - 1):
+				# Warm sheen directly below each working lantern.
+				var d := .5 * w
+				glow(V(x, y + .97), d * 1.72, "ff7d575b", .64)
+				l("ffe6ab", [x - d * .58, y, x + d * .58, y1 - w * .068], .62)
+				box("ffe597", x - .53, ty + .92, .54, y - ty - 1.)
 		if i % 4 == 0:
 			box("f5a76e", x + w * .29, y - 1.4, w * .36, .66)
 		x += w

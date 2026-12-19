@@ -81,7 +81,13 @@ vec4 sky(){
 
 	// The searchlights fan out from rooftops behind the stone silhouettes.
 	float beams=shaft(vec2(103.,515.),angles.x)+shaft(vec2(327.,523.),angles.y);
-	air+=vec3(.155,.188,.257)*beams*(.29+.54*noise+.34*sheet);
+	air+=vec3(.181,.217,.285)*beams*(.34+.61*noise+.39*sheet);
+	// Rubies in the rain where the city's amber glow meets the blue
+	// ceiling. Keep a dark channel around the mast to separate its tip.
+	float line=1.-smoothstep(3.,71.,abs(h-447.+17.*roll));
+	float ash=1.-smoothstep(4.,94.,abs(xy.x-253.));
+	air+=line*(.32+.68*curl)*vec3(.124,.011,-.049);
+	air-=ash*(1.-smoothstep(18.,90.,abs(h-384.)))*vec3(.117,.081,.052);
 	air+=(random_cell(floor(xy*1.4))-.5)*.017;
 	return vec4(air,1.);
 }
@@ -119,7 +125,8 @@ vec4 river_fog() {
 	float low=1.-smoothstep(0.,56.,abs(bank-553.));
 	float threads=1.-smoothstep(.0,6.4,abs(bank-461.));
 	float airy=(.14+.58*cloud+.28*fringe);
-	float mist=.40*high*airy+.52*low*airy+.18*threads*cloud;
+	float cross_breeze=1.-smoothstep(0.,19.,abs(xy.y+xy.x*.06+14.*roll+9.*cloud-489.));
+	float mist=.29*high*airy+.41*low*airy+.16*threads*cloud+.34*cross_breeze*airy;
 	mist*=smoothstep(324.,376.,xy.y)*(1.-smoothstep(516.,569.,xy.y));
 	vec3 tint=mix(vec3(.359,.528,.941),vec3(.864,.588,.831),low*.75);
 	float glow=1.-smoothstep(0.,64.,distance(xy,vec2(249.,422.)));

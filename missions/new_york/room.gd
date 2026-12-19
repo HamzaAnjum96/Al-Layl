@@ -73,6 +73,7 @@ func furnish(address: int, style: String, who: String) -> void:
 	size = SIZE
 	# Guest and dressing layers share the exact edges of the opening.
 	_mask.shader = Mask
+	set_notify_transform(true)
 	# Stage illumination by address rather than guest identity. A change of
 	# tenant never reveals the target by switching a window on.
 	if style != "suite":
@@ -350,17 +351,30 @@ func _tenant(t: float) -> void:
 	guest.present(t, action, phase, _edge(), side)
 
 
+# Photo mode pans the frozen World without running present(). Reproject
+# both shaders together when the window moves, even with the clock stopped.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		_sync_mask()
+
+
+func _sync_mask() -> void:
+	var pose := get_global_transform()
+	if pose == _previous:
+		return
+	_previous = pose
+	var inv := pose.affine_inverse()
+	var across := Vector3(inv.x.x, inv.y.x, inv.origin.x)
+	var down := Vector3(inv.x.y, inv.y.y, inv.origin.y)
+	for mat in [_mask, interior.material]:
+		mat.set_shader_parameter("across", across)
+		mat.set_shader_parameter("down", down)
+
+
 func present(
 	now: float, t: float, power: bool, flash: float, sweep: float, view := Vector2.ZERO
 ) -> void:
-	if get_global_transform() != _previous:
-		_previous = get_global_transform()
-		var inv := get_global_transform().affine_inverse()
-		var across := Vector3(inv.x.x, inv.y.x, inv.origin.x)
-		var down := Vector3(inv.x.y, inv.y.y, inv.origin.y)
-		for mat in [_mask, interior.material]:
-			mat.set_shader_parameter("across", across)
-			mat.set_shader_parameter("down", down)
+	_sync_mask()
 	_now = now
 	var mains := power and now < _dark_at
 	lit = mains and not broken

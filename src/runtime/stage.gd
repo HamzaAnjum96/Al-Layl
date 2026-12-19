@@ -85,6 +85,12 @@ func idle(_dt: float, _at: float) -> void:
 	pass
 
 
+# A single obstacle can have several surfaces. Keep the shot result for
+# mission rules and feedback while choosing the sound and debris at contact.
+func impact_material(_at: Vector2, _kind: String, fallback: String) -> String:
+	return fallback
+
+
 func burst(_at: Vector2, _kind: String) -> void:
 	pass
 

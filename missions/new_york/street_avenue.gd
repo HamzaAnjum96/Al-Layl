@@ -60,6 +60,7 @@ func _ready() -> void:
 	_wet.shader = PAVING
 	_wet.set_shader_parameter("grit", aggregate())
 	_detail.shader = DETAIL
+	set_notify_transform(true)
 	P.bind(_wet)
 	P.bind(_detail)
 	material = _detail
@@ -211,10 +212,14 @@ func district(
 		_wet.set_shader_parameter("express", express)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		var view := global_transform
+		_detail.set_shader_parameter("view", Vector3(view.origin.x, view.origin.y, 1. / view.x.x))
+
+
 func present(t: float, flash: float, drift: Vector2) -> void:
 	_time = t
-	var view := global_transform
-	_detail.set_shader_parameter("view", Vector3(view.origin.x, view.origin.y, 1. / view.x.x))
 	_detail.set_shader_parameter("drift", drift)
 	_wet.set_shader_parameter("drift", drift)
 	_wet.set_shader_parameter("clock", t)

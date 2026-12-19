@@ -412,7 +412,7 @@ func fire(at: Vector2) -> String:
 	last_impact = at
 	last_kind = kind
 	session.register(at, kind)
-	var surface: String = MATERIALS.get(kind, kind)
+	var surface: String = stage.impact_material(at, kind, MATERIALS.get(kind, kind))
 	if kind == "cabinet":
 		_cue("breaker", at)
 	elif kind == "needle":

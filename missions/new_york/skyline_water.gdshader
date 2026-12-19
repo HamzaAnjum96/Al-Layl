@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform float clock;
 uniform float flash;
+uniform sampler2D bridge_light : filter_linear, repeat_disable;
 uniform int dark_lamps;
 uniform vec4 tug; // waterline centre, roll and lamp damage
 varying vec2 xy;
@@ -146,7 +147,28 @@ vec3 prop_wash(vec3 sky, float chop, float crest, float water_x) {
 	return sky;
 }
 
-vec4 river() {
+// Each rain cell holds one expanding ellipse. Its far edge goes dark
+// against a warm reflection, the near rim catches cold light. Flatten
+// the ellipse as it approaches the far bank.
+vec2 rain(vec2 p, float phase, float depth, float aa) {
+	vec2 grid=vec2(p.x*.052,phase*.38);
+	vec2 cell=floor(grid);
+	float seed=rnd(cell);
+	float u=fract(seed+clock*(1.49+.79*seed));
+	vec2 centre=.34+.32*fract(vec2(seed*13.93,seed*21.37));
+	vec2 q=fract(grid)-centre;
+	float r=length(q*vec2(1.,1.27));
+	float edge=r-.30*sqrt(u);
+	float w=.026+.024*depth+aa*.027;
+	float intensity=(1.-smoothstep(.18,1.,u))*smoothstep(.44,.68,seed)*smoothstep(.0,.04,u);
+	intensity*=smoothstep(.02,.23,depth);
+	return vec2(
+		(1.-smoothstep(.0,w,abs(edge)))*intensity*(.55+q.y),
+		(1.-smoothstep(.0,w,abs(edge+w)))*intensity
+	);
+}
+
+vec4 river(float pixel) {
 	float distance_down=max(0.,xy.y-648.);
 	float depth=clamp(distance_down/107.,0.,1.);
 	// Long gently undulating marks recede close to the bank. The slower
@@ -162,6 +184,8 @@ vec4 river() {
 	float crest=1.-smoothstep(.03,.33,abs(fract(y+clock*.16+t*.43)-.5));
 	crest*=.27+.74*s;
 	float water_x=xy.x+(1.5+2.8*depth)*(drift*.39+cross_wave*.46+4.1*(s-.5));
+	vec2 rings=rain(xy,phase,depth,pixel);
+	water_x+=2.8*(rings.x-rings.y);
 	float sparkle=smoothstep(.33,.79,t)*crest;
 	// The piers cast three indigo shadows across the reflected skyline.
 	float occlusion=(1.-smoothstep(18.,33.,abs(water_x-164.)))+
@@ -210,10 +234,25 @@ vec4 river() {
 	// A path of broken moonlight, crossed by the two streams of traffic.
 	float silver=curve((water_x-322.-11.*drift)/(13.+32.*depth));
 	float glitter=crest*(.21+.79*bright)+.32*thread;
-	sky+=vec3(.321,.529,.82)*silver*(.12+glitter)*(.65+.52*chop);
+	sky+=vec3(.28,.468,.79)*silver*(.12+glitter)*(.65+.52*chop);
+
+	// The foot of the tower and the underside of the road split the
+	// shimmering reflections. Lights high on a stay reach farther out
+	// than the roadway. Short apricot marks cling to the ferry sheds.
+	vec3 bulbs=texture(bridge_light,vec2((water_x+352.)/1024.,.5)).rgb;
+	float h=distance_down+3.6*cross_wave+7.2*(chop-.5);
+	float road=curve((h-33.+.055*(xy.x-210.))*.051);
+	float span=curve((h-65.)*.032);
+	float apron=curve(h*.092);
+	float glass=road*bulbs.r+.77*span*bulbs.g+.73*apron*bulbs.b;
+	float split=smoothstep(.57,.83,s+.23*t);
+	sky*=1.-road*.23*(.57+chop);
+	sky+=vec3(1.,.538,.24)*glass*(.07+.76*glitter+.81*split*crest)*(1.-.81*occlusion);
 	vec3 traces=wake(water_x,1.)+wake(water_x,-1.)*.73;
 	sky+=traces*(.052+.5*glitter)*(1.-.65*occlusion)*(1.-smoothstep(.04,.69,depth));
 	sky=prop_wash(sky,chop,crest,water_x);
+	sky*=1.-.39*rings.y;
+	sky+=vec3(.32,.57,.89)*rings.x*(.38+.62*chop);
 	sky+=vec3(.19,.25,.41)*flash*(.62+.32*crest);
 	return vec4(sky,1.);
 }
@@ -227,6 +266,6 @@ void fragment(){
 		// Convert the two composited layers back to straight alpha.
 		COLOR=vec4(result.rgb/max(.001,result.a),result.a);
 	} else {
-		COLOR=river();
+		COLOR=river(pixel);
 	}
 }

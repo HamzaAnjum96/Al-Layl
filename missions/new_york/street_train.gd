@@ -6,8 +6,18 @@ const TEXT = preload("res://art/Text.ttf")
 const STEEL = preload("res://missions/new_york/train_steel.gdshader")
 const ROOF := [7, 4, 23, 0, 431, 0, 448, 4, 452, 17, 451, 94, 7, 94, 3, 17]
 const BOGIES := [34., 189., 324.]
+const DOOR_GLASS := Rect2(5.5, 28., 12., 25.5)
+const SEAT_GLASS := Rect2(0., 26., 25., 30.4)
+const END_GLASS := Rect2(5., 27., 16.8, 27.8)
 const HEAD := Vector2(11., 63.)
 const TAIL := Vector2(447., 65.)
+const DOORS := [42., 207., 372.]
+const WINDSHIELDS := [
+	[6, 25, 17, 25, 16, 51, 5, 49],
+	[19, 25, 28, 25, 29, 27, 29, 52, 18, 51],
+	[33, 27, 37, 27, 37, 53, 33, 52]
+]
+const WIPERS := [[8, 47, 14, 34], [11, 34, 15, 38], [24, 48, 27, 35], [24, 35, 28, 37]]
 enum Finish { ENAMEL = 1, GLASS, GEAR, CHROME }
 var car := 0
 var holes: Array[Vector2] = []
@@ -113,34 +123,200 @@ func covers(point: Vector2) -> bool:
 	return false
 
 
+# Use the visible openings both for material selection and as the boundaries
+# of the cracks. The blinds and seat backs sit *behind* the glass.
+func pane_at(local: Vector2) -> Rect2:
+	var pane := _sheet(local)
+	if pane.is_empty():
+		return Rect2()
+	var bounds := Rect2(pane[0], Vector2.ZERO)
+	for pt in pane:
+		bounds = bounds.expand(pt)
+	return bounds
+
+
+func _windshield(at: Vector2) -> PackedVector2Array:
+	for blade in WIPERS:
+		var a := Vector2(blade[0], blade[1])
+		var b := Vector2(blade[2], blade[3])
+		if Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at) < .5:
+			return PackedVector2Array()
+	for axle in [Vector2(8, 47), Vector2(24, 48)]:
+		if axle.distance_to(at) < 1.23:
+			return PackedVector2Array()
+	for outline in WINDSHIELDS:
+		var poly := pts(outline)
+		if Geometry2D.is_point_in_polygon(at, poly):
+			return poly
+	return PackedVector2Array()
+
+
+func _sheet(at: Vector2) -> PackedVector2Array:
+	if at.y < 25. or at.y > 56.4:
+		return PackedVector2Array()
+	if at.x < 42. and car == 0:
+		return _windshield(at)
+	var outline: Array
+	if at.x < 42. or at.x > 417.:
+		var x := 9. if at.x < 42. else 418.
+		outline = _window(x, END_GLASS, 1.88)
+		return _split(at, outline, [35., 50.], 1.45)
+	for door in DOORS:
+		if at.x >= door and at.x <= door + 43.:
+			var x: float = door + (20. if at.x > door + 21. else 0.)
+			outline = _window(x, DOOR_GLASS, 2.4)
+			return _split(at, outline, [34.], 1.6)
+	for i in 8:
+		var x := _window_x(i)
+		if at.x >= x and at.x <= x + SEAT_GLASS.size.x:
+			outline = _window(x, SEAT_GLASS, 1.8)
+			return _split(at, outline, [32.5], 1.82, 31.)
+	return PackedVector2Array()
+
+
+# Clip a chamfered sheet to the horizontal cut above or below the hit.
+func _split(
+	at: Vector2, outline: Array, bars: Array, height: float, top := 0.
+) -> PackedVector2Array:
+	var bottom := 60.
+	for y in bars:
+		if at.y < y:
+			bottom = y
+			break
+		top = y + height
+	if at.y < top:
+		return PackedVector2Array()
+	var poly := pts(outline)
+	if not Geometry2D.is_point_in_polygon(at, poly):
+		return PackedVector2Array()
+	var left := poly[0].x
+	var right := poly[3].x
+	for i in poly.size():
+		if poly[i].y < top or poly[i].y > bottom:
+			poly[i] = Vector2(left if i in [0, 1, 6, 7] else right, clampf(poly[i].y, top, bottom))
+	return poly
+
+
+func _window(x: float, inset: Rect2, bevel: float) -> Array:
+	return _bevel(x + inset.position.x, inset.position.y, inset.size.x, inset.size.y, bevel)
+
+
+func _window_x(i: int) -> float:
+	return 92. + 29. * (i % 4) + 165. * floori(i / 4.)
+
+
+# Clip each stroke to the physical sash. The irregular break alternates
+# between a dark crevice and a chipped edge that catches the river light.
+func _trim(point: Vector2, pane: PackedVector2Array) -> Vector2:
+	if Geometry2D.is_point_in_polygon(point, pane):
+		return point
+	var nearest := pane[0]
+	var distance := INF
+	for i in pane.size():
+		if pane[i] == pane[i - 1]:
+			continue
+		var end := Geometry2D.get_closest_point_to_segment(point, pane[i - 1], pane[i])
+		var d := end.distance_squared_to(point)
+		if d < distance:
+			nearest = end
+			distance = d
+	return nearest
+
+
+func _facet(a: Vector2, b: Vector2, c: Vector2, color: String) -> void:
+	var start := _xy.size()
+	_tri.append_array(PackedInt32Array([start, start + 1, start + 2]))
+	_xy.append_array(PackedVector2Array([a, b, c]))
+	var tint := Color(color)
+	_tints.append_array(PackedColorArray([tint, tint, tint]))
+
+
+func _split_line(a: Vector2, b: Vector2, width: float, pane: PackedVector2Array) -> void:
+	var normal := (b - a).normalized().orthogonal() * width
+	_facet(a, _trim(a - normal, pane), b, "190e31cc")
+	_facet(a, _trim(a + normal, pane), b, "f5fdffe0")
+
+
+func _chip(at: Vector2, end: Vector2) -> Vector2:
+	if covers(end):
+		return end
+	# Near an outer edge, shorten the flake along its own radius.
+	var lo := at
+	var hi := end
+	for i in 4:
+		var midpoint := lo.lerp(hi, .5)
+		if covers(midpoint):
+			lo = midpoint
+		else:
+			hi = midpoint
+	return lo
+
+
+func _impact(at: Vector2, pane: PackedVector2Array) -> void:
+	var glass := not pane.is_empty()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(roundi(at.x * 10.), roundi(at.y * 10.), car))
+	var inner := PackedVector2Array()
+	var rim := PackedVector2Array()
+	var ring := PackedVector2Array()
+	const SPOKES := 9
+	for i in SPOKES:
+		var ray := Vector2.from_angle((i + rng.randf_range(-.28, .28)) * TAU / SPOKES)
+		var bore := at + ray * rng.randf_range(1.25, 1.93)
+		var lip := at + ray * rng.randf_range(2.1, 3.2)
+		inner.append(_trim(bore, pane) if glass else _chip(at, bore))
+		rim.append(_trim(lip, pane) if glass else _chip(at, lip))
+		if glass:
+			ring.append(_trim(at + ray * rng.randf_range(4.2, 7.7), pane))
+	for i in SPOKES:
+		var j := (i + 1) % SPOKES
+		var highlight := inner[i].y > at.y
+		_facet(at, inner[i], inner[j], "09081a")
+		_facet(inner[i], rim[i], rim[j], "bda6a2" if highlight else "241831")
+		_facet(inner[i], rim[j], inner[j], "ffecb9" if highlight else "745666")
+		if not glass:
+			continue
+		_facet(rim[i], ring[i], rim[j], "a8dfff93" if i % 2 else "40226b72")
+		_split_line(rim[i], ring[i], .63, pane)
+		if rng.randf() < .65:
+			_split_line(ring[i], ring[j], .34, pane)
+		var ray := (ring[i] - at).normalized()
+		var bend := _trim(ring[i] + ray.rotated(rng.randf_range(-.52, .52)) * 3.2, pane)
+		var tip := _trim(bend + ray * rng.randf_range(2., 12.), pane)
+		_split_line(ring[i], bend, .46, pane)
+		_split_line(bend, tip, .37, pane)
+		if rng.randf() < .56:
+			_split_line(bend, _trim(bend + ray.rotated(.71) * 4.3, pane), .32, pane)
+	_tag(Finish.GLASS if glass else Finish.CHROME)
+
+
 # Chamfered corners, stamped hardware and jewel lamps. Keep small
 # fasteners in the same triangle batch as the sheet they are bolted to.
 func _panel(
 	top: String, bottom: String, x: float, y: float, w: float, h: float, r: float, axis := 1
 ) -> void:
-	g(
-		top,
-		bottom,
-		[
-			x,
-			y + r,
-			x + r,
-			y,
-			x + w - r,
-			y,
-			x + w,
-			y + r,
-			x + w,
-			y + h - r,
-			x + w - r,
-			y + h,
-			x + r,
-			y + h,
-			x,
-			y + h - r
-		],
-		axis
-	)
+	g(top, bottom, _bevel(x, y, w, h, r), axis)
+
+
+func _bevel(x: float, y: float, w: float, h: float, r: float) -> Array:
+	return [
+		x,
+		y + r,
+		x + r,
+		y,
+		x + w - r,
+		y,
+		x + w,
+		y + r,
+		x + w,
+		y + h - r,
+		x + w - r,
+		y + h,
+		x + r,
+		y + h,
+		x,
+		y + h - r
+	]
 
 
 func _stud(x: float, y: float, r := .64) -> void:
@@ -279,7 +455,7 @@ func _straps(x: float, y: float) -> void:
 
 
 func _pane(i: int) -> void:
-	var x := 92. + 29. * (i % 4) + 165. * floori(i / 4.)
+	var x := _window_x(i)
 	var id := i + 8 * car
 	var cool := id % 11 == 9
 	_panel("53445c", "4f4055", x - 2., 23.5, 29., 36., 3.)
@@ -288,7 +464,7 @@ func _pane(i: int) -> void:
 	# A cross aisle, painted rails and strap handles beyond the glass.
 	# Empty cars stay legible without introducing an untargetable crowd.
 	var lower := "80586e" if cool else "b33c22"
-	_panel("b17d62" if cool else "d26a28", "ffcc7d", x, 26., 25., 30.4, 1.8)
+	g("b17d62" if cool else "d26a28", "ffcc7d", _window(x, SEAT_GLASS, 1.8))
 	g("ffedbc" if not cool else "a6bada", lower, [x, 30, x + 25, 30, x + 25, 55., x, 55.])
 	p("ffdf9d", [x + 1., 29.8, x + 23., 29.8, x + 24., 33., x + 1., 33.])
 	p("fff3b7", [x + 4., 30.6, x + 20., 30.6, x + 18.5, 32.2, x + 5.6, 32.2])
@@ -321,7 +497,7 @@ func _pane(i: int) -> void:
 	p("ffd88b47", [x, 32, x + 9, 26, x + 22, 26, x, 50])
 	_tag(Finish.GLASS)
 	# Rolled cap and sill, a narrow ventilator, and the shadow below it.
-	g("281c29", "0f0c20", [x - 1, 27, x + 26, 27, x + 26, 31, x - 1, 31])
+	g("281c29", "0f0c20", [x - 1, 26, x + 26, 26, x + 26, 31, x - 1, 31])
 	box("0d0d20", x, 32.5, 25, 1.16)
 	box("a26542", x, 33.67, 25, .65)
 	box("fcb571", x, 57., 25, .8)
@@ -345,7 +521,7 @@ func _doors(x: float) -> void:
 		_panel("140a19", "8b6253", a + 2., 26.5, 14.5, 29., 3.)
 		_panel("5e3d44", "0a081e", a + 2.44, 27., 13.6, 28., 2.86)
 		_tag(Finish.ENAMEL)
-		_panel("ffc368", "a74125", a + 3.3, 28., 12., 25.5, 2.4)
+		g("ffc368", "a74125", _window(x + side * 20., DOOR_GLASS, 2.4))
 		p("ffe593", [a + 4, 32, a + 14.5, 32, a + 14.5, 34, a + 4, 35])
 		p("692531", [a + 3.4, 40, a + 14.9, 40, a + 14.9, 53, a + 4.5, 53, a + 3.4, 51])
 		box("f09348", a + 4, 41., 10, 7.)
@@ -373,7 +549,7 @@ func _drum_end(x: float) -> void:
 	_panel("303553", "121228", x + 2., 22., 23., 60., 2.5)
 	_panel("080820", "05071d", x + 4., 26., 19., 30., 2.5)
 	_tag(Finish.ENAMEL)
-	_panel("e89558", "8d4e63", x + 5., 27., 16.8, 27.8, 1.88)
+	g("e89558", "8d4e63", _window(x, END_GLASS, 1.88))
 	p("302344", [x + 5, 42, x + 21.5, 42, x + 21.5, 54, x + 7, 54, x + 5, 53])
 	p("685570", [x + 6, 43, x + 20, 43, x + 20, 51, x + 6, 51])
 	p("ffbc764b", [x + 5., 37, x + 19, 27, x + 21, 29, x + 21, 33, x + 5, 45])
@@ -404,21 +580,15 @@ func _cab() -> void:
 	p("04071b", [5, 23, 29, 23, 31, 25, 31, 55, 4, 51])
 	p("0b0e20", [31, 24, 38, 25, 39, 56, 32, 54])
 	_tag(Finish.ENAMEL)
-	g("678ebd", "2b345e", [6, 25, 17, 25, 16, 51, 5, 49])
-	g("b4cfe7", "3f4973", [19, 25, 28, 25, 29, 27, 29, 52, 18, 51])
-	g("ffd896", "c7794d", [33, 27, 37, 27, 37, 53, 33, 52])
+	g("678ebd", "2b345e", WINDSHIELDS[0])
+	g("b4cfe7", "3f4973", WINDSHIELDS[1])
+	g("ffd896", "c7794d", WINDSHIELDS[2])
 	p("dae3ed66", [5.5, 34, 17, 25, 17, 32, 5, 45])
 	p("c4dafa82", [19, 38, 29, 29, 29, 33, 19, 42])
 	p("282037", [5, 44, 11, 41, 15.5, 41, 16, 51, 5, 49])
 	p("191933", [18, 45, 23, 43, 29, 43, 29, 52, 18, 51])
 	p("362138", [33, 47, 37, 43, 37, 53, 33, 52])
 	_tag(Finish.GLASS)
-	l("110c1b", [8, 47, 14, 34], .88)
-	l("16132a", [11, 34, 15, 38], .96)
-	l("171525", [24, 48, 27, 35], .95)
-	l("282034", [24, 35, 28, 37], .95)
-	_stud(8., 47., 1.23)
-	_stud(24., 48., 1.23)
 	g("2f2a43", "100f27", [3, 66, 33, 70, 39, 70, 39, 87, 30, 91, 5, 87])
 	for j in 4:
 		var y := 68. + 4.5 * j
@@ -489,7 +659,7 @@ func _paint_plane() -> void:
 	_body()
 	for i in 8:
 		_pane(i)
-	for x in [42., 207., 372.]:
+	for x in DOORS:
 		_doors(x)
 	if car == 0:
 		_cab()
@@ -498,9 +668,6 @@ func _paint_plane() -> void:
 	_drum_end(418.)
 	_fareboards()
 	if car == 0 and lens_on:
-		# A tapered field of light disappears into the rain ahead.
-		g("ffd98900", "ffdc855e", [-207, 79, 9, 58, 9, 68, -181, 117], 0)
-		p("fff2c425", [-51, 78, 8, 60, 8, 64])
 		glow(HEAD, 134., "ff963cf7", .48)
 		glass_glint(HEAD, 184., "ffcc67f2")
 		dot("fffad8", HEAD.x, HEAD.y, 3.6)
@@ -513,6 +680,22 @@ func _paint_plane() -> void:
 			glass_glint(TAIL, 102., "f9504fca")
 			dot("ff593a", TAIL.x, TAIL.y, 3.8)
 			dot("ffc073", TAIL.x - .52, TAIL.y - .6, 2.6)
+	_tag(Finish.ENAMEL)
+	var steel := PackedVector2Array()
 	for at in holes:
-		star("c5a789", at.x, at.y, 5.)
-		dot("07091d", at.x, at.y, 2.5)
+		var pane := _sheet(at)
+		if pane.is_empty():
+			steel.append(at)
+		else:
+			_impact(at, pane)
+	if car == 0:
+		# Blades sit in front of both the windscreen and its fractures.
+		l("110c1b", WIPERS[0], .88)
+		l("16132a", WIPERS[1], .96)
+		l("171525", WIPERS[2], .95)
+		l("282034", WIPERS[3], .95)
+		_stud(8., 47., 1.23)
+		_stud(24., 48., 1.23)
+	_tag(Finish.ENAMEL)
+	for at in steel:
+		_impact(at, PackedVector2Array())

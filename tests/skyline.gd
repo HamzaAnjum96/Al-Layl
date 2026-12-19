@@ -22,6 +22,30 @@ func capture() -> Image:
 	return root.get_texture().get_image()
 
 
+func check_bridge(skyline: Skyline) -> void:
+	# Freeze the tug, rain and traffic. A cable light and a deck light
+	# should each lose their own streak without changing the river clock.
+	skyline.present(13.24, Vector2.ZERO, 0.)
+	var water := Rect2i(0, 648, 413, 105)
+	var lit := (await capture()).get_region(water)
+	for loc in [Vector2(226, 568), Vector2(228, 599)]:
+		var lamp: Vector2 = skyline._bridge.bulbs.reduce(
+			func(a, b): return a if a.distance_to(loc) < b.distance_to(loc) else b
+		)
+		check(skyline.strike(lamp) == "window", "Bridge lamp breaks once")
+		check(skyline.strike(lamp) == "metal", "Broken lamp leaves its fitting")
+		var dark := (await capture()).get_region(water)
+		var changed := 0
+		for y in water.size.y:
+			for x in water.size.x:
+				if lit.get_pixel(x, y).r8 > dark.get_pixel(x, y).r8:
+					changed += 1
+		check(changed > 80, "Bridge lamp reflected below %s" % lamp)
+		skyline.reset()
+		var repaired := (await capture()).get_region(water)
+		check(repaired.get_data() == lit.get_data(), "Repair restores bridge reflection")
+
+
 func _run() -> void:
 	if DisplayServer.get_name() == "headless" or root.size != Vector2i(1600, 900):
 		push_error("Use a rendered viewport at 1600x900 for the skyline address test.")
@@ -30,6 +54,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build"))
 	var skyline := Skyline.new()
 	root.add_child(skyline)
+	await check_bridge(skyline)
 	# Test a drifted camera instead of the default editing pose.
 	skyline.present(4.63, Vector2(.312, -.658), 0.)
 	var live := await capture()

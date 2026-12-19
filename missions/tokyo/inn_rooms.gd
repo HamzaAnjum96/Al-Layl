@@ -21,6 +21,23 @@ const DRAPE := [
 const RIDGES := [0., .14, .35, .53, .79, 1.]
 
 
+# Lamps and furnishings share this coordinate system. Camera movement
+# continues in Photo mode even when the room simulation has stopped.
+func _ready() -> void:
+	set_notify_transform(true)
+	_project_light()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED:
+		_project_light()
+
+
+func _project_light() -> void:
+	var pose := global_transform
+	material.set_shader_parameter("plane", Vector3(pose.origin.x, pose.origin.y, 1. / pose.x.x))
+
+
 func _paint_plane() -> void:
 	_side_street()
 	box("15132b", 925, 103, 620, 456)

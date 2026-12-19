@@ -203,10 +203,6 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	var now := 2. if reduced else t
 	_back_light.set_shader_parameter("elapsed", t)
 	_room.position = -drift * Vector2(4., 1.85)
-	# Draw commands for furniture and curtains have local transforms.
-	# Recover their positions in the same light field as the room.
-	var pose := _room.global_transform
-	_back_light.set_shader_parameter("plane", Vector3(pose.origin.x, pose.origin.y, 1. / pose.x.x))
 	_glass.set_shader_parameter("clock", now)
 	_beams.set_shader_parameter("clock", now)
 	_glass.set_shader_parameter("beam", Vector2.ZERO if reduced else _train)

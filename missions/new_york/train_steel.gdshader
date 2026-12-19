@@ -86,6 +86,17 @@ vec3 reflection(vec2 p, vec3 base, float layer, vec2 aa) {
 		float fleck = 1.-smoothstep(.008,.065,abs(r.x));
 		fleck *= smoothstep(-.38,.06,r.y)*(1.-smoothstep(.06,.12,r.y))*smoothstep(.28,.79,hash(tile+2.));
 		base += small*fleck*vec3(.38,.51,.75);
+		// A double image in the thick glazing. The outer edge catches
+		// cold sky. The inner edge reflects the warm block behind us.
+		float rolloff = smoothstep(25.,37.,y)*(1.-smoothstep(47.,57.,y));
+		float bank = u + (y-38.)*.48;
+		float seam = abs(mod(bank,71.)-33.);
+		float glint = (1.-smoothstep(1.,4.,seam))+.45*(1.-smoothstep(.5,2.,abs(seam-6.)));
+		float frame = 1.-smoothstep(3.,19.,abs(y-43.));
+		base *= .72+.24*rolloff;
+		base += (cool*.17+neon*.42+tint*.21)*glint*(.44+.55*frame);
+		base += vec3(1.,.64,.19)*rolloff*value*.22;
+		base += small*(.19*fleck+glint*.12)*(window*.83+moon);
 	} else {
 		// Steel shoulders receive the sky. Lower rolled sections catch the
 		// marquee from below, with tighter flashes on lacquer and brass.

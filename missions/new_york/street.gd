@@ -42,6 +42,9 @@ var viaduct := preload("res://missions/new_york/viaduct.gd").new()
 var reduced := false
 var _admitted_until := -1.
 var _rail := Ink.new()
+var _weather := Node2D.new()
+var _air := ShaderMaterial.new()
+var _crossing := -1
 var _clock := 0.
 
 var _drift := Vector2.ZERO
@@ -62,6 +65,12 @@ func _ready() -> void:
 		carriage.scale = COACH_SCALE
 		add_child(carriage)
 		_train.append(carriage)
+	_air.shader = preload("res://missions/new_york/rail_weather.gdshader")
+	_air.set_shader_parameter("grain", Avenue.aggregate())
+	_air.set_shader_parameter("route", V(CAR, LENGTH))
+	_weather.material = _air
+	_weather.draw.connect(_paint_weather)
+	add_child(_weather)
 	_rail.draw.connect(_draw_rail)
 	add_child(_rail)
 	add_child(viaduct)
@@ -90,6 +99,7 @@ func place_sidewalk(walkers: Node2D, service: Node2D) -> void:
 
 
 func reset() -> void:
+	_crossing = -1
 	_street.reset()
 	viaduct.reset()
 	_admitted_until = -1.
@@ -155,6 +165,32 @@ func train_at(at: Vector2) -> bool:
 	return _car_at(at) >= 0
 
 
+func glazing_at(at: Vector2) -> bool:
+	var index := _car_at(at)
+	if index < 0:
+		return false
+	var car := _train[index]
+	return car.pane_at(car.transform.affine_inverse() * at).has_area()
+
+
+func _paint_weather() -> void:
+	var lamp := Local.HEAD * COACH_SCALE
+	# The lamp is the cone's origin. Wheel spray instead starts at track
+	# height on the front of the car. The shader reads these local axes.
+	_weather.draw_set_transform(lamp)
+	_weather.draw_polygon(
+		pts([-352, -70, 5, -9, 5, 9, -352, 158]),
+		[Color.WHITE],
+		[Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	)
+	_weather.draw_set_transform(V(0, HIGH))
+	_weather.draw_polygon(
+		pts([0, -39, LENGTH + 112, -39, LENGTH + 112, 7, 0, 7]),
+		[Color.WHITE],
+		[Vector2.ONE, Vector2.ONE, Vector2.ONE, Vector2.ONE]
+	)
+
+
 func _draw_rail() -> void:
 	# The rail is visible as a thin glint in the headlights and under
 	# passing cars. The glint itself never intercepts an aimed shot.
@@ -191,6 +227,20 @@ func present(t: float, drift: Vector2, flash: float) -> void:
 	rolling = rolling and (not viaduct.cut or t <= _admitted_until)
 	_pass = Rect2(nose, TOP + offset.y, LENGTH, HIGH) if rolling else Rect2()
 	viaduct.present(t, offset, _pass, fposmod(START - t, INTERVAL), _street.marquee > .1, reduced)
+	_weather.visible = rolling
+	if rolling:
+		# The meshes are pooled. Only carry damage through this crossing,
+		# never onto the next local entering from offscreen.
+		var trip := floori((t - START + LEAD) / INTERVAL)
+		if trip != _crossing:
+			for car in _train:
+				if not car.holes.is_empty():
+					car.reset()
+			_crossing = trip
+		_weather.position = _pass.position
+		var lens := _pass.position + Local.HEAD * COACH_SCALE
+		_air.set_shader_parameter("lead", Vector4(lens.x, lens.y, float(headlight_on()), t))
+		_air.set_shader_parameter("reduced", float(reduced))
 	_rail.visible = rolling
 	if rolling:
 		_rail.queue_redraw()

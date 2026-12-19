@@ -61,6 +61,14 @@ func finger(id: int, pt: Vector2, kind: String) -> void:
 	root.push_input(event)
 
 
+func check_inn_light() -> void:
+	var pose: Transform2D = s.district._room.global_transform
+	var recovery: Vector3 = s.district._back_light.get_shader_parameter("plane")
+	var counter := Vector2(1330., 340.)
+	var local := (pose * counter - Vector2(recovery.x, recovery.y)) * recovery.z
+	check(local.distance_to(counter) < .01, "Karaoke lamps stay over their furniture")
+
+
 func check_camera() -> void:
 	var time_before: float = s.clock
 	var aim: Vector2 = g.aim
@@ -87,7 +95,10 @@ func check_camera() -> void:
 	check(g.photo.centre.x < focus.x and g.photo.tip == 0., "Drag hides the guide and pans")
 	check(g.film.get_shader_parameter("scope") == 0., "No scope on the photograph")
 	await snap("framed")
+	check_inn_light()
 	tap(middle)
+	await RenderingServer.frame_post_draw
+	check_inn_light()
 	check(g.photo == null and g.paused, "A tap goes back to pause")
 	check(g.front.visible == was_visible and s._badges.visible, "Gameplay layers restored")
 	check(g.aim == aim and g.get_node("World").transform == world, "Original camera restored")
