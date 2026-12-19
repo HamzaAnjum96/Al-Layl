@@ -422,7 +422,10 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 		board = 0.
 	_route_age += dt
 	if exit == "trapped":
-		_owner.pose("startle",smoothstep(0.,.33,_route_age))
+		if _route_age < .33:
+			_owner.pose("startle",smoothstep(0.,.33,_route_age))
+		else:
+			_owner.pose("duck",smoothstep(.33,.82,_route_age))
 		_drop(dt)
 		return
 	if _spill_age >= 0. or (not interrupted and _owner.position.distance_squared_to(_spill) < spill_radius*spill_radius):
@@ -430,7 +433,7 @@ func _escape(dt: float,gate_shut: bool,car) -> void:
 		return
 	var to: Vector2 = car.transform*V(door_offset+BESIDE_DOOR,0.) if gate_shut else _beyond_gate()
 	if _route_age < _route_wait:
-		_owner.pose("startle",smoothstep(0.,_route_wait,_route_age))
+		_owner.pose("protect",smoothstep(0.,_route_wait,_route_age))
 		_hold()
 		return
 	var arrived: bool = board > 0. or _owner.advance(to,_owner.sprint,"sprint")

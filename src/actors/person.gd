@@ -46,6 +46,7 @@ var _rest := 0.
 var _returning := false
 var _flee_to := Vector2.ZERO
 var _has_cover := false
+var _low_fall := false
 
 func _ready() -> void:
 	spawn = position
@@ -80,6 +81,7 @@ func reset() -> void:
 	_rest = 0.
 	_returning = false
 	_has_cover = false
+	_low_fall = false
 	speed = 0.
 	reaction = -1.
 	visible = true
@@ -95,6 +97,10 @@ func begin_step(dt: float, t: float) -> void:
 		reaction += dt
 
 func pose(next: String, u := 0., face := 0) -> void:
+	# A hit during cover starts from the actual compressed pose, including
+	# the blends into and out of a crouch. Latch the choice for the fall.
+	if next == "down" and action != "down":
+		_low_fall = rig._stance.kneel > .28
 	action = next
 	if face: heading = face
 	# Project the turn through a front view. The local joints, hand anchors
@@ -102,7 +108,8 @@ func pose(next: String, u := 0., face := 0) -> void:
 	var speed_of_turn := 6.9 if reaction >= 0. else 4.8
 	_yaw = move_toward(_yaw, float(heading), _dt * speed_of_turn)
 	direction = sin(_yaw * PI * .5)
-	rig.pose(role, action, _clock, u, heading, direction, _step_span, 0., _pace_x, position, scale)
+	var motion := "collapse" if action == "down" and _low_fall else action
+	rig.pose(role, motion, _clock, u, heading, direction, _step_span, 0., _pace_x, position, scale)
 
 func hand_point(offset := 0.) -> Vector2:
 	var reach: Vector2 = rig.hand + Vector2(offset * direction, 0.)

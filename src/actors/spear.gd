@@ -3,6 +3,7 @@ extends "res://src/ink.gd"
 ## The guard's staff pivots about its butt. Impact and art use the same
 ## transform, including while the guard is patrolling.
 const TIP := Vector2(0,-218)
+var floor_y := 0.
 var released := false
 var age := 0.
 var initial := 0.
@@ -10,16 +11,31 @@ var _kick := 0.
 var _kick_time := 0.
 var _kick_x := 0.
 var _base := Vector2.ZERO
+var _plant := INF
 
 func reset() -> void:
 	released = false
+	_plant = INF
 	age = 0.
 	_kick = 0.
 
 func held_by(actor) -> void:
 	var hand: Vector2 = actor.hand_point()
-	rotation = .065 * actor.direction
-	position = Vector2(hand.x - (actor.position.y-hand.y)*tan(rotation),actor.position.y+1.)
+	floor_y = actor.position.y+1.
+	# The guard must carry the butt across his toes during a pivot.
+	var lift: float = actor.rig._stance.staff_lift + 16.*(1.-actor.direction*actor.direction)
+	var base_y: float = floor_y-lift*actor.scale.y
+	var x := hand.x - (base_y-hand.y)*tan(.065*actor.direction)
+	# The guard shifts weight while stopping. Rock about the planted
+	# point rather than pulling it along the stones with the wrist.
+	if lift > 2.:
+		_plant = INF
+	elif lift < .001 and _plant == INF:
+		_plant = x
+	if _plant != INF:
+		x = lerpf(_plant,x,smoothstep(0.,2.,lift))
+	position = Vector2(x,base_y)
+	rotation = atan2(hand.x-x,base_y-hand.y)
 
 func hit(at: Vector2) -> bool:
 	var local := transform.affine_inverse()*at
@@ -45,6 +61,9 @@ func drop() -> void:
 func tick(delta: float) -> void:
 	if not released: return
 	age += delta
+	if _kick == 0. and position.y < floor_y:
+		# A release mid-step must land before the long shaft tips over.
+		position.y = minf(floor_y,_base.y+790.*age*age)
 	var t := minf(1.,age/.49)
 	var bounce := minf(.51,maxf(0.,age-.49))
 	rotation = lerpf(initial,1.594,t*t) - absf(sin(bounce*PI*4.))*.12*exp(-bounce*6.)

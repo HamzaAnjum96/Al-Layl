@@ -240,7 +240,7 @@ func _paint() -> void:
 func _paint_foreground() -> void:
 	var staff = _crowd.staff
 	if staff.visible:
-		_foreground.draw_set_transform_matrix(_plane(staff.position.y) * staff.transform)
+		_foreground.draw_set_transform_matrix(_plane(staff.floor_y) * staff.transform)
 		_foreground.box("101334",-2.3,-199.,4.6,200.)
 		_foreground.p("758cc4",[-7,-196,0,-222,7,-196,0,-186])
 		_foreground.draw_set_transform(Vector2.ZERO)

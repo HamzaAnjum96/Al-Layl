@@ -31,6 +31,7 @@ var fold := 0.
 var kneel := 0.
 var tuck := 0.
 var dropped := 0.
+var staff_lift := 0.
 
 func blend_from(last:RefCounted, weight:float) -> void:
 	hip = last.hip.lerp(hip,weight)
@@ -45,6 +46,7 @@ func blend_from(last:RefCounted, weight:float) -> void:
 	kneel = lerpf(last.kneel,kneel,weight)
 	tuck = lerpf(last.tuck,tuck,weight)
 	dropped = lerpf(last.dropped,dropped,weight)
+	staff_lift = lerpf(last.staff_lift,staff_lift,weight)
 	if weight < .44:
 		hand_shape = last.hand_shape
 		rear_shape = last.rear_shape
@@ -84,6 +86,7 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 	kneel = 0.
 	tuck = 0.
 	dropped = 0.
+	staff_lift = 0.
 	if action in ["idle","look","wait","offer","receive"]:
 		hip += Vector2(1.7*shift,.54*air)
 		lean += .023*shift+.009*sin(breath-.49)
@@ -148,7 +151,7 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			hands[1].y -= 42.*u*(1.-u)
 			palms[1] = -.1+.16*u
 			hand_shape = PINCH
-		"startle":
+		"startle","protect":
 			# The chin recoils first. Sink on the planted leg and catch
 			# the weight on a short back step, then gather to push off.
 			var recoil := smoothstep(0.,.57,p)
@@ -166,6 +169,15 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			palms[1] = lerpf(1.24,-.73,u)
 			hand_shape = OPEN
 			rear_shape = OPEN
+			if action=="protect":
+				# Catch the seal against the ribs. The empty hand opens,
+				# the thumb and index finger keep the near edge pinched.
+				var clutch := smoothstep(.08,.68,p)
+				hands[1] = Vector2(52.,-112.).lerp(Vector2(27.,-128.),clutch)
+				hands[1] += Vector2(7.,-4.)*sin(PI*clutch) + Vector2(8.,6.)*u
+				palms[1] = -.06-.29*clutch+.21*u
+				nod += .16*clutch
+				hand_shape = PINCH
 		"duck":
 			_cover(p,air,sin(breath-.43))
 		"retrieve":
@@ -209,23 +221,72 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 				nod += 1.72*u
 				hands[0] = hands[0].lerp(Vector2(36,-21),u)
 				hands[1] = hands[1].lerp(Vector2(18,-13),u)
+		"collapse":
+			_fall_from_cover(p)
 		"down":
-			hip = hip.lerp(Vector2(-10,-17),u)
-			lean = lerpf(lean,-1.54,u)
-			nod = lerpf(nod,-1.73,u)
-			soles[0] = soles[0].lerp(Vector2(67,-6),u)
-			soles[1] = soles[1].lerp(Vector2(86,-6),u)
-			hands[0] = hands[0].lerp(Vector2(-117,-8),u)
+			# Knees yield before the back meets the ground. The rear
+			# heel comes through while the other foot supports the drop.
+			var sink := smoothstep(.03,.80,p)
+			var turn := smoothstep(.06,.91,p)
+			var back := smoothstep(.09,.76,p)
+			var front := smoothstep(.29,.94,p)
+			var settle := sin(PI*smoothstep(.81,1.,p))
+			hip = hip.lerp(Vector2(-10,-17),sink)
+			hip.y -= 2.2*settle
+			lean = lerpf(lean,-1.54,turn) + .024*settle
+			nod = lerpf(nod,-1.73,smoothstep(.04,.87,p))+.09*settle
+			soles[0] = soles[0].lerp(Vector2(67,-6),back)
+			soles[1] = soles[1].lerp(Vector2(86,-6),front)
+			soles[0].y -= 12.*sin(PI*back)
+			soles[1].y -= 5.*sin(PI*front)
+			rolls[0] = -.36*sin(PI*back)
+			rolls[1] = -.25*sin(PI*front)
+			hands[0] = hands[0].lerp(Vector2(-117,-8),turn)
 			hands[1] = hands[1].lerp(Vector2(-18,-7),u)
 			palms[0] = lerpf(.31,PI,u)
 			palms[1] = lerpf(1.24,.06,u)
-			trim = lerpf(trim,-1.36,u)
-			skirt = Vector2(1.-.76*u,1.-.23*u)
+			trim = lerpf(trim,-1.36,sink)
+			skirt = Vector2(1.-.76*sink,1.-.23*sink)
 			dropped = u
 	if role=="guard" and action in ["idle","walk","look","wait"]:
 		hands[1] = Vector2(46,-104)
+		if action=="walk":
+			# Cancel root travel for the planted part of each half-step.
+			# The hand carries the shaft forward only once the butt lifts.
+			var step := fposmod(2.*p,1.)
+			var lift := smoothstep(.40,.96,step)
+			staff_lift = 8.*sin(PI*lift)
+			hands[1] += Vector2((.18+lift-step)*.5*span,-staff_lift)
 		palms[1] = -.19
 		hand_shape = GRIP
+
+func _fall_from_cover(p:float) -> void:
+	# Already on one knee. The far palm stays planted as the elbow
+	# folds. The shoulder lands first and the trailing boot turns last.
+	var catch := smoothstep(.03,.70,p)
+	var tilt := smoothstep(.12,.78,p)
+	var drag := smoothstep(.30,.94,p)
+	var settle := sin(PI*smoothstep(.74,.99,p))
+	hip = Vector2(-18.,-45.).lerp(Vector2(13.,-16.),catch)
+	hip.y -= 1.8*settle
+	lean = 1.22+.28*tilt-.025*settle
+	nod = 1.32+.37*smoothstep(.23,.84,p)-.09*settle
+	hands[0] = Vector2(53.+12.*drag,-6.)
+	hands[1] = Vector2(62.,-96.).lerp(Vector2(125.,-9.),tilt)
+	hands[1].x += 15.*sin(PI*tilt)
+	palms[0] = .58-.52*drag
+	palms[1] = -2.16+2.26*tilt
+	rear_shape = PALM
+	soles[0] = Vector2(-62.,-20.).lerp(Vector2(-41.,-6.),drag)
+	soles[1] = Vector2(27.,-6.).lerp(Vector2(-13.,-6.),catch)
+	rolls[0] = .91*(1.-drag)
+	soles[0].y -= 6.*sin(PI*drag)
+	soles[1].y -= 6.*sin(PI*catch)
+	kneel = 1.-catch
+	fold = 1.-.50*tilt
+	dropped = .69*tilt
+	trim = -.39-.91*catch
+	skirt = Vector2(.69-.44*catch,.48+.22*catch)
 
 func _cover(p:float,air:float,lag:float) -> void:
 	# Feet lock before the body has finished compressing. A lookout

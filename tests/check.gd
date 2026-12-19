@@ -29,6 +29,7 @@ func run() -> void:
 	parked = game.stage.car.position
 	test_letter()
 	test_motion()
+	test_quay_poses()
 	test_reaction()
 	test_innocents()
 	test_escape()
@@ -665,6 +666,83 @@ func test_motion() -> void:
 			check(shortest > .30, "No collapsed limb during pivots at %d Hz" % hz)
 			check(gap < .01, "Hand sockets stay registered at %d Hz" % hz)
 			check(peak < (1200. if alarm else 600.), "Continuous wrist motion at %d Hz" % hz)
+	cast.queue_free()
+	car.queue_free()
+
+
+func test_quay_poses() -> void:
+	var cast = load("res://src/actors/company.tscn").instantiate()
+	var car = load("res://src/motor.gd").new()
+	root.add_child(cast)
+	root.add_child(car)
+	car.reset()
+	car.position = parked
+	var courier = cast._sender
+	for hz in [30, 60, 120]:
+		var dt: float = 1. / hz
+		# The quay and the rooftop use the same rig at different speeds.
+		for rate in [1.74, 2.2]:
+			cast.reset()
+			courier.pose("duck", 1.)
+			var rig = courier.rig
+			var neck: int = rig._coat + 2
+			var start: Vector2 = rig._bone[neck].origin
+			var highest := start.y
+			var exposed := true
+			for frame in range(1, hz):
+				courier.begin_step(dt, frame * dt)
+				courier.pose("down", minf(1., frame * dt * rate))
+				highest = minf(highest, rig._bone[neck].origin.y)
+				var chest: Vector2 = rig._bone[rig._coat + 1] * Vector2(0, -33)
+				exposed = exposed and courier.hit(courier.transform * chest)
+			check(highest >= start.y - 1., "Fall from the crouch without standing at %d Hz" % hz)
+			check(rig._bone[neck].origin.y > -27., "The shoulder lands on the ground")
+			check(exposed, "The moving coat stays in the hit mask throughout the fall")
+
+	cast.reset()
+	var guard = cast._watch
+	var staff = cast.staff
+	var plant: Vector2 = staff.position
+	var off_line := 0.
+	var airborne := false
+	var sliding := 0.
+	for frame in range(1, 630):
+		cast.update_scene(1. / 60., frame / 60., false, car)
+		var hand: Vector2 = staff.transform.affine_inverse() * guard.hand_point()
+		off_line = maxf(off_line, absf(hand.x))
+		if is_equal_approx(staff.position.y, staff.floor_y):
+			if plant == Vector2.INF:
+				plant = staff.position
+			sliding = maxf(sliding, absf(staff.position.x - plant.x))
+		else:
+			plant = Vector2.INF
+			if frame > 540 and staff.position.y < staff.floor_y - 6.:
+				airborne = true
+				break
+	check(airborne and sliding < .02, "Staff stays planted until the guard lifts it")
+	check(off_line < .01, "Staff stays inside the moving grip")
+	var floor_y: float = staff.floor_y
+	check(cast.spear_at(staff.transform * staff.TIP), "Hit the raised spear by its tip")
+	for frame in 35:
+		cast.update_scene(1. / 60., cast.clock + 1. / 60., false, car)
+	check(absf(staff.position.y - floor_y) < .01, "Released spear lands on the original plane")
+
+	cast.reset()
+	for frame in 360:
+		cast.update_scene(1. / 60., frame / 60., false, car)
+	cast.alarm(SKY)
+	for frame in 30:
+		cast.update_scene(1. / 60., 6. + frame / 60., false, car)
+	var stance = courier.rig._stance
+	check(stance.hand_shape == stance.PINCH and stance.rear_shape == stance.OPEN,
+		"Only the free hand opens in alarm")
+	check(cast.letter.distance_to(courier.hand_point(19.)) < .1,
+		"Draw the envelope in without losing the grip")
+	car.disabled = true
+	for frame in 60:
+		cast.update_scene(1. / 60., 6.5 + frame / 60., true, car)
+	check(courier.action == "duck" and courier.rig._stance.kneel > .98,
+		"Trapped carrier takes cover after dropping the envelope")
 	cast.queue_free()
 	car.queue_free()
 
