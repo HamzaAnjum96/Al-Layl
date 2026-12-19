@@ -174,6 +174,16 @@ func render_world(clock: float, _drift: Vector2) -> void:
 			light_map.pool(lamp - V(54, 0), V(243, 85), Field.LIME, .31)
 			_sources.append(Vector4(lamp.x, lamp.y, .39, 163. * _car.scale.x))
 	light_map.publish()
+	# The paper picks up the same lamps as the hand. Keep a cool base
+	# under moonlight so the red wax remains distinct at phone size.
+	var post = _crowd.post
+	if post.visible:
+		var warm := _sample(post.position + V(0.,112.)).x
+		var tint := Color(.80,.85,1.).lerp(Color(1.,.99,.85),warm)
+		tint *= Color.WHITE.lerp(Color(.88,.89,.96),post.pitch)
+		if post.paper_tint != tint:
+			post.paper_tint = tint
+			post.queue_redraw()
 	for finish in _props:
 		finish.set_shader_parameter("beam_a", _lenses[0])
 		finish.set_shader_parameter("beam_b", _lenses[1])
@@ -229,7 +239,9 @@ func _draw() -> void:
 	# Warm the stone directly behind the folded ivory paper. The dark
 	# fingers stay readable on the shaded landing as the letter moves.
 	if _crowd.post.visible:
-		glow(_crowd.letter, 85., "ff794642", .72)
+		var paper = _crowd.post
+		var amount: float = (.05 + .21 * paper.paper_tint.r) * (1. - paper.pitch)
+		glow(_crowd.letter, 85., Color(1.,.47,.27,amount), .72)
 	# Reflections on the painted paving travel with the moving sedan.
 	if _car.visible:
 		draw_set_transform_matrix(_car.transform)

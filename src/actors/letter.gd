@@ -11,6 +11,10 @@ var _holders: Array[Node2D] = []
 static var _thumb: BitMap
 static var _envelope: BitMap
 var _shadow := 0.
+var _initial_pitch := 0.
+var _duration := .52
+var pitch := 0.
+var paper_tint := Color.WHITE
 
 func _ready() -> void:
 	if _thumb == null:
@@ -42,20 +46,43 @@ func _ink(mask: BitMap, at: Vector2, rect: Rect2) -> bool:
 	var uv := (at-rect.position)/rect.size
 	return mask.get_bitv(Vector2i(uv*Vector2(mask.get_size())))
 
+func reset() -> void:
+	_shadow = 0.
+	_pitch(0.)
+	_grips.clear()
+	_holders.clear()
+	paper_tint = Color.WHITE
+
+# Turn the entire page towards the ground. The thumb, the alpha mask and
+# the wet reflection all use this same transform, including during pickup.
+func _pitch(amount: float) -> void:
+	pitch = amount
+	scale.y = 1. - .43 * pitch
+	skew = -.24 * pitch
+
 func release(floor_point: Vector2) -> void:
 	_from = position
 	_to = floor_point
 	_angle = rotation
+	_initial_pitch = pitch
+	# A second release just above the ground is a short slip.
+	_duration = .52 * sqrt(clampf((_to.y - _from.y) / 96., .065, 1.))
 
-func fall(fraction: float) -> void:
-	# Catch the breeze on release, flutter back, then settle seal-up.
-	# The same edge is still available for the fingers to collect.
-	var t := clampf(fraction,0.,1.)
-	var drift := sin(PI*t)
+func fall(age: float) -> void:
+	var t := clampf(age / _duration,0.,1.)
+	var drift := sin(PI*t) * (_duration / .52)
 	position = _from.lerp(_to,t*t)
 	position.x += signf(_from.x-_to.x)*drift*5.
 	position.y -= drift*6.
 	rotation = lerpf(_angle,-.09,smoothstep(0.,1.,t))+.49*sin(t*TAU)*drift
+	# The paper catches the wind, then flattens as the leading edge lands.
+	var turn := .46 * sin(PI * smoothstep(.08,.70,t)) + smoothstep(.68,1.,t)
+	_pitch(lerpf(_initial_pitch,1.,turn))
+
+func lift(edge: Vector2, angle: float, progress: float) -> void:
+	position = edge
+	rotation = lerpf(-.09,angle,progress) + .19*sin(PI*progress)
+	_pitch(1.-smoothstep(0.,.53,progress))
 
 func hands(sender, receiver, passing: float, released: bool) -> void:
 	_grips.clear()
@@ -86,7 +113,9 @@ func _grip(actor, pressure: float) -> void:
 func _draw() -> void:
 	if _shadow > .001:
 		draw_set_transform_matrix(transform.affine_inverse()*Transform2D(0.,_to))
-		p(Color(.09,.05,.20,.68*_shadow),[-21,8,22,5,38,8,-16,17])
+		# Tight contact along the near edge and a softer occlusion beyond.
+		glow(Vector2(1.,5.),37.,Color(.04,.02,.13,.68*_shadow),.28)
+		p(Color(.09,.05,.20,.64*_shadow),[-21,7,22,3,27,7,-17,13])
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 	# Preview without writing transient hand offsets into the authored scene.
 	if Engine.is_editor_hint():
@@ -94,7 +123,7 @@ func _draw() -> void:
 			if actor.has_signal("preview_changed") and actor.job == "deliver" and actor.is_node_ready():
 				draw_set_transform(transform.affine_inverse()*actor.hand_point(19.),-.11*actor.facing)
 				break
-	draw_texture_rect(SEAL,Rect2(-23.,-14.,46.,29.),false)
+	draw_texture_rect(SEAL,Rect2(-23.,-14.,46.,29.),false,paper_tint)
 	for local in _grips:
 		draw_set_transform_matrix(local)
 		draw_texture_rect(GRIP,Rect2(-9.,-7.,16.,10.),false)

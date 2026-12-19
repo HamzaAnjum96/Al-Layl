@@ -271,5 +271,7 @@ func _mirror(actor, canvas: Node2D) -> void:
 	var post = _crowd.post
 	if post.visible and actor.role == _crowd.carrier:
 		canvas.draw_set_transform_matrix(_plane(actor.position.y) * post.transform)
-		canvas.draw_texture_rect(post.SEAL,Rect2(-23.,-14.,46.,29.),false)
+		# A face-up page hides its own image in the film of water.
+		canvas.draw_texture_rect(post.SEAL,Rect2(-23.,-14.,46.,29.),false,
+			Color(post.paper_tint, 1. - post.pitch))
 		canvas.draw_set_transform(Vector2.ZERO)

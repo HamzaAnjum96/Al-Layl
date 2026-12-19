@@ -54,6 +54,7 @@ var _spill_age := -1.
 var _drop_age := -1.
 var _wound_age := 0.
 var _passing := 0.
+var _handoff_offset := Vector3.ZERO
 var _drawn := 0.
 var _route_wait := 0.
 var _idle_time := 0.
@@ -146,6 +147,7 @@ func reset() -> void:
 	_route_wait = 0.
 	_route_age = 0.
 	_passing = 0.
+	_handoff_offset = Vector3.ZERO
 	_drawn = 0.
 	_sender.rig.sash = 1.
 	_sender.rig.exchange_reach = Vector2.ZERO
@@ -153,6 +155,7 @@ func reset() -> void:
 	interrupted = false
 	visible_letter = true
 	_mask_exit(false)
+	post.reset()
 	post.scale = Vector2.ONE
 	post.show()
 	_owner = _sender
@@ -261,10 +264,19 @@ func _carry_angle() -> float:
 func _hold() -> void:
 	post.rotation = _owner.direction*_carry_angle()
 	post.position = _edge(_owner,0.)
+	# The second hand lets go before the first folds the page inward.
+	# Ease away the angle of their shared grip relative to the moving palm.
+	if panic >= 0. and panic < .18:
+		var slack := _handoff_offset * (1. - smoothstep(0., .18, panic))
+		post.position += Vector2(slack.x, slack.y)
+		post.rotation += slack.z
 
 func alarm(at: Vector2) -> void:
 	danger = at
 	if panic < 0.:
+		if phase == "exchange":
+			var grip: Vector2 = post.position - _edge(_owner,0.)
+			_handoff_offset = Vector3(grip.x,grip.y,post.rotation - _owner.direction * _carry_angle())
 		panic = 0.
 		_set_phase("chase")
 	# Changes to the gate or car can still change the destination in
@@ -316,7 +328,7 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 		_sender.rig.sash = 1.-_drawn
 		# The page pivots edge-on at the sash, then opens to full width.
 		# Its visible width and hit test use exactly the same transform.
-		post.scale = Vector2(maxf(.01,_drawn),1.)
+		post.scale.x = maxf(.01,_drawn)
 	_sender.rig.exchange_reach = Vector2.ZERO
 	_receiver.rig.exchange_reach = Vector2.ZERO
 	if panic < 0.:
@@ -357,7 +369,7 @@ func _finish_step(dt: float) -> void:
 	post.visible = visible_letter and _drawn > .055 and board < SEATED and not escaped
 	if post.visible:
 		var grip := _passing if phase == "exchange" else (0. if _owner == _sender else 1.)
-		post.hands(_sender,_receiver,grip,_drop_age >= 0. and (_spill_age < 0. or loose))
+		post.hands(_sender,_receiver,grip,_drop_age >= 0.)
 	for actor in actors:
 		actor.z_index = 2 if actor.position.y > _owner.position.y else 0
 	shadow.queue_redraw()
@@ -369,7 +381,7 @@ func _drop(dt: float) -> void:
 		post.release(foot)
 		dropped.emit(foot)
 	_drop_age += dt
-	post.fall(_drop_age/.52)
+	post.fall(_drop_age)
 
 func _slip(dt: float) -> void:
 	interrupted = true
@@ -381,15 +393,16 @@ func _slip(dt: float) -> void:
 		_owner.pose("startle",_spill_age/.42)
 	else:
 		_owner.pose("duck",smoothstep(.42,.83,_spill_age),0,_spill_age-.42)
-	_drop(dt)
-	# Keep paper on the ground until the fingers close around its edge.
-	if _spill_age >= pickup:
-		post.position = _owner.hand_point(19.)
-		var lift := smoothstep(pickup,recovery_time,_spill_age)
-		post.rotation = lerpf(-.09,_owner.direction*_carry_angle(),lift) + .19*sin(PI*lift)
+	if _spill_age < pickup:
+		_drop(dt)
+		return
+	# A grip ends the previous fall. If the carrier is hit while lifting,
+	# the next release must inherit this exact height and paper angle.
+	_drop_age = -1.
+	var lift := smoothstep(pickup,recovery_time,_spill_age)
+	post.lift(_owner.hand_point(19.),_owner.direction*_carry_angle(),lift)
 	if _spill_age >= recovery_time:
 		_spill_age = -1.
-		_drop_age = -1.
 		_owner.speed = 0.
 
 func _escape(dt: float,gate_shut: bool,car) -> void:

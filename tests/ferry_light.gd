@@ -73,6 +73,64 @@ func run() -> void:
 		for beam in ["beam_a", "beam_b"]:
 			expect(material.get_shader_parameter(beam).z > 0., "Replay restores each receiver")
 	expect(reflected.get_shader_parameter("arch") == 1., "Restart restores both jambs")
+	port.crowd.update_scene(.01, 7.3, false, car)
+	port.present(Vector2.ZERO)
+	var ivory: Color = port.crowd.post.paper_tint
+	expect(port.tackle.strike(port.tackle.market_lamp.at) == "lamp", "Cut during exchange")
+	port.present(Vector2.ZERO)
+	var cool: Color = port.crowd.post.paper_tint
+	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
+	check_seal(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed != 0))
+
+
+func check_seal(port) -> void:
+	var crowd = port.crowd
+	var post = crowd.post
+	for rate in [30, 60, 120]:
+		var dt: float = 1. / rate
+		for buyer in [false, true]:
+			var owner = crowd._receiver if buyer else crowd._sender
+			for lifted in [false, true]:
+				port.start()
+				# Warm the two actors up to the shared grip on either side
+				# of the ownership change, then interrupt the same motion.
+				var until := 7.4 if buyer else 7.2
+				crowd.update_scene(dt, until - .4, false, port.car)
+				for f in roundi(.4 * rate):
+					crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+				expect(crowd._owner == owner and post._holders.size() == 2, "Shared grip")
+				var angle: float = post.rotation
+				crowd.alarm(Vector2(0., 0.))
+				crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+				expect(absf(post.rotation - angle) < .012, "Interrupted transfer keeps the tilt")
+				crowd.spill(owner.position)
+				for f in rate:
+					crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+				var floor_point: Vector2 = post.position
+				expect(crowd.loose and post.pitch == 1., "Seal turns face up on landing")
+				expect(post.hit(floor_point), "Wax on the ground stays exposed")
+				expect(not post.hit(floor_point + Vector2.UP * 12.), "Air above the paper clears")
+				expect(crowd.target(floor_point) == crowd.actors.size(), "Loose seal remains pickable")
+				crowd.alarm(Vector2(8., 70.))
+				for f in roundi(rate * .4):
+					crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+				expect(post.position == floor_point and post._holders.is_empty(), "Refire leaves paper alone")
+				if lifted:
+					for f in roundi(rate * .6):
+						crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+					expect(post.position.y < floor_point.y - 60., "Recovered seal has cleared ground")
+					expect(post._holders == [owner] and post.pitch == 0., "Only the lifting hand grips")
+				var before: Vector2 = post.position
+				crowd.injured = crowd.actors.find(owner)
+				crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+				expect(before.distance_to(post.position) < 2., "A hit never reuses the previous fall")
+				expect(post._holders.is_empty(), "The thumb leaves with the hand")
+				for f in roundi(rate * .6):
+					crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+				expect(post.position.is_equal_approx(floor_point), "Paper returns to the same plane")
+				expect(post.pitch == 1. and post.hit(floor_point), "Landing restores exposed wax")
+				port.start()
+				expect(post.pitch == 0. and post.skew == 0. and not post.visible, "Reset clears tilt and grip")
