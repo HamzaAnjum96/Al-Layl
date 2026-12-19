@@ -11,6 +11,7 @@ const ORDER := [Cuts.PORTER, Cuts.READER, Cuts.LADY]
 const HELD := [Vector2(0, -49), Vector2(0, 16), Vector2(-26, -10)]
 const CASE_LAND := .54
 const PAPER_LAND := 1.53
+const RIPPLE_LIFE := .34
 const NEXT := 1.e6
 
 
@@ -22,8 +23,9 @@ class Person:
 	var bones: Array[Transform2D] = []
 	var mesh := PackedVector2Array()
 	var time := 0.
-	var contact := Vector2.ZERO
-	var stride_speed := 0.
+	var phase := Vector2(-1., -1.)
+	# One last contact per shoe. x on paving, time of plant, intensity.
+	var prints := PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
 	var ground: float
 	var anchor := Vector2.ZERO
 	var hit_at := NEXT
@@ -193,6 +195,13 @@ class Person:
 				)
 
 
+# One live bead per rib, plus a separate spray on release. The wind moves
+# free droplets in street coordinates even after the umbrella leaves view.
+const RIBS := [Vector2(-51, -34), Vector2(0, -33), Vector2(51, -34)]
+const DRIPS := [1.39, 1.51, 1.63]
+var _drips := PackedVector3Array()
+var _shed := false
+
 var people: Array[Person] = []
 var _clock := 0.
 var incident := preload("res://missions/new_york/avenue_light.gd").new()
@@ -207,7 +216,12 @@ func _init() -> void:
 
 
 func reset() -> void:
+	_drips.resize(2 * RIBS.size())
+	_drips.fill(Vector3(0., 0., -1.))
+	_shed = false
 	for p in people:
+		p.phase = Vector2(-1., -1.)
+		p.prints.fill(Vector3.ZERO)
 		p.hit_at = NEXT
 		p.released = NEXT
 		p.alarm = NEXT
@@ -272,6 +286,7 @@ func scare(at: Vector2) -> void:
 
 func present(t: float, _powered: bool, flash: float) -> void:
 	var previous := _clock
+	var canopy := people[Cuts.LADY].bones[Cuts.OBJECT]
 	_clock = t
 	for i in 3:
 		var p := people[i]
@@ -287,6 +302,8 @@ func present(t: float, _powered: bool, flash: float) -> void:
 		p.hem = incident.sample(p.anchor)
 		p.prop = incident.sample(prop(i))
 		p.show_pose(t, flash)
+		if i == Cuts.LADY:
+			_catch_rain(p, canopy, previous)
 		if i != Cuts.LADY and p.released < NEXT:
 			var land := p.released + (CASE_LAND if i == Cuts.PORTER else PAPER_LAND)
 			if previous < land and land <= t:
@@ -310,7 +327,11 @@ func _draw() -> void:
 			var boot := p.bones[Cuts.FAR_SHOE + n * 3] * V(2., 3.)
 			var contact := 1. - smoothstep(.0, 8., absf(boot.y - y))
 			glow(V(boot.x, y), 19., Color("04051b", .85 * contact), .145)
-			_splash(V(boot.x, y), p.contact[n], p.stride_speed * contact, p.hem)
+			var stamp := p.prints[n]
+			var age := (_clock - stamp.y) / RIPPLE_LIFE
+			if stamp.z > 0. and age >= 0. and age < 1.:
+				var spot := V(stamp.x, y)
+				_splash(spot, age, stamp.z, incident.sample(spot))
 		if p.art.person == Cuts.PORTER:
 			var base := p.bones[Cuts.OBJECT] * V(0., 17.)
 			glow(V(base.x, y), 36., Color("030417e3"), .164)
@@ -321,40 +342,83 @@ func _draw() -> void:
 
 
 func _splash(sole: Vector2, u: float, speed: float, key: Color) -> void:
-	if speed < .06 or u > .99:
+	if speed < .06 or u < 0. or u >= 1.:
 		return
 	var y := sole.y
 	var x := sole.x
 	var light := Color("97b3fc").lerp(key.lightened(.24), key.r)
 	light.a = (.38 + .39 * speed) * (1. - u)
 	var w := 3. + (8. + 3. * speed) * u
+	# The short splash falls back while the two longer wave fronts expand.
+	var spray := minf(1., 1.86 * u)
 	l(light, [x - w, y, x - w * .7, y + u, x, y + 1.72 * u], .72)
 	l(light, [x + w, y, x + w * .6, y - u, x - .8, y - 1.65 * u], .72)
+	if spray >= 1.:
+		return
 	for i in 4:
-		var hop := sin(u * PI) * (2. + speed * float(i + 2))
+		var hop := sin(spray * PI) * (2. + speed * float(i + 2))
 		var side := -1. if i % 2 == 0 else 1.
 		var tip := V(x + (2. + u * float(i + 4)) * side, y - hop)
 		dot(light, tip.x, tip.y, .56)
 
 
-func _runoff(person: Person) -> void:
-	# Rain runs along the canopy ribs before dropping from each point.
-	if person.released < NEXT:
+func _catch_rain(person: Person, prev: Transform2D, previous: float) -> void:
+	var t := minf(person.released, _clock)
+	if _shed or t < previous:
 		return
-	var brolly := person.bones[Cuts.OBJECT]
-	var tint := Color("adc7fd").lerp(person.prop.lightened(.34), person.prop.r)
-	var ends := [V(-50, -34), V(0, -33), V(50, -34)]
-	for i in ends.size():
-		var at: Vector2 = brolly * ends[i]
-		var u := fposmod(_clock * (1.68 + .42 * i) + i * .61, 1.)
-		var a := maxf(u - .5, 0.)
-		tint.a = .85 * (1. - smoothstep(.72, .95, u))
-		at.y += .5 + 45. * a * a * 3.
-		var crosswind := Breeze.flow(_clock, at.x)
-		at.x += crosswind * 29. * a * a
-		dot(tint, at.x, at.y, .34 + .56 * smoothstep(0., .5, u))
-		if a > .0:
-			l(tint, [at.x + .12, at.y - a * 8., at.x, at.y], .64)
+	_shed = person.released <= _clock
+	var now := person.drop_pose if _shed else person.bones[Cuts.OBJECT]
+	for i in RIBS.size():
+		var end: Vector2 = now * RIBS[i]
+		var rate: float = DRIPS[i]
+		var phase := fposmod(t * rate + i * .61, 1.)
+		var launch := t - phase / rate
+		# A replay can start partway through the shift. Never interpolate
+		# from the previous street position across a skip.
+		if launch > previous and t - previous <= .2:
+			# Interpolate only the instant the bead breaks free. A turn
+			# or flinch on a later frame cannot drag an airborne drop.
+			var start: Vector2 = prev * RIBS[i]
+			var at := start.lerp(end, (launch - previous) / (t - previous))
+			_drips[i] = Vector3(at.x, at.y, launch)
+		if _shed:
+			_drips[i + RIBS.size()] = Vector3(end.x, end.y, t)
+
+
+func _runoff(person: Person) -> void:
+	if not _shed:
+		var tint := Color("adc7fd").lerp(person.prop.lightened(.34), person.prop.r)
+		for i in RIBS.size():
+			var u := fposmod(_clock * DRIPS[i] + i * .61, 1.)
+			var at: Vector2 = person.bones[Cuts.OBJECT] * RIBS[i]
+			var bead := smoothstep(.34, 1., u)
+			if bead > .0:
+				dot(Color(tint, .91 * bead), at.x, at.y + bead, .86 * bead)
+	for k in _drips.size():
+		var cast := _drips[k]
+		var age := _clock - cast.z
+		if age < .0 or age > .60:
+			continue
+		var launch := V(cast.x, cast.y)
+		var speed := V(8., 12.)
+		if k >= RIBS.size():
+			speed = V(-73. + 21. * (k - RIBS.size()), -23. - 13. * (k % 3))
+		var height := maxf(0., person.ground - launch.y)
+		var hit := (sqrt(speed.y * speed.y + 3600. * height) - speed.y) / 1800.
+		var flight := minf(hit, age)
+		var at := launch + speed * flight
+		at.x += 61. * Breeze.displacement(cast.z + flight, flight, launch.x)
+		at.y += 900. * flight * flight
+		if age > hit + .16:
+			continue
+		var light := incident.sample(at)
+		if age < hit:
+			var tint := Color("98baff").lerp(light.lightened(.27), light.r)
+			var tail := (speed + V(61. * Breeze.flow(_clock, launch.x), 1800. * age)) * .009
+			l(Color(tint, .59), [at.x - tail.x, at.y - tail.y, at.x, at.y], .72)
+			dot(Color(tint, .88), at.x, at.y, .63)
+		else:
+			_splash(at, (age - hit) / .16, .14, light)
 
 
 func p_shadow(pos: Vector2, reach: float, space: float, strength: float) -> void:
@@ -394,6 +458,18 @@ func _stride(phase: float, length: float, sprint: bool) -> Vector3:
 	var x := length * (stance * .5 - phase + smoothstep(0., 1., u))
 	var angle := (.29 + .58 * cos(PI * u)) * lift
 	return Vector3(x, -lift * (16. if sprint else 4.8), angle)
+
+
+# The sole stays planted throughout the ground stroke. Interpolate the
+# time it arrived so a late frame doesn't delay the first crest.
+func _plant(p: Person, leg: int, phase: float, running: bool, now: float) -> void:
+	var last := p.phase[leg]
+	p.phase[leg] = phase
+	if phase < 0. or last - phase < .5 or now <= p.time or now - p.time > .2:
+		return
+	var when := now - (now - p.time) * phase / (1. + phase - last)
+	var sole := p.bones[Cuts.FAR_SHOE + leg * 3] * V(2., 3.)
+	p.prints[leg] = Vector3(sole.x, when, 1. if running else .42)
 
 
 func _pose(p: Person, i: int, now: float) -> void:
@@ -444,7 +520,6 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var hips := lerpf(facing, p.direction, smoothstep(.11, .38, alert))
 	var travel := smoothstep(.15, .39, alert)
 	var at := V(x, BASE[i].y)
-	p.stride_speed = lerpf(.42 * pace, 1., travel) * (1. - fall)
 	p.anchor = at
 	var walk := sin(step) * pace
 	var sprint := dash * TAU / 85. + (.36 if p.direction > 0. else -.14) * TAU
@@ -497,7 +572,6 @@ func _pose(p: Person, i: int, now: float) -> void:
 		bolt.x *= p.direction
 		bolt.z *= p.direction
 		stride = stride.lerp(bolt, travel)
-		p.contact[n] = clampf(lerpf(phase / .075, push / .295, travel), 0., 1.)
 		var foot := at + V(stride.x, -3. + stride.y)
 		foot = foot.lerp(at + V(-p.direction * (29. + side * 7.), -3. - n * 3.), knees)
 		var knee := _bend(hip, foot, hips, 25.1)
@@ -511,6 +585,14 @@ func _pose(p: Person, i: int, now: float) -> void:
 		var ankle := Transform2D(angle, foot)
 		p.bones[Cuts.FAR_HEEL + n] = ankle
 		p.bones[base + 2] = ankle * Transform2D(Vector2.RIGHT * toe, Vector2.DOWN, Vector2.ZERO)
+		# No heel strike during a pivot, at rest or when a hit freezes gait.
+		var beat := -1.
+		if not down(i):
+			if travel >= 1.:
+				beat = push
+			elif alert < 0. and pace >= 1.:
+				beat = phase
+		_plant(p, n, beat, travel >= 1., now)
 	var lean := .045 + .028 * sin(phi)
 	if i == Cuts.PORTER:
 		lean = .53 + .042 * sin(phi) + .092 * dip - .16 * heave

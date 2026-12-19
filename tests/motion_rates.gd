@@ -134,6 +134,76 @@ func replay(hz: int, baseline := false) -> void:
 	study.free()
 
 
+func test_drips() -> void:
+	var baseline := PackedVector3Array()
+	for hz in [30, 60, 120]:
+		walk.reset()
+		for old in walk._drips:
+			check(old.z < 0., "Restart clears runoff")
+		var guest = walk.people[Cut.LADY]
+		for step_index in range(1, hz + 1):
+			walk.present(float(step_index) / hz, true, 0.)
+		var airborne: PackedVector3Array = walk._drips.slice(0, 3)
+		check(airborne[0].z > .7, "First rib has a falling drop")
+		var grip: Transform2D = guest.bones[Cut.OBJECT]
+		check(walk.strike(walk.prop(Cut.LADY)) == "metal", "Release on a real canopy hit")
+		walk.present(1., true, 0.)
+		var spray: PackedVector3Array = walk._drips.duplicate()
+		check(spray.slice(0, 3) == airborne, "Detaching the canopy preserves falling beads")
+		for i in Street.RIBS.size():
+			var tip: Vector2 = grip * Street.RIBS[i]
+			check(spray[3 + i] == Vector3(tip.x, tip.y, 1.), "Spray starts at each rib")
+		if baseline.is_empty():
+			baseline = spray
+		for i in spray.size():
+			check(spray[i].distance_to(baseline[i]) < .05, "Runoff origin at %d Hz" % hz)
+		for t in [1., 1.1, 1.3, 1.7]:
+			walk.scare(guest.anchor)
+			walk.present(t, true, 0.)
+			check(walk._drips == spray, "Pause and further reports leave the launch alone")
+
+
+func test_footfalls() -> void:
+	var expected := Vector3.ZERO
+	for hz in [30, 60, 120]:
+		walk.reset()
+		var lady = walk.people[Cut.LADY]
+		check(lady.prints[0] == Vector3.ZERO, "Replay clears the walking ripple")
+		for frame in range(1, 8 * hz / 10 + 1):
+			walk.present(frame / float(hz), true, 0.)
+		var plant: Vector3 = lady.prints[0]
+		var boot: Vector2 = lady.bones[Cut.FAR_SHOE] * Vector2(2, 3)
+		check(absf(plant.x - boot.x) < .01 and absf(plant.y - .738095) < .001,
+			"Sidewalk heel lands on time at %d Hz" % hz)
+		check(walk.strike(walk.chest(Cut.LADY)) == "body", "Interrupt the planted step")
+		walk.present(1., true, 0.)
+		walk.present(1., true, 0.)
+		boot = lady.bones[Cut.FAR_SHOE] * Vector2(2, 3)
+		check(lady.prints[0] == plant and absf(boot.x - plant.x) > 1.,
+			"Water stays on the paving through a hit and pause at %d Hz" % hz)
+		walk.reset()
+		walk.present(14., true, 0.)
+		walk.present(14.2, true, 0.)
+		check(lady.prints[1].z == 0., "No splash from lifting a resting shoe")
+
+		walk.reset()
+		var porter = walk.people[Cut.PORTER]
+		walk.scare(porter.anchor)
+		for frame in range(1, 2 * hz + 1):
+			walk.present(frame / float(hz), true, 0.)
+		var sprint: Vector3 = porter.prints[1]
+		if hz == 30:
+			expected = sprint
+		check(sprint.z > 0. and sprint.distance_to(expected) < .001,
+			"Running heel position and time at %d Hz" % hz)
+		walk.scare(porter.anchor)
+		walk.present(2.1, true, 0.)
+		boot = porter.bones[Cut.SHOE] * Vector2(2, 3)
+		check(porter.prints[1] == sprint and boot.y < porter.ground - 3.,
+			"Ripple survives toe-off and a second report at %d Hz" % hz)
+	walk.reset()
+
+
 func run() -> void:
 	quay = load("res://src/actors/company.tscn").instantiate()
 	car = load("res://src/motor.gd").new()
@@ -141,6 +211,8 @@ func run() -> void:
 	diner.configure(Cel.CLERK)
 	for node in [quay, car, walk, diner]:
 		root.add_child(node)
+	test_drips()
+	test_footfalls()
 	replay(120, true)
 	for hz in [30, 60, 120]:
 		replay(hz)
