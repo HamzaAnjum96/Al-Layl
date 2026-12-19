@@ -1,6 +1,6 @@
 # Five Thousand Windows
 
-Contract 03 takes place across the street from the Marlowe Hotel in New York. Grey smokes at his window. Kill him and spare every other guest. The player has five rounds and 96 seconds on the mission clock. At 4×, 8× or 12× the world advances at 62% speed. The clock in the corner shows remaining simulation time.
+Contract 03 takes place across the street from the Marlowe Hotel in New York. Grey smokes at his window. Kill him and spare every other guest. The player has five rounds and 96 seconds on the mission clock. At 4× the world advances at 62% speed. The clock in the corner shows remaining simulation time.
 
 ## Staging conversation
 
@@ -33,7 +33,7 @@ This is an edited design dialogue from the production review. Each voice represe
 
 ## Scene construction
 
-[The contract](missions/new_york.tres) owns the rules and optics. [The stage](missions/new_york/marlowe.gd) keeps all 18 guest rooms in the central 1600×900. The service alley and the pharmacy sign fit inside that view too. Wider displays reveal more of the bridge to the west and the shopfront to the east. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. The alley side has three service landings and a ground-floor exit. All four doors stay shut. Nobody crosses to this wall or climbs the stairs.
+[The contract](missions/new_york.tres) owns the rules. [The stage](missions/new_york/marlowe.gd) keeps all 18 guest rooms in the central 1600×900. The service alley and the pharmacy sign fit inside that view too. Wider displays reveal more of the bridge to the west and the shopfront to the east. The directory has three rows numbered 4, 3 and 2 from top to bottom. Each row has six rooms facing the avenue. Tap one of the 18 cells while zoomed in. The alley side has three service landings and a ground-floor exit. All four doors stay shut. Nobody crosses to this wall or climbs the stairs.
 
 The [viaduct](missions/new_york/viaduct.gd) carries the train on a riveted steel deck. Its posts are behind the cab and the pedestrians. The [Queens local](missions/new_york/street_train.gd) carries its own compartment lights. Its [steel, glass and wheel assemblies](missions/new_york/train_steel.gdshader) sample different amounts of light from the six second-floor rooms, marquee, river lamp, alley lamp and neon sign as the cars pass. Break the front or rear lamp and its reflection goes out. The cab and wet road catch the light of passing windows. Bridge traffic on the far bank has its own lights and moving reflections.
 
@@ -83,7 +83,7 @@ The lens and rain glow use the same source states as the playfield. The [night s
 
 The porter's suitcase pivots at the pavement as he lifts it. The reader lowers his newspaper and the two ends of the silk scarf catch the wind separately. Coat highlights and reflected figures sample the same four entrance sconces and marquee. Shoot individual lamps to see how much light comes from each side.
 
-The [sash](missions/new_york/sash.gd) carries a cached [fracture mesh](missions/new_york/fracture.gd) for each hit. The chips and fine edges change colour with the room light, but their positions stay fixed on the moving pane. At 8× the cigarette gives two separate cues. Watch the ember brighten at Grey's mouth and the exhaled smoke slip past the narrower thread rising from his hand. A match casts a moving pool over his cuffs and shirt during the outage.
+The [sash](missions/new_york/sash.gd) carries a cached [fracture mesh](missions/new_york/fracture.gd) for each hit. The chips and fine edges change colour with the room light, but their positions stay fixed on the moving pane. At 4× the cigarette gives two separate cues. Watch the ember brighten at Grey's mouth and the exhaled smoke slip past the narrower thread rising from his hand. A match casts a moving pool over his cuffs and shirt during the outage.
 
 The authored cutouts, shaders and synthetic audio are original. Run `python3 -m tools.synth_city` from the project root with NumPy, SciPy and FFmpeg to regenerate the city sounds. Preserve the loop setting on the city bed.
 
@@ -100,7 +100,7 @@ ffmpeg -framerate 30 -i build/clip/C_%03d.jpg -pix_fmt yuv420p build/refire.mp4
 godot --resolution 800x450 --disable-vsync --script tests/marlowe_clip.gd -- timing
 ```
 
-A sweeps the aim across the whole street at 1× for four seconds. B pans along rooms 201–206 and back at 4× for five seconds. C holds the camera on room 401 at 8× and fires into the upper corners on frames 22, 58 and 94. Check for one startle, one continuous duck and three impacts. Timing mode skips image saves and reports the median and 95th percentile between rendered frames after a warmup. Report the renderer, resolution and device alongside the numbers. For the Android comparison, use the same handset, display refresh rate and 1× framing on both builds, with all 18 rooms in view. Record frame timing in Android Studio System Trace and inspect both cutout orientations.
+A sweeps the aim across the whole street at 1× for four seconds. B pans along rooms 201–206 and back at 4× for five seconds. C holds the camera on room 401 at 4× and fires into the upper corners on frames 22, 58 and 94. Check for one startle, one continuous duck and three impacts. Timing mode skips image saves and reports the median and 95th percentile between rendered frames after a warmup. Report the renderer, resolution and device alongside the numbers. For the Android comparison, use the same handset, display refresh rate and 1× framing on both builds, with all 18 rooms in view. Record frame timing in Android Studio System Trace and inspect both cutout orientations.
 
 ## Reading and verification
 

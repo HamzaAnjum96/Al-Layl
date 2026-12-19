@@ -13,17 +13,20 @@ varying vec2 at;
 varying vec2 street;
 varying vec2 surface;
 varying flat float part;
+varying float panel;
 
 void vertex() {
 	at = VERTEX;
 	part = floor(UV.y);
+	panel = fract(UV.y) / .9375; // PANEL_MASK in cast_ink.gd
 	// Canopy and case UVs are measured in prop space, so rain and damage
 	// travel with the object through rotations, including the wet reflection.
 	surface = vec2(UV.x, fract(UV.y)*256.-100.);
 	if (mirror) {
 		float d = pavement - VERTEX.y;
 		VERTEX.y = pavement + d * 1.04;
-		VERTEX.x += .10*d;
+		float ripple = sin(VERTEX.y*.37 + clock*2.7 + sin(VERTEX.x*.092 + clock));
+		VERTEX.x += .10*d + ripple * smoothstep(0.,46.,d) * 1.78;
 	}
 	street = VERTEX;
 }
@@ -35,32 +38,41 @@ void fragment() {
 	float height = smoothstep(3.,96.,pavement-at.y);
 	float wet = smoothstep(.37,1.,sin(at.x*.18 + at.y*.083 - clock*1.94));
 	float luminance = dot(COLOR.rgb, vec3(.24,.61,.15));
-	float normal = surface.x * sign(dFdx(surface.x));
-	float key_side = normal * (2.*lamps.a-1.);
-	float edge = smoothstep(.72,1.,abs(normal));
-	float light_wrap = smoothstep(-.15,.94,key_side);
-	float facing = .7+.21*key_side+.09*height;
-	vec3 cloth = COLOR.rgb * (.41 + (.58*key + .19*exposed)*facing);
-	// The broad side of a dark overcoat remains in silhouette. A narrow
-	// line of sky bounce and the hot edge of the nearest lamp separate it.
-	vec3 bounce = mix(sky,key,.08+.92*light_wrap);
-	float rim = (.22+.24*wet) * (.51+.49*height);
-	cloth += bounce * edge * rim * (.72+.28*light_wrap);
-	cloth += key * (luminance*.096+.006) * height;
+	// Only broad cloth panels wrap light around their edges. Piping,
+	// creases and buttons keep the values painted on their own cels.
+	// Project the light on the across-sleeve axis. A sleeve turning
+	// through horizontal must not flip its lit side in a single frame.
+	vec2 axis = vec2(dFdx(surface.x), dFdy(surface.x));
+	axis /= max(length(axis), .0001);
+	float normal = surface.x * panel;
+	float key_side = normal * dot(axis, vec2((2.*lamps.a-1.)*.91,mirror ? .39 : -.39));
+	float edge = smoothstep(.68,1.,abs(normal));
+	float light_wrap = smoothstep(-.13,.86,key_side);
+	float facing = .67+.17*key_side+.13*height;
+	vec3 cloth = COLOR.rgb * (.415 + (.54*key + .19*exposed)*facing);
+	vec3 bounce = mix(sky,key,.14+.86*light_wrap);
+	float rim = (.158+.115*wet) * (.57+.43*height);
+	cloth += bounce * edge * rim * (.65+.35*light_wrap);
+	cloth += key * (luminance*.062+.006) * height;
 	if (part == 11. && luminance < .12) {
 		cloth = mix(COLOR.rgb*.79,cloth,.45);
 	}
 	if (part == 9. && enamel) {
-		float ripple = .5+.5*sin(at.x*.125-at.y*.06+clock*4.);
-		cloth = COLOR.rgb*(.78+.21*exposed+.085*key);
-		cloth += vec3(.072,.014,.015)*ripple;
+		// Warp runs from knot to tip, so the satin rolls with the folds
+		// instead of sliding through world-space stripes as he walks.
+		float ripple = sin(4.5*clock-8.5*surface.x);
+		float light = smoothstep(-.55,.95,ripple);
+		cloth = COLOR.rgb * (.67+.15*exposed+.085*key+.19*light);
+		cloth += mix(vec3(.018,.008,.056),vec3(.084,.01,.003),light);
+		cloth += mix(sky,key,.7)*.16*light*(1.-smoothstep(0.,.19,panel));
 	}
 	if (part == 14.) {
 		if (enamel) {
-			float stripe = abs(fract(.011*surface.x+.007*surface.y-.023*clock)-.5);
-			vec3 shine = mix(vec3(1.,.62,.26), key,.3);
-			cloth = COLOR.rgb*(.84+.15*exposed+.09*key);
-			cloth += shine * (.015+.23*smoothstep(.41,.49,stripe))*COLOR.r;
+			float stripe = abs(fract(.015*surface.x+.009*surface.y-.042*clock)-.5);
+			vec3 shine = mix(vec3(1.,.62,.26),key,.42);
+			cloth = COLOR.rgb*(.75+.15*exposed+.10*key);
+			float bevel = smoothstep(.31,.42,stripe) * (1.-smoothstep(.42,.45,stripe));
+			cloth += shine * (.016+.21*bevel)*COLOR.r;
 		} else {
 			float wound = 100.;
 			float fold = 0.;
@@ -93,13 +105,22 @@ void fragment() {
 	}
 	if (mirror) {
 		float rise = street.y - pavement;
-		float phase = street.x * .045 + sin(street.y*.37) + clock*1.87;
-		float band = floor(rise*1.23+.56*sin(phase));
-		float chop = fract(53.8*fract(.36*band+.164*floor(street.x*.035 + 1.36*sin(band*.43+clock))));
-		float sheen = smoothstep(.27,.86,chop+.15*sin(phase+band));
-		COLOR.a *= mix(.83,.14+.53*sheen,smoothstep(0.,58.,rise)) * (1.-smoothstep(105.,206.,rise));
+		// A continuous cross swell breaks the echo apart. Evaluate
+		// in street space so the puddle stays put beneath moving feet.
+		float phase = street.x*.094 + .78*sin(street.y*.39 + clock*1.2);
+		float swell = sin(phase + clock*1.03) + .46*sin(phase*2.4 - clock*.94);
+		float y = street.y + .79*swell;
+		float chop = .57*sin(y*1.84 + clock*1.56)
+			+ .34*sin(y*3.37 - phase*.63 - clock*2.08)
+			+ .26*sin(y*6.21 + phase*.85);
+		float sheen = smoothstep(-.28,.57,chop + .21*swell);
+		float fade = smoothstep(0.,59.,rise);
+		COLOR.a *= mix(.84,.032+.54*sheen,fade) * (1.-smoothstep(109.,205.,rise));
 		cloth *= vec3(.76,.64,.79);
 		cloth += mix(sky,key,.68)*.051*sheen;
 	}
-	COLOR.rgb = cloth;
+	// Keep the warm hue of ivory coats and brass even under a train lamp.
+	float peak = max(cloth.r,max(cloth.g,cloth.b));
+	float over = max(peak-.81,0.);
+	COLOR.rgb = cloth * (1.-over*over/((.22+over)*max(peak,.01)));
 }

@@ -153,9 +153,13 @@ class Piece:
 			l("12172a", [22 + i, -63, 24 + i, -61], .38)
 
 	func _clock() -> void:
+		dot("07112672", 3.5, 4, 14.5)
 		dot("07112690", 1, 2, 15)
 		dot("142039", 0, 0, 14)
-		dot("69899c", 0, 0, 12.5)
+		dot("ac774f", 0, 0, 13.2)
+		dot("302439", 0, 0, 12.5)
+		l("ffe194", [-12, -5, -9, -9, -5, -12], .68)
+		l("edc375", [7, 11, 10, 8, 12, 5], .61)
 		dot("c3d8ca", 0, 0, 11.4)
 		for j in 12:
 			var axis := Vector2.from_angle(j * TAU / 12.)
@@ -164,6 +168,8 @@ class Piece:
 		l("131935", [-4, -5, 0, 0, 7, -4], 1.05)
 		l("99263a", [0, 0, 0, 8], .53)
 		dot("172038", 0, 0, 1.1)
+		dot("c99a6e", 0, 0, .61)
+		g("efffff50", "b6efff00", [-10, -3, -6, -9, 1, -11, 6, -9, -8, 6])
 
 	func _slat() -> void:
 		for j in 10:
@@ -184,32 +190,109 @@ class Piece:
 			oval("e18453", 125, 89, 1.8, 3)
 
 	func _branches() -> void:
+		# The larger maple stem leans left. Fine sprays balance it on the right.
+		p(
+			"331329",
+			[
+				1362,
+				146,
+				1356,
+				125,
+				1341,
+				119,
+				1328,
+				107,
+				1343,
+				117,
+				1358,
+				122,
+				1364,
+				137,
+				1374,
+				116,
+				1371,
+				104,
+				1376,
+				116,
+				1367,
+				146
+			]
+		)
+		var sprays := [
+			[1357, 123, 1349, 108, 1334, 98],
+			[1342, 118, 1332, 116, 1315, 108],
+			[1349, 108, 1354, 99, 1354, 93],
+			[1369, 131, 1387, 128, 1406, 114],
+			[1373, 120, 1386, 111, 1392, 99],
+			[1361, 137, 1346, 133, 1338, 126],
+			[1374, 115, 1368, 108, 1363, 100],
+			[1384, 128, 1394, 132, 1402, 129]
+		]
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 70129
-		var twigs := [
-			V(1336, 108), V(1354, 121), V(1364, 98), V(1397, 103), V(1407, 120), V(1380, 115)
-		]
-		for i in twigs.size():
-			var tip: Vector2 = twigs[i]
-			var neck := V(1365, 143)
-			var joint := neck.lerp(tip, .59) + V(3 - i, 5)
-			l("49102a", [1366, 151, joint.x, joint.y, tip.x, tip.y], 1.24)
-			for j in 7:
-				var side := -1. if j % 2 else 1.
-				var node := joint.lerp(tip, j / 7.)
-				var bud := node + V(side * rng.randf_range(4., 10.), -rng.randf_range(4., 9.))
-				l("571f28", [node.x, node.y, bud.x, bud.y], .68)
-				var size := .54 + .58 * rng.randf()
-				for k in 3:
-					var tip2 := bud + Vector2.from_angle(-2.86 + .81 * k) * 6. * size
+		for stem in sprays:
+			var root := V(stem[0], stem[1])
+			var joint := V(stem[2], stem[3])
+			var tip := V(stem[4], stem[5])
+			l("461a2b", [root.x, root.y, joint.x, joint.y], .81)
+			l("64202d", [joint.x, joint.y, tip.x, tip.y], .51)
+			for j in 5:
+				var node := joint.lerp(tip, (j + 1) * .2)
+				var axis := (tip - joint).normalized().rotated(rng.randf_range(-1.54, 1.54))
+				var leaf := node + axis * rng.randf_range(2., 6.)
+				l("703030", [node.x, node.y, leaf.x, leaf.y], .34)
+				var size := rng.randf_range(3.2, 6.6)
+				var col: String = ["ba1e23", "e53c18", "ff7524", "9e1624"][rng.randi_range(0, 3)]
+				for k in range(-2, 3):
+					var vein := axis.rotated(k * .69) * size * (1. - absf(k) * .2)
+					var side := vein.orthogonal() * .27
+					var mid := leaf + vein * .42
+					var end := leaf + vein
 					p(
-						"dc3920" if j % 2 else "b0161a",
-						[bud.x - 1., bud.y + 1.8, tip2.x, tip2.y, bud.x + 1.6, bud.y - 1.2]
+						col,
+						[
+							leaf.x,
+							leaf.y,
+							mid.x - side.x,
+							mid.y - side.y,
+							end.x,
+							end.y,
+							mid.x + side.x,
+							mid.y + side.y
+						]
 					)
-				p(
-					"972033" if j % 3 else "d74424",
-					[bud.x, bud.y, bud.x + 3, bud.y - 4, bud.x + 1, bud.y + 1, bud.x - 4, bud.y - 2]
-				)
-		g("482241", "20142b", [1355, 143, 1376, 143, 1371, 162, 1358, 162])
-		box("83252d", 1353, 142, 25, 3.)
-		l("f99143", [1374, 146, 1371, 159], 1.)
+				var ray := leaf + axis * size * .75
+				l("ffb34388", [leaf.x, leaf.y, ray.x, ray.y], .35)
+		# Cobalt glaze and a gold band around the shoulder.
+		g(
+			"763545",
+			"1a1a36",
+			[
+				1358,
+				143,
+				1373,
+				143,
+				1373,
+				146,
+				1378,
+				150,
+				1377,
+				155,
+				1371,
+				162,
+				1359,
+				162,
+				1354,
+				155,
+				1353,
+				150,
+				1358,
+				146
+			],
+			0
+		)
+		oval("291531", 1365.5, 143, 10, 1.5)
+		box("dc7340", 1356, 144, 19, .88)
+		l("c77945", [1354, 150, 1366, 151, 1377, 150], .6)
+		l("ffbd75", [1375, 153, 1374, 156, 1371, 159], .92)
+		oval("e6a769b9", 1357, 152, 1., 1.5)

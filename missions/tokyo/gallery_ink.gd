@@ -109,6 +109,17 @@ func _houses() -> void:
 		var x := 655 + _rng.randf_range(0., 167.)
 		box("9084a010", x, y, 19, 12)
 		box("15122538", x + 30, y + 8, 33, 4)
+	# Vertical water stains and old scarf joints in the exposed cedar.
+	for i in 12:
+		var x := 673 + i * 9
+		var y := 224 + i % 5 * 22
+		_strip("4c26413c", "22112e10", x, y, 7, 310, 0)
+		for j in 3:
+			var top := y + j * 89 + sin(x + j) * 17.
+			box("09092367", x, top, 1.2, 68)
+			p("a96b681f", [x + 1, top, x + 3, top + 13, x + 1, top + 62])
+			box("955e5531", x + 4, top + 34, .57, 31)
+			box("09091c63", x + .4, top + 2, 8.5, 1.)
 	# The back of each flight throws a contact shadow up the plasterwork.
 	for segment in STEPS:
 		var a: Vector2 = segment[0] + V(15, 12)
@@ -156,7 +167,7 @@ func _houses() -> void:
 		_screen(cell[0], cell[1], cell[2], cell[3])
 	_roof(638, 808, 133, 39)
 	_roof(527, 683, 231, 43)
-	_roof(774, 925, 107, 54)
+	_roof(774, 925, 107, 28)
 	_roof(543, 637, 343, 11)
 	_roof(720, 812, 636, 15)
 
@@ -200,9 +211,9 @@ func _roof(x: float, right: float, y: float, h: float) -> void:
 		var z := y - minf(26., h * .54) * pow(u - .5, 2.)
 		g("293262", "0c1027", [a, z, b, top + 2, c, top + 2, a + w, z])
 		l("0a0c28", [a, z, b, top + 2], 2.9)
-		l("6470a7", [a + 1.35, z, b + 1.35, top + 2], .7)
+		l("39497b", [a + 1.35, z, b + 1.35, top + 2], .7)
 		if i % 3 == 1:
-			l("7992c9", [a + 1, z - 3, lerpf(a, b, .58) + 2, lerpf(z, top, .58)], .83)
+			l("576ca1", [a + 1, z - 3, lerpf(a, b, .58) + 2, lerpf(z, top, .58)], .83)
 		if h > 30:
 			for j in range(1, 4):
 				var u1 := .24 * j
@@ -212,13 +223,14 @@ func _roof(x: float, right: float, y: float, h: float) -> void:
 				l("080e2a", [sx, sy, ex, sy], 1.1)
 				l("566395", [sx, sy + .7, sx + 1.7, sy + .7], .62)
 		box("211831", a - 1, z + 3, 7, y + 11 - z)
-		box("674055", a + 1, z + 5, 2, y + 8 - z)
-		box("8b5c64", a - 1, y + 10, 7, 1.3)
+		box("42223a", a + 1, z + 5, 2, y + 8 - z)
+		box("62304a", a - 1, y + 10, 7, 1.3)
 		box(INK, a, z - 2, w, 7.)
 		box(BLUE, a, z - 2, w, 1.4)
 		dot("363e6d", a, z, 3.3)
 		dot("121531", a + .6, z + .7, 2.3)
-		l("b3ccff", [a - 1, z - 2, a + .6, z - 2.3], .84)
+		if sin(a * .28) > .27:
+			l("a0b7e7", [a - 1, z - 2, a + .6, z - 2.3], .72)
 	l("080a21", [x + 2, y + 5, right - 1, y + 5], 3.)
 	l("644764", [x + 2, y + 4, right - 1, y + 4], .84)
 	l("08091e", [x + 4, y - 4, x + slant - 4, top - 5], 5.6)
@@ -247,6 +259,34 @@ func _screen(rect: Rect2, leaves: int, light: int, slats: int) -> void:
 			[x + w, y + h * .15, x + w, y + h * .7, x + w * .63, y + h, x + w * .2, y + h]
 		)
 		_strip("160e25a7", "30072300", x, y, w, h * .42)
+		_strip("43162398", "320c2100", x, y, w * .23, h, 0)
+		_strip("320c2100", "43162376", x + w * .81, y, w * .19, h, 0)
+		_strip("46132700", "46132797", x, y + h * .74, w, h * .26)
+		if x == 696 or x == 806:
+			# Painted bamboo on the two large paper screens.
+			for j in 3:
+				var u := x + 8. + j * 8.
+				var base := y + h - 1
+				var len := h * (.36 + .11 * (j % 2))
+				var dx := 7. * (j - 1)
+				p("59152773", [u - 1.9, base, u + dx, y + h - len, u + 1.2, base])
+				for i in 4:
+					var branch := V(u + dx * (1. - i * .112), base - len + i * len * .112)
+					var bud := branch + V(6. - 12. * (i % 2), -5)
+					l("6a1f2172", [branch.x, branch.y, bud.x, bud.y], .8)
+					for k in 3:
+						var tip := bud + V(8. - 6. * k, 5. - k * 2. + sin(k + i) * 3.)
+						p(
+							"4c152964",
+							[
+								bud.x,
+								bud.y,
+								tip.x,
+								tip.y,
+								lerpf(bud.x, tip.x, .5) + 1.79,
+								bud.y - 1.9
+							]
+						)
 	else:
 		p("39599a66", [x, y + h * .32, x + w * .65, y, x + w, y, x, y + h * .82])
 	if slats > 0:
@@ -370,39 +410,60 @@ func _pots() -> void:
 	]:
 		var x: float = item.x
 		var y: float = item.y
-		var size := _rng.randf_range(13, 24)
+		# Tall slender canes and fewer broad leaves make a distinct silhouette
+		# against the lightbox, even before the scope comes up.
+		var size := 15. + 6. * (.5 + .5 * sin(x))
 		if x == 601:
-			size = 22
+			size = 24.
+		if x == 843:
+			size = 13.
+		var w := size * .54
 		box(INK, x - 16, y - 5, 33, 6)
-		for i in 10:
-			var h := _rng.randf_range(.52, 1.1) * size * 2.46
-			var w := _rng.randf_range(-size, size)
-			var age := _rng.randf_range(.35, 1.)
-			var base := V(x + _rng.randf_range(-3, 3), y - size * .72)
-			var tip := base + V(w, -h)
-			l("5b4c31", [base.x, base.y, tip.x, tip.y], 1.2)
-			for j in range(2, 8):
-				var b := base.lerp(tip, float(j) / 8.)
-				var v := V(
-					_rng.randf_range(.17, .60) * size * (1 if j % 2 else -1),
-					-_rng.randf_range(.06, .53) * size
-				)
-				if j == 7:
-					v.x *= .2
-				var side := v.orthogonal() * .27
-				var leaf := b + v
-				var rim := b + v * .55 + side
-				var dark := b + v * .64 - side * .55
-				var hue := Color("253547").lerp(Color("9c9935"), age * j / 7.)
-				if x < 600.:
-					hue = hue.lerp(Color("143951"), .72)
-				g(hue, "0e1125", [b.x, b.y, rim.x, rim.y, leaf.x, leaf.y, dark.x, dark.y])
-				if j >= 5 and i % 2:
-					l("e7cb608c", [rim.x, rim.y, leaf.x, leaf.y], .79)
-		var w := size * .55
-		g("583138", "151635", [x - w, y - size, x + w, y - size, x + w * .64, y, x - w * .64, y], 0)
-		box("231027", x - w - 1, y - size, w * 2 + 2, 5)
-		box("945553", x - w - 1, y - size, w * 2 + 2, 1.14)
+		var base := V(x, y - size + 1)
+		for i in 5:
+			var side := (i - 2) * .5
+			var rise := size * (2.46 - side * side + sin(i * .7 + x) * .29)
+			var color := "354d3a" if i % 2 else "22383c"
+			var edge := "90934a" if i % 2 else "637944"
+			if x < 600 or x > 800:
+				color = "1d3942"
+				edge = "478176"
+			var branch := base + V(3. * side, 0)
+			for j in 5:
+				var t := (j + 1) * .2
+				var tip := base + V(side * size * (.2 + t * t * .76), -rise * t)
+				l("384132", [branch.x, branch.y, tip.x, tip.y], 1.29 - .12 * j)
+				l(edge, [branch.x, branch.y, branch.x + 1.3, branch.y], .62)
+				branch = tip
+				if j == 0:
+					continue
+				var a := (j % 2) * 2. - 1.
+				var scale := size * _rng.randf_range(.47, .76)
+				var arc := V((a + .3 * side) * scale, -.43 * scale)
+				if j == 4:
+					arc *= .83
+					arc.y *= 1.66
+				var end := branch + arc
+				var mid := branch.lerp(end, .48) + V(0, -2.2)
+				var side_leaf := arc.orthogonal().normalized() * 2.26 * signf(a)
+				var hi := mid + side_leaf
+				var lo := mid - side_leaf
+				g(edge, color, [branch.x, branch.y, hi.x, hi.y, end.x, end.y, mid.x, mid.y])
+				g(color, "0c1124", [branch.x, branch.y, mid.x, mid.y, end.x, end.y, lo.x, lo.y])
+				if j > 2 and i % 2:
+					l("d8c779b9", [mid.x, mid.y, end.x, end.y], .49)
+		# Glazed earthenware. The foot, lip and waist reflect in different bands.
+		var t := y - size
+		g("733436", "17142f", [x - w, t, x + w, t, x + w * .61, y, x - w * .61, y], 0)
+		p("28162daa", [x - w, t + 2, x + w, t + 2, x + w * .84, t + 7, x - w * .68, t + 4])
+		p(
+			"ce754782",
+			[x - w * .81, t + 4, x - w * .56, t + 4, x - w * .41, y - 2, x - w * .6, y - 2]
+		)
+		_strip("a75946", "401c30", x - w - 1, t, w * 2 + 2, 3.6)
+		box("d79d72", x - w - 1, t, w * .91, 1.1)
+		box("322039", x - w * .65, y - 1, w * 1.3, 2.)
+		box("bc6959", x - w * .71, y - 2, w * .68, .66)
 
 
 func _stairs(a: Vector2, b: Vector2, n: int) -> void:
@@ -427,10 +488,15 @@ func _stairs(a: Vector2, b: Vector2, n: int) -> void:
 			var lo := minf(q.x, f.x)
 			var w := absf(q.x - f.x)
 			var y := lerpf(q.y, f.y, .46)
-			var warm := j % 4 == 2 or n > 13
-			box("171125", lo - 2, y, w + 4, 10)
+			var warm := sin(lo * .034 + y * .026) > .13
+			_strip("0b081f", "2d2033", lo - 2, y, w + 4, 11)
+			# Each tread projects past the darker riser.
+			p("5c4452", [lo - 4, y - 4, lo + w - 3, y - 4, lo + w + 1, y, lo - 1, y])
+			l("896479", [lo - 2, y - 3, lo + w - 3, y - 3], .63)
 			box("6e4149" if warm else "483853", lo - 1, y - .3, w + 2, 2.)
-			l("c38867" if warm else "7783ae", [lo - 1, y - 1, lo + w, y - 1], .75)
+			l("d68b5d" if warm else "7883a8", [lo - 1, y - 1, lo + w, y - 1], .79)
+			if warm:
+				l("ffcb83", [lo + 1, y - 1, lo + w * .37, y - 1], .91)
 			l("150d22", [lo, y + 5, lo + w, y + 5], 1.)
 	else:
 		l("523247", [a.x, a.y, b.x, b.y], 4.)
@@ -438,6 +504,12 @@ func _stairs(a: Vector2, b: Vector2, n: int) -> void:
 	g("34213d", "100f28", [a.x, a.y + 3, b.x, b.y + 3, b.x, b.y + 14, a.x, a.y + 14], 0)
 	l("724857", [a.x, a.y + 4, b.x, b.y + 4], 2.)
 	l("060923", [a.x, a.y + 12, b.x, b.y + 12], 4.)
+	l("51334a", [a.x, a.y + 14, b.x, b.y + 14], .85)
+	if n > 0:
+		for j in range(1, n, 3):
+			var z := a.lerp(b, (j + .5) / n)
+			dot("100c21", z.x, z.y + 8, 1.74)
+			dot("a05c47", z.x - .5, z.y + 7.55, .6)
 
 
 func _rail(a: Vector2, b: Vector2, n: int) -> void:
@@ -448,6 +520,9 @@ func _rail(a: Vector2, b: Vector2, n: int) -> void:
 		if i % 5 == 0 or i == count:
 			box("090820", s.x - 2.3, s.y - 37, 4.5, 47)
 			box("775059", s.x + 1, s.y - 37, .95, 46)
+			_strip("b28059", "271930", s.x - 2.83, s.y - 31, 5.61, 3.2)
+			box("865650", s.x - 2.67, s.y - 7, 5.3, 1.1)
+			box("6c4d55", s.x - 2.35, s.y - 26, .79, 18)
 			box("060619", s.x - 3.6, s.y + 1, 7, 9)
 			box("905962", s.x - 3.6, s.y + 1, 7, 1.)
 			box("b48374", s.x - .7, s.y + 5, 1.4, 1.3)
@@ -458,12 +533,13 @@ func _rail(a: Vector2, b: Vector2, n: int) -> void:
 	for h in [35., 10., 0.]:
 		var p0 := a + V(0, -h)
 		var p1 := b + V(0, -h)
-		var width := 3.85 if h == 35. else 1.5
+		var width := 4.59 if h == 35. else 1.51
 		l("090820", [p0.x, p0.y, p1.x, p1.y], width)
 		var d := side * signf(b.x - a.x) * width * .42
-		var rim := "ce926d" if h == 35. else "62445a"
+		var rim := "995e54" if h == 35. else "54415a"
 		l(rim, [p0.x + d.x, p0.y + d.y, p1.x + d.x, p1.y + d.y], 1.06 if h == 35. else .62)
 		if h == 35.:
+			l("512639", [p0.x - d.x, p0.y - d.y, p1.x - d.x, p1.y - d.y], .69)
 			for i in 4:
 				var p2 := p0.lerp(p1, _rng.randf_range(.01, .9)) + d
 				var end := p2 + (p1 - p0) * _rng.randf_range(.01, .07)

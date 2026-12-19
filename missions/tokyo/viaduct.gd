@@ -133,6 +133,12 @@ class Trestle:
 		box(STEEL, -380, 358, 940, 3.4)
 		box(STEEL, -380, 371, 940, 3)
 		box("51689b", -380, 357, 940, 1.3)
+		# Tiny catches of the sky along the wet flange break its straight edge.
+		for i in 32:
+			var x := -368. + i * 28.57
+			var tint := "afccffe8" if i % 4 == 0 else "8999cd85"
+			box(tint, x, 357., 3.2 + fposmod(i * 4.72, 12.), .64)
+			box(tint, x + 9.4, 357., .6, .96)
 		for j in 20:
 			var x := -363 + j * 50
 			box("0c1231", x - 2., 358., 5., 15.)
@@ -193,6 +199,8 @@ class SignalLamp:
 				glow(V(411.5, v), 19., "ff392db8" if red else "68ea9688")
 				dot("ff4834" if red else "66d29d", 411.5, v, 3.)
 				dot("ffc198" if red else "ddfed3", 411., v - .6, 1.3)
+				glow(V(411.5, v), 24., "ff423759" if red else "69ffb359", .16)
+				glow(V(411.5, 357), 14., "e23b2859" if red else "50cb8d52", .29)
 			else:
 				dot("451c30" if red else "103436", 411.5, v, 2.54)
 			box("526085", 407., v - 4.3, 9., .8)
@@ -211,6 +219,8 @@ class Rail:
 			glow(V(0, 492), 78., "ffa7647e", .09)
 			glow(V(0, 454.4), 47., "ffd985a3", .033)
 			glow(V(0, 491.7), 36., "ffdda8b7", .037)
+			glow(V(0, 501), 94., "ffac6734", .18)
+			glow(V(0, 483), 61., "ffe18449", .047)
 
 	func _ready() -> void:
 		add_child(_flame)
@@ -241,6 +251,18 @@ class Rail:
 		box("687aa4", -380, 491, 950, 1.36)
 		box("0a0e24", -380, 496, 950, 1.85)
 		box("080d21", -380, 508, 950, 3)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 39528
+		for i in 72:
+			var x := rng.randf_range(-376., 544.)
+			var w := rng.randf_range(1., 17.)
+			var hue := Color("f3b679") if absf(x - 155.) < 60. or x > 468. else Color("95c5ff")
+			box(Color(hue, rng.randf_range(.17, .77)), x, 491., w, .64)
+			box(Color(hue, rng.randf_range(.2, .8)), x + .6, 454.07, w * .43, .63)
+			box(Color(hue, rng.randf_range(.14, .49)), x, 507.4, w * .93, .56)
+			if i % 3 == 1:
+				box(Color(hue, .6), x + w, 492., .58, 1.4)
+				g(Color(hue, .22), Color(hue, 0.), [x, 493., x + .57, 493., x + .57, 502., x, 502.])
 		for i in range(-389, 568, 78):
 			box("111529", i - 2, 494, 5, 16)
 			box("404563", i - 3, 497, 1, 11)

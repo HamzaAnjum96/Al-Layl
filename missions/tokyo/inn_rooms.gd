@@ -3,6 +3,23 @@ extends "res://missions/tokyo/inn_plane.gd"
 ## Every room extends past its reveals so no gap opens on a pan.
 const SPOTS := [1291, 1368, 1445]
 
+# Velvet gathers at the tie, then falls forward. Vary both the nap and
+# the spacing of the folds so the edges stay soft at full magnification.
+const DRAPE := [
+	# height, width, reflected light
+	[0, 93, .43],
+	[15, 91, .78],
+	[28, 88, .94],
+	[41, 81, .91],
+	[56, 69, .8],
+	[67, 55, .67],
+	[76, 42, .42],
+	[81, 44, .76],
+	[99, 54, .98],
+	[134, 59, .38]
+]
+const RIDGES := [0., .14, .35, .53, .79, 1.]
+
 
 func _paint_plane() -> void:
 	_side_street()
@@ -27,27 +44,77 @@ func _side_street() -> void:
 			)
 			if lit:
 				glow(V(x + 33, y + 93), 65, "ff763979")
-			box("100e25", x + 28, y + 31, 4, 78)
-			for k in 7:
-				box("130c233f", x + 9, y + 32 + k * 5, 47, 3)
-			box("1a1730", x - 2, y + 110, 66, 8)
-			box("59658c", x, y + 110, 60, 1)
+			_neighbour(x, y, j, i, lit)
 		grad("292745", INK, 1549, y + 116, 435, 14)
 		l("526092", [1550, y + 116, 1903, y + 116], 1.2)
-		grad("383856", "12122d", 1559, y + 41, 37, 34, 0)
-		dot("0a0c26", 1575, y + 59, 14.)
-		for k in 4:
-			var a := k * PI * .5
-			l("343552", [1575, y + 59, 1575 + 11 * cos(a), y + 59 + 11 * sin(a)], 4.)
-		for k in 6:
-			box("343953", 1562, y + 47 + k * 4, 27, 1)
-		for offset in [0, 5]:
-			l(
-				"1a1831",
-				[1586 + offset, y + 75, 1586 + offset, y + 101, 1601 + offset, y + 116],
-				2.5
-			)
+		_condenser(y, j)
 	post(1596, 19, 12, 743, "5e709a")
+
+
+# Five different neighbours behind the eaves of the inn. Keep these
+# values below the lightest window on the playable front elevation.
+func _neighbour(x: float, y: float, j: int, i: int, lit: bool) -> void:
+	var warm := "e39769" if lit else "5e6ca0"
+	var shade := "461f35" if lit else "10112e"
+	var style := (3 * j + i) % 4
+	var drop := [8, 47, 29, 0][style] as int
+	grad("111028ab", "13173600", x + 9, y + 33, 48, 54)
+	if drop > 0:
+		grad("1a1734", shade, x + 9, y + 33, 48, drop)
+		for k in range(0, drop, 4):
+			box(Color(warm, .48), x + 9, y + 33 + k, 47, .7)
+		box("0d0d24", x + 9, y + 33 + drop, 48, 2)
+		box(warm, x + 37, y + 34 + drop, 19, .5)
+	if style == 3 or lit:
+		p(shade, [x + 9, y + 33, x + 20, y + 33, x + 14, y + 87, x + 17, y + 108, x + 9, y + 108])
+		grad(warm, shade, x + 50, y + 34, 7, 74, 0)
+		box("101027", x + 15, y + 105, 38, 3)
+		for k in 5:
+			var h := 4 + (j * 19 + k * 7) % 12
+			box("16112b", x + 29 + k * 4, y + 106 - h, 3, h)
+	# A narrow reflection of the train cables in the top pane.
+	p("9dbef51d", [x + 9, y + 44, x + 32, y + 33, x + 38, y + 33, x + 9, y + 50])
+	box("100e25", x + 28, y + 31, 4, 78)
+	box("100e25", x + 9, y + 86, 48, 2)
+	box("090b2194", x - 4, y + 118, 73, 8)
+	grad("252643", "100e22", x - 2, y + 110, 66, 8)
+	box(warm, x, y + 110, 60, .85)
+	box("b2bfff", x + 3, y + 110, 7 + j, .56)
+
+
+func _condenser(y: float, j: int) -> void:
+	var edge := ["7781ad", "ce726e", "615987", "596098", "5e89ba"][j] as String
+	box("08091ebd", 1557, y + 47, 39, 35)
+	grad("393954", "12122d", 1559, y + 41, 37, 34, 0)
+	grad("454765", "171631", 1560, y + 42, 34, 32)
+	box(edge, 1559, y + 41, 36, .96)
+	box("c5d4ec9e", 1561, y + 41, 7 + j * 2, .65)
+	dot("615472", 1575, y + 59, 14.7)
+	dot("0a0c26", 1575, y + 58, 14.)
+	for k in 5:
+		var a := k * TAU / 5. + j * 1.3
+		var r := Vector2.from_angle(a)
+		var t := r.orthogonal()
+		var c := V(1575, y + 58)
+		fill_shape(
+			PackedVector2Array(
+				[c + r * 2., c + r * 10. + t * 6., c + r * 12.4, c + r * 8. - t * 2.]
+			),
+			Color("2c2c47")
+		)
+	dot("444566", 1575, y + 58, 3.1)
+	for k in 9:
+		box("19172c", 1561, y + 46 + k * 3, 28, 1.15)
+		box(edge, 1561, y + 46 + k * 3, 28, .45)
+	box("0b0e27", 1591, y + 45, 3.2, 22)
+	box(edge, 1591, y + 46, 3.2, 5)
+	box("101128", 1557, y + 75, 38, 2)
+	box(edge, 1557, y + 75, 17, .66)
+	for offset in [0, 5]:
+		var tube := [1586 + offset, y + 75, 1586 + offset, y + 101, 1601 + offset, y + 116]
+		l("0c0d27", tube, 3.2)
+		l("383957", tube, 1.25)
+		box(edge, 1585 + offset, y + 96, 3, 2)
 
 
 func _suite() -> void:
@@ -64,6 +131,7 @@ func _suite() -> void:
 	grad("b34b28", "ffbd68", 1070, 64, 460, 129)
 	for x in [1160, 1268, 1444]:
 		glow(V(x, 143), 86, "ffda81af", 1.04)
+	_screen_ink()
 	for j in 7:
 		var x := 1080 + j * 63
 		grad("7b201c66", "de663200", x, 74, 10, 114, 0)
@@ -134,10 +202,7 @@ func _suite() -> void:
 		box("341527", x, 169, 1.35, 7)
 		box("eda052", x + 1.35, 169, .45, 6)
 	box("431426", 1331, 176, 71, 1.6)
-	for x in [1326, 1405]:
-		oval("5a251f", x, 162, 7, 1.2)
-		box("672026", x - 3, 157, 6, 5)
-		box("fff3bd", x - 3, 157, 6, 1)
+	_tea_service()
 	place(Vector2.ZERO)
 	# Raked strips catch just the quiet edge of the light.
 	for x in [1055, 1190, 1498]:
@@ -148,6 +213,66 @@ func _suite() -> void:
 		l("4d1322", [x, 70, x, 90], 1.8)
 		wall_lamp(x, 96)
 	wall_lamp(1092, 128)
+
+
+# A continuous landscape printed across the screens, behind the wooden ribs.
+# The lower ridge and the pagoda fade into the same amber mist as the paper.
+func _screen_ink() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 225
+	for layer in 2:
+		var y := 148. + 12. * layer
+		var path := [1112., 177.]
+		for j in 98:
+			var x := 1112. + 4.1 * j
+			var ridge := 10. * sin(x * .05 + layer) + 4. * sin(x * .11 - layer)
+			path.append_array([x, y + ridge + rng.randf_range(-1.8, 1.8)])
+		path.append_array([1509.7, 177.])
+		g("a43525a0" if layer == 0 else "81302d8f", "cb502c14", path)
+	l("8b201b86", [1211, 118, 1211, 146], .8)
+	for i in 3:
+		var y := 124 + i * 6
+		var w := 7. + 2. * i
+		p(
+			"71221fd3",
+			[
+				1211 - w,
+				y,
+				1211 - 4,
+				y + 1,
+				1211,
+				y - 3,
+				1215,
+				y + 1,
+				1211 + w,
+				y,
+				1216,
+				y + 3,
+				1206,
+				y + 3
+			]
+		)
+		box("83241ec8", 1208 - i, y + 3, 6 + 2 * i, 3.)
+	for i in 20:
+		var x := rng.randf_range(1130., 1470.)
+		box("ffed9869", x, rng.randf_range(143., 174.), rng.randf_range(7., 33.), .74)
+
+
+func _tea_service() -> void:
+	# Lacquer tray, a cast-iron kettle and celadon bowls.
+	g("8c3d2e", "4f1e28", [1318, 160, 1414, 160, 1419, 163, 1313, 163])
+	oval("2f0e2c", 1344, 161, 12, 1.7)
+	l("381831", [1338, 153, 1339, 147, 1342, 145, 1346, 145, 1349, 147, 1350, 153], 1.1)
+	p("30132c", [1339, 158, 1334, 155, 1331, 152, 1334, 152, 1340, 154])
+	oval("2b1429", 1344, 156, 7.4, 5.)
+	oval("7f3431", 1344, 152, 5., 1.5)
+	oval("3a1526", 1344, 150, 1.8, 1.2)
+	l("d87f42", [1338, 156, 1340, 154], .89)
+	for x in [1326, 1392, 1405]:
+		oval("39152a", x, 162, 6., 1.)
+		g("44606b", "f4be71", [x - 4, 156, x + 4, 156, x + 2, 161, x - 2, 161], 0)
+		oval("ffda98", x, 156, 4, 1.)
+		oval("522328", x, 156, 3, .56)
 
 
 func _wall_timber(x: int, y: int, h: int) -> void:
@@ -184,6 +309,7 @@ func _lounge() -> void:
 	grad("6d1736", "1e0d29", 924, 364, 618, 31)
 	for x in [996, 1098, 1178, 1289, 1457]:
 		g("fd25534f", "ef528300", [x, 365, x + 14, 365, x + 16, 392, x - 15, 392])
+	_stage()
 	oval("200a2261", 1260, 373, 96, 10)
 	glow(V(1275, 372), 112, "ff654b99", .13)
 	l("32132b", [1267, 374, 1280, 381, 1303, 385, 1328, 381, 1360, 386], 1.)
@@ -217,16 +343,86 @@ func _lounge() -> void:
 
 
 func _velvet() -> void:
-	g("21102c", "621436", [0, 0, 92, 0, 80, 33, 66, 51, 42, 72, 38, 94, 43, 135, 0, 135], 0)
-	for i in 6:
-		var x := 8. + i * 13.
-		var end := x * .40
-		g("cc2954", "561034", [x, 0, x + 6, 0, x - 4, 34, end, 78, end - 6, 78, x - 10, 32], 0)
-		g("7f163c", "2f102b", [end, 78, end + 5, 78, end + 12, 131, end + 2, 131])
-		l("d82e4f86", [x + 5, 1, x - 4, 33, end, 77], 1.)
-	box("d38553", 0, 75, 43, 3)
-	l("ef8d4a", [41, 76, 50, 100], 1.4)
-	p("d87046", [50, 95, 46, 106, 55, 106])
+	var warp := [0., .23, .48, .58, .86, 1.]
+	var face := [
+		Color("1c0b23"),
+		Color("531032"),
+		Color("a41542"),
+		Color("ea3657"),
+		Color("581034"),
+		Color("1c0b23")
+	]
+	for i in RIDGES.size() - 1:
+		var fold: float = float(RIDGES[i + 1]) - RIDGES[i]
+		for j in DRAPE.size() - 1:
+			var top: Array = DRAPE[j]
+			var hem: Array = DRAPE[j + 1]
+			for k in warp.size() - 1:
+				var a: float = RIDGES[i] + fold * warp[k]
+				var b: float = RIDGES[i] + fold * warp[k + 1]
+				var xy := PackedVector2Array(
+					[
+						V(top[1] * a, top[0]),
+						V(top[1] * b, top[0]),
+						V(hem[1] * b, hem[0]),
+						V(hem[1] * a, hem[0])
+					]
+				)
+				shade_shape(
+					xy,
+					PackedColorArray(
+						[
+							face[k].darkened(1. - top[2]),
+							face[k + 1].darkened(1. - top[2]),
+							face[k + 1].darkened(1. - hem[2]),
+							face[k].darkened(1. - hem[2])
+						]
+					)
+				)
+	# Silk cord and a fringed brass tassel.
+	for j in [0, 2]:
+		l("c05637", [1, 74 + j, 21, 77 + j, 35, 76 + j, 43, 74 + j], 1.7)
+		l("ffc878", [5, 74 + j, 28, 76.3 + j], .63)
+	l("f79751", [36, 75, 46, 81, 51, 88, 54, 97], 1.)
+	l("af4633", [34, 76, 43, 84, 45, 94], .82)
+	oval("fac169", 54, 96, 3.4, 2.3)
+	g("f69951", "a6382c", [52, 98, 56, 98, 62, 109, 51, 111], 0)
+	l("ffde96", [54, 98, 56, 109], .94)
+
+
+func _stage() -> void:
+	# Scalloped inlay on the lower rail, behind the microphone and booths.
+	for j in 3:
+		for i in 12:
+			var x := 1147. + 21. * i + 10.5 * (j % 2)
+			var y := 350. + j * 6.1
+			for r in [4., 6.9, 9.9]:
+				var prev := V(x - r, y)
+				for k in range(1, 9):
+					var next: Vector2 = V(x, y) + Vector2.from_angle(PI + PI * k * .125) * r
+					l("ef775426", [prev.x, prev.y, next.x, next.y], .36)
+					prev = next
+	# In the far wall a line of brass fins catches the stage lights.
+	for i in 19:
+		var x := 1168 + i * 15
+		box("ff996345", x, 330 - i % 3 * 3, .81, 5 + i % 3 * 3)
+	for x in [1054, 1324, 1438]:
+		g("d945586f", "ff375600", [x - 12, 366, x + 10, 366, x + 17, 392, x - 22, 392])
+		oval("ff4a6538", x, 375, 40, 5.)
+		box("ff9d8363", x - 13, 375, 27, .86)
+		box("ff7f8652", x + 3, 378, 18, .63)
+		box("ffd49736", x - 16, 382, 17, .7)
+	for i in 10:
+		var x := 993. + i * 52.
+		l("1709229c", [x, 365, x + (x - 1240.) * .078, 391], .67)
+	# Projected outline of the raised stage on the glossy floor.
+	g("43132d", "2d1335", [1191, 364, 1340, 364, 1352, 381, 1176, 381])
+	grad("fb45594b", "69133300", 1191, 365, 150, 15)
+	grad("100a20", "25132a", 1176, 381, 176, 6)
+	box("fe844ba3", 1176, 381, 176, .87)
+	box("ffb49076", 1252, 381, 49, .98)
+	for x in [1206, 1230, 1254, 1278, 1302, 1326]:
+		oval("ff916180", x, 385, 1.4, .74)
 
 
 func _couch(x: int) -> void:
@@ -255,10 +451,22 @@ func _table(x: int, lit: bool) -> void:
 		box("ffc39b", x - 7, 345, 14, 1.7)
 		box("9d4036", x - 4, 353, 8, 1.5)
 		glow(V(x, 346), 11, "ffac734c")
-	else:
-		for k in 2:
-			box("f74c56", x - 7 + 11 * k, 345, 6, 10)
-			box("ffb277", x - 7 + 11 * k, 345, 6, 1)
+	oval("140a219f", x, 379, 30, 3.)
+	oval("170c22", x, 377, 13, 2.3)
+	oval("cc5268", x, 376, 9, .64)
+	box("64213a", x - 1, 359, .79, 16)
+	g("4b182b", "db6341", [x - 20, 353, x + 20, 353, x + 24, 355, x - 24, 355])
+	for j in [-1, 1]:
+		var u: int = x + j * 14
+		oval("2c0e228f", u, 354, 6, .93)
+		oval("ffc090", u, 353.5, 3, .63)
+		l("ffc6a6", [u, 348, u, 353], .43)
+		g("ffccc0ab", "fa4e6ade", [u - 5, 342, u + 5, 342, u, 349])
+		box("ffe6bc", u - 5, 342, 10, .6)
+		l("ffdfae", [u - 3, 344, u, 348], .48)
+		if j == 1:
+			l("cb914d", [u + 3, 344, u + 6, 339], .48)
+			oval("af1a30", u + 4, 342, 1.5, 1.5)
 
 
 func _wash() -> void:
@@ -268,6 +476,12 @@ func _wash() -> void:
 		box("031c3877", 919 + i * 18, 411, 1, 126)
 	for j in 8:
 		box("0a2b4385", 918, 411 + j * 18, 442, 1)
+	# Bevels on glazed subway tile are strongest close to each strip light.
+	for y in [448, 466, 484, 502, 520]:
+		for x in [1001, 1220]:
+			grad("64bdc200", "b7f3e24c", x - 64, y, 64, .81, 0)
+			grad("b7f3e24c", "64bdc200", x, y, 64, .81, 0)
+	grad("13223900", "11243d8d", 1270, 418, 76, 127, 0)
 	for x in [1001, 1220]:
 		box("08132a", x - 50, 429, 100, 9)
 		for z in [x - 43, x + 43]:
@@ -300,6 +514,9 @@ func _wash() -> void:
 	for i in 6:
 		_machine(954 + 41 * i, 474)
 	# Open shelving, detergent and folded linen.
+	g("0b273c83", "15274400", [1238, 466, 1295, 466, 1312, 494, 1242, 494])
+	g("0c243e83", "10294708", [1205, 504, 1344, 504, 1350, 540, 1213, 540])
+	g("0e2341ab", "0d41541f", [1199, 476, 1207, 484, 1207, 540, 1199, 540])
 	box("0e2542", 1237, 463, 59, 5)
 	box("8befef", 1237, 463, 59, 1)
 	box("121f37", 1241, 468, 2, 11)
@@ -308,22 +525,11 @@ func _wash() -> void:
 		_bottle(1246 + i * 14, 462, (i + 1) % 3)
 	for x in [1209, 1338]:
 		grad("15223d", "49798b", x, 507, 6, 35, 0)
+	g("367c8e", "9ae2e3", [1208, 499, 1343, 499, 1350, 503, 1200, 503])
 	box("0c2440", 1200, 503, 150, 6)
 	box("84dadf", 1200, 503, 148, 1.5)
 	box("0c2746", 1212, 534, 124, 3.)
-	for i in 3:
-		var y := 501 - i * 6
-		var x := 1253 + i % 2 * 6
-		grad("76adb5", "30748a", x, y - 5, 43, 6)
-		oval("458395", x + 42, y - 2.5, 2.4, 2.7)
-		box("225577", x + 4, y - 5, 2., 5.)
-		box("4b8a9b", x + 7, y - 5, .98, 5)
-		box("1b4d67", x + 36, y - 5, .77, 5)
-		box("d9eff0", 1253 + i % 2 * 6, y - 5, 42, 1)
-	p("21537a", [1309, 480, 1345, 480, 1340, 503, 1314, 503])
-	box("84cdd5", 1308, 479, 38, 3)
-	for i in 6:
-		box("448fa5", 1314 + i * 4, 484, 2, 16)
+	_linen()
 	for x in [964, 1172]:
 		_bottle(x, 473, 2)
 	# A tiny night office with half-drawn blinds and a task lamp.
@@ -342,7 +548,14 @@ func _wash() -> void:
 		var x := 1439 + i * 4.
 		l("96402964", [x, 505, x + (i - 2) * 3, 517], .55)
 	glow(V(1447, 518), 28, "fbc35d7d")
+	# Rim light on the desk and a pool of lamplight beneath the blind.
+	grad("37162d9a", "71212700", 1347, 483, 159, 43)
+	grad("42152b", "a74326", 1356, 492, 5., 53, 0)
+	l("ffb5628a", [1361, 492, 1361, 542], .67)
 	box("25172b", 1382, 535, 104, 6)
+	box("e79757", 1385, 535, 99, 1.)
+	box("ffffa0", 1437, 535, 20, .73)
+	grad("522236", "22192e", 1396, 541, 79, 12)
 	box("1f1429", 1392, 541, 5, 14)
 	box("1f1429", 1474, 541, 5, 14)
 	for j in 3:
@@ -350,10 +563,61 @@ func _wash() -> void:
 		box("d58948", 1396 + j % 2 * 4, 530 - j * 4, 23, 1)
 
 
+# The folded linen and towel drape across the front of the table while
+# the basket sits further back. Cool highlights follow the folds.
+func _linen() -> void:
+	oval("122842a9", 1284, 502, 39, 2.8)
+	for i in 3:
+		var y := 502 - i * 6
+		var x := 1253 + i % 2 * 6
+		var edge := "14748a" if i == 1 else "174c75"
+		grad("7abcbf", "347087", x, y - 6, 43, 6)
+		oval("448395", x + 42, y - 3, 2.4, 3)
+		oval(edge, x + 1, y - 3, 2., 2.7)
+		box(edge, x, y - 4, 9, 1.)
+		box("142844af", x + 1, y - .7, 40, .7)
+		for stripe in [x + 6, x + 34]:
+			box(edge, stripe, y - 6, 1.5, 5.4)
+			box(edge, stripe + 3, y - 6, .68, 5.3)
+		box("cdebe8", x, y - 6, 42, .9)
+		box("97d5ce", x + 15, y - 5, 15, .39)
+	oval("122842c8", 1329, 502, 22, 2)
+	g("1c6984", "143354", [1308, 480, 1345, 480, 1340, 502, 1314, 502])
+	g("7bc2ca59", "2d627500", [1308, 480, 1329, 480, 1330, 502, 1314, 502], 0)
+	for i in 7:
+		var x := 1313 + i * 4
+		l("132949", [x, 483, x + (1327 - x) * .21, 499], 1.65)
+	for i in 3:
+		box("438392", 1311 + i, 485 + i * 5, 33 - i * 2, 1.5)
+	oval("0a1930", 1327, 480, 19, 2.8)
+	g(
+		"3f90a1",
+		"1b4960",
+		[1312, 480, 1313, 476, 1317, 475, 1318, 471, 1326, 474, 1332, 473, 1338, 478, 1341, 480]
+	)
+	l("91ccc9", [1313, 476, 1317, 475, 1319, 472, 1326, 474], .9)
+	grad("a0d9d5", "306888", 1307, 479, 39, 3.)
+	p("0c2938ad", [1321, 481, 1338, 481, 1343, 504, 1325, 506])
+	g(
+		"c8e9dc",
+		"4e7e8c",
+		[1321, 480, 1325, 476, 1334, 476, 1336, 479, 1337, 505, 1330, 507, 1327, 505, 1322, 506]
+	)
+	g("5f999d", "2f5571", [1326, 478, 1326, 505, 1321, 506], 0)
+	l("265874", [1322, 501, 1327, 500, 1331, 502, 1336, 501], 1.03)
+	l("2e6176", [1322, 503, 1327, 502, 1331, 504, 1336, 503], .49)
+	box("d3eeea", 1322, 479, 13, .85)
+	l("ecfff5bd", [1335, 481, 1336, 499], .67)
+
+
 func _bottle(x: int, y: int, id: int) -> void:
 	var color: String = ["0c3858", "91d7d2", "237b94"][id]
 	var h := 15 + id * 3
-	box(color, x - 5, y - h + 7, 10, h - 7)
+	oval("12314e91", x + 2, y, 7, .86)
+	p(
+		color,
+		[x - 5, y - h + 7, x - 2, y - h + 4, x + 3, y - h + 4, x + 5, y - h + 7, x + 5, y, x - 5, y]
+	)
 	box(color, x - 3, y - h, 6, 9)
 	box("19263e", x - 3, y - h, 6, 3)
 	box("29aaaf" if id == 1 else "99cccb", x - 4, y - 9, 8, 6)
@@ -393,10 +657,47 @@ func _machine(x: int, y: int) -> void:
 		)
 	dot("2f5b73", x + 20, y + 33, 14.7)
 	dot("09213b", x + 20, y + 33, 13.1)
-	p("579fb160", [x + 10, y + 27, x + 15, y + 22, x + 24, y + 22, x + 12, y + 41, x + 9, y + 37])
-	l("b2fff481", [x + 17, y + 22, x + 22, y + 22], .71)
-	box("b2fff462", x + 21, y + 43, .9, 1.2)
-	oval("62b7d482", x + 14, y + 26, 3, 1.38)
+	# Different amounts of fabric behind convex glass. The same tube is
+	# reflected further left in each successive machine.
+	if x % 3 != 2:
+		var h := 35 + x % 3 * 3
+		g(
+			"21506b",
+			"0c233d",
+			[
+				x + 8,
+				y + 34,
+				x + 12,
+				y + h,
+				x + 17,
+				y + h - 2,
+				x + 22,
+				y + h + 2,
+				x + 26,
+				y + h - 1,
+				x + 32,
+				y + 32,
+				x + 30,
+				y + 40,
+				x + 24,
+				y + 44,
+				x + 16,
+				y + 44,
+				x + 10,
+				y + 40
+			]
+		)
+		l("77d8e560", [x + 12, y + h, x + 17, y + h - 2, x + 21, y + h + 2], .84)
+	var slip := clampf((1060. - x) * .032, -3., 3.)
+	var u := x + 20. + slip
+	g(
+		"8ce8ec77",
+		"4284a500",
+		[u - 6, y + 24, u, y + 22, u + 6, y + 24, u - 7, y + 39, u - 8, y + 31]
+	)
+	l("b7fff9b4", [u - 5, y + 24, u, y + 23, u + 5, y + 24], .87)
+	l("65b7d0a3", [x + 20, y + 45, x + 25, y + 44, x + 28, y + 41], .56)
+	oval("9ddbe2af", u - 5, y + 26, 1.8, .94)
 	box("0f2a42", x + 32, y + 29, 4, 10)
 	box("5896a5", x + 35, y + 29, 1, 9)
 	box("122f49", x + 2, y + 56, 35, 8)

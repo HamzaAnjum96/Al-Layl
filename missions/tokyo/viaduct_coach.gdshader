@@ -19,11 +19,17 @@ void fragment() {
 	float bar = (1.-smoothstep(9.,91.,abs(u-547.)))*spill.y;
 	float fine = 1.-smoothstep(1.,8.,abs(mod(u,172.)-75.));
 	float broad = 1.-smoothstep(10.,51.,abs(mod(u,205.)-153.));
-	float lip = .46+.41*(1.-smoothstep(3.,18.,y));
-	vec3 reflected = vec3(.22,.48,.95)*(.35*moon+.16*fine+.21*broad)
-		+vec3(.88,.38,.079)*lantern*.42+vec3(.98,.083,.108)*bar*.48;
+	float lip = .48+.32*(1.-smoothstep(3.,18.,y));
+	vec3 reflected = vec3(.24,.48,.95)*(.36*moon+.23*fine+.14*broad)
+		+vec3(.88,.38,.079)*lantern*.54+vec3(.98,.083,.108)*bar*.48;
 	float mask = smoothstep(.05,.23,body.g)*(1.-smoothstep(.67,.96,body.g));
-	body += lip*reflected*mask;
+	// The shoulder bead flashes at a grazing angle. A narrower amber rim
+	// follows the warm lamp while the sky rolls across the roof.
+	float crest = 1.-smoothstep(.01,1.6,abs(y-2.4));
+	float sill = 1.-smoothstep(.03,1.26,abs(y-52.1));
+	float glint = 1.-smoothstep(2.,14.,abs(mod(u,149.)-8.));
+	body += (lip+.76*crest+.52*sill)*reflected*mask;
+	body += (.37*crest+.24*sill)*glint*vec3(.8,.93,1.)*mask;
 	// Slanted ghost images of opposite buildings stack over the seats.
 	// Posts and narrow glints slide at different speeds in the glazing.
 	float pane = smoothstep(12.,19.,y)*(1.-smoothstep(49.,55.,y));
@@ -31,14 +37,19 @@ void fragment() {
 	float pole = 1.-smoothstep(.56,2.4,abs(mod(pane_x,82.)-17.));
 	float block = step(13.,mod(pane_x,36.));
 	float stripe = 1.-smoothstep(1.,2.4,abs(mod(pane_x,71.)-42.));
-	float glass = pane*smoothstep(.095,.28,body.r);
-	body *= (1.-glass*(.106*pole+.065*block));
-	body += glass*(vec3(.094,.144,.18)*stripe+.31*reflected);
+	float glass = pane*smoothstep(.08,.27,body.r);
+	float shade = smoothstep(.04,.24,body.r-body.b);
+	// Keep the glow from the saloon lamps distinctly warmer than wet glass.
+	float shop = smoothstep(19.,25.,y)*(1.-smoothstep(32.,44.,y));
+	body *= 1.-.14*shade*shop;
+	body += vec3(.16,.055,.012)*shop*shade;
+	body *= (1.-glass*(.21*pole+.075*block));
+	body += glass*(vec3(.105,.163,.23)*stripe+.16*reflected);
 	vec2 drops = (at+vec2(0.,-motion.z*11.))/vec2(4.6,21.);
 	float n = fract(52.982*fract(dot(floor(drops),vec2(.06711056,.00583715))));
 	vec2 bead = fract(drops)-vec2(n,.2+.55*fract(n*23.));
 	float trail = (1.-smoothstep(.01,.14,abs(bead.x)))*smoothstep(-.26,.0,bead.y);
 	trail *= (1.-smoothstep(.015,.086,bead.y))*smoothstep(.4,.56,n);
 	body += vec3(.29,.44,.65)*trail*(1.-smoothstep(.34,1.02,fwidth(at.x)))*pane;
-	COLOR.rgb = body*.90+vec3(.02,.046,.095);
+	COLOR.rgb = body*vec3(.95,.89,.86)+vec3(.017,.029,.072);
 }

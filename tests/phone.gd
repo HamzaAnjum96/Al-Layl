@@ -83,6 +83,28 @@ func enter(index: int) -> void:
 	tap(game.view_mid)
 
 
+func photo_check() -> void:
+	var t: float = game.time
+	var at: Vector2 = game.aim
+	var zoom: float = game.zoom
+	var rounds: int = game.rounds
+	tap(ui.transform * (ui.top_right + ui.PAUSE))
+	tap(ui.transform * (ui.bottom_center + ui.PHOTO.get_center()))
+	check(game.photo != null and game.paused, "Photo button inside the cutout")
+	if game.photo:
+		tick(175)
+		check(
+			game.film.get_shader_parameter("scope") == 0. and not game.front.visible, "Clear view"
+		)
+		# The gameplay trigger closes a photograph without firing.
+		tap(ui.transform * (ui.bottom_right + ui.FIRE))
+		check(game.paused and game.photo == null and game.rounds == rounds, "Return to pause")
+	tap(ui.transform * (ui.top_right + ui.PAUSE))
+	check(
+		game.time == t and game.aim == at and game.zoom == zoom and not game.paused, "Resume shot"
+	)
+
+
 func shoot(at: Vector2) -> void:
 	tap(game.screen(at))
 	tap(ui.transform * (ui.bottom_right + ui.FIRE))
@@ -140,6 +162,7 @@ func main() -> void:
 		game.film.get_shader_parameter("centre").distance_to(game.view_mid) < 1., "Sight tracks aim"
 	)
 	await snap("seal", false)
+	photo_check()
 	tap(ui.transform * (ui.top_right + ui.PAUSE))
 	check(game.paused, "Pause inside safe area")
 	tap(ui.transform * (ui.bottom_center + ui.RESTART.get_center()))
@@ -153,6 +176,7 @@ func main() -> void:
 	enter(1)
 	tick(121)
 	await snap("crossing")
+	photo_check()
 	shoot(Vector2(510, 256))
 	tick(67)
 	shoot(Vector2(1120, 219))
@@ -165,7 +189,7 @@ func main() -> void:
 	var stage = game.stage
 	shoot(stage.service.transform * stage.service.BELL)
 	tick(258)
-	for i in 4:
+	for i in 2:
 		scope()
 	tick(60)
 	var n: int = stage.target.index
@@ -175,6 +199,7 @@ func main() -> void:
 	check(game.aim.distance_to(stage.center(n)) < .01, "Directory focuses correct room")
 	tick(318)
 	await snap("suite", false)
+	photo_check()
 	tap(stage.target.mark.to_global(Vector2(0., -48.)))
 	tap(ui.transform * (ui.bottom_right + ui.FIRE))
 	finish("phone")

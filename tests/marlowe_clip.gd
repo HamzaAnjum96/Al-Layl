@@ -107,8 +107,8 @@ func refire() -> void:
 	run_for(5.)
 	var city = game.stage
 	var lens: Vector2 = city.center(0)
-	game.power = 8.
-	game.zoom = 8.
+	game.power = 4.
+	game.zoom = 4.
 	game._lens_velocity = 0.
 	game.aim = lens
 	var hits := {22: Vector2(30, 9), 58: Vector2(80, 9), 94: Vector2(80, 20)}

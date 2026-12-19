@@ -21,6 +21,7 @@ const CASE_FILE := Rect2(31, 113, 214, 65)
 const DIRECTORY := Rect2(1157, 165, 408, 177)
 const SKIP := Rect2(30, 127, 260, 82)
 const FLASHES := Rect2(395, 19, 366, 101)
+const PHOTO := Rect2(1034, 616, 261, 105)
 const PAUSE_FLASHES := Rect2(607, 616, 386, 105)
 const SOUND := Rect2(788, 19, 106, 101)
 const RETURN := Rect2(45, 23, 322, 100)
@@ -101,6 +102,8 @@ func _pause_action(at: Vector2) -> String:
 		return "pause" if game.pending_action == "" else "cancel"
 	if game.pending_action != "":
 		return "confirm" if ACCEPT.has_point(at - bottom_left) else ""
+	if PHOTO.has_point(at - bottom_center):
+		return "photo"
 	if PAUSE_FLASHES.has_point(at - bottom_center):
 		return "flashes"
 	if RESTART.has_point(at - bottom_center):
@@ -134,7 +137,11 @@ func _play_action(at: Vector2) -> String:
 	if game.contract.motif in ["city", "tokyo"]:
 		if CASE_FILE.grow(6.).has_point(at):
 			return "pause"
-		if game.contract.motif == "city" and game.zoom > 1.8 and DIRECTORY.has_point(at - top_right):
+		if (
+			game.contract.motif == "city"
+			and game.zoom > 1.8
+			and DIRECTORY.has_point(at - top_right)
+		):
 			var grid: Vector2 = (at - top_right - DIRECTORY.position) / DIRECTORY.size
 			var cols: int = game.stage.COLUMNS
 			return "suite_%d" % (floori(grid.y * 3) * cols + floori(grid.x * cols))
@@ -235,9 +242,9 @@ func reticle() -> void:
 			draw_line(a, b, Color(line_color, 1. - z), 2.6, true)
 		draw_circle(at, 1.75, Color(1., .91, .71, 1. - z), true, -1, true)
 	if game.contract.motif == "tokyo" and game.stage.case.evidence > 0.:
-		var end := TAU*float(game.stage.case.evidence) - PI*.5
-		draw_arc(at,33.,-PI*.5,end,45,INK,7.,true)
-		draw_arc(at,33.,-PI*.5,end,45,GOLD,3.5,true)
+		var end := TAU * float(game.stage.case.evidence) - PI * .5
+		draw_arc(at, 33., -PI * .5, end, 45, INK, 7., true)
+		draw_arc(at, 33., -PI * .5, end, 45, GOLD, 3.5, true)
 	_anchor(Vector2.ZERO)
 
 
@@ -559,7 +566,7 @@ func aim_buttons() -> void:
 	_pose(Vector2.ZERO)
 	socket(SCOPE, 47., GOLD, game.held == "zoom")
 	label("%d×" % game.power, SCOPE + V(1., 9.), 32, CREAM)
-	var powers = game.contract.lens_stops()
+	var powers = game.LENS_STOPS
 	var stops: int = powers.size()
 	for i in stops:
 		var pos := SCOPE + Vector2.DOWN.rotated(((stops - 1) * .5 - i) * .38) * 34.
@@ -594,7 +601,7 @@ func _limit() -> float:
 
 
 func _timer_visible() -> bool:
-	if game.contract.motif in ["city","tokyo"]:
+	if game.contract.motif in ["city", "tokyo"]:
 		return true
 	if game.exposure() > .001:
 		return false
@@ -747,6 +754,18 @@ func pause_panel() -> void:
 		_anchor(middle)
 		tokyo_notes(game.stage)
 		_anchor(bottom_center)
+	var c := PHOTO.get_center()
+	plate(
+		Rect2(c - V(125, 35), V(250, 70)),
+		14.,
+		GOLD,
+		Color("383354") if game.held == "photo" else BLUE
+	)
+	var lens := c - V(86, 0)
+	panel(Rect2(lens - V(20, 13), V(40, 27)), 4., BLUE, GOLD, 2.)
+	box(GOLD, lens.x - 10, lens.y - 17, 20, 4)
+	draw_arc(lens, 8., 0., TAU, 24, GOLD, 2., true)
+	label("Photo mode", c + V(23, 10), 26, PALE, FONT)
 	_flash_setting(PAUSE_FLASHES.get_center())
 	primary("Resume", "pause")
 
@@ -799,6 +818,21 @@ func _draw() -> void:
 	if not game or not game.session:
 		return
 	_anchor(Vector2.ZERO)
+	if game.photo:
+		var fade := smoothstep(0., .48, game.photo.tip)
+		if fade > 0.:
+			_anchor(bottom_center)
+			var mobile := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
+			var hint := (
+				"Drag to frame   ·   Pinch to zoom   ·   Tap to return"
+				if mobile
+				else "Drag to frame   ·   Scroll to zoom   ·   Click to return"
+			)
+			panel(
+				Rect2(406, 766, 788, 74), 16., Color(BLUE, .91 * fade), Color(GOLD, .72 * fade), 2.
+			)
+			label(hint, V(800, 813), 27, Color(PALE, fade), FONT)
+		return
 	if not game.readying and not game.paused and game.result != "" and not game.impact.active:
 		modulate.a = smoothstep(.9, 1.24, game.finish)
 	if game.ledger_open:

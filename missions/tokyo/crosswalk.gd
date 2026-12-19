@@ -36,6 +36,7 @@ func reset() -> void:
 	direction = 1.
 	lamps = Vector4.ONE
 	surface.set_shader_parameter("alley", Vector4.ONE)
+	surface.set_shader_parameter("side_lights", Vector4.ONE)
 	surface.set_shader_parameter("head", Vector3.ONE)
 	surface.set_shader_parameter("dark_panes", Vector3i.ZERO)
 	surface.set_shader_parameter("hit", DRY)
@@ -75,6 +76,16 @@ func sources(rail, gallery, pole, district, kitchen) -> void:
 	if slot in rail._signal.broken:
 		light = Vector3.ZERO
 	surface.set_shader_parameter("beacon", light)
+	# The bar sign has two independently breakable tubes. Three smaller
+	# bulbs light the paving behind the crossing.
+	var circuit: Dictionary = rail._shops._circuit
+	var side_lights := Vector4(
+		.56 * float(not circuit.has(0)) + .44 * float(not circuit.has(1)),
+		float(not circuit.has(292)),
+		float(not circuit.has(323)),
+		float(not circuit.has(384))
+	)
+	surface.set_shader_parameter("side_lights", side_lights)
 	surface.set_shader_parameter("alley", glow)
 	surface.set_shader_parameter("head", head)
 	var at: Vector2 = pole._at

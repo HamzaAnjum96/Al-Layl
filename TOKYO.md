@@ -43,6 +43,12 @@ The quiet wait across glass takes a cue from *Lost in Translation*. The passing 
 - The station signal, individual train lights and bathhouse sign are independent. The bathhouse shutter comes down when its sign breaks. The ramen counter has three lighting circuits, a stockpot, loose bowls and two empty stools. Try shooting an ejected drink can as it rolls.
 - Rain, room shadows and glass highlights follow the local lighting. A passing train sends a glint through the facade. Use the valves, hanging lantern and street reflections to check that pause, replay and reduced flashes agree. Rebuild the steam release and broth sounds with `python3 -m tools.tokyo_street`.
 
+## Reviewing a frame
+
+All four missions use 1×, 2× and 4×. The dial returns directly to 1× after 4×. A wheel or outward pinch stops at the maximum. Pause and select **Photo mode** to review the whole image without the HUD, scope, weapon or contact pins. Drag to compose and pinch or scroll to change magnification continuously between 1× and 4×. The guide disappears when framing starts or after 2.6 seconds. Use the device screenshot shortcut. Tap or press Back to return to pause, then resume to restore the same shot.
+
+Check the approach with the train behind the courier, the moment a seal rises, and the alley after a lamp breaks. Look for the rim on the wet fenders, the pool of light behind each row of bottles and the reflected bulbs below the viaduct. Keep the far windows quieter than the three meeting rooms on expanded phone screens. The [night shader](missions/tokyo/night.gdshader) reuses the scene mip levels for diffusion. Its highlight curve keeps the red, green and blue channels separate so the warm and cool sources retain their colour.
+
 ## Lighting the rooms
 
 The [room shader](missions/tokyo/inn.gdshader) lights the surfaces behind the six guests. Check the opening at 1× before adjusting the glow. The people and the case should read against the walls even when the lamps themselves are hidden behind a rail.

@@ -25,11 +25,16 @@ void fragment() {
 	vec3 ink = COLOR.rgb;
 	float edge = smoothstep(.24,.68,max(ink.b,ink.r));
 	vec3 tooth = texture(grain,p*vec2(.023,.016)).rgb-.5;
-	float streak = texture(grain,p*vec2(.009,.003)).r-.5;
-	float wet = sin(p.x*.13+p.y*.039+seconds*1.59+streak);
-	float shine = .28+.72*smoothstep(.32,1.,wet);
-	ink *= (1.+streak*.14+.14*tooth.r);
-	ink += vec3(.038,.041,.051)*tooth.b;
+	// Grain follows the boards. Only beads on exposed edges sparkle in
+	// motion, so a sheet of light never slides across the whole wall.
+	vec3 streak = texture(grain,p*vec2(.013,.00098)).rgb-.5;
+	float bead = smoothstep(.20,.49,streak.g+.3*tooth.g);
+	float wet = sin(p.x*.37+p.y*.19+seconds*2.31+streak.b*5.);
+	float shine = .15+.41*smoothstep(-.27,.32,streak.b)+bead*smoothstep(.15,.99,wet);
+	float grain_mask = 1.-smoothstep(.21,.54,ink.r);
+	ink *= (1.+streak.r*(.12+.39*grain_mask)+.14*tooth.r);
+	ink += vec3(.048,.039,.047)*tooth.b;
+	ink += vec3(.052,.024,.012)*streak.b*grain_mask;
 
 	float moon = 1.-smoothstep(131.,522.,p.y);
 	float alley = 1.-smoothstep(478.,596.,p.x);
@@ -42,8 +47,11 @@ void fragment() {
 	float light = 0.;
 	for (int i=0;i<4;i++) {
 		vec2 v = p-fixtures[i];
-		light += bulbs[i]*(.88*pool(v/vec2(44.,52.))+
-		    .28*pool((v-vec2(4.,50.))/vec2(39.,38.)));
+		float down = clamp(v.y, 0., 72.);
+		float beam = 1.-smoothstep(5.+.38*down,13.+.52*down,abs(v.x));
+		float bottom = pool((v-vec2(2.,38.))/vec2(39.,44.));
+		light += bulbs[i]*(.86*pool(v/vec2(44.,52.))+
+		    (.18+.49*beam)*bottom);
 	}
 	light += pool((p-bar)/vec2(63.,79.))*.87;
 	light += pool((p-vec2(590.,294.))/vec2(46.,52.))*.58;
@@ -51,7 +59,7 @@ void fragment() {
 	light += pool((p-vec2(855.,353.))/vec2(52.,42.))*.59;
 	light += pool((p-vec2(730.,430.))/vec2(44.,58.))*.39;
 	light += pool((p-vec2(886.,510.))/vec2(35.,65.))*.54;
-	ink += vec3(1.,.47,.14)*light*(.19+edge*(.17+.34*shine));
+	ink += vec3(1.,.47,.14)*light*(.19+edge*(.19+.35*shine));
 	// The neighbouring blade signs throw coloured rims down the aisle.
 	float right = smoothstep(773.,910.,p.x);
 	float laundry = pool((p-vec2(918.,473.))/vec2(64.,73.));

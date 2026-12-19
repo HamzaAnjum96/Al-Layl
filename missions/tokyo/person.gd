@@ -167,7 +167,10 @@ func _fold(slot: int, point: Vector2) -> Vector2:
 	if slot == Cel.SILK:
 		var u := clampf(-point.x / 77., 0., 1.)
 		var wave := _clock * 4.5 - 8.5 * u
-		point.y += u * (sin(wave) * (6.3 + _wind) + sin(1.52 * wave) * 2.7 - _wind * 5.)
+		# The trailing edge picks up the gust a fraction later than the
+		# leading one. Keep both edges coincident at the knot.
+		wave -= point.y * .034
+		point.y += u * (sin(wave) * (5.6 + _wind) + sin(1.64 * wave) * 1.94 - _wind * 4.)
 		point.x -= u * u * (_wind * 4. + 2.5 * sin(wave - 1.8))
 		point.y = lerpf(point.y, point.y * .25 + 9. * u, _rest)
 		point.x *= 1. - .35 * _rest
@@ -295,7 +298,7 @@ func pose(
 	var hip := V(breath * .73 - 4. * recoil - .64 * gait * pace,
 		-74. + bob + breath * .48 + run * 4. + duck * 33.)
 	if seated:
-		hip = V(0, -47.)
+		hip = V(0, -53.)
 	hip = hip.lerp(V(8, -12), knees)
 	var stance := .54 - .13 * run
 	for leg in 2:
@@ -314,11 +317,12 @@ func pose(
 		shoe = shoe.lerp(incline * reach + V(0, -5. - lift), pace)
 		if seated:
 			var foot_swing := smoothstep(.4, 1., sin(phi * .62)) if leg else 0.
-			shoe = V(edge * 15. - 5. * foot_swing, -13. + 4. * leg - 2. * foot_swing)
+			# Knees straddle the seat. One heel rests on the stool rung.
+			shoe = V(16., -28.) if leg == 0 else V(-22. - 2. * foot_swing, -6. - 3. * foot_swing)
 		shoe = shoe.lerp(V(-38. + edge * 9., -6. - 3. * leg), knees)
 		var knee := _bend(joint, shoe, 1., 34.3 + 1.25 * pace)
 		if seated:
-			knee = V(edge * 19., -39.)
+			knee = V(edge * 23., -44.)
 		knee = knee.lerp(V(-10. + edge * 4., -7. - leg * 3.), rest)
 		_limb(base, joint, knee, 36., root)
 		_limb(base + 1, knee, shoe, 32., root)
@@ -332,7 +336,9 @@ func pose(
 	if style == Cel.SINGER:
 		lean += .065 * sin(phi) * (1. - pace)
 	if courier:
-		lean += _gesture * .238
+		# His weight goes over the front foot before his hand opens.
+		lean += .207 * smoothstep(.0, .79, _gesture) + .044 * pace
+		lean += .023 * sin(step * TAU - .52) * pace
 	if seated:
 		lean = .03 * breath + .42 * duck
 	lean = lerpf(lean, 1.46, rest)
@@ -345,7 +351,8 @@ func pose(
 	var nod := smoothstep(.35, .92, sin(phi * .91)) * .16 - .058
 	nod += .047 * pace * sin(step * TAU * 2.) + .21 * duck
 	if courier:
-		nod += _gesture * (.086 + .051 * sin(phi * 1.62))
+		nod += _gesture * (.034 + .051 * sin(phi * 1.62))
+		nod += .121 * sin(_gesture * PI) - .06 * pace
 	elif seated or style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
@@ -354,7 +361,8 @@ func pose(
 	# On collapse the scarf lays flat on the kerb.
 	var lag := smoothstep(.02, .36, t - _turn)
 	cloth.x *= lerpf(-1., 1., lag) * (.82 + .18 * pace)
-	cloth.x.y -= sin(PI * lag) * .18
+	cloth.x.y -= sin(PI * lag) * .42
+	cloth.x.y -= .14 * _gesture
 	_bones[Cel.SILK] = (
 		cloth.interpolate_with(root * Transform2D(0., axis * V(-5, -32)), rest)
 		if rest > 0.
@@ -383,22 +391,30 @@ func _arms(
 		var near := arm == 1
 		var base := Cel.ARM if near else Cel.BACK_ARM
 		var edge := -1. if near else 1.
-		var joint := axis * V(edge * (19. if _seated() else 8.) - 1.5 * gait * pace, -26)
+		var shoulder := edge * (19. if _seated() else 8.)
+		shoulder -= edge * 2.4 * gait * pace
+		var joint := axis * V(shoulder, -26 + .95 * edge * gait * pace)
 		var swing := -edge * gait
 		var grip := V(edge * 9. + 6. + 19. * swing * pace, -62. + bob - 6. * pace * pow(swing, 2.))
 		grip = grip.lerp(V(20. + 32. * swing, -83. - 18. * swing + bob), run)
 		var bind := _release == INF
 		if near and bind and style == Cel.COURIER:
-			var carry := V(-10. + 9. * gait * pace, -59. + bob - 5. * run)
-			var offer := V(36. + .65 * sin(_clock * 2.), -94. + 1.3 * sin(_clock * 2.4))
-			grip = carry.lerp(offer, _gesture)
+			# The case is carried low. It sweeps forward in an arc, then
+			# settles before the free hand finishes the exchange.
+			var carry := V(-8. + 12. * gait * pace, -60. + .69 * bob - 7. * run)
+			var offer := V(36. + .7 * sin(_clock * 2.), -94. + 1.25 * sin(_clock * 2.4))
+			var lift := smoothstep(.0, .86, _gesture)
+			grip = carry.lerp(offer, lift) + V(6., 7.) * sin(PI * lift)
 		elif near and bind and style >= Cel.LADY:
 			grip = V(21. + 2. * gait * pace + 8. * run, -110. + bob)
 		elif style == Cel.COURIER and not near:
-			grip = grip.lerp(V(58., -114. + 1.1 * sin(_clock * 2.7)), _gesture)
+			var reach := smoothstep(.24, 1., _gesture)
+			grip += V(3., -4.) * pace
+			grip = grip.lerp(V(58., -110. + 2. * sin(_clock * 2.7)), reach)
+			grip += V(7., 1.) * sin(PI * reach)
 		elif _seated():
 			var lift := smoothstep(.0, .85, sin(_clock * 2.07 + style)) if near else 0.
-			grip = V(21. * edge + lift * 11., -82. - 18. * lift)
+			grip = V(20. * edge - 4., -82. - 24. * lift)
 		elif style == Cel.CHEF:
 			grip = V(
 				28. + edge * 8. + 7. * sin(_clock * 3. + arm),
@@ -413,11 +429,11 @@ func _arms(
 		if near and bind and style == Cel.COURIER:
 			# Keep the forearm behind the handle, avoiding a silhouette
 			# tangent between the briefcase, free hand and cuff at full reach.
-			elbow = elbow.lerp(V(6., -87.), _gesture)
+			elbow = elbow.lerp(V(6., -87.), smoothstep(.08, .94, _gesture))
 		elif style == Cel.COURIER and bind:
-			elbow = elbow.lerp(V(36., -102.), _gesture)
+			elbow = elbow.lerp(V(35., -101.), smoothstep(.26, 1., _gesture))
 		if _seated():
-			elbow = V(edge * 28., -60. + 2. * sin(_clock * 2.5))
+			elbow = V(edge * 29., -65. + 2. * sin(_clock * 2.5 + style))
 		elbow = elbow.lerp(V(16. + 10. * arm, -7. - 4. * arm), rest)
 		_limb(base, joint, elbow, 30., root)
 		_limb(base + 1, elbow, grip, 30., root)
@@ -463,7 +479,8 @@ func _prop(
 		return
 	var u := maxf(0., _clock - _release)
 	if style == Cel.COURIER:
-		var swing := -.105 * gait * pace + .029 * sin(_clock * 2.3)
+		var swing := -.112 * gait * pace + .029 * sin(_clock * 2.3)
+		swing += .104 * sin(PI * _gesture)
 		if _impact > -INF:
 			var age := _clock - _impact
 			swing += .31 * sin(27. * age) * exp(-6. * age)
@@ -528,7 +545,7 @@ func _draw() -> void:
 			dot("200f20", at.x - .14, at.y + .22, 1.58)
 		var glint := smoothstep(.76, 1., sin(_clock * 2.42))
 		glow(case_at, 32., "ff342331", .72)
-		glass_glint(_bones[Cel.PROP] * V(15, -12), 20., Color(1., .84, .43, .28 + glint * .58))
+		glass_glint(_bones[Cel.PROP] * V(15, -12), 20., Color(1., .84, .43, .15 + glint * .39))
 	if (
 		style in [Cel.BUYER, Cel.HOSTESS, Cel.SINGER, Cel.TRADER, Cel.WORKER, Cel.FAN]
 		and _gesture > .1

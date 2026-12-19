@@ -98,7 +98,7 @@ func _glazing(q: Vector2) -> bool:
 
 
 # The standard feather is broad compared with the tiny gallery lights
-# and tyre sidewalls at this distance. Keep their rims sharp at 8×.
+# and tyre sidewalls at this distance. Keep their rims sharp at 4×.
 func _disc(tint: String, x: float, y: float, r: float) -> void:
 	var face := PackedVector2Array()
 	for i in 20:

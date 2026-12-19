@@ -509,13 +509,11 @@ func check_corner(s) -> void:
 	run_for(10.3)
 	var corner = s.rooms[11]
 	tap(_facade(860, 242))
-	for i in 2:
-		tap(game.hud.SCOPE)
+	tap(game.hud.SCOPE)
 	check_moving_lens(corner)
 	await snap("nyc-angle")
 	select_room(corner.index)
-	for i in 2:
-		tap(game.hud.SCOPE)
+	tap(game.hud.SCOPE)
 	check_moving_lens(corner)
 	var chest: Vector2 = (
 		corner.get_global_transform().affine_inverse() * corner.guest.to_global(Vector2(0, -48))
@@ -525,12 +523,12 @@ func check_corner(s) -> void:
 	tap(game.hud.FIRE)
 	check(
 		(
-			game.zoom == 12.
+			game.zoom == 4.
 			and game.last_kind == "body"
 			and corner._dead == corner.guest
 			and game.result == "innocent"
 		),
-		"Touch hits a guest in the recessed opening at 12×"
+		"Touch hits a guest in the recessed opening at 4×"
 	)
 
 
@@ -821,7 +819,7 @@ func main() -> void:
 	for i in 2:
 		check(s.service.lookup(s.service.box_at(i)) == i, "Transformer %d has its own hit area" % i)
 	tap(s.center(a))
-	for power in [2, 4, 8, 12]:
+	for power in [2, 4]:
 		tap(game.hud.SCOPE)
 		check_moving_lens(t)
 		check(game.zoom == power and game.power == power, "Discrete scope stop %s" % power)
@@ -879,11 +877,7 @@ func main() -> void:
 		select_room(i)
 	select_room(a)
 	tap(game.hud.SCOPE)
-	run_for(.65)
-	tap(game.hud.SCOPE)
-	run_for(.65)
-	tap(game.hud.SCOPE)
-	run_for(3.9)
+	run_for(5.2)
 	check(
 		t.mark.visible and t.open > .97 and t._flare > .5 and "match" in cues,
 		"Match illuminates open sash"
@@ -901,7 +895,7 @@ func main() -> void:
 	check(at == s.clock and paused == await pixels(), "Frozen scene, optics and match during pause")
 	tap(game.hud.CONTINUE.get_center())
 	check(
-		not game.paused and game.power == 12 and game.rounds == 4, "Resume at 12× without a reset"
+		not game.paused and game.power == 4 and game.rounds == 4, "Resume at 4× without a reset"
 	)
 	winner("match")
 	await snap("nyc-win")
@@ -923,12 +917,12 @@ func main() -> void:
 	)
 	run_for(4.3)
 	tap(s.center(t.index))
-	for i in 4:
+	for i in 2:
 		tap(game.hud.SCOPE)
 	run_for(1.)
 	check(
-		game.zoom == 12 and t.mark.visible and t.mark.on_call() and t.interior._off_hook,
-		"Inspect the receiver at 12×"
+		game.zoom == 4 and t.mark.visible and t.mark.on_call() and t.interior._off_hook,
+		"Inspect the receiver at 4×"
 	)
 	await snap("nyc-call")
 	run_for(5.3)
@@ -974,7 +968,7 @@ func main() -> void:
 		"Second opportunity, same plane"
 	)
 	tap(s.center(t.index))
-	for i in 4:
+	for i in 2:
 		tap(game.hud.SCOPE)
 	run_for(1.5)
 	await snap("nyc-smoke")
@@ -1108,7 +1102,7 @@ func main() -> void:
 	game.command("book")
 	game.pick(0)
 	check(
-		game.contract.max_power == 4 and game.film.get_shader_parameter("optic_scale") == 1.,
+		game.MAX_POWER == 4 and game.film.get_shader_parameter("optic_scale") == 1.,
 		"Leave the hotel lens behind"
 	)
 	print("NYC checks: ", checks, " failed: ", failed)

@@ -41,7 +41,13 @@ vec3 smooth_edge(vec2 uv, vec2 dx) {
 	float coverage = smoothstep(.03,.14,span);
 	vec3 filtered = mix(tangent,footprint,.30+.46*slope);
 	// At 1× a cuff or scarf trim can cover a single pixel on a phone.
+#ifdef NIGHT_GLASS
+	// Rain and rails occupy less than one pixel on a phone. Keep the
+	// diagonal coverage when taking a photograph without the scope.
+	return mix(center,filtered,coverage*mix(.47,.63,scope));
+#else
 	return mix(center,filtered,coverage*mix(.33,.63,scope));
+#endif
 }
 
 // A film of water on the outer glass. Cells belong to the scope itself,

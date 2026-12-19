@@ -52,6 +52,74 @@ func snap(label: String) -> void:
 	check(photo.save_png(name) == OK, name)
 
 
+func finger(id: int, pt: Vector2, kind: String) -> void:
+	var event = InputEventScreenDrag.new() if kind == "move" else InputEventScreenTouch.new()
+	event.position = root.get_final_transform() * pt
+	event.index = id
+	if kind != "move":
+		event.pressed = kind == "press"
+	root.push_input(event)
+
+
+func check_camera() -> void:
+	var time_before: float = s.clock
+	var aim: Vector2 = g.aim
+	var bullets: int = g.rounds
+	var was_visible: bool = g.front.visible
+	var world: Transform2D = g.get_node("World").transform
+	var middle: Vector2 = g.view_mid
+	tap(ui.transform * (ui.bottom_center + ui.PHOTO.get_center()))
+	check(g.photo != null and g.paused, "Photo mode opens on the frozen stage")
+	if not g.photo:
+		return
+	check(not g.front.visible and not s._badges.visible, "Clear the foreground and contact pins")
+	finger(0, middle - Vector2(40, 0), "press")
+	finger(1, middle + Vector2(40, 0), "press")
+	finger(1, middle + Vector2(120, 0), "move")
+	check(is_equal_approx(g.photo.scale, 2.), "Two-finger zoom")
+	finger(1, middle + Vector2(410, 0), "move")
+	check(g.photo.scale == 4., "Wide pinch stops at 4×")
+	finger(1, middle + Vector2(410, 0), "release")
+	var focus: Vector2 = g.photo.centre
+	finger(0, middle + Vector2(110, 0), "move")
+	finger(0, middle + Vector2(110, 0), "release")
+	step(.32)
+	check(g.photo.centre.x < focus.x and g.photo.tip == 0., "Drag hides the guide and pans")
+	check(g.film.get_shader_parameter("scope") == 0., "No scope on the photograph")
+	await snap("framed")
+	tap(middle)
+	check(g.photo == null and g.paused, "A tap goes back to pause")
+	check(g.front.visible == was_visible and s._badges.visible, "Gameplay layers restored")
+	check(g.aim == aim and g.get_node("World").transform == world, "Original camera restored")
+	check(g.rounds == bullets and s.clock == time_before, "Neither firing nor time in photo mode")
+
+
+func check_stops() -> void:
+	var dial: Vector2 = ui.transform * (ui.bottom_right + ui.SCOPE)
+	for stop in [2, 4, 1]:
+		tap(dial)
+		step(.76)
+		check(g.power == stop and g.zoom == stop, "Tokyo dial at %d×" % stop)
+		if stop == 4:
+			var wheel := InputEventMouseButton.new()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+			wheel.pressed = true
+			wheel.position = root.get_final_transform() * g.view_mid
+			root.push_input(wheel)
+			check(g.power == 4, "Wheel stays at the last stop")
+			g.pause(true)
+			g.command("photo")
+			check(g.photo != null and g.photo.scale == 4., "Framing starts at current zoom")
+			step(3.)
+			check(g.photo.tip == 0., "Help clears on an untouched frame")
+			g._back()
+			check(
+				g.paused and not g.photo and g.film.get_shader_parameter("scope") == 1.,
+				"Back restores optics"
+			)
+			g.pause(false)
+
+
 func main() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
 	g = load("res://main.tscn").instantiate()
@@ -83,6 +151,7 @@ func main() -> void:
 	step(.35)
 	check(g.paused and old_clock == s.clock and feet == s.case.trip.feet, "File freezes approach")
 	await snap("notes")
+	await check_camera()
 	g.pause(false)
 	await mission(1, true)
 	for order in [0, 2]:
@@ -147,6 +216,8 @@ func main() -> void:
 	replay()
 	shot(s.district.BLADE.get_center(), "neon")
 	check(s.district.blade == 0. and s.kitchen.ramen == 1., "Independent neon")
+	replay()
+	check_stops()
 	# Both clarity and distance are derived from the same camera transform.
 	replay()
 	g.aim = Vector2(156, 256)
@@ -169,7 +240,9 @@ func main() -> void:
 	shot(Vector2(234, 764), "water")
 	step(.6)
 	shot(Vector2(234, 764), "water")
-	check(g.result == "" and s.case.known.is_empty(), "Clear puddle on both shots, no free identities")
+	check(
+		g.result == "" and s.case.known.is_empty(), "Clear puddle on both shots, no free identities"
+	)
 	replay()
 	var soles := 0
 	for i in 30:
@@ -226,8 +299,7 @@ func mission(order: int, capture: bool) -> void:
 		step(.81)
 		check(g.zoom == 4., "4x sight")
 		await snap("grip")
-		for i in 2:
-			tap(ui.transform * (ui.bottom_right + ui.SCOPE))
+		tap(ui.transform * (ui.bottom_right + ui.SCOPE))
 		step(.8)
 		check(g.zoom == 1., "Wide view")
 	watch(1)

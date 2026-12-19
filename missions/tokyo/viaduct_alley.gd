@@ -11,6 +11,8 @@ var bath := Baths.new()
 var _broken := {}
 var _marks := PackedVector2Array()
 var _pass := Glow.new()
+var _steam := ShaderMaterial.new()
+const STEAM = preload("res://missions/new_york/street_steam.gdshader")
 var _circuit := {}
 
 
@@ -128,6 +130,15 @@ class Glow:
 
 func _ready() -> void:
 	add_child(bath)
+	# The bathhouse flue uses the same small vapour pass as the stair valves.
+	_steam.shader = STEAM
+	_steam.set_shader_parameter("lamp", .42)
+	var plume := Polygon2D.new()
+	plume.material = _steam
+	plume.polygon = pts([-128, 0, 73, 0, 73, -160, -128, -160])
+	plume.position = V(337, 623)
+	plume.scale = V(.34, .46)
+	add_child(plume)
 	add_child(_pass)
 
 
@@ -141,6 +152,7 @@ func reset() -> void:
 
 func present(t: float, x: float, reduced: bool, beam := 1.) -> void:
 	bath.present(t)
+	_steam.set_shader_parameter("clock", 2. if reduced else .75 * t + 2.)
 	_pass.position = V(x, 520)
 	_pass.modulate.a = beam * (.51 if reduced else .76 + .24 * cos(t * 5.1))
 	_pass.visible = x < 747 and x > -569
@@ -190,8 +202,10 @@ func _paint_plane() -> void:
 	_west()
 	_shops()
 	_street_lights()
+	_counter()
 	for i in LAMP.size():
 		_lantern(i)
+	_scatter()
 	_cables()
 	_girders()
 	for at in _marks:
@@ -248,6 +262,10 @@ func _town() -> void:
 		box("dd5e57" if i == 0 else "ef9f4b", x + 1., 581. + i * 11, 6., 25.)
 		for j in 5:
 			box("ffdca1", x + 2., 582. + i * 11 + 5. * j, 4., 2.3)
+	box("121d3d", 332., 624., 10., 11.)
+	box("5871a0", 333., 624., 2., 11.)
+	box("162345", 330., 621., 14., 4.)
+	box("b6917b", 331., 621., 12., .7)
 	glow(V(349, 591), 64, "db5c7b64", 1.7)
 	glow(V(353, 601), 162., "5780e2a2", .75)
 	glow(V(353, 653), 135., "799aed98", .65)
@@ -304,6 +322,159 @@ func _lane() -> void:
 		g("6f91da00", "b9d7ffbd", [x - w, y, x, y, x, y + .62, x - w, y + .62], 0)
 
 
+# Narrow after-hours counter in the shadow of the trestle. A cool blind
+# cuts into the warm light so the courier's red case stays the brightest red.
+func _counter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 37517
+	g("07091e", "41273a", [104, 572, 190, 572, 190, 719, 104, 719])
+	g("8e3832", "fca949", [113, 597, 182, 597, 182, 680, 113, 680])
+	box("51172c", 111, 621, 70, 1.9)
+	for k in 3:
+		var y := 632 + k * 11
+		for i in 11:
+			var x := 113 + i * 4
+			if rng.randf() < .24:
+				box("572036", x, y - 1.2, 3., 1.2)
+				box("e79141", x, y - 1.64, 3., .5)
+				continue
+			var h := rng.randf_range(3.3, 8.)
+			var ink := "492435" if rng.randf() < .5 else "8c332d"
+			box(ink, x, y - h * .68, 3., h * .68)
+			box(ink, x + .72, y - h, 1.41, h)
+			box("eb904d", x + .5, y - 3, 1.9, 1.73)
+			box("ffd183", x + .3, y - h * .78, .49, h * .42)
+		box("401c2a", 110, y, 56, 1.7)
+		box("ffc273", 112, y, 45, .55)
+	g("643035", "140f26", [110, 662, 166, 662, 166, 713, 110, 713])
+	for i in 12:
+		var x := 113 + i * 4
+		box("2d1726", x, 666, 2.3, 44)
+		box("af534732", x, 666, .76, 36)
+	box("280f21", 110, 660, 52, 5.)
+	box("ffc276", 114, 660, 45, 1.16)
+	for x in [118, 126, 153]:
+		p("3e1828", [x - 3, 656, x + 3, 656, x + 1, 660, x - 2, 660])
+		box("ffcf79", x - 3, 656, 5, .59)
+		l("592132", [x + 1., 657., x + 2.6, 651.], .59)
+	for x in [124, 143]:
+		box("110e21", x, 679, 12, 4)
+		box("c65436", x, 679, 11, .68)
+		for i in 2:
+			box("100d22", x + 2 + i * 7, 683, 1.76, 27)
+		box("130d22", x, 696, 11, 1.)
+	# Slatted glass and side jamb.
+	g("bd5039", "ffc061", [161, 607, 182, 607, 182, 708, 161, 708])
+	for i in 5:
+		box("2a1224", 161 + i * 5, 609, 2, 100)
+	for i in 8:
+		box("4b1822", 161, 619 + i * 12, 22, 1.34)
+	box("120e26", 157, 603, 4, 110)
+	box("ff9850", 160, 622, .61, 83)
+	box("0a0e28", 181, 584, 9, 130)
+	box("ab573e", 181, 610, 1.16, 102)
+	glow(V(147, 646), 44, "fe8b3573")
+	glow(V(170, 672), 35, "ff732d60", 1.8)
+	# A blue noren suspended from the eave.
+	for k in 5:
+		var x := 111 + k * 14
+		var y := 625. + sin(k * 2.43) * 1.4
+		g("0c0f25", "263079", [x, 598, x + 13, 598, x + 12, y, x - 1, y - .74])
+		l("dc744569", [x - 1, y - 1, x + 11.8, y - .31], .6)
+		l("ae947d", [x + 2., y - 8, x + 8., y - 8], .7)
+		l("c3a579", [x + 2.6, y - 7.1, x + 5, y - 5.3, x + 7.3, y - 7.1], .63)
+		for j in 2:
+			var u := x + 4. + j * 2.2
+			l("ddb784", [u, y - 9.2, u - .57, y - 10.84, u + .35, y - 12.], .45)
+	# Scalloped tiles pick up thin silver traces from the opposite bank.
+	g("121332", "26325e", [110, 567, 190, 567, 195, 591, 102, 591])
+	box("516186", 110, 567, 80, .87)
+	box("0c1024", 102, 590, 93, 12)
+	for i in 15:
+		var x := 105 + i * 6
+		var top := 112. + i * 5.35
+		l("070d22", [top, 569, x, 590], 2.2)
+		l("3a4b76", [top + 1, 568., x + 1, 590], .95)
+		l("7e9eda86", [top + 1., 568., lerpf(top, x, .3) + 1., 574.], .53)
+		box("343259", x, 591, 5., 4.)
+		box("6886bc", x, 591, 4., .62)
+		box("895349", x + 1, 594, 4., .66)
+	box("533043", 106, 598, 79, 1)
+	box("11132c", 102, 710, 89, 8)
+	box("ae6651", 104, 710, 79, .81)
+	box("402e43", 112, 717, 73, 1.4)
+	glow(V(159, 722), 60, "ff772e67", .33)
+	for j in 54:
+		box(
+			Color("ffbb57", rng.randf_range(.14, .59)),
+			rng.randf_range(115., 182.),
+			rng.randf_range(718., 733.),
+			rng.randf_range(1., 9.),
+			rng.randf_range(.42, 1.13)
+		)
+	_bamboo(V(189, 721), .92)
+	_bamboo(V(481, 722), 1.12)
+	_bamboo(V(290, 701), .48)
+	_bamboo(V(260, 709), .61)
+
+
+func _bamboo(at: Vector2, s: float) -> void:
+	place(at, 0., V(s, s))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(at.x)
+	for j in 8:
+		var x := rng.randf_range(-15., 14.)
+		var y := rng.randf_range(-52., -23.)
+		l("111632", [0, -10, x, y], 1.1)
+		for k in 5:
+			var dx := rng.randf_range(-10., 10.)
+			var dy := rng.randf_range(-8., 5.)
+			var u := x * (1. - k * .1)
+			var v := y + k * 2.86
+			var ink := "658049" if j < 3 else "162e39"
+			p(
+				ink,
+				[u, v, u + dx * .5, v + dy * .5 - 2, u + dx, v + dy, u + dx * .5, v + dy * .5 + .49]
+			)
+			if dx < 0.:
+				l("e6b1519e", [u + dx * .51, v + dy * .51 - 2., u + dx, v + dy], .51)
+	g("37315a", "0c102b", [-10, -15, 10, -15, 7, 0, -7, 0], 0)
+	box("080d21", -12, -17, 23, 3)
+	box("ae8066", -12, -17, 14, .84)
+	l("c0764c", [-9, -14, -7, -1], .73)
+	place(Vector2.ZERO)
+
+
+# Paint the shelter over the bar row in perspective. Slats, reflected neon
+# on black wood, and hot lamp light narrow into the steam at the far end.
+func _eaves() -> void:
+	g("201c41", "070d29", [190, 565, 314, 628, 314, 640, 190, 594])
+	for i in 17:
+		var x := 191. + i * 7.
+		var y := 568. + i * 3.5
+		var h := 22. - i * .76
+		l("374677", [x, y, x - 4, y + h], 2.4)
+		l("7096d782", [x, y, x - 4, y + h], .43)
+	l("0c0e25", [187, 589, 314, 637], 4.8)
+	l("915673", [187, 590, 314, 638], .73)
+	for i in 5:
+		var x := 198. + i * 24.
+		var y := 601. + i * 9.
+		var r := 1. - i * .135
+		for j in 4:
+			box("1a153368", x + 4, y + 12 + j * 11 * r, 14, .89)
+		g("08091e8d", "12143211", [x, y, x + 18, y + 6, x + 18, y + 30 * r, x, y + 24 * r])
+		g("12234a00", "1e2655c9", [x, 652, x + 18, 653, x + 18, 671, x, 672])
+		l("db955b", [x + 3, y + 9, x + 3, 668], .58)
+		l("697fba", [x - 3, y - 13, x - 3, 717 - 4 * i], .61)
+		for k in 4:
+			var v := 595. + i * 9 + k * 18 * r
+			box("1b213e", x - 4, v, 5.1, 1.9)
+			box("9b7386", x - 3, v, 3.4, .58)
+	glow(V(312, 657), 62, "82b1ff50", 1.45)
+	glow(V(235, 638), 53, "f86b412f", 1.73)
+
+
 func _west() -> void:
 	g("131637", "222e58", [-392, 505, 235, 509, 235, 734, -392, 734])
 	for j in range(-362, 240, 68):
@@ -317,6 +488,8 @@ func _west() -> void:
 		box("47618c", j + 3, 604, 1.35, 107)
 		box("ffaa68", j + 7, 590, 21, 2.)
 		glow(V(j + 12, 590), 34, "db726060", .6)
+		# Gather blue shadow beneath the overhang and on the steel shutter.
+		g("060a2282", "14234600", [j + 4, 595, j + 54, 595, j + 54, 674, j + 4, 648])
 		box("162040", j, 709, 58, 18)
 		box("4a5a87", j, 709, 58, 1.2)
 	g("090f2e", "1e2753", [190, 468, 316, 590, 316, 698, 190, 727], 0)
@@ -333,6 +506,7 @@ func _west() -> void:
 		l("151c3f", [x + 11, y + 2, x + 11, 669], 2.)
 		box("151c3f", x + 3, y + 16, 15, 2)
 		l("e29b762b", [x + 19, y, x + 18, 681.], 1.4)
+	_eaves()
 	# Tall brass blade for the little corner bar, with descending lights.
 	g("151739", "582a42", [261, 553, 281, 547, 281, 630, 261, 633])
 	box("160f29", 262, 555, 18, 72.)
@@ -358,10 +532,23 @@ func _west() -> void:
 			glow(V(271, y + 16.), 39, "ea683c7f", 1.12)
 		box("614353", 262., y - 1., 18., .86)
 	glow(V(291, 656), 66, "678aff6a", 1.27)
+	# A service ledge and drain pipes support the compressors.
+	g("162043", "070e27", [217, 679, 314, 685, 314, 699, 217, 717])
+	for i in 6:
+		var x := 219. + i * 18.
+		var y := 713. - i * 3.24
+		l("455577", [x, 684 + i * .4, x, y], .47)
+		for j in 4:
+			box("36446661", x + 3 + j * 3., 686. + i * .5, 1.64, maxf(.2, y - 687. - i * .5))
+	l("652f4564", [220, 711, 312, 695], 1.2)
+	l("839fbd", [218, 686, 312, 686], .64)
 	for i in 5:
+		if i == 2:
+			continue
 		var x := 220 + 20 * i
 		var y := 672 + i * 2
 		var w := 16. - 1.76 * i
+		p("19244a", [x - 2, y - 3, x + w - 3, y - 3, x + w, y, x, y])
 		box("121a38", x, y, w, 11.)
 		box("374674", x + .7, y + 1., w - 2., 8.)
 		for k in 3:
@@ -476,6 +663,32 @@ func _shops() -> void:
 			var v := e - 16 * ratio - .07 * w - row * 15.1 * ratio
 			l("471e29", [x, v, x + w, v - 4. * ratio], 1.6 * ratio)
 			l("ffcb6951", [x, v + ratio, x + w, v - 3. * ratio], .84 * ratio)
+		# Light gathers along the bottom of the paper shades. The rafters
+		# and split red valance cast a cooler shadow on the upper frame.
+		g(
+			"070b296e",
+			"351a2700",
+			[x, b + 41 * ratio, x + w, b - 11 * ratio, x + w, e - 13 * ratio, x, e - 11 * ratio]
+		)
+		for i in 6:
+			var u := x + i * w / 6.
+			var v := b + 41. * ratio - i * 8.5 * ratio
+			var width := 14. * ratio
+			var high := (20. + 2.56 * sin(i + j)) * ratio
+			g(
+				"72153a",
+				"d43931",
+				[u, v, u + width, v - 7 * ratio, u + width, v + high - 6 * ratio, u, v + high]
+			)
+			l("ff8745", [u, v + high, u + width, v + high - 6 * ratio], .74 * ratio)
+			l(
+				"8d2344",
+				[u + width * .75, v + 4 * ratio, u + width * .7, v + high - 7 * ratio],
+				2.1 * ratio
+			)
+			dot("ffb56c", u + width * .39, v + 8.32 * ratio, 2.2 * ratio)
+		l("1a1430", [x, e - 12 * ratio, x + w, e - 3 * ratio], 4 * ratio)
+		l("dd7349", [x, e - 14 * ratio, x + w, e - 5 * ratio], .84 * ratio)
 		glow(V(x + 19 * ratio, b + 69 * ratio), 58 * ratio, "ff813b6e", 1.32)
 
 
@@ -513,9 +726,12 @@ func _street_lights() -> void:
 			glow(V(u, v), 13, "ff87448f")
 	# A-board and crates against the wall.
 	p("141632", [450, 716, 456, 685, 469, 686, 472, 716])
-	p("854237", [455, 708, 457, 687, 467, 688, 466, 709])
-	for k in 6:
-		box("eda86c", 458, 689 + k * 3, 6 - k % 3, 1.1)
+	l("d38f5f", [451, 714, 456, 685, 469, 686, 472, 716], .92)
+	g("562035", "772d2e", [455, 708, 457, 687, 467, 688, 466, 709])
+	box("fff2af", 458, 689, 7., 1.)
+	for k in 5:
+		box("ffce7c", 458. - k * .33, 692 + k * 3, 4.7 - k % 3, .85)
+		box("ffb26e", 464. - k * .33, 692 + k * 3, 1.3, .93)
 	for i in 2:
 		var y := 695. + i * 9.
 		box("09152e", 295, y, 15, 8)
@@ -525,24 +741,96 @@ func _street_lights() -> void:
 	box("7796c5", 295, 690, 15, .8)
 
 
+# Blue light from the end of the lane reaches the wet stone from above.
+# Narrowing the warm washes towards the grate leaves the lit exit readable.
+func _scatter() -> void:
+	g("0c112b94", "070b2400", [120, 520, 504, 520, 504, 594, 120, 594])
+	for k in 3:
+		var x := 341. + 40. * k
+		g("839cff00", "8abaff24", [x, 527, x + 16, 527, x - 49, 659, x - 76, 659])
+		g("8abaff24", "98ceff00", [x - 76, 659, x - 49, 659, x - 74, 713, x - 106, 713])
+	glow(V(338, 631), 106, "80aefb49", 1.1)
+	glow(V(360, 706), 125, "c8cefa5e", .39)
+	glow(V(230, 706), 77, "6f94da5b", .31)
+	glow(V(418, 684), 77, "ff904142", .42)
+	glow(V(155, 661), 49, "ffa85142", .88)
+	# Isolated pencil strokes on the glass and little chips along the kerbs.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13983
+	for i in 78:
+		var u := rng.randf_range(190., 491.)
+		var v := rng.randf_range(562., 706.)
+		var hue := Color("b5dcff") if u < 382. else Color("ffd887")
+		var len := rng.randf_range(.93, 5.)
+		l(Color(hue, rng.randf_range(.13, .55)), [u, v, u - len * .24, v + len], .32)
+	for j in 39:
+		var u := rng.randf_range(116., 476.)
+		var v := rng.randf_range(713., 723.)
+		var hue := Color("b9e4ff") if u > 183. and u < 392. else Color("ffc979")
+		box(Color(hue, rng.randf_range(.13, .65)), u, v, rng.randf_range(.85, 4.), .61)
+
+
 func _lantern(i: int) -> void:
 	var a: Vector2 = LAMP[i]
 	var r: float = SIZES[i]
 	place(a, 0., V(r, r))
 	l("110e24", [0, -14, 0, -38, 22, -52], 1.82)
+	l("9c626680", [-.67, -32, -.67, -17], .46)
 	box("060e21", -5, -17, 10, 4)
+	box("714056", -4, -16, 7, .53)
 	if _broken.has(i):
 		p("591c2a", [-4, -14, 5, -14, 7, -4, 2, -8, -1, -2, -5, -7])
 	else:
-		glow(V(0, 0), 56, "ff63329b", 1.29)
-		g("bd2931", "fb7932", [-6, -13, 6, -13, 10, -9, 10, 8, 6, 13, -6, 13, -10, 8, -10, -9])
-		glow(V(-2, 0), 23, "ffe357df", 1.37)
-		for j in range(-9, 10, 3):
-			box("a8383388", -9, j, 18, .73)
+		glow(V(0, 0), 59, "ff4c259b", 1.29)
+		var paper := [
+			-5,
+			-13,
+			5,
+			-13,
+			8,
+			-11,
+			9.74,
+			-7,
+			10,
+			6,
+			8,
+			10,
+			5,
+			13,
+			-5,
+			13,
+			-8,
+			10,
+			-10,
+			6,
+			-9.74,
+			-7,
+			-8,
+			-11
+		]
+		g("8e1830", "db2c2b", paper)
+		glow(V(-1, 0), 21, "ff952afc", 1.39)
+		glow(V(-2, -1), 13, "ffdf69ed", 1.69)
+		for j in range(-10, 11, 2):
+			var half := 9.54 - j * j * .018
+			var y := float(j)
+			var rise := .54 - y * .03
+			l("82112994", [-half, y, 0, y + rise], .42)
+			l("82112994", [0, y + rise, half, y], .42)
+			l("ffcb6b9f", [-half, y + .44, 0, y + rise + .44], .35)
+		# Plum blossom stamp on the paper.
+		for k in 5:
+			var petal := Vector2.UP.rotated(k * TAU / 5.) * 3.41
+			dot("501428ad", petal.x, petal.y, 1.66)
+			l("681124", [0, 0, petal.x, petal.y], 1.6)
+		dot("e58534", 0, 0, .86)
 		box("191326", -5, 13, 10, 3)
-		box("fff391", -5, -6, 2, 12)
-		glow(V(0, 1), 21, "ffb03097")
+		box("ffa45f", -4, 13, 7, .59)
+		l("ca3941", [0, 16, -.6, 19], .93)
+		dot("fc9644", -.5, 18.7, .92)
+		p("bb2631", [-.7, 19, .2, 19, .37, 24, -2.6, 24])
 		glow(V(-1, 74), 38, "f9954c82", .32)
+		glow(V(-4, 5), 29, "ffb03065")
 	place(Vector2.ZERO)
 
 
@@ -553,6 +841,12 @@ func _cables() -> void:
 			var f := j / 30.
 			line.append(V(193. + f * 336., 509. + i * 8.0 - 6 * f + (124. + i * 9.) * f * (1. - f)))
 		stroke(line, Color("0b1634bb"), .94 if i % 2 else 1.72)
+		for k in 3:
+			var j: int = 4 + (k * 17 + i * 11) % 21
+			var q := line[j]
+			var edge := line[j + 1].lerp(q, .38 + .32 * cos(i * 3.2 + k))
+			l("c8e4ff54", [q.x, q.y - .56, edge.x, edge.y - .56], .42)
+			dot("aacced86", edge.x, edge.y + .8, .44)
 
 
 func _girders() -> void:
@@ -592,3 +886,25 @@ func _girders() -> void:
 		box("0b0d1b", x - 27, 716, 54, 15)
 		box("4a526e", x - 25, 718, 51, 1.7)
 		l("91604c", [x - 16, 557, x - 15, 708], .9)
+		# Edge reflections die away on the steel. Small access plates and
+		# water-stained bands stand proud of the flanges.
+		box("10142d", x - 16., 574., 32., 3.2)
+		box("495079", x - 16., 574., 32., .66)
+		for side in [-1., 1.]:
+			var edge: float = x + side * 13.
+			var warm := "e97546ad" if (x == 91 or x == 512 and side < 0.) else "5858aa7a"
+			g("110e2600", warm, [edge - 1, 562, edge, 562, edge, 627, edge - 1, 627])
+			g(warm, "090f2400", [edge - 1, 627, edge, 627, edge, 703, edge - 1, 703])
+			for k in 8:
+				box("5c5975", x + side * 10. + .16, 579. + 14.8 * k, 1.13, 1.5)
+			if x == 91 and not _broken.has(3):
+				glow(V(edge, 630), 16., "e063384d", 3.12)
+		g("181f44", "0a102a", [x - 8, 646, x + 8, 646, x + 8, 671, x - 8, 671])
+		box("404876", x - 8, 646, 16, .84)
+		box("080b1f", x - 8, 671, 16, 1.24)
+		for i in 4:
+			box("0b0e22", x - 5., 658. + 2.1 * i, 10., 1.5)
+			box("373450", x - 5., 658. + 2.1 * i, 10., .47)
+		box("753932", x - 4, 649, 8, 4)
+		for i in 3:
+			box("bb8b6d", x - 3 + 2.3 * i, 650, 1.39, 2.1)

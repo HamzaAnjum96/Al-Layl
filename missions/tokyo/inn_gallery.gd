@@ -142,7 +142,7 @@ func _profile(t: float) -> float:
 
 
 func _roof(left: int, right: int, base: int, rise: int, rng: RandomNumberGenerator) -> void:
-	var n := roundi((right - left) / 13.)
+	var n := roundi((right - left) / 14.5)
 	var top := base - rise
 	# Indigo undercroft and the shadow cast across the room.
 	grad("0a0619e5", "0f0a2800", left + 36, base - 3, right - left - 72, 19)
@@ -161,37 +161,47 @@ func _roof(left: int, right: int, base: int, rise: int, rng: RandomNumberGenerat
 		var b := top + _profile(u) * .72
 		var c := base + _profile(u)
 		var d := base + _profile(t)
-		g("0e0f29", "292246", [dx, a, dx1, b, x1, c, x, d])
+		g("090b21", "161632", [dx, a, dx1, b, x1, c, x, d])
 		var shaft := lerpf(x, dx, .33)
 		var shoulder := lerpf(d, a, .33)
 		l("0b0b25", [dx, a, shaft, shoulder], 2.8)
 		l("0b0b25", [shaft, shoulder, x, d], 2.8)
-		l("414374", [dx + 1, a, shaft + 1, shoulder], 1.3)
-		l("414374", [shaft + 1, shoulder, x + 1, d], 1.3)
+		l("25274a", [dx + 1, a, shaft + 1, shoulder], 1.3)
+		l("25274a", [shaft + 1, shoulder, x + 1, d], 1.3)
 		var joint := .44 + .11 * (j % 2)
 		var seam := lerpf(a, d, joint)
 		var cross := lerpf(dx, x, joint)
 		l("01041e91", [cross + 2, seam, cross + 11, seam], 1.)
 		if j % 4:
-			l("757ba16b", [cross + 3, seam + 1, cross + 9, seam + 1], .73)
-		p("40357652", [dx + 2, a + 2, dx + 6, a + 2, x + 7, d - 4, x + 3, d - 4])
-		# Light rides the last curve of each rounded tile.
-		var brilliance := rng.randf_range(.05, .75)
-		l(Color(.63, .75, .98, brilliance), [shaft + 1, shoulder, x + 1, d], 1.)
-		l("52547b", [dx + 1, a, dx1, b], 1.2)
-		l("0e102c", [x, d, x1, c], 5.)
-		l("3c3658", [x, d - 2, x1, c - 2], 1.)
-		oval("14132c", x, d, 4.1, 3.6)
-		oval("494867", x, d, 2.75, 2.8)
-		oval("241938", x + .2, d + .35, 1.8, 1.9)
-		if j % 4 == 0:
-			oval("d6defa", x - 1, d - 2, .92, .75)
-			l("f1ba8572", [x + 2, d + 3, x + 2, d + 6], .83)
+			l("676c9370", [cross + 3, seam + 1, cross + 9, seam + 1], .73)
+		# Curved glazed caps, interrupted by the shoulders of the next tile.
+		# A pool of sky on a group of tiles reads more clearly than a
+		# white streak on every rib, especially at phone scale.
+		var pool := pow(.5 + .5 * sin(x * .041 + base * .037), 3.)
+		var shine := rng.randf_range(.6, 1.) * pool
+		var shoulder_lit := Color(.42, .55, .79, .09 + .51 * shine)
+		g(
+			Color(.18, .22, .42, .43),
+			shoulder_lit,
+			[dx + 1, a, dx + 4, a, x + 4, d - 2, x + 1, d - 2]
+		)
+		p("1a1935", [dx + 4, a, dx + 6, a, x + 8, d - 3, x + 4, d - 3])
+		l(Color(.64, .81, 1., .12 + .59 * shine), [shaft + 1, shoulder, x + 1, d - 2], .72)
+		l("4a486d", [dx + 1, a, dx1, b], 1.1)
+		l("0c0a23", [x, d, x1, c], 5.)
+		l("302848", [x, d - 2, x1, c - 2], 1.)
+		oval("121027", x, d, 4.1, 3.6)
+		oval("373450", x, d, 2.75, 2.8)
+		oval("171326", x + .2, d + .35, 1.8, 1.9)
+		oval("534053", x + .1, d + .4, .79, .79)
+		if shine > .37:
+			oval("bfcdf0", x - 1, d - 2, .87, .59)
+			l("f1ba855e", [x + 2, d + 3, x + 2, d + 6], .65)
 		# A raised ridge cap, wider on the uppermost roof.
 		l("0e0d29", [dx, a - 4, dx1, b - 4], 7.)
-		l("575582", [dx, a - 6, dx1, b - 6], 1.4)
+		l("47426d", [dx, a - 6, dx1, b - 6], 1.4)
 		l("6a4e6942", [dx + 2, a - 3, dx1 - 3, b - 3], 1.2)
-		if j % 6 == 1:
+		if shine > .59:
 			l("fdad67af", [dx, a - 6, dx1, b - 6], 1.)
 		if j % 3 == 0:
 			l("16122d", [dx, a - 8, dx, a], 2.2)
@@ -208,164 +218,225 @@ func _roof(left: int, right: int, base: int, rise: int, rng: RandomNumberGenerat
 		l("727fa8", [x, y, x + dir * 16, y + 4], 1.1)
 		oval("907b8d", x, y, 4, 4)
 		oval("13102b", x, y, 2.5, 2.5)
+		# A little gilt mitsudomoe on the terminal tile.
+		for i in 3:
+			var q := Vector2.from_angle(i * TAU / 3.)
+			oval("d29d73", x + q.x * 1.35, y + q.y * 1.35, .81, .81)
+		oval("353254", x + dir * 16, z - 8, 4.5, 4.7)
+		oval("16152b", x + dir * 16, z - 8, 3.4, 3.4)
+		oval("776176", x + dir * 16, z - 8, 1.7, 1.7)
+		l("aa9aa4", [x + dir * 14, z - 11, x + dir * 17, z - 12], .77)
 
 
 func _pine(rng: RandomNumberGenerator) -> void:
-	# Keep the trunk left of the two people meeting at the landing.
-	place(V(-35, 0))
-	p(
-		"170e1b",
+	# Space between the pads is as important as the needles. Keep clear of
+	# the landing, the first lantern and the people below the eaves.
+
+	_bough([976, 98, 4, 999, 74, 3.8, 1036, 73, 3, 1063, 61, 2, 1094, 56, .4])
+	_bough([1038, 72, 2.3, 1046, 60, 1.8, 1040, 49, .3])
+	_bough([944, 123, 4, 927, 97, 3, 881, 95, 2.5, 855, 87, 1.8, 840, 76, .4])
+	_bough([885, 95, 2.3, 873, 80, 1.7, 875, 67, .3])
+	_bough([966, 85, 4, 947, 61, 3, 930, 58, 2, 918, 42, .5])
+	_bough([935, 60, 1.8, 944, 49, 1.2, 943, 41, .5])
+	_bough([968, 72, 3.5, 991, 56, 2.4, 1010, 53, 1.3, 1025, 42, .5])
+	_bough(
 		[
-			927,
-			196,
-			952,
-			184,
-			962,
-			164,
-			956,
-			144,
-			963,
-			126,
-			981,
-			114,
-			994,
+			917,
+			194,
+			15,
+			937,
+			172,
+			11,
+			931,
+			142,
+			10,
+			944,
+			122,
+			8.6,
+			968,
 			110,
-			1001,
+			7,
+			977,
 			96,
-			988,
-			82,
-			987,
-			72,
-			991,
-			61,
-			998,
-			51,
-			1010,
-			49,
+			6,
+			965,
+			75,
+			5,
+			966,
+			58,
+			4,
+			982,
+			47,
+			3,
+			1001,
+			35,
+			2,
 			1002,
-			61,
-			997,
-			72,
-			1001,
-			81,
-			1016,
-			96,
-			1007,
-			112,
-			998,
-			121,
-			978,
-			129,
-			971,
-			143,
-			976,
-			165,
-			967,
-			186,
-			978,
-			196
+			23,
+			.7
 		]
 	)
-	for seg in [
-		[961, 187, 970, 166, 964, 146, 968, 134, 985, 121],
-		[989, 120, 1003, 110, 1009, 96, 995, 77],
-		[997, 88, 992, 74, 999, 59, 1006, 54]
-	]:
-		l("594036", seg, 1.42)
-	l("b06b3b", [974, 169, 973, 144, 978, 131, 994, 122, 1005, 116], 1.6)
-	l("54657b", [941, 189, 957, 179, 960, 164, 956, 144, 963, 127], 1.3)
-	for seg in [
-		[986, 119, 977, 97, 956, 90, 943, 76, 941, 65],
-		[978, 101, 964, 83, 955, 71],
-		[1008, 107, 1028, 92, 1045, 89, 1064, 73, 1091, 69, 1104, 54],
-		[1028, 91, 1038, 80, 1033, 62],
-		[992, 73, 982, 55, 970, 49],
-		[993, 63, 1008, 49, 1034, 46, 1053, 35]
-	]:
-		l("141221", seg, 5.2)
-		l("5a3728", seg, 1.32)
+	_bough([970, 81, 2.4, 983, 69, 1.5, 1004, 66, .2])
+	_bough([982, 47, 2.4, 976, 34, 1.8, 957, 24, .2])
+	_bough([933, 163, 5, 927, 179, 5, 896, 197, .8])
+	_bough([932, 165, 5, 944, 183, 5, 966, 198, 2])
+
+	_bough([882, 95, 2, 853, 98, 1.5, 833, 90, .35])
+	_bough([868, 94, 1.2, 843, 95, 1.1, 824, 85, .25])
+
+	_bough([925, 51, 1.4, 900, 55, 1, 873, 43, .3])
+	# A little exposed heartwood and the old pruning knots.
+	p("502737", [925, 170, 923, 141, 929, 132, 928, 146, 932, 155])
+	p("78312b", [933, 165, 927, 143, 935, 130, 936, 134, 933, 142, 935, 156])
+	p("211326", [929, 157, 934, 159, 939, 180, 955, 185, 923, 192, 918, 186, 927, 174])
+	p("512130", [928, 181, 931, 162, 934, 176, 947, 186, 931, 180, 924, 188])
+	l("a05b3a", [930, 174, 931, 179, 938, 183], .64)
+	p("663838", [934, 128, 944, 121, 958, 115, 943, 124])
+	p("65372c", [946, 130, 958, 119, 969, 114, 964, 119])
+	p("662626", [973, 104, 978, 95, 977, 101, 970, 111, 963, 112])
+	l("b06343", [968, 110, 974, 104], .64)
+	l("b4552d", [931, 159, 930, 142, 934, 136], .94)
+	oval("080a20", 932, 144, 2.3, 3.1)
+	oval("894530", 931, 143, 1, 1.5)
 	for pad in [
-		V(940, 61),
-		V(962, 71),
-		V(953, 80),
-		V(1021, 62),
-		V(1070, 70),
-		V(1101, 49),
-		V(973, 46),
-		V(1050, 31),
-		V(1003, 33)
+		[1044, 47, 38, 10],
+		[1083, 55, 37, 11],
+		[1021, 41, 34, 9],
+		[904, 40, 43, 11],
+		[945, 37, 20, 6],
+		[996, 66, 28, 9],
+		[845, 78, 52, 12],
+		[878, 70, 31, 10],
+		[970, 23, 33, 10],
+		[1013, 26, 57, 16],
+		[988, 29, 30, 10]
 	]:
-		_needles(pad.x, pad.y, rng)
-	place(Vector2.ZERO)
-	for i in range(4):
-		var x := 926 + i * 15
-		var y := 205 + rng.randf_range(-4., 2.)
-		var h := rng.randf_range(8., 20.)
-		p(
-			"19172a",
-			[
-				x - 15,
-				210,
-				x - 14,
-				y - h * .61,
-				x - 3,
-				y - h,
-				x + 14,
-				y - h * .72,
-				x + 24,
-				y + 5,
-				x + 14,
-				210
-			]
-		)
-		p("3c3450", [x - 14, y - h * .61, x - 3, y - h, x + 14, y - h * .72, x + 5, y - h * .45])
-		l("c38957", [x - 4, y - h, x + 14, y - h * .72, x + 18, y - h * .4], .91)
-	for i in 33:
-		var x := rng.randf_range(924., 997.)
-		var h := rng.randf_range(2., 12.)
-		var a := x + rng.randf_range(-10., 10.)
-		p("334334" if i % 2 else "122730", [x, 209, a, 206 - h, x + 2, 209])
-		if i % 3:
-			l("b8a749", [a, 206 - h, lerpf(a, x, .45), 207 - h * .61], .69)
+		_needles(pad[0], pad[1], pad[2], pad[3], rng)
+
+	# Split basalt and moss on the edge of the roof.
+	p("101328", [903, 210, 923, 184, 971, 186, 991, 210])
+	for stone in [[934, 23, 28], [915, 17, 20], [966, 26, 23], [991, 15, 13], [939, 19, 9]]:
+		var x: float = stone[0]
+		var r: float = stone[1]
+		var t: float = 210 - stone[2]
+		var left := x - r
+		var right := x + r
+		g("332440", "0a0c23", [left, 210, left + 3, t + 8, x - 3, t, right - 5, t + 4, right, 210])
+		p("473442", [left + 3, t + 8, x - 3, t, right - 5, t + 4, x + 1, t + 6, x - 4, t + 10])
+		p("24304f", [left, 210, left + 3, t + 8, x - 4, t + 10, left + 9, 210])
+		p("191e39", [left, 210, left + 6, t + 12, x - 7, t + 10, x + 7, 210])
+		p("39253b", [right - 5, t + 4, right - 1, 208, x + 3, t + 8])
+		if t < 194:
+			l("465a79", [left + 4, t + 10, x - 5, t + 10], .78)
+			p("161127", [x - 1, t + 8, x + 4, t + 10, x, 210, x + 1, t + 11])
+		l("78819e", [left + 1, 206, left + 3, t + 8, x - 3, t], .76)
+		l("c37338", [x - 3, t, right - 5, t + 4, right - 3, t + 8], .93)
+		for i in int(r * .37):
+			var u := x - r * .56 + i * 3.2
+			var v := t + 3 + sin(i * .9 + x) * 1.3
+			oval("162a2c", u, v, 3.3, 2.7)
+			oval("414a36", u + 1, v - 1, 3.5, 1.4)
+			if i % 3:
+				oval("969250", u + 1, v - 2.2, 1.3, .53)
+			if i % 5 == 1:
+				p("2b3936", [u - 3, v + 1, u, v - 8, u + .4, v - 2, u + 4, v - 6, u + 2, v + 2])
+				l("a99760", [u, v - 7, u + .35, v - 5], .49)
 
 
-func _needles(x: float, y: float, rng: RandomNumberGenerator) -> void:
-	var w := rng.randf_range(27., 56.)
-	var h := rng.randf_range(10., 17.)
-	oval("07122c", x, y + 1, w * .96, h)
-	for k in 11:
-		var off := float(k - 5) / 5.
-		var j := x + off * w
-		var b := y - h * .5 * (1. - off * off)
-		oval("162230", j, b + 7, w * .14, 6.)
-		for n in 6:
-			var tip := j + sin((j + n) * 2.8) * 8.
-			var t := b + 3.5 + sin(1.83 * (j + n)) * 5.
-			p("22393c" if n % 2 else "405645", [j - 1, b + 8, tip, t, j + 1, b + 8])
-			l("8389547c", [j, b + 6, tip, t], .57)
-	for j in 19:
-		var t := (j - 9) / 9.
-		var u := sqrt(maxf(0., 1. - t * t))
-		var a := x + w * t
-		var b := y - h * u + rng.randf_range(-4., 4.)
-		var d := rng.randf_range(2., 8.)
-		oval("132038", a, b + 4, d, d * .71)
-		p("324136", [a - d, b + 2, a - 3, b - 2, a + 2, b - 1, a + d, b + 3, a + 3, b + 5])
-		if j % 3:
-			l("697849", [a - d, b + 1, a - 1, b - 2], 1.24)
-		var shade := "576443" if j % 3 else "839447"
-		for k in 3:
-			var tip := a + rng.randf_range(-6., 6.)
-			var rise := b - rng.randf_range(1., 6.)
-			p(shade, [a - 1.4, b + 2, tip, rise, a + 1.3, b + 1])
-			if k % 2:
-				l("c3af51", [tip, rise, a, b - .4], .89)
-		var low := b + rng.randf_range(5., 12.)
-		p("203847", [a - 3, b + 4, a, low + 2, a + 6, b + 3])
-		l("3e5944", [a + 4, low - 2, a, low], .8)
-		if j % 4 == 0:
-			l("f5b34e", [a, b - 1, a + 4, b - 3], 1.14)
-			l("fff2ba", [a + 1, b - 1.2, a + 2.8, b - 2.9], .67)
+# Smoothly tapered limbs. Keep the moonlit and lantern-lit edges on
+# opposite faces of the curve, even where the trunk twists back on itself.
+func _bough(knots: Array) -> void:
+	var points: Array[Vector3] = []
+	for i in range(0, knots.size(), 3):
+		points.append(Vector3(knots[i], knots[i + 1], knots[i + 2]))
+	var prev: Array[Vector2] = []
+	for i in points.size() - 1:
+		var p0 := points[maxi(0, i - 1)]
+		var p1 := points[i]
+		var p2 := points[i + 1]
+		var p3 := points[mini(points.size() - 1, i + 2)]
+		for j in range(0 if i == 0 else 1, 7):
+			var t := j / 6.
+			var s := p1.cubic_interpolate(p2, p0, p3, t)
+			var tangent := p1.cubic_interpolate(p2, p0, p3, t + .001) - s
+			var n := V(-tangent.y, tangent.x).normalized()
+			var v := V(s.x, s.y)
+			var warm := clampf(.5 + .7 * n.dot(V(.77, .63)), 0., 1.)
+			var lc := Color("7394b6").lerp(Color("342535"), warm * .77)
+			var rc := Color("27162d").lerp(Color("ff9c4a"), warm * (.84 + .16 * sin(0.26 * s.y)))
+			var cur: Array[Vector2] = []
+			for f in [-1., -.88, -.58, .22, .75, .9, 1.]:
+				cur.append(v + n * s.z * f)
+			if prev:
+				var shades := [
+					lc, Color("302035"), Color("0b0a20"), Color("261322"), Color("612723"), rc
+				]
+				for k in shades.size():
+					var a := prev[k]
+					var b := cur[k]
+					var c := cur[k + 1]
+					var d := prev[k + 1]
+					p(shades[k], [a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y])
+			prev = cur
+
+
+func _needles(x: float, y: float, w: float, h: float, rng: RandomNumberGenerator) -> void:
+	# Lay in the shadow of the full pad before painting individual sprays.
+	# The flat dark undersides and broken tops are what give niwaki their
+	# characteristic silhouettes. Keep groups of needles together in value.
+	var sprays: Array[Vector3] = []
+	var count := ceili(w * .37)
+	oval("060b1f", x, y + 1, w * .97, h * .63)
+	oval("11202e", x, y - 1, w * .92, h * .54)
+	for i in count + 1:
+		var t := 2. * i / count - 1.
+		var r := sqrt(1. - .96 * t * t)
+		var u := x + t * w
+		var v := y - h * r * .71 + sin(i * 1.4) * 1.36 + sin(i * .57) * 1.44
+		var size := 4.4 + rng.randf_range(1., 4.) * r
+		oval("080f22", u, v + size * .61, size * 1.22, size * .74)
+		sprays.append(Vector3(u, v, size))
+	for spray in sprays:
+		var u := spray.x
+		var v := spray.y
+		var size := spray.z
+		oval("142735", u, v + size * .23, size, size * .56)
+		if (u - x) > .35 * w:
+			var y0 := v + size * 1.21
+			p(
+				"7f4c32",
+				[
+					u + size * .31,
+					y0 - 1.8,
+					u + size * .83,
+					y0 - 2.,
+					u + size * .21,
+					y0,
+					u - size * .45,
+					y0 - .16
+				]
+			)
+	for spray in sprays:
+		var u := spray.x
+		var v := spray.y
+		var size := spray.z
+		var t := (u - x) / w
+		var light := .51 + .34 * sin(u * .26) + .14 * sin(u * .62)
+		var sheen := Color("65917c").lerp(Color("d2bc60"), .5 + .47 * t)
+		for j in 8:
+			var side := rng.randf_range(-1., 1.)
+			var a := u + side * size
+			var b := v + absf(side) * size * .29 + rng.randf_range(-2., 2.)
+			var c := a + side * 3. + t * 1.4
+			var d := b - rng.randf_range(1.8, 4.4)
+			var tone := Color("18303a").lerp(Color("587042"), light * rng.randf_range(.47, 1.))
+			g(tone, "142b36", [a - 2.6, b + 4, c, d, a + 2.5, b + 3])
+			if j % 2:
+				p(tone.lerp(sheen, light), [a - 1, b + 1, c, d, a + .69, b + .7])
+			if j == 3 and light > .72:
+				l("eedb93c5", [a, b - .3, c, d], .47)
+		if light > .59:
+			p("6a724c", [u - 4, v + 2, u - 1, v - .8, u + 3, v + 1, u - 1, v + .6])
 
 
 func _sign() -> void:

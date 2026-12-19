@@ -18,10 +18,11 @@ Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse t
 | Control | Touch | Desktop |
 | --- | --- | --- |
 | Aim | Tap the scene or drag | Click, drag or use arrow keys |
-| Zoom | Pinch or tap the dial for 1×, 2× and 4×. Tokyo adds 8×. New York adds 8× and 12× | Z, right click or wheel |
+| Zoom | Pinch or tap the dial for 1×, 2× and 4× | Z, right click or wheel |
 | Shoot | Large crosshair, also usable with a second finger | Space or Enter |
 | New York | Case file to pause, room grid to jump while zoomed | Click the same controls |
 | Pause | Objective, pause icon or Android Back | P or Escape |
+| Photo mode | Pause, tap Photo mode, pinch up to 4× and drag to frame. Tap to return | H while paused, wheel to zoom, drag to frame, click to return |
 | Replay or mute | Pause menu | R or M |
 | Change mission | Contracts or the side arrows | Left and right arrows during briefing |
 

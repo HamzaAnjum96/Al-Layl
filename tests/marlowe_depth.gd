@@ -19,7 +19,7 @@ func verify(tests) -> void:
 			game.reset()
 			stage.clock = 5.3
 			game.drift = Vector2(dx, dy)
-			for power in [12, 4, 1]:
+			for power in [4, 2, 1]:
 				game.power = power
 				game.zoom = power
 				if power == 1:

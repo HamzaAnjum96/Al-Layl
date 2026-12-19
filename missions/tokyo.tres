@@ -92,7 +92,6 @@ title = "Neon Rain"
 objective = "Follow the case"
 brief = "Tokyo   ·   Watch two greetings. Take out all three before they escape."
 stage = ExtResource("3")
-max_power = 8
 rounds = 5
 recovery = 0.54
 deadline = 90.0

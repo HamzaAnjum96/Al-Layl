@@ -290,7 +290,7 @@ func radio(alive: bool, pan: float) -> void:
 
 func focus(zoom: float) -> void:
 	# Equal changes per octave, driven by the moving lens, not the zoom button.
-	_distance = log(clampf(zoom, 1., 12.)) / log(12.)
+	_distance = log(clampf(zoom, 1., 4.)) / log(4.)
 	_rate = lerpf(1., .62, clampf((zoom - 1.) / 3., 0., 1.))
 
 

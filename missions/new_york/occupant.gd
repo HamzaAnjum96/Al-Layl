@@ -1854,7 +1854,7 @@ func _telephone() -> void:
 	hand = receiver * V(-5., -1.)
 	if _look == SMOKER or _study:
 		# The plug stays on the desk when the receiver is lifted. Wrap
-		# the coil around its tangent so each turn reads at 12×.
+		# the coil around its tangent so each turn reads at 4×.
 		var plug := transform.affine_inverse() * (V(28., 69.) if _study else V(85., 66.))
 		var a := hand + V(-4., 11. + 23. * _pickup)
 		var b := plug + V(-8., 11.)

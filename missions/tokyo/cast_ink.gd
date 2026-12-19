@@ -11,6 +11,8 @@ const IVORY := "fff1c4"
 const GOLD := "ffd078"
 const ROSE := "ff5995"
 const BLUE := "63d5ff"
+# Leave space before the next integer bone id on mediump hardware.
+const PANEL_MASK := .9375
 const JACKETS := [
 	"166479", "334165", "78406b", "501733", "482542", "1c8079", "42296b",
 	"7c4446", "344065", "b7804c", "ffe9c3", "ffedbe", "782d50", "206c82", "6d5c72"
@@ -39,7 +41,11 @@ func _init(who: int) -> void:
 		source[n] = PackedVector2Array()
 	_coat = JACKETS[id]
 	_dark = SHADES[id]
+	var coat_start := 0
+	var arm_start := 0
 	for i in COUNT:
+		if i == COAT: coat_start = indices.size()
+		if i == ARM: arm_start = indices.size()
 		_slot = i
 		match i:
 			BACK_LEG, LEG: _thigh(i == LEG)
@@ -62,6 +68,11 @@ func _init(who: int) -> void:
 				elif id >= LADY: _vinyl()
 				last_prop = indices.size()
 			GLOVE: _hand()
+	if id in [GUEST, CLERK, PILOT]:
+		# We see the diners from behind. The shoulders must occlude
+		# a hand bringing chopsticks up from the bowl.
+		var back := indices.slice(coat_start, arm_start)
+		indices = indices.slice(0, coat_start) + indices.slice(arm_start) + back
 
 
 func _p(hue: String, points: Array, shade: String = "") -> void:
@@ -79,13 +90,16 @@ func _p(hue: String, points: Array, shade: String = "") -> void:
 		indices.append(paint.size() + j)
 	var top := Color(hue)
 	var bottom := top if shade.is_empty() else Color(shade)
+	# Use the fraction of the bone index for a constant rim-light mask.
+	# Suppress fake bevels on the small facets of a larger surface.
+	var panel := PANEL_MASK * smoothstep(5., 11., hi.x - lo.x) * smoothstep(4., 14., hi.y - lo.y)
 	for point in polygon:
 		var uv := (point - lo) / (hi - lo).max(Vector2(.01, .01))
 		paint.append(top.lerp(bottom, uv.y))
 		if _slot == PROP:
 			finish.append(Vector2(point.x, PROP + (point.y + 100.) / 256.))
 		else:
-			finish.append(Vector2(uv.x * 2. - 1., float(_slot)))
+			finish.append(Vector2(uv.x * 2. - 1., float(_slot) + panel))
 	source[_slot].append_array(polygon)
 
 
@@ -204,13 +218,14 @@ func _sleeve(front: bool) -> void:
 		_p("fda1a6", [7,40, 11,40, 14,45, 10,42, 6,43])
 		_p("784766", [-3,30, -1,34, -2,40, -4,36])
 	elif id == COURIER:
-		# A short thumb and three tapering fingers break the contour in profile.
-		_cut(BLACK, [-2.8,29, 2.4,29, 4.4,33, 5.8,38, 4.4,38, 3,35,
-			3,40.5, 1.9,41, 1.3,36, .8,42, -.5,42, -.9,37, -1.5,40.8,
-			-2.7,40.5, -3.2,35.4, -4.5,38, -5.4,37.6, -5,34.4, -3.4,32], .55)
-		_p("b2696a", [-5.4,37, -5,34, -2.5,30, -3,33, -4.5,35])
-		_p("424565", [1,31, 2.4,30, 3.6,33, 4,36])
-		_p("753548", [-3,35, 1,36, -1,36])
+		# A palm seen edge-on. Group the two short fingers and leave
+		# negative space between the thumb and the extended index.
+		_cut(BLACK, [-2.6,29, 2.4,29, 2.8,31, 5.1,35.6, 4.2,36.2,
+			2.1,34, 2.3,38, 3.1,41.6, 2.1,42, .7,39, 1.2,41.6, .2,42,
+			-1.5,39, -1.3,40.3, -2.2,40.2, -3.7,35.7, -3.4,33], .65)
+		_p("8f5665", [-2.6,29, -2.1,30, -3,35, -2.4,39, -3.7,35.7])
+		_p("50465c", [1.,31, 2.4,30, 4.9,35.1, 2.1,32.7])
+		_p("3a304d", [-2.4,36, .2,34.4, .9,37.4, -.5,36.])
 	else:
 		_cut(BLACK, [-2.3,29, 2.5,29, 4,33, 4,37, 3,37, 2,34, 2,40,
 			.8,41, -2.5,39, -3.2,34], .9)
@@ -219,8 +234,8 @@ func _sleeve(front: bool) -> void:
 
 func _hand() -> void:
 	if id in [GUEST,CLERK,PILOT]:
-		_line("d6a774",Vector2(-8,2),Vector2(17,-5),1.1)
-		_line("ffdc93",Vector2(-9,5),Vector2(17,-3),1.1)
+		_line("d6a774",Vector2(-8,1),Vector2(16,-4),1.1)
+		_line("ffdc93",Vector2(-9,4),Vector2(16,-2),1.1)
 	if id in [BUYER, HOSTESS, SINGER, TRADER, WORKER, FAN]:
 		# A two-finger grip. During the greeting the brass seal sits in the gap.
 		_cut(BLACK, [-2.6,2, -3.6,-2, -5,-4, -5.2,-7.4, -4,-7.2, -2,-5,
@@ -230,13 +245,19 @@ func _hand() -> void:
 		_p("eba67c", [1,-10, 1.2,-11.2, 2.6,-11, 2.4,-10])
 		return
 	if id == COURIER:
-		_cut("2e1b39", [-5,-1, -4,-3, -1,-4.5, 4,-3.8, 5,-2, 4,2.5,
-			2,3.2, 1,2.7, -.4,3.2, -2.6,2.5, -4.5,1], .9,BLACK)
-		_p("925260", [-4,-3, -1,-4.5, 4,-3.8, 4,-3.3, -.7,-3.6])
-		_p("543655", [-2,-1.4, -.8,-1.9, -.4,2, -1.5,1])
-		_p("4c354e", [0,-1.5, 1.4,-1.6, 1.3,1.8, .4,2])
-		_p("76415b", [2.2,-1.6, 3.9,-1.8, 3.6,.4, 2.8,1.9])
-		_p("392544", [-3.3,-3, 2,-2.9, -.5,-1.4, -3,-1.2])
+		# Fingers tucked over the brass handle. Preserve the shadow
+		# underneath each knuckle when the case swings toward the lens.
+		_cut("34203b", [-5.4,-.8, -4.3,-3.6, -1,-4.6, 3.5,-4, 5.1,-2,
+			4,1.9, 3.2,2.4, 2.4,2.2, 1.4,3, -.7,2.9, -1.4,2.3, -3,2,
+			-3.8,.5, -5.1,.4], .9, BLACK)
+		_p("a85657", [-4.3,-3.6, -1,-4.6, 3.5,-4, 4.3,-3, -.7,-3.8])
+		_p("603453", [-4.6,-2.2, -1,-2.7, 2.7,-2.1, -.5,-1.8, -3,-.7])
+		for i in 3:
+			var x := -2.9 + 2.25*i
+			var y := -1.2 - .52*absf(i-1.)
+			_cut("63415c", [x,y, x+1.4,y-.1, x+1.6,y+1.4,
+				x+1.1,y+3.4, x+.48,y+3.4], .54, "1c112a")
+		_line("7b4959", Vector2(3.2,-2.2), Vector2(4.6,-1.5), .68)
 		return
 	_cut("351535", [-4,1.4, -4,-2.5, -1,-3.7, 3,-3.2, 5,-1.5, 3.8,2.6, -.5,3, -3,2], .9, BLACK)
 	_p("b36c69", [-4,-2.5, -1,-3.7, 3,-3.2, 3,-2.5, 0,-2.8])
@@ -247,7 +268,7 @@ func _hand() -> void:
 func _tails() -> void:
 	# Origin at belt. The rear panel lags the stride in strong wind.
 	if id in [GUEST,CLERK,PILOT,CHEF]:
-		_p(_dark, [-15,-4, 16,-4, 19,24, -17,24])
+		_p(_dark, [-15,-4, 16,-4, 19,15, -17,15])
 	elif id == HOSTESS:
 		_cut("793454", [-11,-5, 10,-4, 14,10, 13,34, 17,72, 7,77, -14,75, -18,66,
 			-14,18], 3., "210c2b")
@@ -287,6 +308,11 @@ func _tails() -> void:
 		_p("2e8f98", [-13,3, -17,25, -26,40, -23,29])
 		_p("28516a", [11,2, 17,37, 13,39, 7,16], "102143")
 		_p("388290", [10,5, 13,12, 16,35, 14,28])
+		_p("0b172d", [-27,40, -12,42, -4,30, -11,45])
+		_p("31687a", [-25,38, -12,42, -10,41, -11,43])
+		_p("17475c", [-10,15, -13,30, -18,37], "23526c")
+		_p("09172b", [4,11, 1,32, 2,39, -6,39])
+		_line("24526b", Vector2(-9,11), Vector2(-13,25), .7)
 	elif id in [WORKER,FAN]:
 		_cut(_dark, [-14,-4, 12,-3, 16,14, 11,16, -15,16],1.8)
 		_p(_coat, [-12,0, 4,-5, 1,11, -14,14], _dark)
@@ -316,11 +342,11 @@ func _flower(x: float, y: float, size: float) -> void:
 # Adjacent cloth panels share vertices. A crease is posed only once,
 # keeping the hems sealed when the ribbon reverses across the scope.
 func _ribbon() -> void:
-	const STRIPS := 21
+	const STRIPS := 30
 	for tail in 2:
-		var tones := PackedColorArray([Color("cc1037"), Color("720727")])
+		var tones := PackedColorArray([Color("c61036"), Color("8f092d"), Color("490f32")])
 		if tail:
-			tones = PackedColorArray([Color("ff693f"), Color("e82031"), Color("a8062e")])
+			tones = PackedColorArray([Color("ff8559"), Color("f92033"), Color("ad082d"), Color("790528")])
 		var row := tones.size()
 		for i in range(STRIPS + 1):
 			var u := float(i) / STRIPS
@@ -330,13 +356,14 @@ func _ribbon() -> void:
 			var top := Vector2(-v, y - 4.6*width)
 			var bottom := Vector2(-v, y + 4.7*width)
 			source[_slot].append(top)
+			source[_slot].append(top.lerp(bottom, .16 + .10*cos(14. * u)))
 			if tail:
-				source[_slot].append(top.lerp(bottom, .15 + .088*cos(14. * u)))
+				source[_slot].append(top.lerp(bottom, .84 + .10*sin(10. * u)))
 			source[_slot].append(bottom)
 			var start := paint.size()
 			paint.append_array(tones)
 			for j in row:
-				finish.append(Vector2(0., float(SILK)))
+				finish.append(Vector2(v / 77., SILK + PANEL_MASK * float(j) / (row - 1)))
 				if i and j < row - 1:
 					var k := start + j - row
 					indices.append_array(PackedInt32Array([k,k+1,k+1+row, k,k+1+row,k+row]))
@@ -345,16 +372,26 @@ func _ribbon() -> void:
 func _jacket() -> void:
 	# Neck at -34, pelvis at +14.
 	if id in [GUEST,CLERK,PILOT]:
-		_p(_coat, [-27,-26, -8,-34, 9,-34, 26,-26, 20,-16, 20,17, 6,23, -16,22, -21,16, -20,-7], _dark)
-		_p(_dark, [-26,-26, -13,-22, -8,-16, -13,-5, -16,12, -8,22, -21,16, -20,-9])
-		_p(_dark, [26,-26, 9,-21, 18,-18, 14,-5, 7,8, 16,2, 16,12, 8,20, 19,18])
+		_cut(_coat, [-27,-26, -8,-34, 9,-34, 26,-26, 22,-15, 20,10, 8,13,
+			-15,14, -21,11, -20,-7], 2.2, _dark)
+		_p(_dark, [-26,-26, -14,-23, -9,-17, -13,-5, -16,9, -9,13, -21,11, -20,-9])
+		_p(_dark, [26,-26, 9,-21, 18,-18, 14,-5, 6,4, 16,-2, 16,9, 8,12, 19,10])
 		_p("fa885b", [-27,-26, -8,-34, 8,-34, 20,-29, 5,-31, -7,-31, -25,-24])
 		_p("752531", [-14,-29, -8,-37, 8,-37, 14,-29, 1,-23], _dark)
-		_p("f3a179", [-15,-27, 4,-19, -9,-19, -14,-22], _coat)
-		_p("cb744f", [4,-19, 16,-27, 11,-20, 7,-16], _coat)
-		_p(_dark, [-14,-7, 8,3, -12,-1])
-		_p("3c1327", [-14,7, 6,13, -11,12])
-		_p(_dark, [11,0, 2,9, 14,4])
+		_p("f3a179", [-15,-27, 0,-22, 9,-26, 0,-20], _coat)
+		_p("cb744f", [0,-22, 16,-27, 9,-22, 5,-18], _coat)
+		_p(_dark, [-14,-10, 8,-1, -10,-5])
+		_p("3c1327", [-14,3, 6,9, -11,8])
+		_p(_dark, [11,-6, 2,4, 14,-2])
+		_p("bc6160", [-24,-26, -19,-28, -17,-27, -9,-19])
+		_p("57203b", [-14,10, 1,11, 14,10, -4,12])
+		_p("b45a4e", [20,-28, 26,-26, 22,-16, 23,-24])
+		if id == PILOT:
+			_line("c77850", Vector2(-15,-15), Vector2(14,-15), .76)
+			_p("452339", [-4,-17, 0,-19, 4,-17, 0,-13])
+		elif id == GUEST:
+			_p("df7851", [-12,-34, -5,-29, 13,-34, 9,-30, -6,-26])
+			_p("6b213e", [-13,-28, -7,-29, -12,-12, -14,-15])
 	elif id == HOSTESS:
 		_cut(_coat, [-15,-28, -5,-35, 6,-34, 15,-28, 17,-21, 11,-3, 13,5,
 			-13,7, -12,-8], 2., _dark)
@@ -412,7 +449,16 @@ func _jacket() -> void:
 				_cut("ffdb8c", [8,y-.8, 10,y-1.3, 10,y+1, 8,y+1],.65,"a56a39")
 			_p("d8a75d", [3,-4, 9,-5, 10,-1, 4,0])
 			_p("611d21", [4,-3, 8,-4, 9,-2, 5,-1])
-			_p("b6ccae", [-1,-19, 4,-20, 4,-19, -1,-18])
+			# Bound breast pocket, leather strap and brushed brass insignia.
+			_p("0b2942", [-3,-18.5, 4,-19.6, 4,-16.4, -3,-16])
+			_p("87aeb3", [-3,-19, 4,-20, 4,-19, -3,-18.3])
+			_p("c78f63", [0,-19.2, 2.7,-19.7, 1.3,-17.3])
+			_line("0c344a", Vector2(6,-24), Vector2(5,-5), .82)
+			_p("133148", [-11,4, 3,3, 1.5,5.7, -3,6.8, -9,6])
+			_p("397184", [-11,3, 3,2, 3,3, -10,4])
+			_p("703046", [-13,-33, -6,-31, 6,-26, 12,-31, 7,-24])
+			_p("fa4b30", [-10,-34, -1,-32, 6,-29, 0,-30])
+			_p("773043", [-8,-35, -4,-37, 3,-35, -2,-35])
 		elif id in [BUYER, TRADER, COMMUTER]:
 			_p("fff0d2", [-6,-35, 6,-35, 13,-31, 10,-10, 0,-22], "bd9192")
 			var tie := "ffb003" if id == BUYER else "9f2753"
@@ -499,6 +545,8 @@ func _seated_head() -> void:
 		_cut("160a26", [-10,-17, -13,-16, -12,-21, -6,-25, 3,-27, 8,-26,
 			13,-20, 10,-13], 2.)
 		_p("ab5556", [-12,-21, -7,-25, 3,-27, -3,-24])
+		_p("140e28", [-10,-16, 11,-15, 7,-6, 4,-5, 5,-9, -4,-4, -5,-7, -7,-5])
+		_p("7a444b", [-11,-19, 6,-22, 10,-17, 6,-20])
 		_p("563147", [-3,-24, 6,-26, 10,-22, 7,-23])
 	else:
 		_cut("603540", [-9,-17, -8,-22, -4,-25, 5,-25, 9,-21, 9,-15],2., "2a142e")
@@ -530,16 +578,21 @@ func _cap() -> void:
 	# The light band across the cap matches the passing train windows.
 	_cut("142c48", [-10,-13, -14,-20, -11,-23, -4,-26, 8,-26,
 		13,-22, 10,-15], 1.7, "06122c")
-	_cut("e1f8fe", [-14,-20, -10,-24, -4,-26, 7,-27, 13,-23, 11,-21, 2,-20,
+	_cut("cae8ef", [-14,-20, -10,-24, -4,-26, 7,-27, 13,-23, 11,-21, 2,-20,
 		-8,-16], 1.6, "417a94")
 	_p("618ea7", [-14,-20, -8,-22, 3,-21, -8,-16])
-	_p("f6ffff", [-10,-24, -4,-26, 7,-27, 12,-24, 6,-25, -4,-24])
+	_p("f6efde", [-10,-24, -4,-26, 7,-27, 12,-24, 6,-25, -4,-24])
 	_p("1b3c58", [-11,-16, 4,-20, 11,-20, 11,-16, -9,-12])
 	_p("131327", [-11,-16, 2,-19, 2,-16, -9,-13])
 	_cut(BLACK, [-3,-15, 10,-17, 18,-15, 14,-13, 4,-13], .6)
 	_p("f1b45d", [-10,-14, 10,-17, 17,-15, 9,-16, -9,-13])
 	_p("ce9652", [5,-19, 7,-22, 10,-21, 9,-17, 7,-16])
 	_p("fffad1", [6,-19, 7,-21, 9,-20, 8,-18])
+	_p("948064", [-10,-17, 4,-20, 3,-19, -10,-16.5])
+	_p("526787", [-12,-21, -7,-23, -2,-23, -6,-22.6])
+	_p("21334d", [-1,-13.8, 9,-15.5, 16,-14.8, 10,-14.2])
+	_line("8a5f55", Vector2(10,-13), Vector2(16,-13.8), .62)
+	_cut("d8a55d", [-10,-16.5, -8,-16.8, -7.5,-15.3, -9.5,-15], .72)
 
 
 func _coiffure() -> void:
@@ -565,6 +618,10 @@ func _coiffure() -> void:
 	_p("f1bd76", [2,-8, 3,-6, 2,-3, 1,-6])
 	if id == SINGER:
 		_p("f2af6b", [1,-6, 4,-6, 4,-3, 2,0, 1,-3])
+		_p("f2727d", [-17,-14, -14,-19, -8,-21, -14,-17])
+		_p("371133", [-16,1, -19,11, -14,7, -12,-2, -13,9, -24,14])
+		_p("b64961", [-17,-9, -13,-14, -16,-5])
+		_p("fff4be", [1,-6, 3,-6, 2,-4])
 	elif id == LADY:
 		_cut(BLACK, [-10,-13, -7,-17, 2,-17, -3,-11, -5,-2, -14,1, -10,-5], 2.)
 		_p("88425b", [-10,-11, -6,-14, -9,-6, -11,-3])

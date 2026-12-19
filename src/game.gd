@@ -1,8 +1,11 @@
 extends Node2D
 ## Play shell. A mission supplies the set, the objectives and the rules.
 ## This script can play any stage with the runtime/stage.gd interface.
+const MAX_POWER := 4
+const LENS_STOPS := [1, 2, MAX_POWER]
 const Contract = preload("res://src/runtime/contract.gd")
 const RoundSession = preload("res://src/runtime/round.gd")
+const Photo = preload("res://src/runtime/photo.gd")
 const Controls = preload("res://src/runtime/controls.gd")
 const TOKYO_GLASS = preload("res://missions/tokyo/night.gdshader")
 const GLASS = preload("res://src/film.gdshader")
@@ -72,6 +75,7 @@ var contract: Contract
 var stage
 var session: RoundSession
 var controls := Controls.new()
+var photo: Photo
 var profile := preload("res://src/runtime/record.gd").new()
 var impact := preload("res://src/runtime/impact.gd").new()
 var _landing := Vector2.INF
@@ -225,6 +229,8 @@ func load_contract(definition: Contract, briefing := true) -> void:
 		push_error("Invalid contract: " + ", ".join(issues))
 		return
 	if stage:
+		if photo:
+			photo.leave()
 		$World.remove_child(stage)
 		stage.queue_free()
 	contract = definition
@@ -442,6 +448,8 @@ func _process(delta: float) -> void:
 			var pixels := DisplayServer.get_display_safe_area()
 			if pixels != _safe_pixels:
 				_layout_safe_area(pixels)
+	if photo:
+		photo.tick(delta)
 	if paused or not session:
 		return
 	# Advance the clock in bounded steps. Render and move the optics only once.
@@ -535,7 +543,7 @@ func _move_lens(frame: float) -> void:
 		zoom = power
 		_lens_velocity = 0.
 	else:
-		zoom = clampf(power * exp(error), 1., contract.max_power)
+		zoom = clampf(power * exp(error), 1., MAX_POWER)
 
 
 func _centre() -> Vector2:
@@ -568,6 +576,9 @@ func tap_aim(pixel: Vector2) -> void:
 
 
 func refresh(frame := 0.) -> void:
+	if photo:
+		photo.compose()
+		return
 	if contract.motif in ["city","tokyo"]:
 		stage.reduced = impact.reduced
 	$World.scale = Vector2.ONE * zoom * _cover
@@ -608,7 +619,7 @@ func unproject(pixel: Vector2) -> Vector2:
 func change_power(dir := 1) -> void:
 	if paused or result != "" or readying:
 		return
-	var powers := contract.lens_stops()
+	var powers := LENS_STOPS
 	var stop := powers.find(power)
 	power = powers[(stop + 1) % powers.size()] if dir > 0 else powers[maxi(stop - 1, 0)]
 	sound.play("scope")
@@ -616,6 +627,8 @@ func change_power(dir := 1) -> void:
 
 
 func pause(value: bool) -> void:
+	if photo:
+		photo.leave()
 	if readying or (result != "" and not impact.active and not paused):
 		return
 	controls.clear()
@@ -646,7 +659,9 @@ func _exit_tree() -> void:
 
 
 func _back() -> void:
-	if ledger_open:
+	if photo:
+		photo.leave()
+	elif ledger_open:
 		ledger_open = false
 		controls.clear()
 		hud.queue_redraw()
@@ -712,7 +727,12 @@ func pick(index: int) -> void:
 
 
 func command(cmd: String) -> void:
+	if photo:
+		return
 	if paused:
+		if cmd == "photo" and pending_action.is_empty():
+			photo = Photo.new(self)
+			return
 		# A tap on a navigation action can never discard the current round.
 		if cmd in ["replay", "brief", "cancel"]:
 			pending_action = "" if cmd == "cancel" else cmd

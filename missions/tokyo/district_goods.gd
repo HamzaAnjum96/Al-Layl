@@ -499,11 +499,15 @@ func _machine(a: Prop, i: int) -> void:
 	a.box("aceffc8e", 1, 3, 1, 109)
 	a.box("406cb1", 77, 4, 1, 152)
 	a.box("0c1a44", 4, 6, 72, 98)
-	a.g("315073" if bad else "d7ffff", "1f4a76", [6, 8, 75, 8, 75, 102, 6, 102])
+	a.g("315073" if bad else "92cef0", "14345e", [6, 8, 75, 8, 75, 102, 6, 102])
 	for j in 3:
 		var y := 15 + j * 30
 		a.g("031735a1", "14265300", [6, y - 5, 75, y - 5, 75, y + 7, 6, y + 7])
 		a.box(strip, 6, y - 5, 69, 1.2)
+		if not bad:
+			# Pool the light behind each row, with a dark contact under every bottle.
+			a.g("64efff66", "3398fc00", [6, y - 4, 75, y - 4, 75, y + 9, 6, y + 9])
+			a.g("07104700", "080d337e", [6, y + 10, 75, y + 10, 75, y + 14, 6, y + 14])
 		a.box("173468", 6, y + 14, 69, 3)
 		a.box("061634", 6, y + 17, 69, 5)
 		if not bad:
@@ -513,12 +517,23 @@ func _machine(a: Prop, i: int) -> void:
 			var b := 9 + k * 8
 			_drink(a, j, k + 8 * i, b, y)
 			a.box("4493ba" if not bad else "22304d", b, y + 18, 6, 3)
-			a.box(strip if not bad or k != 2 else "ff3212", b + 1, y + 18, 3, .8)
+			var key := strip
+			if not bad and (13 * k + 3 * j + i) % 11 == 0:
+				key = "ff713e"
+			a.box(key, b + 1, y + 18, 3, .8)
 	if bad:
 		a.box("080d34a8", 5, 7, 71, 97)
 	a.g("05163293", "0d1b3600", [6, 8, 14, 8, 14, 102, 6, 102], 0)
-	a.p("baedff31", [6, 9, 63, 9, 6, 63])
-	a.p("95d8ff26", [6, 71, 73, 9, 75, 9, 75, 18, 6, 82])
+	a.p("baedff20", [6, 9, 63, 9, 6, 63])
+	a.p("95d8ff1a", [6, 71, 73, 9, 75, 9, 75, 18, 6, 82])
+	# The alley side catches a broken reflection of the counter lantern.
+	var rim := "fa907584" if not bad else "aa667757"
+	a.g(rim, "7b354900", [1, 16, 4, 18, 4, 139, 1, 139])
+	for n in 7:
+		var x := 7 + (19 * n + 5 * i) % 66
+		var y := 9 + (13 * n + 17 * i) % 77
+		a.box("75b7de73", x, y, .63, 5.7)
+		a.dot("fffaf8aa", x, y + 5.7, .49)
 	a.box(INK, 5, 107, 70, 29)
 	a.box(strip, 7, 109, 42, 17)
 	_decal(a, i, bad)
@@ -554,8 +569,8 @@ func _machine(a: Prop, i: int) -> void:
 		a.box(INK, 6 + j * 5, 169, 3, 5)
 	a.box(INK, 1, 176, 77, 7)
 	if not bad:
-		a.glow(V(41, 49), 127, "119fff46", 1.38)
-		a.glow(V(41, 28), 56, "73fcff2f", 1.38)
+		a.glow(V(41, 49), 127, "119fff2f", 1.38)
+		a.glow(V(41, 28), 56, "73fcff1d", 1.38)
 		a.glow(V(31, 116), 42, "049cff78", .66)
 		a.glow(V(41, 176), 61, "2199ff4a", .26)
 		a.box("4bbcff", 8, 176, 61, .8)

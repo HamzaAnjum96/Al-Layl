@@ -22,11 +22,16 @@ func clear() -> void:
 func handle(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
+	if game.photo:
+		game.photo.handle(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		game.sound.unseal()
 		match event.keycode:
 			KEY_ESCAPE:
 				game._back()
+			KEY_H:
+				game.command("photo")
 			KEY_P:
 				game.command("pause")
 			KEY_SPACE, KEY_ENTER:
@@ -62,7 +67,7 @@ func handle(event: InputEvent) -> void:
 				game.change_power()
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and game.power > 1:
 				game.change_power(-1)
-			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < game.contract.max_power:
+			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < game.MAX_POWER:
 				game.change_power()
 		return
 	if not (
@@ -98,7 +103,7 @@ func handle(event: InputEvent) -> void:
 func _pinch() -> void:
 	var distance := pointer.distance_to(second)
 	var dir := 1 if distance > span * 1.34 else -1 if distance < span * .74 else 0
-	if (dir == 1 and game.power < game.contract.max_power) or (dir == -1 and game.power > 1):
+	if (dir == 1 and game.power < game.MAX_POWER) or (dir == -1 and game.power > 1):
 		game.change_power(dir)
 		span = maxf(44., distance)
 

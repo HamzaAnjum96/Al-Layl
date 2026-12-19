@@ -914,6 +914,12 @@ func _cycle(a: Board) -> void:
 		a.draw_arc(Vector2.ZERO, 19.65, -3.25, -1.31, 22, Color("bd8373"), 1.08, true)
 		a.draw_arc(Vector2.ZERO, 21.12, -1.29, .61, 22, Color("ffc16b"), .82, true)
 		a.draw_arc(Vector2.ZERO, 17.86, 1.48, 2.69, 20, Color("dc683b"), .76, true)
+		# Wet, rolled steel fenders. Their trailing lip catches the sign
+		# while the front edge catches the lamp above the noodle stall.
+		var start := -3.05 if x < 0 else -2.73
+		a.draw_arc(Vector2.ZERO, 22., start, -.80, 27, Color("160f29"), 2.4, true)
+		a.draw_arc(Vector2.ZERO, 22.6, start, -1.63, 17, Color("ba675d"), .77, true)
+		a.draw_arc(Vector2.ZERO, 22.63, -1.56, -.96, 11, Color("ffc680"), .84, true)
 		a.dot("0b0f24", 0, 0, 3.3)
 		a.dot("965962", 0, 0, 1.7)
 	a.place(Vector2.ZERO)
@@ -940,6 +946,15 @@ func _cycle(a: Board) -> void:
 	a.l("190f24", [-9, -14, -36, -18], 1.54)
 	a.l("311e2d", [-14, -45, -17, -36, -41, -36], 2.6)
 	a.l("b23d3d", [-42, -37, -18, -37], .68)
+	a.l("2c1a30", [-33, -21, -41, -36, -20, -36, -32, -21], 1.23)
+	a.l("ac594c", [-32, -21, -40, -35], .56)
+	a.l("17122d", [-38, -37, -38, -41, -23, -41, -21, -37], 1.2)
+	a.l("120d26", [29, -55, 23, -53, 12, -50, 12, -46, 20, -43], .93)
+	a.l("ae705e", [29, -55, 23, -53, 12, -50], .44)
+	a.l("2a192b", [22, -43, 29, -45, 31, -43], 1.6)
+	a.dot("151229", 31, -45, 3.6)
+	a.dot("9e4c3b", 32, -45, 2.53)
+	a.l("ffcc86", [33, -47, 33, -44], 1.07)
 	a.dot("520e25", -41, -37, 1.6)
 	a.glow(V(-41, -37), 5.9, "eb3336b9")
 
