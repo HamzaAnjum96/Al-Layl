@@ -366,7 +366,13 @@ func present(drift: Vector2) -> void:
 	for i in 4:
 		var at: Vector2 = DINERS[i]
 		var timing: Vector2 = REACTION[i]
-		var duck := -smoothstep(timing.x, timing.x + timing.y, clock - case.alarm)
+		# The diners time their own wrist, head and elbow arcs. Feed them
+		# linear beats so those arcs aren't eased a second time.
+		cast[i + 7].interrupted_at = case.alarm
+		var age := clock - case.alarm
+		var duck := -clampf((age - timing.x) / timing.y, 0., 1.)
+		if i == 3:
+			duck = -smoothstep(0., 1., -duck)
 		_apply(
 			i + 7, Vector4(at.x, at.y, 0., 0.), 1. if i % 2 else -1., duck
 		)

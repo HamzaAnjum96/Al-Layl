@@ -51,6 +51,7 @@ func run() -> void:
 	_release()
 	_set_down()
 	_service()
+	_tea()
 	_noren()
 	_steam()
 	_costumes()
@@ -566,6 +567,48 @@ func _service() -> void:
 	var rim: Vector2 = cook._bones[Cel.UTENSIL] * Vector2(-8., 31.)
 	expect(absf(rim.x - 1124.) < 8. and rim.y < 694., "Ladle tips above the bowl")
 	expect(cook._pour > .9 and cook.pick(rim) == "metal", "Exposed ladle during service")
+
+
+func _tea() -> void:
+	var diner = stage.cast[Cel.CLERK]
+	for mark in [.98, 2.1, 3.22]:
+		game.reset()
+		var rest: Transform2D = diner._bones[Cel.UTENSIL]
+		wait_until(mark)
+		shoot(Vector2(380, 838), "water")
+		var worst := 0.
+		var gap := 0.
+		var previous: Vector2 = diner._bones[Cel.BACK_SLEEVE] * Vector2(0, 30)
+		for frame in 60:
+			game._process(1. / 60.)
+			var hand: Vector2 = diner._bones[Cel.BACK_SLEEVE] * Vector2(0, 30)
+			var tea: Transform2D = diner._bones[Cel.UTENSIL]
+			if tea.origin.y < rest.origin.y - .01:
+				gap = maxf(gap, hand.distance_to(tea * Vector2(6., 1.)))
+			worst = maxf(worst, previous.distance_to(hand))
+			previous = hand
+			if frame == 21:
+				game.pause(true)
+				game._process(.12)
+				expect(diner._bones[Cel.UTENSIL] == tea, "Freeze the cup during descent")
+				game.pause(false)
+		expect(gap < .01, "Keep fingers on the cup until the base lands")
+		expect(worst < 4., "Set the cup down before lifting the right hand")
+		expect(rest.is_equal_approx(diner._bones[Cel.UTENSIL]), "Cup lands upright")
+		expect(previous.distance_to(rest.origin) > 12., "Release mug and cover the ear")
+	game.reset()
+	wait_until(2.1)
+	var cup: Vector2 = diner._bones[Cel.UTENSIL] * Vector2(0., -6.)
+	shoot(cup, "glass")
+	game.refresh()
+	expect(diner.pick(cup) != "ceramic", "Shattered cup leaves the hand immediately")
+	wait_until(2.48)
+	var wrist: Vector2 = diner._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)
+	expect(wrist.distance_to(diner._bones[Cel.PROFILE].origin) < 17., "Broken cup frees the hand")
+	wait_until(2.9)
+	shoot(Vector2(380, 838), "water")
+	wait_until(3.6)
+	expect(diner._bones[Cel.UTENSIL].determinant() == 0., "No second cup on refire")
 
 
 func _noren() -> void:

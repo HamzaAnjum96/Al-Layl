@@ -22,7 +22,8 @@ var _canopy_shadow := PackedInt32Array()
 var _bones: Array[Transform2D] = []
 var _heel_time := PackedFloat64Array([-INF, -INF])
 var _cycle := Vector2i(-1, -1)
-var _cup_broken := false
+var interrupted_at := INF
+var _cup_broken := INF
 var _pour := 0.
 var _hold: Array[Transform2D] = []
 var _release := INF
@@ -79,7 +80,8 @@ func _notification(what: int) -> void:
 func reset() -> void:
 	_release = INF
 	_hold.clear()
-	_cup_broken = false
+	interrupted_at = INF
+	_cup_broken = INF
 	_holes.clear()
 	_spin = 4.7
 	if style >= Cel.LADY:
@@ -139,7 +141,7 @@ func puncture(at: Vector2, t: float) -> void:
 
 
 func break_cup() -> void:
-	_cup_broken = true
+	_cup_broken = _clock
 
 
 func dent(at: Vector2, t: float) -> void:
@@ -172,7 +174,7 @@ func pick(at: Vector2) -> String:
 			at, posed[indices[j]], posed[indices[j + 1]], posed[indices[j + 2]]
 		):
 			if indices[j] >= _cel.table_vertex:
-				if _cup_broken:
+				if _cup_broken < INF:
 					continue
 				return "ceramic" if style == Cel.CLERK else "metal"
 			if j < _cel.first_prop or j >= _cel.last_prop:
@@ -297,14 +299,20 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var bow := lerpf(cover, 1., fall)
 	var startle := sin(PI * smoothstep(0., .46, alarm)) * (1. - fall)
 	# A little anticipation, a short lift and a longer pause between bites.
-	var beat := fposmod(_clock + (2.8 if worker else 0.), 6.7 if worker else 5.4)
+	# Let the table hear the report before they react. The meal slows
+	# to a halt in 90 ms. No one begins another bite during the delay.
+	var age := maxf(0., _clock - interrupted_at)
+	var motion := minf(age, .09)
+	var table_time := _clock - age + motion * (1. - motion / .18)
+	var beat := fposmod(table_time + (2.8 if worker else 0.), 6.7 if worker else 5.4)
 	var eat := smoothstep(.54, 1.46, beat) - smoothstep(2., 3.03, beat)
 	var sip := smoothstep(.78, 1.82, beat) - smoothstep(2.62, 3.74, beat)
-	var meal := (sip if office else eat) * (1. - brace) * (1. - fall)
+	var seat_cup := smoothstep(.01, .43, alarm)
+	var meal := (sip * (1. - seat_cup) if office else eat * (1. - brace)) * (1. - fall)
 	var tilt := smoothstep(1.7, 2.15, beat) - smoothstep(2.42, 2.85, beat)
 	var glance := smoothstep(3.68, 4.25, beat) - smoothstep(4.68, 5.31, beat)
 	glance *= (1. - cover) * (1. - fall)
-	var reach := smoothstep(.04, .96, alarm) * (1. - fall)
+	var reach := smoothstep(.03, .76 if office else .96, alarm)
 	var lift := sin(PI * reach)
 	for leg in 2:
 		var base := 3 * leg
@@ -345,14 +353,20 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	elbow = elbow.lerp(V(39., -79.), fall)
 	var grip := V(20. + 8. * sin(meal * PI), -84. - 22. * meal)
 	if office:
-		var cup := V(33., -88.).lerp(V(19., -106.), meal)
+		var cup := V(36., -86.).lerp(V(19., -106.), meal)
 		cup += V(4., -4.) * sin(meal * PI)
-		_bones[Cel.UTENSIL] = root * Transform2D(-.61 * tilt * meal, cup)
-		if _cup_broken:
+		var tea := Transform2D(-.61 * tilt * meal, cup)
+		_bones[Cel.UTENSIL] = root * tea
+		# Keep the far hand on the moving cup until its foot touches
+		# the bar. The free hand is already shielding the other ear.
+		var guard := smoothstep(.43, 1., alarm)
+		if _cup_broken < INF:
 			_bones[Cel.UTENSIL] = Transform2D(Vector2.ZERO, Vector2.ZERO, _feet)
-		grip = cup + V(6., 1.)
-		elbow = elbow.lerp(V(28., -70.), reach) + V(4., -5.) * lift
-		grip = grip.lerp(axis * V(9., -39.), reach) + V(18., -10.) * lift
+			guard = maxf(guard, smoothstep(.0, .34, _clock - _cup_broken))
+		var arc := sin(PI * guard)
+		grip = (tea * V(6., 1.)).lerp(neck + V(11., -14.), guard)
+		grip += V(3., -9.) * arc
+		elbow = elbow.lerp(V(30., -70.), guard) + V(4., -4.) * arc
 	else:
 		grip = grip.lerp(V(15., -86.), brace)
 	grip = grip.lerp(V(24., -82.), fall)
@@ -368,7 +382,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		grip = V(-18., -84.).lerp(neck + V(-10., -17.), reach)
 	else:
 		grip = V(-18., -84.).lerp(axis * V(-10., -38.), reach)
-	grip += V(-20., -12.) * lift
+	grip += V(-13., -8.) * lift
 	elbow = elbow.lerp(V(-6., -61.), fall)
 	grip.x -= sin(fall * PI) * 21.
 	grip = grip.lerp(V(-16., -34.), fall)
@@ -893,6 +907,11 @@ func _draw() -> void:
 	if style == Cel.COURIER and _release < INF and case_at.x >= hide_left and case_at.x < hide_right:
 		var shade := 1. - smoothstep(10., 58., _floor - case_at.y)
 		glow(V(case_at.x, _floor), 30., Color(.014, .01, .06, .76 * shade), .14)
+	if style == Cel.CLERK and _cup_broken == INF:
+		var foot := _bones[Cel.UTENSIL] * V(0., 5.)
+		var contact := smoothstep(696., 703., foot.y)
+		if contact > .01:
+			glow(V(foot.x, 703.4), 9., Color(.13, .04, .12, contact * .91), .16)
 	_render(self)
 	if style == Cel.CHEF and _pour > .05:
 		# The stream leaves the lower rim, then falls behind the bowl.
