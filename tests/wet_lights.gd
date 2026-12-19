@@ -92,6 +92,28 @@ func ferry() -> void:
 	stage.free()
 
 
+# Keep the actor and his mirrored strip, with no car sprites or fog that
+# could hide a broken costume shader. Each shot removes only one lens.
+func headlamps() -> void:
+	stage = load("res://missions/harbor/ferry.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var bounce = stage.get_node("Bounce")
+	var company = stage.crowd.get_parent()
+	isolate(stage, [company, bounce])
+	isolate(company, [stage.crowd])
+	isolate(bounce, [bounce._wet])
+	var lit := await frame()
+	for i in 2:
+		var car = stage.car
+		car.damage(car.transform.affine_inverse() * car.headlight_at(i), "lamp")
+		var dark := await frame()
+		expect(loss(lit, dark, Rect2i(188, 668, 63, 37)) > 320, "Deckhand loses a warm edge")
+		expect(loss(lit, dark, Rect2i(188, 710, 63, 24)) > 280, "Boot reflection loses a lens")
+		lit = dark
+	stage.free()
+
+
 func crossing() -> void:
 	stage = load("res://missions/crossing/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -271,6 +293,7 @@ func train() -> void:
 func run() -> void:
 	seed(97)
 	await ferry()
+	await headlamps()
 	await crossing()
 	await marlowe()
 	await roof()

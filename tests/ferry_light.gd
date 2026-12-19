@@ -38,11 +38,19 @@ func run() -> void:
 	var sailor = port.crowd.actors[4]
 	var lens: Vector2 = car.headlight_at(0)
 	var paint = car._paintwork.material
+	var receivers := [sailor.rig.material, bounce._wet._figures[4].material, bounce._props[0]]
 	for i in 2:
+		var beam := "beam_a" if i == 0 else "beam_b"
+		var emitted: Vector4 = car.headlight_beam(i)
+		expect(emitted.z > 0., "Other headlamp remains live until hit")
+		for material in receivers:
+			expect(material.get_shader_parameter(beam) == emitted, "Lamp position and output agree")
 		var before: Color = bounce.light_map.sample(lens)
 		var key: Vector4 = sailor.rig.material.get_shader_parameter("source")
 		car.damage(car.transform.affine_inverse() * car.headlight_at(i), "lamp")
 		port.present(Vector2.ZERO)
+		for material in receivers:
+			expect(material.get_shader_parameter(beam).z == 0., "Extinguish on cloth, water and clay")
 		expect(paint.get_shader_parameter("lenses")[i] == 0., "Headlight leaves the chrome")
 		expect(bounce.light_map.sample(lens).r < before.r, "Each lens loses its own pool")
 		expect(sailor.rig.material.get_shader_parameter("source").x < key.x, "Coat loses each lens")
@@ -61,6 +69,9 @@ func run() -> void:
 	port.start()
 	port.present(Vector2.ZERO)
 	expect(paint.get_shader_parameter("lenses") == Vector2.ONE, "Restart restores both beams")
+	for material in receivers:
+		for beam in ["beam_a", "beam_b"]:
+			expect(material.get_shader_parameter(beam).z > 0., "Replay restores each receiver")
 	expect(reflected.get_shader_parameter("arch") == 1., "Restart restores both jambs")
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
