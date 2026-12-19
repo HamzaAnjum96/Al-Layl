@@ -28,6 +28,10 @@ const CUES := {
 	"needle": preload("res://audio/tokyo_needle.ogg"),
 	"soda": preload("res://audio/tokyo_soda.ogg"),
 	"puddle": preload("res://audio/tokyo_puddle.ogg"),
+	"crows": preload("res://audio/tokyo_crows.ogg"),
+	"chime_a": preload("res://audio/tokyo_chime_a.ogg"),
+	"chime_b": preload("res://audio/tokyo_chime_b.ogg"),
+	"thunder": preload("res://audio/tokyo_thunder.ogg"),
 	"crossing": preload("res://audio/crossing.ogg"),
 	"hounds": preload("res://audio/hounds.ogg"),
 	"pigeons": preload("res://audio/pigeons.ogg"),
@@ -78,11 +82,16 @@ const RAIL_VOICE := RESULT_VOICE + 1
 const SHOT_VOICE := RAIL_VOICE + 1
 const SHOT_VOICES := 4
 const FIXED_PITCH := [
-	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring"
+	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring",
+	"chime_a", "chime_b"
 ]
 const LEVELS := {
 	"hounds": -1.5,
 	"pigeons": 1.,
+	"crows": .5,
+	"chime_a": -6.,
+	"chime_b": -6.,
+	"thunder": -1.,
 	"puncture": 2.,
 	"rail": 2.,
 	"ring": 1.,
@@ -361,7 +370,7 @@ func _process(delta: float) -> void:
 func play(cue: String, pan := 0.) -> void:
 	if not _started or not CUES.has(cue):
 		return
-	if _ended and cue in ["hounds", "pigeons", "prop_case", "prop_news", "prop_tea"]:
+	if _ended and cue in ["hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea"]:
 		return
 	if cue == "shot":
 		_duck = 1.

@@ -10,6 +10,11 @@ const LANES := [Vector2(263, 788), Vector2(1582, 782), Vector2(726, 778), Vector
 const SPEED := [54., -61., 68., -48.]
 const BACK := [10, 7, 8, 9, 1, 2, 3, 4, 5, 6, 0]
 const FORE := [13, 12, 11, 14]
+const Storm := preload("res://missions/tokyo/storm.gd")
+# Crows roost on the catenary truss above the tracks, dark against the bay.
+const PERCH := Vector2(214., 357.5)
+# The platform plays its approach phrase before each train appears.
+const CALL := 2.4
 var haze := preload("res://missions/tokyo/halation.gd").new()
 var lens := preload("res://missions/tokyo/focus.gd").new()
 var district := preload("res://missions/tokyo/inn.gd").new()
@@ -19,6 +24,8 @@ var gallery := preload("res://missions/tokyo/gallery.gd").new()
 var kitchen := preload("res://missions/tokyo/yatai.gd").new()
 var riser := preload("res://missions/tokyo/riser.gd").new()
 var pole := preload("res://missions/tokyo/lantern.gd").new()
+var crows := preload("res://src/air/roost.gd").new()
+var stray := preload("res://missions/tokyo/stray.gd").new()
 var cast: Array[Person] = []
 var case := preload("res://missions/tokyo/network.gd").new()
 var splash := preload("res://missions/tokyo/splash.gd").new()
@@ -34,6 +41,8 @@ var _poses: Array[Vector4] = []
 var _faces := PackedFloat32Array()
 var _retreat := PackedFloat64Array()
 var _last_train := -1
+var _last_call := -1
+var _cawed := false
 
 
 func _ready() -> void:
@@ -63,6 +72,18 @@ func _ready() -> void:
 	_retreat.resize(15)
 	for layer in [rail, street, gallery, district, kitchen, riser]:
 		add_child(layer)
+	# Jungle crows: heavier bills and a blue sheen instead of grey plumage.
+	crows.ink = Color("05060c")
+	crows.slate = Color("181a2b")
+	crows.indigo = Color("0b0c1a")
+	crows.rim = Color("5a6aa3")
+	crows.sheen = Color("3b4881")
+	crows.horn = Color("0a0a12")
+	crows.beak = 1.55
+	rail.add_child(crows)
+	crows.setup(PERCH, 3, 1.3, -1.)
+	# The dog answers from a yard behind the inn.
+	yard = Vector2(1730., 540.)
 	add_child(_projected)
 	_projected.draw.connect(_cast_shadows)
 	for i in PAVEMENT:
@@ -71,6 +92,8 @@ func _ready() -> void:
 		add_child(cast[id])
 		if id == 10:
 			add_child(kitchen.front)
+			# The stray sits on the machines, behind anyone on the pavement.
+			add_child(stray)
 	for layer in [_badges, rail.front, gallery.front, district.front]:
 		add_child(layer)
 	for id in FORE:
@@ -90,6 +113,10 @@ func _ready() -> void:
 func start() -> void:
 	super()
 	_last_train = -1
+	_last_call = -1
+	_cawed = false
+	crows.reset()
+	stray.reset()
 	case.reset(previous)
 	_retreat.fill(INF)
 	for layer in [rail, street, gallery, district, kitchen, riser, pole, splash, fx]:
@@ -106,6 +133,19 @@ func advance(dt: float) -> void:
 		_last_train = train
 		if fmod(clock + offset, 14.) < .25:
 			cue.emit("rail", Vector2(268, 451))
+	var call := floori((clock + offset + CALL) / 14.)
+	if _last_call != call:
+		_last_call = call
+		if fmod(clock + offset + CALL, 14.) < .25:
+			cue.emit("chime_b" if call % 2 else "chime_a", Vector2(268, 451))
+	var now := clock + offset
+	for k in range(Storm.latest(now - 4.), Storm.latest(now) + 1):
+		var rumble := Storm.strike_time(k) + Storm.delay(k)
+		if k >= 0 and now - dt < rumble and now >= rumble:
+			cue.emit("thunder", Storm.origin(k))
+	if not _cawed and now >= crows.launched + .12:
+		_cawed = true
+		cue.emit("crows", PERCH)
 	fx.update_scene(dt, clock + offset)
 
 
@@ -190,6 +230,8 @@ func shoot(at: Vector2) -> String:
 	if kind == "steam":
 		case.vent(0 if at.y < 200. else (1 if at.y < 400. else 2))
 		cue.emit("vent", at)
+	crows.startle(clock + offset)
+	stray.startle(clock + offset)
 	return report(at, kind)
 
 
@@ -334,6 +376,8 @@ func present(drift: Vector2) -> void:
 	kitchen.present(t, drift, reduced)
 	gallery.neighbours(district.stair_light(), kitchen.ramen, _train_nose(), _headlamp())
 	riser.present(t, district.stair_light(), reduced)
+	crows.present(t)
+	stray.present(t, _outside(stray.spot(t) + Vector2(0., -9.)))
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), rail.train_x, gallery.bar_light())

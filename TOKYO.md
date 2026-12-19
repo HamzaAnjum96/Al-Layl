@@ -40,6 +40,9 @@ When a prop is released, the actor keeps one snapshot of both arms relative to t
 - The [ramen counter](missions/tokyo/yatai.gd) plays the original instrumental *After the Last Train*. Shooting the player lifts the needle and silences the record. Rebuild it and the local foley with `python3 -m tools.tokyo_music`.
 - Try the two supports on the bar sign, the paper lantern cords, a vending cabinet, platform lamps, a bicycle tyre and the stage spots. Each has an independent response.
 
+- Lightning strikes far out over the bay on a fixed timetable: first at 23 seconds, then about every 31. Every third strike stays inside the cloud. Thunder follows 2.7 to 3.6 seconds after each flash. [The storm](missions/tokyo/storm.gd) sits between the cloud deck and the skyline, in open sky clear of the moon, the lamp post and the HUD. Reduced flashes leaves one slow, dim glow and no bolt.
+- A station just out of shot plays one of two original approach phrases 2.4 seconds before each train. The phrase changes with the direction of travel. Rebuild the crows, the phrases and the thunder with `python3 -m tools.tokyo_street crows chimes thunder`.
+
 The quiet wait across glass takes a cue from *Lost in Translation*. The passing train takes its rhythm from *High and Low*. All artwork and sounds are original.
 
 ## Street reactions
@@ -48,6 +51,7 @@ The quiet wait across glass takes a cue from *Lost in Translation*. The passing 
 - The street lamp and four stair sconces share a supply wire. Cut the chain to drop the lantern onto the wet street. Its light moves over the road and the rain, then goes out on the first splash. The lamp bounces and comes to rest. The stair sconces keep burning.
 - The station signal, individual train lights and bathhouse sign are independent. The bathhouse shutter comes down when its sign breaks. The ramen counter has three lighting circuits, a stockpot, loose bowls and two empty stools. Try shooting an ejected drink can as it rolls.
 - Rain, room shadows and glass highlights follow the local lighting. A passing train sends a glint through the facade. Use the valves, hanging lantern and street reflections to check that pause, replay and reduced flashes agree. Rebuild the steam release and broth sounds with `python3 -m tools.tokyo_street`.
+- The first report also reaches the street. Three crows lift off the catenary truss above the tracks and call once. [The stray](missions/tokyo/stray.gd) on the left vending machine runs along both machine tops and leaps out past the edge of the widest phone view, so it never vanishes in sight. A dog answers from a yard behind the inn about a second later. A second shot restarts none of them and pause holds the delayed sound.
 
 ## Reviewing a frame
 
@@ -87,7 +91,7 @@ godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1024x768 --script tests/tokyo.gd
 ```
 
-The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, lamp circuits, the lantern landing, pane breakage, cover and refire at the counter, case grip through a turn and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
+The reaction test (`tests/aftershot.gd`) also covers the crows, the stray, the dog, the approach phrases and the storm. The route test covers 288 combinations of contact order, approach and shot order. The street test checks interaction chains, lamp circuits, the lantern landing, pane breakage, cover and refire at the counter, case grip through a turn and a timed escape with a blocked landing. The touch test covers the case file, registration, replay, reactions, failure paths, zoom and all three seals. On a real phone, check the readability of the unmarked greeting at 1×, the focus pull and frame time at 4×, and the positional music on headphones and the built-in speaker.
 
 ## Wet street and light checks
 
