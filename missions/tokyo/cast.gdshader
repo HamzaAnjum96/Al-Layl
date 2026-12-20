@@ -70,6 +70,18 @@ void fragment() {
 		float shade = 1. - smoothstep(5.,97.,dot(gap,gap));
 		cloth *= vec3(1.) - vec3(.51,.46,.27)*shade*(.44+.56*energy);
 	}
+	if (huddle.x > 0. && part < 6.) {
+		// Most of the trousers are under the counter. The lap sits
+		// behind the jacket hem and the knee catches a line of lacquer.
+		float above_road = pavement - at.y;
+		float under_hem = smoothstep(32.,43.,above_road);
+		vec2 knuckle = at - sleeve.zw - vec2(0.,3.);
+		float fist = 1.-smoothstep(9.,85.,dot(knuckle,knuckle));
+		cloth *= 1.-vec3(.61,.58,.39)*max(under_hem,fist);
+		float glint = 1.-smoothstep(1.1,10.,abs(above_road-32.));
+		float exposed_edge = edge * (.33+.67*light_wrap) * (1.-fist);
+		cloth += key * energy * exposed_edge * (glint*.19 + .046*contact);
+	}
 	if (huddle.x > 0. && part == 10.) {
 		// The lamps above the pass cut a warm rim around each yoke.
 		// Break that rim under the chin, then roll the vest into a
@@ -83,6 +95,11 @@ void fragment() {
 		cloth *= 1.-vec3(.47,.49,.29)*shade;
 		float gold = smoothstep(47.,68.,pavement-at.y)*edge*(1.-shade);
 		cloth += vec3(1.,.52,.24)*gold*energy*.31;
+		// Reflected amber from the counter edge falls away as the
+		// shoulder rolls down. Only the stall’s live lamps feed it.
+		float band = 1.-smoothstep(2.,17.,abs(pavement-at.y-61.));
+		cloth += key * vec3(.123,.085,.039) * band * energy *
+				(.18+.82*light_wrap) * (1.-shade);
 	}
 	if (part == 11. && huddle.x > 0.) {
 		// Warm pass light on hair and cap, interrupted as forearms rise.

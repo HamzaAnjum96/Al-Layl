@@ -63,6 +63,7 @@ func run() -> void:
 	_service()
 	_ladle()
 	_counter_reach()
+	_lap_and_collar()
 	_occupied_stools()
 	_tea()
 	_noren()
@@ -834,7 +835,7 @@ func _counter_reach() -> void:
 		var shortest := INF
 		var longest := 0.
 		var step := 0.
-		for start in [.12, 1.26, 1.83, 3.41, 4.22, 4.65, 5.58, 6.14, 6.6, 7.4]:
+		for start in [.12, 1.26, 1.83, 3.41, 4.22, 4.65, 4.95, 5.58, 6.14, 6.6, 7.4, 7.94, 8.47]:
 			actor.reset()
 			actor.interrupted_at = start
 			var previous := PackedVector2Array()
@@ -1215,3 +1216,40 @@ func _ramen_spill() -> void:
 	game.reset()
 	expect(red.started == INF and not red.visible and not kitchen.has_crockery_debris(impact),
 			"Fresh porcelain, no old splash")
+
+
+func _lap_and_collar() -> void:
+	# A bent spine should not take the sitter's belt down with the
+	# shoulder. Test the actual extremes of service, rest and cover.
+	for i in 3:
+		var actor = stage.cast[Cel.GUEST + i]
+		var facing := -1. if i == 2 else 1.
+		var feet: Vector2 = stage.DINERS[i]
+		var timing: Vector2 = stage.REACTION[i]
+		var drift := 0.
+		var tuck := INF
+		var knee_gap := INF
+		for n in 97:
+			var age := n / 60.
+			var duck := clampf((age - timing.x) / timing.y, 0., 1.)
+			actor.pose(2.1 + age, feet, facing, 0., 0., -duck, -1., Color.WHITE)
+			var pelvis: Vector2 = actor._bones[Cel.TAILS] * Vector2(0.,15.)
+			tuck = minf(tuck, pelvis.y - actor._bones[Cel.PROFILE].origin.y)
+			drift = maxf(drift, pelvis.distance_to(feet - Vector2(0.,38.8)))
+			knee_gap = minf(knee_gap, absf(actor._bones[Cel.CALF].origin.x
+					- actor._bones[Cel.BACK_CALF].origin.x))
+		expect(drift < 1.3, "Belt anchored on cushion %d" % i)
+		expect(tuck > 21., "Keep a readable spine during cover %d" % i)
+		expect(knee_gap > 13., "Separate both knees at seat %d" % i)
+	var clerk = stage.cast[Cel.CLERK]
+	for t in [2.1, 5.37, 5.63, 6.86]:
+		clerk.pose(t, stage.DINERS[1], 1., 0., 0., 0., -1., Color.WHITE)
+		var wrist: Vector2 = clerk._bones[Cel.GLOVE].origin
+		var nape: Vector2 = clerk._bones[Cel.PROFILE].origin
+		if t < 3. or t > 6.:
+			expect(wrist.distance_to(clerk._bones[Cel.CALF].origin) < 2.,
+					"The unused hand rests on the knee")
+		else:
+			expect(wrist.distance_to(nape) < 10., "Thumb reaches the collar")
+		expect(clerk.pick(wrist) == "body", "The visible wrist takes the hit")
+	game.reset()
