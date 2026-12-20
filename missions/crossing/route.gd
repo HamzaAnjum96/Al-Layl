@@ -29,6 +29,8 @@ var _flinch := 0.
 var _step := 0
 var _shelter := 0.
 var _pick_up := false
+var _gaze := 0.
+var _spring_at := -10.
 var reduced := false
 
 
@@ -115,6 +117,9 @@ func start() -> void:
 	_flinch = 0.
 	_step = 0
 	_pick_up = false
+	_gaze = 0.
+	_spring_at = -10.
+	runner.rig.respond(0.,0.,0.)
 	runner.reset()
 	runner.pose("look", .71)
 	for pot in pots:
@@ -221,6 +226,20 @@ func advance(dt: float) -> void:
 	runner.begin_step(dt, t)
 	for lamp in lamps:
 		lamp.tick(dt, t, runner.position - Vector2(0, 102), _exposure)
+	# The courier sights a live searchlight just ahead. After a release
+	# the shoulders stay low a beat longer than the head.
+	var attention := 0.
+	for lamp in lamps:
+		if not lamp.off:
+			var distance: float = lamp.position.x - runner.position.x
+			attention = maxf(attention, smoothstep(-24.,62.,distance) * (1. - smoothstep(86.,186.,distance)))
+	_gaze = lerpf(_gaze,attention,1. - exp(-dt * 12.))
+	var pinned: bool = left.locked or right.locked
+	if runner.action == "duck" and not pinned and not _caught and _wound < 0.:
+		_spring_at = clock
+	var release := clock - _spring_at
+	var spring := smoothstep(0.,.22,release) * (1. - smoothstep(.22,.72,release))
+	runner.rig.respond(_gaze,smoothstep(.65,1.,clock/maxf(.001,run_delay)),spring)
 	if _wound >= 0.:
 		_wound += dt
 		runner.pose("down", _wound * 1.74)
@@ -236,6 +255,7 @@ func advance(dt: float) -> void:
 		_caught = _exposure >= 1.
 		runner.speed = 0.
 		runner.pose("duck", minf(1., _exposure * 2.5))
+		$Rain.track_palm(runner, t)
 	else:
 		_exposure = move_toward(_exposure, 0., dt * 2.7)
 		if _flinch > 0.:
@@ -347,6 +367,9 @@ func _relight() -> void:
 		_secondary = maxf(door, _secondary)
 	_penumbra.set_shader_parameter("spill", _secondary)
 	_penumbra.set_shader_parameter("moon", 1. - smoothstep(-205., -61., threshold))
+	var arm: Vector4 = runner.rig.sleeve_span(runner.transform)
+	runner.rig.material.set_shader_parameter("forearm", arm)
+	$Rain._image.set_shader_parameter("forearm", arm)
 	runner.rig.material.set_shader_parameter("sole", at.y)
 	runner.rig.material.set_shader_parameter("incidence", beam)
 	runner.rig.material.set_shader_parameter("beam_side", side)

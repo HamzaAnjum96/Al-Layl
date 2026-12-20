@@ -9,6 +9,7 @@ uniform vec3 lantern;
 uniform vec3 hit;
 uniform vec3 prior;
 uniform vec3 heel;
+uniform vec3 palm;
 uniform vec3 toe;
 varying vec2 world;
 
@@ -55,7 +56,7 @@ void fragment() {
 	vec3 stone = texture(grit,p*vec2(.00135,.0048)).rgb;
 	vec3 wet = texture(grit,p*vec2(.00014,.00131)).rgb;
 	vec3 ridge = texture(grit,p*vec2(.00052,.0113)-vec2(drift*.00088,seconds*.0024)).rgb;
-	float drop = wave(hit,p)+wave(prior,p)+.54*(wave(heel,p)+wave(toe,p));
+	float drop = wave(hit,p)+wave(prior,p)+.54*(wave(heel,p)+wave(toe,p)+wave(palm,p));
 	float x = p.x + (ridge.g-.5)*22.*t + (stone.g-.5)*3.2 + 17.*drop;
 	float island = smoothstep(.17,.62,.49*wet.r+.22*stone.b+.29*ridge.g);
 	float edge = (.065+.79*pow(ridge.r,2.)+.31*abs(drop))*(.32+.68*island);

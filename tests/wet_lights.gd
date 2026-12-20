@@ -114,6 +114,45 @@ func headlamps() -> void:
 	stage.free()
 
 
+func palm_catch() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	var rain = stage.get_node("Rain")
+	var runner = stage.runner
+	var rig = runner.rig
+	for hz in [30, 60, 120]:
+		stage.start()
+		expect(not rain._braced and rain._palm.z < 0., "Replay clears roof contact")
+		var step: float = 1. / hz
+		var sighted := false
+		for i in 4 * hz:
+			stage.advance(step)
+			if runner.action == "run" and rig._stance.nod < -.20:
+				sighted = true
+			if rain._braced:
+				break
+		expect(sighted, "Glance before lock at %d Hz" % hz)
+		var splash: Vector3 = rain._palm
+		var palm: Vector2 = runner.transform * rig.palm_at()
+		expect(splash.z > 0. and Vector2(splash.x,splash.y).distance_to(palm) < 1.3,
+			"Water displaced at the glove")
+		expect(stage.sight(runner.transform * (rig._bone[1] * Vector2(7.,0.))) == "body",
+			"Support hand shares the live silhouette")
+		var arm: Vector4 = rig.sleeve_span(runner.transform)
+		expect(arm == rig.material.get_shader_parameter("forearm") and
+			arm == rain._image.get_shader_parameter("forearm"), "Sleeve shade mirrors on slate")
+		stage.shoot(Vector2(1420.,703.))
+		for i in roundi(hz * .17):
+			stage.advance(step)
+		expect(splash == rain._palm, "A second shot leaves the first ripple in flight")
+		stage.shoot(stage.left.position)
+		for i in roundi(hz * .28):
+			stage.advance(step)
+		expect(runner.action == "run" and rig.spring > .8 and not rain._braced,
+			"Runner pushes off after lens loss")
+	stage.free()
+
+
 func crossing() -> void:
 	stage = load("res://missions/crossing/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -771,6 +810,7 @@ func run() -> void:
 	seed(97)
 	await ferry()
 	await headlamps()
+	palm_catch()
 	await crossing()
 	await merchant_silk()
 	await cast_on_slate()
