@@ -439,7 +439,41 @@ func test_last_drag() -> void:
 	room.free()
 
 
+func test_grey_acting() -> void:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(8, "suite", "target")
+	room.draw_out(0., "match")
+	var actor = room.mark
+	var strike := 0.
+	var lean := 0.
+	var high := 0.
+	var low := 0.
+	for i in range(9, 181):
+		var t := room.reveal_at + 2.25 + i / 60.
+		room.present(t, t, false, 0., 0.)
+		var angle: float = actor._joint[actor.HEAD].get_rotation()
+		if i == 45:
+			strike = angle
+		if i == 102:
+			lean = angle
+		high = maxf(high, actor._swing)
+		low = minf(low, actor._swing)
+		if i in [21, 40, 82, 116, 164]:
+			var hand: Transform2D = actor._joint[actor.R_HAND]
+			var spark: Vector2 = actor._spark
+			var tie: float = actor._swing
+			check(hand.origin.distance_to(spark) < 7., "Stick remains in his fingers")
+			room.present(t, t, false, 0., 0.)
+			check(actor._spark == spark and actor._swing == tie and actor._joint[actor.R_HAND] == hand,
+				"Match, grip and silk freeze together")
+	check(lean - strike > .31, "Lean away on ignition, then shelter the flame")
+	check(high - low > .65, "Pinned tie catches the draught")
+	room.free()
+
+
 func run() -> void:
+	test_grey_acting()
 	test_last_drag()
 	test_sash()
 	test_handset()
