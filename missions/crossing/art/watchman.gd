@@ -21,11 +21,13 @@ var _dark := 0.
 var _open := 0.
 var _wrist := 0.
 var _dropped := 0.
+var _indicate := 0.
+var _turn_back := 0.
 
 
 func act(
 	time: float, pan: float, alert: float, listen: float, recoil: float,
-	fall: float, break_age: float, handle: Vector2
+	fall: float, break_age: float, handle: Vector2, point: float, turn_to: float
 ) -> void:
 	_fall = fall
 	# Shield against the spray, signal the opposite tower, then check the
@@ -43,9 +45,16 @@ func act(
 	var shield := _dark * (1.-raise)
 	var check_back := inspect * (.5+.5*sin((t-2.5)*3.4))
 	_wind = sin(time * 4.1) - 1.86 * Breeze.pulse(time, get_parent().position.x)
+	# The gaze leads the shoulder. A noise behind the guard requires a
+	# turn over the free arm. The far glove stays on the live lever.
+	var available := (1.-_dark) * (1.-smoothstep(0.,.43,fall))
+	_indicate = point * available
+	_turn_back = maxf(0., -turn_to) * available
+	var direction := -1. if turn_to < 0. else 1.
 	var brace := recoil * .25
 	var lean := .12 + pan * .10 + alert * .16 + listen * .09 - brace - .18*shield
 	lean += .28*inspect - .08*check_back - .1*salute + .055*wave
+	lean += .15 * turn_to * available
 	# The pivot stays at the hips. On impact the hands release first,
 	# then the shoulders roll back and settle behind the parapet.
 	var angle := lean - 1.67*smoothstep(.04,.84,fall)
@@ -53,12 +62,13 @@ func act(
 	sink += 4.*inspect - 3.*salute
 	_pose = Transform2D(angle,HIP + V(-4.*recoil, sink))
 	var look := .08+listen*.36+pan*.09-.26*recoil+.4*shield
-	_head = _pose * Transform2D(look - .16*salute + .24*check_back, V(4,-50))
+	look += .15 * turn_to * available - .36 * _turn_back
+	_head = _pose * Transform2D(look - .16*salute + .24*check_back, V(4.-8.*_turn_back,-50))
+
 	_shoulder = _pose * V(-6,-30)
 	_reach = _pose * V(7,-31)
 	var release := smoothstep(0.,.65,fall)
-	# Both gloves share the control rod, including during a full diversion.
-	# Keep a live searchlight in the far hand through a near miss.
+	# The far hand steers even while the near one is off the lever.
 	_dropped = maxf(release, _dark * (1.-smoothstep(1.61,2.16,t)))
 	_grip = V(-22,5).lerp(handle,.29).lerp(_pose * V(23,-6),_dropped)
 	_grip.y += 8.*sin(PI*_dropped)
@@ -74,14 +84,33 @@ func act(
 	_hand.x += 9.*sin(raise*PI)
 	_hand = _hand.lerp(handle,lower)
 	_hand.x += 8.*sin(lower*PI)
+	# Sweep past the ear to a low, extended index. This leaves clear sky
+	# above the head for the quite different broken-lens distress signal.
+	# Reach over the rim when the noise is on the lamp side.
+	var aim := V(-51., 8.+4.*_indicate) if direction < 0. else V(39.,-9.)
+	var indicate := _shoulder + aim
+	_hand = _hand.lerp(indicate,_indicate)
+	_hand.y -= 15. * sin(PI*_indicate) * (1.-listen)
 	_hand = _hand.lerp(_pose*V(-21,-3),release)
-	_open *= (1.-release) * (1.-lower)
+	_open *= (1.-release) * (1.-lower) * (1.-_indicate)
 	var turn := smoothstep(.84,1.17,t) * (1.-lower)
 	_wrist = -.18-.24*_open + (.53+wave*.62)*turn*(1.-release)
+	_wrist = lerp_angle(_wrist, -2.45 if direction < 0. else 1.90, _indicate)
 	var arm := _hand-_shoulder
 	var bend := sqrt(maxf(0., 30.*30.-.25*arm.length_squared()))
 	var outside := -arm.orthogonal().normalized()
-	_elbow = _shoulder + .5*arm + outside.lerp(Vector2.DOWN,.28)*bend
+	var reach_down := outside.lerp(Vector2.DOWN,.28)
+	# Keep the elbow on the lower side as the arm crosses the chest.
+	var across := smoothstep(.04,.41,_indicate)
+	var low := V(-.28 * direction, .91) if direction < 0. else V(.08,.78)
+	_elbow = _shoulder + .5*arm + reach_down.lerp(low,across)*bend
+	# The elbow leads outwards beneath the ear before the wrist swings free.
+	var lead := smoothstep(.14,1.,listen) * available * (1. - smoothstep(.1,1.,_indicate))
+	var elbow_turn := (.47 + 2.3 * _indicate) if direction < 0. else .72
+	_elbow = _elbow.lerp(_shoulder + Vector2.from_angle(elbow_turn) * 23., lead)
+	var follow := smoothstep(.0,.33, maxf(_indicate, listen))
+	var sleeve := _hand - _elbow
+	_elbow += sleeve.normalized() * maxf(0., sleeve.length() - 34.) * follow
 	queue_redraw()
 
 
@@ -100,7 +129,7 @@ var _hit := false
 
 func hit(at: Vector2) -> bool:
 	# Leave room above the turban for the extended fingertips.
-	if _fall > 0. or not Rect2(-164,-86,178,125).has_point(at):
+	if _fall > 0. or not Rect2(-180,-86,194,125).has_point(at):
 		return false
 	_picking = true
 	_point = at
@@ -195,8 +224,9 @@ func _paint_plane() -> void:
 		star("ffd887",5,-29,4.1)
 	place_matrix(_head)
 	# Solid faceless profile, wrapped ivory cloth and a gold brow.
-	p(INK,[-10,-6,9,-8,10,5,6,13,-4,10,-11,2])
-	p(gold,[9,-6,11,-4,10,5,6,13,8,6])
+	var chin := 6.-12.*_turn_back
+	p(INK,[-10,-6,9,-8,10,5,chin,13,-4.-4.*_turn_back,10,-11,2])
+	p(gold,[9,-6,11,-4,10,5,chin,13,8,6])
 	p("c98678",[-14,-6,-11,-13,5,-16,13,-11,12,-4,-10,1])
 	p("fff1d2",[-14,-8,-6,-15,6,-16,14,-10,12,-5,4,-7,-12,-1])
 	p("dfad88",[-11,-12,4,-15,11,-11,0,-13])
@@ -208,9 +238,13 @@ func _paint_plane() -> void:
 	if captain:
 		p("17112e",[-12,-7,-7,-11,12,-12,14,-9,-11,-3])
 		p(gold,[-12,-5,13,-10,14,-8,-12,-4])
-		p("ffead0",[-10,-3,-19,0,-20,7-_wind,-15,4,-9,1])
+		var knot := _turn_back * 2. - 1.
+		if absf(knot) > .03:
+			p("ffead0",[10*knot,-3,19*knot,0,20*knot,7-_wind,15*knot,4,9*knot,1])
 	else:
-		p("ffead0",[-11,-3,-19,1,-23,8+_wind*2,-16,3,-9,1])
+		var knot := _turn_back * 2. - 1.
+		if absf(knot) > .03:
+			p("ffead0",[11*knot,-3,19*knot,1,23*knot,8+_wind*2,16*knot,3,9*knot,1])
 	place(Vector2.ZERO)
 	_sleeve(_shoulder, _elbow, 8.1, INK)
 	_sleeve(_shoulder+V(0,-1), _elbow, 6.1, "55315e" if captain else "353f83")
@@ -223,15 +257,20 @@ func _paint_plane() -> void:
 	_fold(_elbow, cuff, 5.3, seam)
 	_sleeve(cuff, cuff.lerp(_hand,.36), 4.6, "c3704e")
 	_fold(cuff, _hand, 4.6, gold)
-	_glove(_hand,_wrist,_open)
+	_glove(_hand,_wrist,_open,_indicate)
 
 
-func _glove(at: Vector2, angle: float, spread: float) -> void:
+func _glove(at: Vector2, angle: float, spread: float, point := 0.) -> void:
 	# Curl around the brass at rest. Fan the fingers as the wrist
 	# clears the rod, with the same silhouette in the shot mask.
 	place_matrix(Transform2D(angle,at))
 	var gold := Color(RIM).lerp(Color("787aaf"), _dark)
 	p(INK,[-5,1,-4,-4,3,-5,5,-2,4,4,-2,5])
+	if point > .02:
+		var tip := -5.-12.*point
+		p(INK,[-4,0,-5,-5,-2,-9,0,-8,1,0])
+		p(INK,[1,-3,1,tip,4,tip+.5,5,-5,3,-2])
+		p(gold,[4,tip+.5,5,-5,3,-4])
 	var reach := 7.*spread
 	p(INK,[-4,-2,-4,-4-reach,-2,-5-reach,-1,-4,0,-6-reach,2,-6-reach,2,-3,4,-4-.8*reach,5,-3-.8*reach,4,1])
 	p(gold,[3,-4,5,-2,4,3,3,0])

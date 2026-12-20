@@ -53,6 +53,8 @@ Keep each NPC on one plane until the whole silhouette, including loose cloth, le
 - Set **Door Offset** on People in sedan-local units. Place the car in front of the cast and keep the near door shut. The carrier boards on the far side. A courtesy lamp comes on behind the glass while the suspension takes the weight. Hit a wheel during boarding and check the reverse movement. Check the trailing bumper clears the frame after scaling the car.
 - Sample the supplied mission clock for animation and shader parameters. The game pauses the world subtree, but the pause menu still receives input. A shader using global `TIME` would keep moving behind the menu.
 
+At the Ferry, track the seal as the two hands raise the letter into the light. A direct hit separates the paper and wax. The wet quay follows the same fragments. Aim at a sleeve to check that a near miss still catches a visible person.
+
 ## Rooftop escort
 
 Open `missions/crossing/stage.tscn`. Place the Courier, Arch and both light hinges in the same 1600 × 900 space. **Run Delay** controls the departure. **Lock Time** controls how long the runner can stay exposed before the watch spots him. A lamp’s **Phase** shifts its sweep. **Diversion Time** determines how long it looks toward a shattered pot. The same beam geometry drives lighting and detection.
@@ -64,6 +66,8 @@ Each watchtower has two independently targetable parts. The lens is at the root.
 - **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it. A precision variant knocks the brass lid off the middle urn while leaving the clay intact. Strike the moving or landed lid again to draw the guard nearest its new position.
 
 Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path with different briefing lengths so every player gets the same opening sweep.
+
+Watch the operator after a diversion. The free arm points toward the crash while the steering hand keeps hold of the lamp. When checking a new jar position, follow the beam and its reflection until the operator grips the lamp with both hands again.
 
 ## Campaign and timing
 

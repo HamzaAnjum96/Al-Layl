@@ -32,6 +32,9 @@ var _focus := 0.
 var _time := 0.
 var _alert := 0.
 var _listen := 0.
+var _call_age := INF
+var _bearing := 1.
+var _search := 0.
 var _fall := 0.
 var _recoil := 0.
 var _break_age := 0.
@@ -74,6 +77,9 @@ func begin_round() -> void:
 	aim = _scan(0.)
 	_alert = 0.
 	_listen = 0.
+	_call_age = INF
+	_bearing = 1.
+	_search = 0.
 	_fall = 0.
 	_recoil = 0.
 	_break_age = 0.
@@ -98,6 +104,11 @@ func distract(point: Vector2) -> void:
 	var dx := point.x - position.x
 	if off or absf(dx) > HEARING:
 		return
+	# A second sound can move the beam straight away. Finish the first
+	# pointing gesture before changing shoulders or raising the hand again.
+	if _call_age >= 2.32:
+		_call_age = 0.
+		_bearing = -1. if dx * -side < -86. else 1.
 	diverted = diversion_time
 	_focus = dx
 	locked = false
@@ -167,7 +178,14 @@ func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
 		elif locked:
 			target = (subject.x - position.x) * (deck - position.y) / maxf(1., subject.y - position.y)
 		aim = move_toward(aim, target, dt * (1330. if diverted > 0. else 454.))
-	_listen = move_toward(_listen, 1. if diverted > maxf(0.,diversion_time-REACTION) else 0., dt * 5.)
+	_call_age += dt
+	var listening := diverted > 0. and _call_age < .74
+	_listen = move_toward(_listen, 1. if listening else 0., dt * 3.75)
+	# Opening the inner shutter picks out a hot core in the same shaft.
+	# The spill follows the sweep, while the detection radius stays fixed.
+	var aligned := 1. - smoothstep(24., 146., absf(aim - _focus))
+	var level := aligned * smoothstep(0., .44, diverted)
+	_search = move_toward(_search, level, dt * 3.2)
 	_alert = move_toward(_alert, .41 + .59 * detected if locked else 0., dt * 3.7)
 	_refresh_art()
 
@@ -258,7 +276,10 @@ func _refresh_art() -> void:
 	# The impact and the signal have separate clocks. A later chip can
 	# rock the shoulders without rewinding the original gesture.
 	var recoil := smoothstep(0., .36, _recoil) * (1. - smoothstep(.36, .56, _recoil))
-	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,_break_age,_handle())
+	var point := smoothstep(.27, .75, _call_age) * (1. - smoothstep(1.48, 2.24, _call_age))
+	var turn := smoothstep(.06, .43, _call_age) * (1. - smoothstep(1.7, 2.32, _call_age))
+	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,_break_age,_handle(),
+		point, _bearing * turn)
 	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()
@@ -276,7 +297,7 @@ func emission() -> Color:
 
 
 func _pulse() -> float:
-	return .92 + .055 * sin(8. * _time + phase) + .024 * cos(18.2 * _time)
+	return .92 + .055 * sin(8. * _time + phase) + .024 * cos(18.2 * _time) + .19 * _search
 
 
 func axis_gap(at: Vector2) -> float:
@@ -310,6 +331,7 @@ func _air() -> void:
 	shaft.set_shader_parameter("alert", _alert)
 	shaft.set_shader_parameter("pulse", _pulse())
 	shaft.set_shader_parameter("slump", drop)
+	shaft.set_shader_parameter("search", _search)
 	shaft.set_shader_parameter("wind", V(Breeze.drift(_time)*63., -_time*8.))
 	var width := base * 1.48 + absf(aim) * 9. / length
 	length += 9.

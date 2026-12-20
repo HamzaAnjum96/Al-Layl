@@ -382,6 +382,68 @@ func awning_lantern() -> void:
 	stage.free()
 
 
+# A diversion turns a working light. A broken lens calls for help.
+# Follow the hand all the way back, including when another noise occurs.
+func sentry_turn() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for x in [225., 826., 1348.]:
+		var lamp = stage.left if x < 500. else stage.right
+		var guard = lamp._guard
+		for hz in [30, 120]:
+			stage.start()
+			var dt: float = 1. / hz
+			var source := Vector2(x, 681.)
+			stage._divert(source)
+			var previous: Vector2 = guard._hand
+			var fastest := 0.
+			var short_arm := INF
+			var steering := true
+			var tip: Vector2
+			for n in range(1, roundi(hz * 2.5) + 1):
+				stage.advance(dt)
+				var hold := Geometry2D.get_closest_point_to_segment(
+					guard._grip, Vector2(-22.,5.), lamp._handle())
+				steering = steering and hold.distance_to(guard._grip) < .01
+				fastest = maxf(fastest, previous.distance_to(guard._hand) * hz)
+				short_arm = minf(short_arm, guard._shoulder.distance_to(guard._elbow))
+				short_arm = minf(short_arm, guard._hand.distance_to(guard._elbow))
+				previous = guard._hand
+				if n == hz:
+					tip = lamp.position + guard.scale * (
+						guard._hand + Vector2(2,-14).rotated(guard._wrist))
+					expect(stage.sight(tip) == "operator", "Exposed pointing index is hittable")
+					expect((tip.x - lamp.operator_at.x) * (x - lamp.operator_at.x) > 0.,
+						"Point toward the source from either post")
+					expect(lamp._search > .9 and absf(lamp.position.x+lamp.aim-x) < 13.,
+						"The live beam has settled on the actual noise")
+					var age: float = lamp._call_age
+					stage._divert(source)
+					expect(lamp._call_age == age, "Do not rewind the arm on a second crash")
+			expect(steering and guard._hand.is_equal_approx(lamp._handle()), "Hold and regrip")
+			expect(fastest < 500. and short_arm > 15., "Keep arm volume and a smooth wrist")
+			expect(stage.sight(tip) != "operator", "Clear the pointing fingertip after returning")
+	stage.start()
+	var west = stage.left
+	stage._divert(Vector2(225., 681.))
+	for n in 60:
+		stage.advance(1./60.)
+	var lit := await frame()
+	var edge: float = west.reach(Vector2(327.,681.))
+	west._search = 0.
+	west._refresh_art()
+	var dim := await frame()
+	expect(loss(lit, dim, Rect2i(250,395,203,210)) > 500, "Hot inner shaft over the crash")
+	expect(loss(lit, dim, Rect2i(140,673,174,50)) > 40, "Light reaches the wet slate")
+	expect(west.reach(Vector2(327.,681.)) == edge, "Opening the shutter keeps detection fixed")
+	var hand: Vector2 = west._guard._hand
+	expect(stage.shoot(west.position) == "lamp" and west._guard._hand == hand,
+		"No wrist snap on interruption")
+	stage.start()
+	expect(west._search == 0. and west._guard._indicate == 0., "Clear the search on retry")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -591,6 +653,7 @@ func run() -> void:
 	await released_lamp()
 	await lamp_materials()
 	sentry_signal()
+	await sentry_turn()
 	awning_lantern()
 	await marlowe()
 	await roof()
