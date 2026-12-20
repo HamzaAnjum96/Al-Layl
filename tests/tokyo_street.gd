@@ -49,6 +49,8 @@ func run() -> void:
 	_counter()
 	_diners()
 	_counter_reflex()
+	_low_brace()
+	_frosted_glass()
 	_chopsticks()
 	_singer()
 	_reports()
@@ -1060,3 +1062,59 @@ func _weather() -> void:
 	stage.offset = old_offset
 	game.reset()
 	expect(chain._lost[3] == INF and chain.cup(3).y == origin.y, "Replay restores the rain chain")
+
+
+func _low_brace() -> void:
+	game.reset()
+	wait_until(2.1)
+	shoot(Vector2(380, 838), "water")
+	var guest = stage.cast[Cel.GUEST]
+	var worker = stage.cast[Cel.PILOT]
+	var anchor := Vector2(1008., 725.)
+	var high := 0.
+	var low := 0.
+	var gap := 0.
+	for n in 232:
+		game._process(1./60.)
+		if n == 72:
+			shoot(Vector2(1092, 746), "metal")
+		if n < 35:
+			continue
+		var hand: Vector2 = guest._bones[Cel.GLOVE].origin
+		var wrist: Vector2 = worker._bones[Cel.GLOVE].origin
+		high = maxf(high, wrist.distance_to(worker._bones[Cel.PROFILE] * Vector2(-14., -10.)))
+		low = maxf(low, hand.distance_to(anchor))
+		gap = maxf(gap, hand.distance_to(guest._bones[Cel.SLEEVE] * Vector2(0., 30.)))
+	expect(low < .6, "Palm stays over the stool welt through a flinch and peek")
+	expect(high < .1, "Opposite glove follows the cap through a second report")
+	expect(gap < .01, "The sleeve meets the planted palm")
+	expect(guest.pick(guest._bones[Cel.GLOVE] * Vector2(0., -3.)) == "body",
+			"The hand curling over the seat can still take a hit")
+
+
+func _frosted_glass() -> void:
+	game.reset()
+	var kitchen = stage.kitchen
+	var point := Vector2(1261, 655)
+	wait_until(.5)
+	shoot(point, "glass")
+	expect(kitchen._panel_crack != null and not kitchen._panel_gone, "First hit chips the glass")
+	if kitchen._panel_crack:
+		var bounded := true
+		for v in kitchen._panel_crack._vertices:
+			if not kitchen.PANEL.grow(.001).has_point(v):
+				bounded = false
+		expect(bounded, "Frosted glass splinters stop at the frame")
+	expect(kitchen._chipped.is_empty(), "Glass protects the bottle behind it")
+	wait_until(1.25)
+	shoot(point, "glass")
+	expect(kitchen._panel_gone and kitchen._panel_crack == null, "Second shot clears the panel")
+	wait_until(2.)
+	shoot(point, "glass")
+	expect(kitchen._chipped.size() == 1, "Exposed shelf takes the next hit")
+	wait_until(2.75)
+	shoot(kitchen.FAN, "metal")
+	expect(kitchen._cut < INF, "The visible fan still spins down")
+	game.reset()
+	expect(not kitchen._panel_gone and kitchen._panel_crack == null and kitchen._cut == INF,
+			"Replay restores the vent and the panel")

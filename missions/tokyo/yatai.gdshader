@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform vec4 fixtures = vec4(1.);
 uniform vec2 pan;
+uniform vec2 fan_at;
 uniform bool outside = false;
 uniform bool furniture = false;
 uniform vec4 seats = vec4(1.,0.,1.,0.);
@@ -162,7 +163,7 @@ void fragment() {
 		float matte = smoothstep(.08,.45,light);
 		wall += vec3(.147,.079,.012)*spill*(.28+.72*matte);
 		// Keep occlusion in the vent and in the joints between shelves.
-		float vent = pool((at-vec2(1267.,663.))/vec2(24.,23.));
+		float vent = pool((at-fan_at)/vec2(24.,23.));
 		wall *= 1.-.78*vent*(1.-matte);
 		// Warm light bounced from the work surface catches the lower
 		// recess, leaving a contact shadow just underneath the sill.

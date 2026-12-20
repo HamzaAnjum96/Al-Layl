@@ -525,6 +525,7 @@ func brace_at(point: Vector2, when: float) -> void:
 func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> void:
 	var office := style == Cel.CLERK
 	var worker := style == Cel.PILOT
+	var scarf := style == Cel.GUEST
 	var phase := _clock * (1.84 + .19 * (style % 3)) + style * 2.6
 	var breath := sin(phase) * (1. - fall)
 	var cover := smoothstep(.02, .91, alarm)
@@ -572,8 +573,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	shift += (6. if office else 5.) * recoil_lean
 	# A small weight transfer over the working elbow, then settle.
 	shift += (3. if worker else -2.) * sin(PI * cover) * (1. - fall)
+	# The guest folds over the far arm and grips the edge of the seat. The
+	# shoulders settle after the hand catches the leather. During the peek,
+	# the weight rolls back to the elbow without sliding the hand.
+	var lean := smoothstep(.30, 1., alarm) * (1. - fall) * (1. - .78 * peek) if scarf else 0.
+	shift += 10. * lean
 	var height := (54. if office else (48. if worker else 51.))
 	height -= (19. if office else (14. if worker else 15.)) * bow
+	height -= 4. * lean
 	height += (4.5 if worker else 2.4) * peek
 	height -= (4. if worker else 5.) * hunch
 	height += 3.7 * startle + 5. * recoil - .8 * breath - fall * 5.
@@ -588,13 +595,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	_bones[Cel.COAT] = root * axis
 	if style == Cel.GUEST:
 		_bones[Cel.SILK] = _bones[Cel.COAT]
-		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch
+		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch + .47 * lean
 	var tuck := smoothstep(.03, .78, alarm)
 	var neck := axis * V(1., -34.) + V(1., 2. * meal + 7. * tuck + 3. * fall)
 	neck.x += -2. * tuck + 1.3 * meal if office else 3.6 - 1.3 * tuck
 	var nod := .048 * sin(phase * .79) + .48 * fall - .16 * glance
 	nod += (.03 - .22 * tilt if office else .16) * meal
 	nod += (-.27 if office else .49) * tuck
+	nod += .22 * lean
 	nod += (.17 if office else -.26) * peek + .15 * recoil_lean
 	neck.y += hunch * 1.25
 	_bones[Cel.PROFILE] = root * Transform2D(nod, neck)
@@ -684,8 +692,8 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		grip = grip.lerp(V(24., -82.), fall)
 	_counter_arm(Cel.BACK_ARM, root, axis * V(14. if not office else 18., -26.), elbow, grip)
 
-	# Three separate reactions. One arm unhooks from a thigh, a palm
-	# cups the near ear, and a flat cap gets caught by its crown.
+	# The guest braces on the stool, the clerk cups the near ear,
+	# and the worker catches his cap by the crown.
 	var reach := smoothstep(.0, .97 if office else 1., alarm)
 	var lift := sin(PI * reach)
 	var shoulder := axis * V(-18. if office else -9., -26.)
@@ -701,31 +709,35 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		grip = V(6., -53.).lerp(crown, reach)
 		grip += V(-10., -5.) * lift
 	else:
-		elbow = V(-13., -62.).lerp(V(-14., -73.), reach)
-		var nape := neck + V(-12., -7.).rotated(nod)
-		grip = V(8., -56. + .48 * breath).lerp(nape, reach)
-		grip += V(-14., -5.) * lift
+		# The fingers fan over the near seam as the wrist finds the seat.
+		# Carry the elbow forward with the shoulders, leaving the palm
+		# planted when the guest lifts her head or the footrest rings.
+		var plant := smoothstep(.0, .78, alarm)
+		elbow = V(-13., -62.).lerp(V(-13., -77.), plant)
+		grip = V(8., -56. + .48 * breath).lerp(V(-16., -53.), plant)
+		grip += V(1., -3.) * sin(PI * plant)
 	elbow += V(-4., -6.) * lift
 	elbow = elbow.lerp(V(-6., -61.), fall)
 	grip.x -= sin(fall * PI) * 21.
 	grip = grip.lerp(V(-16., -34.), fall)
 	_counter_arm(Cel.ARM, root, shoulder, elbow, grip)
-	var knuckles := (grip - elbow).angle() + PI * .5
-	if office:
-		knuckles = lerp_angle(-1.91, knuckles, maxf(reach, fall))
-	# The wrist bends independently to cup the back of the head.
-	if not office:
-		# Curve the palm over the raised knee, keeping it clear of the
-		# coat until the first stage of the lift.
-		knuckles = lerp_angle(2.04, knuckles, maxf(reach, fall))
-	var palm := .49 if office else nod + (.76 if worker else .17)
-	knuckles = lerp_angle(knuckles, palm, reach * (1. - fall))
+	# Turn the knuckles as the fingers close. For the low brace the
+	# glove curls straight over the piping, independent of body lean.
+	var forearm := (grip - elbow).angle() + PI * .5
+	var knuckles: float
+	if scarf:
+		var wrap := lerp_angle(2.04, PI - .16, smoothstep(0., .78, alarm))
+		knuckles = lerp_angle(wrap, forearm, fall)
+	else:
+		knuckles = lerp_angle(-1.91 if office else 2.04, forearm, maxf(reach, fall))
+		var palm := .49 if office else nod + .51
+		knuckles = lerp_angle(knuckles, palm, reach * (1. - fall))
 	_bones[Cel.GLOVE] = root * Transform2D(knuckles, grip)
 	# Open the fingers on approach and lay them along the crown.
 	# Keep their geometry on the same live mesh as the sleeve.
 	var spread := (.37 + .63 * smoothstep(.09, .65, reach)) * (1. - .35 * fall)
 	_bones[Cel.FINGERS] = _bones[Cel.GLOVE].translated_local(V(0., -4.)).scaled_local(
-			V(.84 + .17 * lift, spread))
+			V(.84 + .17 * lift, spread) * (1. + .17 * reach if worker else 1.))
 
 
 # Carry the last pose around the planted foot. The gaze leads the ribcage,
