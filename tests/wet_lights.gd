@@ -243,6 +243,45 @@ func released_lamp() -> void:
 	stage.free()
 
 
+# Test actual impact paint, with the same two calls as the firearm.
+func lamp_materials() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for lamp in stage.lamps:
+		stage.start()
+		stage.reduced = true
+		var spray = lamp.strikes
+		var patch := Rect2i(Vector2i(lamp.position) - Vector2i(76, 80), Vector2i(152, 130))
+		var rod: Vector2 = lamp.position + lamp._handle() * .965 * lamp._guard.scale
+		var rim: Vector2 = lamp.position + lamp._housing.transform * Vector2(0, -41)
+		var glass: Vector2 = lamp.position + lamp._housing.transform * Vector2(0, -31.99)
+		var edge: Vector2 = lamp.position + lamp._housing.transform * Vector2(0, -32.01)
+		expect(stage.sight(edge) == "" and stage.sight(glass) == "lens", "Exact glass border")
+		for point in [rod, rim, glass]:
+			stage.burst(point, stage.shoot(point))
+			for step in 3:
+				stage.advance(1. / 60.)
+			var quiet := await frame()
+			var still := await frame()
+			expect(changes(quiet, still, patch) == 0, "Held impacts do not advance")
+			stage.reduced = false
+			var hot := await frame()
+			expect(changes(quiet, hot, patch) > 30, "Reduce flashes suppresses impact flare")
+			stage.reduced = true
+			spray.hide()
+			var bare := await frame()
+			expect(changes(quiet, bare, patch) > 30, "Reduced mode retains flying fragments")
+			spray.show()
+		expect(stage.fx._hits.is_empty(), "No foreground duplicate")
+		expect(spray.marks.size() == 3 and spray.marks[0].age > .14, "Follow-up preserves first arc")
+		expect(spray.marks[0].part == spray.LEVER and spray.marks[1].part == spray.RIM
+			and spray.marks[2].part == spray.GLASS, "Distinct spray materials")
+		stage.start()
+		expect(spray.marks.is_empty(), "Replay clears shrapnel and scars")
+		expect(stage.shoot(lamp.operator_at) == "operator", "Exposed sentry still takes priority")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -384,6 +423,7 @@ func run() -> void:
 	await crossing()
 	await cast_on_slate()
 	await released_lamp()
+	await lamp_materials()
 	await marlowe()
 	await roof()
 	await train()

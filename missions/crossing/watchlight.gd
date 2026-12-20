@@ -40,6 +40,7 @@ var _guard := Watchman.new()
 var _shaft := Ink.new()
 var _cone := Ink.new()
 var _housing := Instrument.new()
+var strikes := preload("res://missions/crossing/art/strikes.gd").new()
 
 
 func _ready() -> void:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	for piece in [_guard, _support, _shaft, _cone, _housing]:
 		piece.show_behind_parent = true
 		add_child(piece)
+	add_child(strikes)
 
 
 func begin_round() -> void:
@@ -76,6 +78,7 @@ func begin_round() -> void:
 	_recoil = 0.
 	_shield = 0.
 	_support.marks.clear()
+	strikes.reset()
 	_support.queue_redraw()
 	_refresh_art()
 
@@ -85,6 +88,7 @@ func _scan(t: float) -> float:
 
 
 func idle(t: float) -> void:
+	strikes.advance(maxf(0., t - _time))
 	aim = move_toward(aim, _scan(t), maxf(0., t - _time) * 390.)
 	_time = t
 	_refresh_art()
@@ -135,6 +139,7 @@ func reach(at: Vector2) -> float:
 
 
 func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
+	strikes.advance(dt)
 	if fallen and _fall == 1. and broken:
 		return
 	_time = t
@@ -190,6 +195,24 @@ func inspect(point: Vector2) -> String:
 	return ""
 
 
+func _hardware(point: Vector2) -> int:
+	if _on_lever(point):
+		return strikes.LEVER
+	if _housing.covers(_housing.transform.affine_inverse() * point):
+		return strikes.RIM
+	if Rect2(-14,21,28,18).has_point(point):
+		return strikes.BASE
+	return -1
+
+
+func scatter(point: Vector2, kind: String) -> bool:
+	var part := _hardware(point)
+	if part < 0:
+		return false
+	strikes.strike(point, strikes.GLASS if kind == "lamp" else part)
+	return true
+
+
 func resolve_shot(point: Vector2) -> String:
 	var target := inspect(point)
 	if not target.is_empty():
@@ -207,8 +230,7 @@ func resolve_shot(point: Vector2) -> String:
 		_refresh_art()
 		return "lamp"
 	var local := point * _support.scale
-	var shell := _housing.covers(_housing.transform.affine_inverse() * point)
-	if _on_lever(point) or shell or Rect2(-14,21,28,18).has_point(point):
+	if _hardware(point) >= 0:
 		_flinch()
 		return "metal"
 	if _support.stone(local):

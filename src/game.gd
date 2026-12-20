@@ -643,7 +643,7 @@ func refresh(frame := 0.) -> void:
 	if photo:
 		photo.compose()
 		return
-	if contract.motif in ["city","tokyo"]:
+	if contract.motif in ["city","tokyo","watch"]:
 		stage.reduced = impact.reduced
 	$World.scale = Vector2.ONE * zoom * _cover
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake

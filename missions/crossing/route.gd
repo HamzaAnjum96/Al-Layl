@@ -29,6 +29,7 @@ var _flinch := 0.
 var _step := 0
 var _shelter := 0.
 var _pick_up := false
+var reduced := false
 
 
 const Wireless := preload("res://src/props/wireless.gd")
@@ -112,6 +113,7 @@ func present(drift: Vector2) -> void:
 	light_map.clear()
 	light_map.pool($Arch.position - Vector2(0, 86), Vector2(222., 287.), Field.FLAME, .48)
 	for lamp in lamps:
+		lamp.strikes.reduced = reduced
 		if lamp.broken:
 			continue
 		var color: Color = lamp.emission()
@@ -354,4 +356,8 @@ func _shadow() -> void:
 
 
 func burst(at: Vector2, kind: String) -> void:
+	if kind in ["metal", "lamp"]:
+		for lamp in lamps:
+			if lamp.scatter(at - lamp.position, kind):
+				return
 	fx.burst(at, kind)
