@@ -383,7 +383,7 @@ func present(drift: Vector2) -> void:
 	gallery.neighbours(district.stair_light(), kitchen.ramen, _train_nose(), _headlamp())
 	riser.present(t, district.stair_light(), reduced)
 	crows.present(t)
-	stray.present(t, _outside(stray.spot(t) + Vector2(0., -9.)))
+	stray.present(t, _outside(stray.spot(t) + Vector2(0., -9.)), kitchen.fixtures())
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), rail.train_x, gallery.bar_light())

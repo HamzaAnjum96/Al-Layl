@@ -14,11 +14,69 @@ const EDGE := 60.
 const HOP := Vector2(90., 132.)
 const SPRINT := 445.
 const GLASS := 1509.
+# The running cat reaches no further than this ahead of its feet on the
+# lids, nor behind them along the pavement.
+const NOSE := 17.
+const TAIL := 24.
+const LANTERN := Vector2(1330., 632.)
 const INK := Color("0a0b16")
+const FAR := Color("1b1f39")
+const WARM := Color(1., .7, .46)
+const SKY := Color(.55, .66, 1.)
+const SODA := Color(.42, .93, 1.)
+const EYES := Color(.72, 1., .6)
+# Seated in profile, facing the street: one closed outline from the front
+# toe up the chest, over the face and both ears, down the back and haunch
+# and back along the lid past the hind paw. Points 8 to 20 are the head,
+# 15 and 18 the ear tips, 7 and 21 the throat and the nape.
+const SITTING := [
+	Vector2(-8., 0.), Vector2(-8.2, -.9), Vector2(-7.2, -1.6), Vector2(-6.9, -4.6),
+	Vector2(-7., -7.3), Vector2(-7.6, -9.5), Vector2(-7.4, -11.5), Vector2(-6.8, -12.9),
+	Vector2(-7.5, -13.8), Vector2(-8.6, -14.4), Vector2(-9.4, -15.1), Vector2(-9.8, -15.9),
+	Vector2(-9.5, -16.9), Vector2(-8.7, -17.8), Vector2(-7.9, -18.8), Vector2(-7.6, -22.1),
+	Vector2(-5.8, -19.9), Vector2(-5., -20.1), Vector2(-3.9, -21.5), Vector2(-3.1, -19.1),
+	Vector2(-2.8, -17.3), Vector2(-2.5, -15.5), Vector2(-1., -13.8), Vector2(1.8, -11.9),
+	Vector2(4.6, -9.9), Vector2(7.2, -7.6), Vector2(8.8, -4.7), Vector2(8.9, -1.9),
+	Vector2(7.9, 0.), Vector2(2.5, 0.), Vector2(-1.6, 0.), Vector2(-2.8, -.6),
+	Vector2(-3.5, -1.8), Vector2(-4.5, -.8), Vector2(-5., 0.)
+]
+const PIVOT := Vector2(-5.2, -14.6)
+# Running, facing the way it goes. The torso as distance along the spine
+# from hip to shoulder and height off it; the head about its centre.
+const TORSO := [
+	Vector2(-.22, .8), Vector2(-.08, 2.8), Vector2(.2, 3.), Vector2(.5, 2.7),
+	Vector2(.82, 3.), Vector2(1.02, 2.2), Vector2(1.18, -1.2), Vector2(1.12, -4.4),
+	Vector2(.92, -6.), Vector2(.66, -5.6), Vector2(.45, -4.4), Vector2(.26, -3.7),
+	Vector2(.1, -4.6), Vector2(-.06, -5.6), Vector2(-.2, -4.), Vector2(-.27, -1.6)
+]
+const SKULL := [
+	Vector2(-3.1, .8), Vector2(-3.3, -1.4), Vector2(-2.6, -2.6), Vector2(-4.4, -4.4),
+	Vector2(-1., -3.6), Vector2(.6, -4.), Vector2(-.3, -5.4), Vector2(2., -3.3),
+	Vector2(2.9, -2.4), Vector2(3.9, -1.3), Vector2(4.4, -.3), Vector2(4., .7),
+	Vector2(3., 1.6), Vector2(1., 2.6), Vector2(-1.6, 2.3), Vector2(-2.8, 1.8)
+]
+# Gallop keys at phase 0, .25, .5 and .75: extended flight, fore stance,
+# gathered flight and hind stance. Joint angles from straight down with
+# forward positive: upper bone, lower bone, paw.
+const FORE := [
+	Vector3(1.05, 1.35, 1.55), Vector3(.15, 0., -.2), Vector3(-.75, -1.1, -2.), Vector3(.2, -1.4, -1.9)
+]
+const HIND := [
+	Vector3(-.55, -1.35, -1.6), Vector3(.6, -.9, .3), Vector3(1.25, .1, .9), Vector3(.5, -.95, -.1)
+]
+# Over the drop the forelegs reach for the pavement and the hind legs trail.
+const REACH := Vector3(.9, .7, .4)
+const TRAIL := Vector3(-.3, -1.05, -.55)
+const FORE_BONES := Vector3(5., 5.3, 1.6)
+const HIND_BONES := Vector3(5.6, 5.9, 3.5)
+const FORE_WIDTH := [1.55, .95, .78, .72, .6]
+const HIND_WIDTH := [2.3, 1.15, .82, .7, .62]
 var startled := INF
 var gone := false
 var light := Color(.6, .62, .85)
+var lamps := Vector4.ONE
 var _t := 0.
+var _frame := -1
 
 
 func _ready() -> void:
@@ -28,6 +86,7 @@ func _ready() -> void:
 func reset() -> void:
 	startled = INF
 	gone = false
+	_frame = -1
 	position = SEAT
 	show()
 	queue_redraw()
@@ -38,9 +97,12 @@ func startle(t: float) -> void:
 		startled = t
 
 
-func present(t: float, lamp: Color) -> void:
+# The street light at the cat and the lantern and cabinets around it:
+# fixtures as the stalls report them, lantern second, cabinets last.
+func present(t: float, lamp: Color, fixtures := Vector4.ONE) -> void:
 	_t = t
 	light = lamp
+	lamps = fixtures
 	if gone:
 		return
 	var age := t - startled
@@ -48,7 +110,12 @@ func present(t: float, lamp: Color) -> void:
 		gone = true
 		hide()
 		return
-	queue_redraw()
+	# Sitting, nothing moves faster than a slow tail: twenty frames a second
+	# is plenty. Running, every frame.
+	var frame := floori(t * 20.)
+	if age >= 0. or frame != _frame:
+		_frame = frame
+		queue_redraw()
 
 
 # Where the cat is, from its seat, some time after the report.
@@ -77,109 +144,337 @@ func _draw() -> void:
 	var at := reach(age)
 	# The lit glass only reaches the belly while the cat is beside it.
 	var glow := clampf(1. - (SEAT.x + at.x - GLASS) / 70., 0., 1.)
+	var drop := leap(age)
+	var squash := 0.
 	if age < DROP:
-		_running(at, age, 0., 0., glow)
-	elif age < LAND:
-		# Nose down over the edge with the forelegs reaching for the ground,
-		# level again for the landing.
-		var u := (age - DROP) / (LAND - DROP)
-		var tilt := .55 * smoothstep(0., .45, u) * (1. - smoothstep(.7, 1., u))
-		_running(at, age, smoothstep(0., .35, u) * (1. - .5 * smoothstep(.7, 1., u)), tilt, glow)
-	else:
-		var since := age - LAND
-		draw_colored_polygon(_oval(at + V(1., 2.2), V(11., 1.6)), Color(0., .02, .05, .45))
-		_running(at, age, 0., 0., glow, 1. - smoothstep(0., .12, since))
+		draw_colored_polygon(_oval(at + V(0., .4), V(11., 1.3)), Color(0., .02, .05, .38))
+	elif age >= LAND:
+		squash = 1. - smoothstep(0., .12, age - LAND)
+		draw_colored_polygon(_oval(at + V(1., 1.8), V(12., 1.7)), Color(0., .02, .05, .45))
+	_running(at, stride(age, drop.x), drop.y, glow, squash)
 
 
-func _rims(body: PackedVector2Array, glow := 1.) -> void:
-	# The paper lantern warms the leading edge, the sky cools the back and
-	# the lit cabinet lid catches the belly. All follow the street light.
-	var warm := Color(1., .5, .26, .82) * Color(light.r, light.g, light.b)
-	var cold := Color(.42, .52, .96, .7) * Color(light.b, light.b, light.b)
-	var lid := Color(.38, .9, 1., .6 * glow)
-	var shifted := PackedVector2Array()
-	for offset in [Vector2(-.85, -.1), Vector2(.35, -.75), Vector2(0., .55)]:
-		shifted.clear()
-		for v in body:
-			shifted.append(v + offset)
-		var tint: Color = warm if offset.x < 0. else (cold if offset.y < 0. else lid)
-		draw_colored_polygon(shifted, tint)
+# Over the drop: how far the legs reach out and how far the nose pitches
+# down. The forelegs reach for the ground and the body levels to land.
+static func leap(age: float) -> Vector2:
+	if age < DROP or age >= LAND:
+		return Vector2.ZERO
+	var u := (age - DROP) / (LAND - DROP)
+	return Vector2(
+		smoothstep(0., .35, u) * (1. - .5 * smoothstep(.7, 1., u)),
+		.55 * smoothstep(0., .45, u) * (1. - smoothstep(.7, 1., u))
+	)
+
+
+# Light reaching a point on stage: the paper lantern to the left, the sky
+# above and the cabinet glass below. Each source is a direction toward
+# it, a colour, a strength, the facing over which an edge catches it and
+# the heights over which it fades in. The lantern finds the head and
+# chest more than the paws, which the lid and the counter shade.
+func _lights(at: Vector2, glow: float) -> Array:
+	var lantern := SEAT + at - LANTERN
+	var warm := lamps.y * .75 * (1. - smoothstep(60., 240., lantern.length()))
+	var cabinet := lerpf(lamps.z, lamps.w, smoothstep(1425., 1465., SEAT.x + at.x))
+	return [
+		[-lantern.normalized(), WARM, warm, .35, .9, Vector2(-2., -15.)],
+		[Vector2(.3, -1.).normalized(), SKY, .4 * clampf(light.b, .3, 1.2), .35, .95, Vector2.ZERO],
+		[Vector2.DOWN, SODA, .3 * glow * cabinet, .5, .95, Vector2.ZERO],
+	]
+
+
+# The seated silhouette at a time, startled into a crouch from 0 to 1:
+# the closed body and tail outlines and how the head is carried.
+func sitting(t: float, crouch := 0.) -> Dictionary:
+	var breath := 1. + .02 * sin(t * 2.7)
+	# Every few seconds the head lifts to follow something on the street.
+	var cycle := fposmod(t, 7.3)
+	var look := smoothstep(4.6, 5.3, cycle) * (1. - smoothstep(6.4, 7.1, cycle))
+	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch
+	var flick := 1. - smoothstep(0., .14, fposmod(t, 4.3))
+	var outline := []
+	for i in SITTING.size():
+		var v: Vector2 = SITTING[i]
+		if i == 15:
+			v += Vector2(.5 * flick + 1.3 * crouch, .7 * flick + 1.5 * crouch)
+		elif i == 18:
+			v += Vector2(.7 * crouch, 1.2 * crouch)
+		var weight := 1. if i >= 8 and i <= 20 else (.5 if i == 7 or i == 21 else 0.)
+		outline.append(_posed(v, weight, nod, crouch, breath))
+	# The tail hangs over the front of the lid, in front of the lit glass,
+	# and swings slowly with a lazy flick at the tip.
+	var sway := sin(t * 1.9)
+	var tip := sin(t * 4.6 + 1.)
+	var tail := _ribbon(_spline([
+		V(7.2, -1.8), V(8.6, -.3), V(8.8, 2.4), V(8.3 + .3 * sway, 5.9),
+		V(7.8 + .9 * sway, 9.4), V(7.6 + 1.5 * sway + .3 * tip, 12.5),
+		V(8.6 + 1.8 * sway + .7 * tip, 14.3)
+	], false), 1.2, .8)
+	return {
+		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick
+	}
 
 
 func _seated(crouch: float) -> void:
-	var breath := 1. + .022 * sin(_t * 2.7)
-	var squash := Vector2(1. + .06 * crouch, (1. - .14 * crouch) * breath)
+	var lights := _lights(Vector2.ZERO, 1.)
+	var pose := sitting(_t, crouch)
+	var nod: float = pose.nod
+	var breath: float = pose.breath
+	var flick: float = pose.flick
 	# Contact shadow on the bright lid.
-	draw_colored_polygon(_oval(Vector2(1., .4), Vector2(10., 1.5)), Color(0., .02, .05, .42))
-	var body := _scaled([
-		V(-6.5, 0), V(-7.4, -4), V(-7.7, -8.6), V(-6.5, -12.3), V(-4.5, -14.7),
-		V(-1.6, -15.5), V(1.7, -14.3), V(4.7, -11.2), V(7.5, -6.8), V(8.7, -2.6), V(8.3, 0)
-	], squash)
-	_rims(body)
-	# The tail hangs over the front edge of the lid and swings at the tip.
-	var sway := .9 * sin(_t * 1.7) + .4 * sin(_t * 4.3 + 1.)
-	var tail := PackedVector2Array([V(7.6, -1.4), V(10.1, .5), V(10.9, 4.8), V(10.4, 9.3), V(9.4 + sway, 13.1)])
-	draw_polyline(tail, Color(.4, .85, 1., .45), 3.1, true)
-	draw_polyline(tail, INK, 2.3, true)
-	draw_colored_polygon(body, INK)
-	draw_line(V(-5.4, -8.5), V(-5.8, -.3), Color(.16, .17, .29), .8, true)
-	# Head, ears and eyeshine from the cabinet glass below.
-	var head := V(-5.1, -18.3 + 2.4 * crouch) * Vector2(1., breath)
-	var twitch := 0. if fposmod(_t, 4.3) > .16 else .9
-	var back := 3. * crouch
-	var ears := [
-		[V(-3.5, -2.1), V(-3.2 + back, -6.7 + 2.5 * crouch), V(-.8, -3.7)],
-		[V(.3, -3.9), V(2.5 + back + twitch, -7. + 2.5 * crouch), V(3.3, -1.8)],
-	]
-	for ear in ears:
-		var shape := PackedVector2Array()
-		for v in ear:
-			shape.append(head + v)
-		draw_colored_polygon(shape, INK)
-	draw_circle(head + V(-.9, .5), 4.15, Color(1., .5, .26, .55) * light)
-	draw_circle(head, 4.1, INK)
-	draw_circle(head + V(-3.4, .9), 1.9, INK)
+	draw_colored_polygon(_oval(Vector2(.5, .4), Vector2(10., 1.5)), Color(0., .02, .05, .42))
+	draw_colored_polygon(pose.tail, INK)
+	draw_colored_polygon(pose.body, INK)
+	# Against the glass the tail needs no help; the lantern finds its root.
+	_rim(pose.tail, [lights[0]], [pose.body], 0., .34)
+	_rim(pose.body, lights)
+	var warm: float = lights[0][2]
+	var cabinet: float = lights[2][2]
+	# Lantern light through the near ear, eyeshine and whiskers.
+	var ear := PackedVector2Array()
+	for v in [V(-7.6, -19.3), V(-7.4 + .4 * flick, -21.2 + .6 * flick), V(-6.4, -19.9)]:
+		ear.append(_posed(v + V(1.3, 1.5) * crouch, 1., nod, crouch, breath))
+	draw_colored_polygon(ear, Color(1., .5, .36, .3 * warm))
+	var eye := _posed(V(-8.1, -16.9), 1., nod, crouch, breath)
+	var shine := .4 + .55 * maxf(warm, cabinet)
 	if fposmod(_t + 1.3, 5.7) > .13:
-		var shine := Color(.62, 1., .78, .95)
-		draw_circle(head + V(-1.6, -.4), .62, shine)
+		draw_colored_polygon(PackedVector2Array([
+			eye + V(-.75, .1), eye + V(0., -.32), eye + V(.68, -.05), eye + V(0., .33)
+		]), Color(EYES, shine))
+		draw_circle(eye + V(-.2, -.06), .22, Color(1., 1., .92, shine))
+	var muzzle := _posed(V(-9.4, -15.3), 1., nod, crouch, breath)
+	for end in [V(-3.9, -.8), V(-4.2, .2), V(-3.6, 1.3)]:
+		draw_line(muzzle, muzzle + end, Color(1., .86, .7, .22 + .3 * warm), .3, true)
 
 
-func _running(at: Vector2, age: float, stretch: float, tilt: float, glow: float, squash := 0.) -> void:
-	# Facing the run. Legs gallop, reach out over the drop and gallop again
-	# on the pavement. Drawn about the feet so the body can pitch and land.
+# A seated outline point moved with the head and the crouch.
+func _posed(v: Vector2, weight: float, nod: float, crouch: float, breath: float) -> Vector2:
+	if weight > 0.:
+		v = PIVOT + (v - PIVOT).rotated(nod * weight) + Vector2(0., .8 * crouch * weight)
+	return Vector2(v.x * (1. + .05 * crouch), v.y * breath * (1. - .1 * crouch))
+
+
+# The running silhouette some time after the report, about the feet and
+# facing the run. The spine stretches and gathers through the gallop and
+# reaches out over the drop. Legs are lists of bones, round joints and
+# their radii; the far pair runs a beat behind.
+func stride(age: float, stretch := 0.) -> Dictionary:
+	var phase := fposmod(age * (2.4 if age < LAND else 3.), 1.)
+	var wave := cos(TAU * phase)
+	var length := lerpf(13. + 1.8 * wave, 15.8, stretch)
+	var arch := lerpf(.9 - 1.5 * wave, -.4, stretch)
+	var bob := .8 * cos(2. * TAU * phase) * (1. - stretch)
+	var hip := Vector2(-length * .5, -14. - bob)
+	var shoulder := Vector2(length * .5, -14.5 - bob)
+	var spine := func(s: float, h: float) -> Vector2:
+		var along := shoulder - hip
+		return hip + along * s + Vector2(along.y, -along.x).normalized() * (arch * sin(PI * s) + h)
+	var torso := []
+	for v in TORSO:
+		torso.append(spine.call(v.x, v.y))
+	var head := shoulder + Vector2(4.4, -1.6 + .5 * bob)
+	var outline := []
+	for v in SKULL:
+		outline.append(head + v)
+	# The tail streams behind, waving with the stride. Over the drop it sinks
+	# against the pitch of the body so it does not stand up like a mast.
+	var root: Vector2 = spine.call(-.16, 1.6)
+	var path := []
+	for k in 5:
+		var swing: float = [0., .3, .5, 1., 1.4][k] * sin(TAU * phase - .9 * k)
+		var bend: Vector2 = [V(0, 0), V(-3.4, -.9), V(-6.8, -2.2), V(-9.8, -4.), V(-11.9, -6.2)][k]
+		path.append(root + bend + Vector2(0., swing + .6 * k * stretch))
+	var fore_root: Vector2 = spine.call(.9, -2.6)
+	var hind_root: Vector2 = spine.call(.02, -1.6)
+	var legs := []
+	for lag: float in [.07, 0.]:
+		var shift := Vector2(.5, -.3) * lag / .07
+		legs.append(_bones(fore_root + shift, _cycle(FORE, phase + lag).lerp(REACH, stretch),
+			FORE_BONES, FORE_WIDTH, 1.2, .8))
+		legs.append(_bones(hind_root + shift, _cycle(HIND, phase + lag).lerp(TRAIL, stretch),
+			HIND_BONES, HIND_WIDTH, 1.4, 1.3))
+	return {
+		"body": _spline(torso, true), "skull": _spline(outline, true), "head": head,
+		"neck": PackedVector2Array([spine.call(.78, 2.2), head + V(-2.4, -1.9), head + V(.6, 2.2),
+			spine.call(1.1, -2.6)]),
+		"tail": _ribbon(_spline(path, false), 1.55, 1.), "far": legs.slice(0, 2), "near": legs.slice(2)
+	}
+
+
+func _running(at: Vector2, pose: Dictionary, tilt: float, glow: float, squash := 0.) -> void:
+	# Drawn about the feet so the body can pitch and land.
+	var lights := _lights(at, glow)
 	draw_set_transform(at, tilt, Vector2(1. + .12 * squash, 1. - .26 * squash))
-	var phase := age * (15. if age < LAND else 19.)
-	var stride := 1. + .25 * stretch
-	var body := PackedVector2Array()
-	for v in [V(-9, -3), V(-8, -7.4), V(-3, -9.6), V(4, -9.3), V(9, -7), V(10.6, -4),
-			V(9, -1.6), V(-7, -1.3)]:
-		body.append(Vector2(v.x * stride, v.y))
-	var legs := [V(7.2, -2.6), V(5.4, -2.4), V(-5.6, -2.4), V(-7.2, -2.6)]
-	for i in legs.size():
-		var swing := sin(phase + (PI if i % 2 else 0.)) * (1. - stretch)
-		var root := Vector2(legs[i].x * stride, legs[i].y)
-		var foot: Vector2 = root + Vector2(swing * 3.2 + (3.6 if i < 2 else -3.6) * stretch, 4.4 - stretch)
-		draw_line(root, foot, INK, 1.7, true)
-	draw_polyline(PackedVector2Array([V(-8.6 * stride, -5.3), V(-14.5 * stride, -7.6),
-		V(-19. * stride, -6.1 + sin(phase) * 1.2)]), INK, 2.1, true)
-	_rims(body, glow)
-	draw_colored_polygon(body, INK)
-	var head := V(12.2 * stride, -8.2)
-	draw_circle(head, 3.5, INK)
-	draw_colored_polygon(PackedVector2Array([head + V(-2.4, -2.2), head + V(-4.6, -4.4), head + V(-1., -3.2)]), INK)
-	draw_colored_polygon(PackedVector2Array([head + V(-.4, -2.9), head + V(-2.1, -5.3), head + V(1.4, -3.)]), INK)
+	# Far legs a shade off the ink so they part from the near.
+	for leg in pose.far:
+		_paint(leg, FAR)
+	for part in [pose.tail, pose.body, pose.neck, pose.skull]:
+		draw_colored_polygon(part, INK)
+	var bones := []
+	for leg in pose.near:
+		_paint(leg, INK)
+		bones.append_array(leg[0])
+	var hull := _union(_union(pose.body, pose.neck), pose.skull)
+	_rim(pose.tail, lights, [hull], tilt)
+	_rim(hull, lights, bones, tilt)
+	var eye: Vector2 = pose.head + V(1.5, -.8)
+	draw_circle(eye, .42, Color(EYES, .35 + .4 * maxf(lights[0][2], lights[2][2])))
 	draw_set_transform(Vector2.ZERO)
+
+
+# Periodic Catmull-Rom through the four gallop keys.
+static func _cycle(keys: Array, phase: float) -> Vector3:
+	var x := fposmod(phase, 1.) * 4.
+	var i := floori(x)
+	var u := x - i
+	var p0: Vector3 = keys[(i + 3) % 4]
+	var p1: Vector3 = keys[i % 4]
+	var p2: Vector3 = keys[(i + 1) % 4]
+	var p3: Vector3 = keys[(i + 2) % 4]
+	return .5 * (2. * p1 + (p2 - p0) * u + (2. * p0 - 5. * p1 + 4. * p2 - p3) * u * u
+		+ (3. * p1 - p0 - 3. * p2 + p3) * u * u * u)
+
+
+# A leg as tapered bones from the shoulder or hip, each closed by a round
+# joint, ending in a paw turned forward: the bones, the joints past the
+# root and their radii.
+static func _bones(root: Vector2, angles: Vector3, lengths: Vector3, widths: Array, turn: float, toe: float) -> Array:
+	var joints := PackedVector2Array([root])
+	var at := root
+	for j in 3:
+		at += Vector2(sin(angles[j]), cos(angles[j])) * lengths[j]
+		joints.append(at)
+	joints.append(at + Vector2(sin(angles.z + turn), cos(angles.z + turn)) * toe)
+	var pieces := []
+	for j in joints.size() - 1:
+		var a := joints[j]
+		var b := joints[j + 1]
+		var side := (b - a).orthogonal().normalized()
+		var r0: float = widths[j]
+		var r1: float = widths[j + 1]
+		pieces.append(PackedVector2Array([a + side * r0, b + side * r1, b - side * r1, a - side * r0]))
+	return [pieces, joints.slice(1), widths.slice(1)]
+
+
+func _paint(leg: Array, color: Color) -> void:
+	for piece in leg[0]:
+		draw_colored_polygon(piece, color)
+	for j in leg[1].size():
+		draw_circle(leg[1][j], leg[2][j], color)
+
+
+# The colour an edge facing this way, at this height, takes from the sources.
+static func _tint(facing: Vector2, lights: Array, height := 0.) -> Color:
+	var sum := Vector3.ZERO
+	var weight := 0.
+	for source in lights:
+		var w: float = smoothstep(source[3], source[4], facing.dot(source[0])) * source[2]
+		var fade: Vector2 = source[5]
+		if fade != Vector2.ZERO:
+			w *= smoothstep(fade.x, fade.y, height)
+		var c: Color = source[1]
+		sum += Vector3(c.r, c.g, c.b) * w
+		weight += w
+	if weight < .001:
+		return Color(0., 0., 0., 0.)
+	return Color(sum.x / weight, sum.y / weight, sum.z / weight, minf(weight, 1.))
+
+
+# Light a silhouette's edge from inside by how each point faces each
+# source. Points under another shape stay dark.
+func _rim(shape: PackedVector2Array, lights: Array, masks: Array = [], tilt := 0., width := .42) -> void:
+	var count := shape.size()
+	if count < 3:
+		return
+	var turn := signf(_area(shape))
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in count + 1:
+		var k := i % count
+		# Average the facing over a few points so ear tips and toes do not
+		# throw the inset line into spikes.
+		var span := shape[(k + 2) % count] - shape[(k + count - 2) % count]
+		span += 2. * (shape[(k + 1) % count] - shape[(k + count - 1) % count])
+		var normal := Vector2(span.y, -span.x).normalized() * turn
+		var tint := _tint(normal.rotated(tilt), lights, shape[k].y)
+		if tint.a > 0.:
+			for mask in masks:
+				if Geometry2D.is_point_in_polygon(shape[k], mask):
+					tint.a = 0.
+					break
+		points.append(shape[k] - normal * width * .6)
+		colors.append(tint)
+	draw_polyline_colors(points, colors, width, true)
+
+
+static func _area(shape: PackedVector2Array) -> float:
+	var sum := 0.
+	for i in shape.size():
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		sum += a.x * b.y - b.x * a.y
+	return sum * .5
+
+
+# The outline of two overlapping shapes.
+static func _union(a: PackedVector2Array, b: PackedVector2Array) -> PackedVector2Array:
+	var best := a
+	var size := 0.
+	for shape in Geometry2D.merge_polygons(a, b):
+		var area := absf(_area(shape))
+		if area > size:
+			size = area
+			best = shape
+	return best
+
+
+# Centripetal Catmull-Rom through the points, so tight ears and toes
+# neither loop nor cusp.
+static func _spline(points: Array, closed: bool, steps := 4) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var count := points.size()
+	for i in count if closed else count - 1:
+		var p1: Vector2 = points[i]
+		var p2: Vector2 = points[(i + 1) % count]
+		var p0: Vector2 = points[(i + count - 1) % count] if closed or i > 0 else p1 * 2. - p2
+		var p3: Vector2 = points[(i + 2) % count] if closed or i + 2 < count else p2 * 2. - p1
+		var t1 := sqrt(maxf(p0.distance_to(p1), .0001))
+		var t2 := t1 + sqrt(maxf(p1.distance_to(p2), .0001))
+		var t3 := t2 + sqrt(maxf(p2.distance_to(p3), .0001))
+		for s in steps:
+			var t := lerpf(t1, t2, float(s) / steps)
+			var a1 := p0 * ((t1 - t) / t1) + p1 * (t / t1)
+			var a2 := p1 * ((t2 - t) / (t2 - t1)) + p2 * ((t - t1) / (t2 - t1))
+			var a3 := p2 * ((t3 - t) / (t3 - t2)) + p3 * ((t - t2) / (t3 - t2))
+			var b1 := a1 * ((t2 - t) / t2) + a2 * (t / t2)
+			var b2 := a2 * ((t3 - t) / (t3 - t1)) + a3 * ((t - t1) / (t3 - t1))
+			out.append(b1 * ((t2 - t) / (t2 - t1)) + b2 * ((t - t1) / (t2 - t1)))
+	if not closed:
+		out.append(points[count - 1])
+	return out
+
+
+# A tapered stroke along a path with a round end, as one outline.
+static func _ribbon(path: PackedVector2Array, root: float, tip: float) -> PackedVector2Array:
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	var count := path.size()
+	for i in count:
+		var span := path[mini(i + 1, count - 1)] - path[maxi(i - 1, 0)]
+		var side := span.orthogonal().normalized() * lerpf(root, tip, float(i) / (count - 1))
+		left.append(path[i] + side)
+		right.append(path[i] - side)
+	var end := path[count - 1]
+	var ahead := (path[count - 1] - path[count - 2]).normalized()
+	for k in range(1, 6):
+		var angle := PI * k / 6.
+		left.append(end + (ahead.orthogonal() * cos(angle) + ahead * sin(angle)) * tip)
+	right.reverse()
+	left.append_array(right)
+	return left
 
 
 func _oval(center: Vector2, radius: Vector2) -> PackedVector2Array:
 	var shape := PackedVector2Array()
 	for i in 16:
 		shape.append(center + Vector2(cos(i * TAU / 16.), sin(i * TAU / 16.)) * radius)
-	return shape
-
-
-func _scaled(points: Array, squash: Vector2) -> PackedVector2Array:
-	var shape := PackedVector2Array()
-	for v in points:
-		shape.append(v * squash)
 	return shape

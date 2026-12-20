@@ -154,7 +154,7 @@ func check_tokyo() -> void:
 	)
 	var widest: float = game.MID.x + game.MAX_WIDTH * .5
 	check(
-		s.stray.SEAT.x + s.stray.reach(s.stray.GONE).x - 24. > widest,
+		s.stray.SEAT.x + s.stray.reach(s.stray.GONE).x - s.stray.TAIL > widest,
 		"Stray leaves the widest view before it hides"
 	)
 	var path := PackedVector2Array()
@@ -168,9 +168,10 @@ func check_tokyo() -> void:
 	check(drift >= 0., "Stray only ever runs right")
 	check(lowest == s.stray.HOP.y, "Stray lands on the pavement and stays there")
 	check(
-		s.stray.SEAT.x + s.stray.reach(s.stray.DROP).x + 15. <= s.stray.GLASS,
+		s.stray.SEAT.x + s.stray.reach(s.stray.DROP).x + s.stray.NOSE <= s.stray.GLASS,
 		"Stray leaves the lid at the end of the right machine"
 	)
+	check_stray_shapes(s.stray)
 	var first: float = s.clock + s.offset
 	var kind: String = game.fire(Vector2(300., 120.))
 	check(kind == "air" and game.result.is_empty(), "Live shot into the sky, Tokyo")
@@ -200,6 +201,40 @@ func check_tokyo() -> void:
 	check("hounds" not in calls and "crows" not in calls, "Silent on restart, Tokyo")
 	check_platform(s, stamps)
 	check_storm(s, stamps)
+
+
+# Every outline the stray paints must triangulate, or the canvas drops it.
+# NOSE bounds the gallop along the lids and TAIL the sprint once landed.
+func check_stray_shapes(stray) -> void:
+	var broken := 0
+	for i in 1500:
+		var sit: Dictionary = stray.sitting(i * .02, float(i % 5) * .25)
+		for key in ["body", "tail"]:
+			broken += int(Geometry2D.triangulate_polygon(sit[key]).is_empty())
+	var front := -INF
+	var back := INF
+	for i in range(roundi(stray.RUN * 100.), roundi(stray.GONE * 100.)):
+		var age := i * .01
+		var pose: Dictionary = stray.stride(age, stray.leap(age).x)
+		var xs := PackedFloat32Array()
+		for key in ["body", "neck", "skull", "tail"]:
+			broken += int(Geometry2D.triangulate_polygon(pose[key]).is_empty())
+			for v in pose[key]:
+				xs.append(v.x)
+		for leg in pose.far + pose.near:
+			for piece in leg[0]:
+				for v in piece:
+					xs.append(v.x)
+			for j in leg[1].size():
+				xs.append(leg[1][j].x + leg[2][j])
+				xs.append(leg[1][j].x - leg[2][j])
+		if age < stray.DROP:
+			front = maxf(front, Array(xs).max())
+		elif age >= stray.LAND + .12:
+			back = minf(back, Array(xs).min())
+	check(broken == 0, "Every stray outline triangulates, %d broken" % broken)
+	check(front <= stray.NOSE, "Stray reaches %.1f ahead along the lids" % front)
+	check(-back <= stray.TAIL, "Stray trails %.1f behind on the pavement" % -back)
 
 
 func check_platform(s, stamps: Array) -> void:
