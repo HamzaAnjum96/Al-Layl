@@ -18,6 +18,7 @@ var _shops := ALLEY.new()
 var _steel := Trestle.new()
 var _trip := -1
 var _signal := SignalLamp.new()
+var _arc := Arc.new()
 
 
 func _ready() -> void:
@@ -28,6 +29,10 @@ func _ready() -> void:
 		add_child(coach)
 		coach.serial = i
 		coaches.append(coach)
+	# The middle car carries the traction equipment. Its single arm and
+	# the trailing sparks share its transform through both directions.
+	coaches[COACH.MOTOR].add_child(_arc)
+	_arc.position = COACH.SHOE - Vector2(223., 0.)
 	present(0., Vector2.ZERO, false)
 
 
@@ -57,6 +62,16 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	train_x = nose - direction * 223.
 	for j in coaches.size():
 		coaches[j].move(train_x - j * direction * STEP, direction, t, ambient)
+	# Occasional contact bounce at the same splice. No flicker timer or
+	# random rolls, so pause and replay return to exactly the same light.
+	var shoe_x: float = (coaches[COACH.MOTOR].transform * _arc.position).x
+	var gap := direction * (shoe_x - Trestle.SPLICE)
+	_arc.visible = (
+		not reduced and trip % 4 < 2 and coaches[COACH.MOTOR].visible
+		and gap > -10. and gap < 36.
+	)
+	if _arc.visible:
+		_arc.modulate.a = smoothstep(-10., 0., gap) * (1. - smoothstep(0., 36., gap))
 	var beam := train_x + direction * 205.
 	var pair := headlights()
 	var total := (pair.x + pair.y) * .5
@@ -116,10 +131,27 @@ func strike(at: Vector2) -> String:
 	return _steel.strike(at)
 
 
+class Arc:
+	extends "res://src/batch/plane.gd"
+
+	func _paint_plane() -> void:
+		glow(Vector2.ZERO, 24., "637bf985", .74)
+		glow(Vector2.ZERO, 15., "6bbfffe6", .32)
+		glow(V(-2, 20), 22., "53abff8b", .17)
+		p("c3f0ff", [-13, -4, -6, -.56, -6.7, -2.6, 1, .1, -5.6, -1.2, -4.7, .68])
+		l("88c5ff", [-7., 2., -12., 3.8], .43)
+		l("c3e6ff", [-18., .2, -19., .6], .44)
+		glass_glint(Vector2.ZERO, 20., "e8fcff")
+		dot("f6ffff", 0., 0., 1.18)
+
+
 class Trestle:
 	extends "res://src/batch/plane.gd"
 	const STEEL := "101b3e"
 	const POSTS := [-253, 55, 411]
+	const WIRE := COACH.ROOF + COACH.SHOE.y
+	const SPLICE := 296.
+	const ANCHORS := [-382., -244., 65., 423., 566.]
 	var marks := PackedVector2Array()
 
 	func strike(at: Vector2) -> String:
@@ -134,11 +166,61 @@ class Trestle:
 			if Rect2(x - 4., 350., 8.2, 144.).has_point(at):
 				post = true
 				break
+		if _on_wire(at):
+			return "metal"
 		if not (span or post or Rect2(409., 342., 4., 12.).has_point(at)):
 			return ""
 		marks.append(at)
 		queue_redraw()
 		return "metal"
+
+	# Only the messenger sags. Variable-length droppers keep the copper
+	# contact line level so the carbon shoe never floats clear of it.
+	func _messenger(u: float) -> float:
+		return 379. + 19. * u * (1. - u)
+
+	func _on_wire(at: Vector2) -> bool:
+		if at.y < 378. or at.y > WIRE + .85:
+			return false
+		if absf(at.y - WIRE) <= .85:
+			return true
+		for j in range(1, ANCHORS.size()):
+			var a: float = ANCHORS[j - 1]
+			var length: float = ANCHORS[j] - a
+			var u := (at.x - a) / length
+			if u >= 0. and u <= 1.:
+				var dy := at.y - _messenger(u)
+				var step := length / roundf(length / 46.)
+				var dx := at.x - a
+				return absf(dy) < .75 or (dy > 0. and absf(dx - snappedf(dx, step)) < .65)
+		return false
+
+	func _catenary() -> void:
+		for j in range(1, ANCHORS.size()):
+			var a: float = ANCHORS[j - 1]
+			var length: float = ANCHORS[j] - a
+			var count := roundi(length / 46.)
+			var path := PackedVector2Array()
+			for k in range(2 * count + 1):
+				var u := float(k) / (2 * count)
+				var x := a + u * length
+				var y := _messenger(u)
+				path.append(V(x, y))
+				if k % 2 == 0 and k < 2 * count:
+					box("111935", x - .34, y, .68, WIRE - y)
+					box("1c2541", x - 1.25, WIRE - 1.42, 2.5, 1.34)
+					box("869cc6", x - 1.15, WIRE - 1.56, 1.24, .43)
+			stroke(path, Color(STEEL), .91)
+			if j < ANCHORS.size() - 1:
+				var end: float = ANCHORS[j]
+				box(STEEL, end - 1.2, 364., 2.4, 16.)
+				for k in 3:
+					box("182039", end - 3.5, 374 + k * 1.85, 7., 1.38)
+					box("788bc3", end - 3.4, 374 + k * 1.85, 2.8, .47)
+		box("0c1330", -382., WIRE - .81, 948., 1.14)
+		box("b6766284", -382., WIRE + .27, 948., .4)
+		box("131932", SPLICE - 5., WIRE - 1.5, 10., 1.75)
+		box("a18d85", SPLICE - 3., WIRE - 1.5, 6., .49)
 
 	func _paint_plane() -> void:
 		# Insulators and a long span of overhead wires high above the bay.
@@ -180,16 +262,7 @@ class Trestle:
 			box("6576a5", x - 1.62, 358., 2.4, .86)
 			box("334778", x - .8, 362., 1.8, 1.45)
 			box("2c4071", x - .8, 370., 1.8, 1.45)
-		for a in [-244, 65, 423]:
-			l(STEEL, [a, 363, a, 386], 2.5)
-			for j in 4:
-				box("1c284b", a - 4, 376 + j * 3, 8, 1.75)
-			for k in 2:
-				var path := PackedVector2Array()
-				for i in 30:
-					var u := i / 29.
-					path.append(V(a + u * 360, 386 + k * 6 + (19. - k * 17.) * u * (1. - u)))
-				stroke(path, Color(STEEL), 1.)
+		_catenary()
 		box("101738", -377, 481, 943, 12)
 		box("586f9a", -377, 480, 943, 1.2)
 		for v in marks:

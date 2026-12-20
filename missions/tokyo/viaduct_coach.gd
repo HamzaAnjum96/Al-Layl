@@ -1,6 +1,11 @@
 extends "res://src/batch/plane.gd"
 ## A commuter carriage, drawn in coach space around its centre. A trip
 ## shares the same moving transform for the enamel, the rain and the hits.
+const MOTOR := 1
+const ROOF := 411.
+const SHOE := Vector2(202., -22.)
+const HINGE := Vector2(226., -13.)
+const FOOT := Vector2(182., -5.)
 const INK := "080d25"
 const WINDOWS := [39, 78, 152, 191, 267, 306]
 const FRACTURE := preload("res://missions/new_york/fracture.gd")
@@ -38,7 +43,7 @@ func reset() -> void:
 func move(center: float, direction: float, clock: float, ambient := Vector2.ONE) -> void:
 	visible = center > -667. and center < 875.
 	if visible:
-		transform = Transform2D(Vector2(direction, 0), Vector2.DOWN, V(center, 411))
+		transform = Transform2D(Vector2(direction, 0), Vector2.DOWN, V(center, ROOF))
 		material.set_shader_parameter("motion", Vector3(center, direction, clock))
 		material.set_shader_parameter("spill", ambient)
 
@@ -49,6 +54,8 @@ func headlight_power() -> float:
 
 func _covers(q: Vector2) -> bool:
 	if q.y < 0.:
+		if serial == MOTOR and _on_collector(q):
+			return true
 		for x in [72., 247.]:
 			if Geometry2D.is_point_in_polygon(q, pts(_cooler(x))):
 				return true
@@ -189,6 +196,48 @@ func _damage() -> void:
 			l("151931" if i % 2 == 0 else "0d182e", WIPERS[i], 1. if i % 2 == 0 else .82)
 
 
+func _on_collector(q: Vector2) -> bool:
+	if Rect2(174., -5.7, 58., 2.2).has_point(q):
+		return true
+	if q.y > -3.5 and minf(absf(q.x - 180.), absf(q.x - 226.)) <= 4.:
+		return true
+	if Rect2(SHOE - V(11., 0.), V(22., 2.8)).has_point(q):
+		return true
+	for end in [FOOT, V(210., -5.), SHOE + V(0., 2.), SHOE + V(-7., 2.)]:
+		if Geometry2D.get_closest_point_to_segment(q, end, HINGE).distance_to(q) <= 1.65:
+			return true
+	return false
+
+
+func _collector() -> void:
+	# Porcelain feet, steel hinge and balance rods. Keep the daylight
+	# between the folded arms visible against the high-rise windows.
+	for x in [180., 226.]:
+		box(INK, x - 2., -5., 4., 6.)
+		for j in 2:
+			box("182040", x - 4., -3. + j * 2., 8., 1.46)
+			box("8390ab", x - 3.8, -3. + j * 2., 4.8, .56)
+	box(INK, 174., -5.7, 58., 2.2)
+	box("6474a4", 178., -5.7, 49., .58)
+	l("141d39", [210, -5, 225, -12], .66)
+	l("101737", [195, -20, 222, -13], .51)
+	l(INK, [FOOT.x, FOOT.y, HINGE.x, HINGE.y], 1.7)
+	l(INK, [HINGE.x, HINGE.y, SHOE.x, SHOE.y + 2.], 1.21)
+	l("7889ab", [183, -6.3, 225., -13.8], .36)
+	l("7184a6", [225., -13.95, SHOE.x, SHOE.y + 1.2], .37)
+	p("131b3c", [175,-5, 178,-8, 184,-8, 190,-5])
+	box("6d7da8", 178., -8.1, 6., .55)
+	for joint in [FOOT, HINGE]:
+		dot(INK, joint.x, joint.y, 1.37)
+		box("a59599", joint.x - .68, joint.y - .65, 1.26, .83)
+	# The horns turn away at the ends of the copper-backed carbon strip.
+	var x := SHOE.x
+	var y := SHOE.y
+	p(INK, [x - 15, y + 4, x - 10, y, x + 10, y, x + 15, y + 4, x + 9, y + 2.1, x - 9, y + 2.1])
+	box("bf8e66", x - 9., y + .51, 18., .58)
+	box("7385b3", x - 3., y + 2., 6., .78)
+
+
 func _paint_plane() -> void:
 	place(V(-223, 0))
 	# Bellows, truck and steel roof.
@@ -201,10 +250,8 @@ func _paint_plane() -> void:
 		for j in 16:
 			box("131c41", x + 13 + 4 * j, -4, 2., 4.)
 		box("7389c3", x + 6, -6, 73, .86)
-	if serial == 1:
-		l(INK, [177, -2, 233, -16, 190, -25], 2.25)
-		l("667fb3", [175, -25, 222, -25], 1.32)
-		l(INK, [169, -2, 225, -16], 1.)
+	if serial == MOTOR:
+		_collector()
 	var length := 395. if serial == 0 else 446.
 	g("6e7695", "182344", [0, 5, 8, 0, length - 5, 0, length, 9, length, 17, 0, 17])
 	box("8994af", 7, .55, length - 14, .67)

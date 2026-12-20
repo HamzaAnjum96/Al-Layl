@@ -43,6 +43,7 @@ func run() -> void:
 	_circuit()
 	_landing()
 	_train()
+	_collector()
 	_lighting()
 	_counter()
 	_diners()
@@ -218,6 +219,48 @@ func _train() -> void:
 	game.refresh()
 	expect(cab.holes.is_empty() and cab._cracks.is_empty(), "New service has clean windows")
 	expect(stage._headlamp() == 1. and cab.route_lit, "Both lamps and route board restored")
+
+
+func _collector() -> void:
+	game.reset()
+	var rail = stage.rail
+	var motor = rail.coaches[rail.COACH.MOTOR]
+	var steel = rail._steel
+	expect(steel.strike(Vector2(100., steel.WIRE)) == "metal", "Contact wire")
+	expect(steel.strike(Vector2(244., 387.)) == "metal", "Midspan dropper")
+	expect(steel.strike(Vector2(252., 387.)) == "", "Air beside the dropper")
+	for trip in 2:
+		var gap := 0.
+		var contacts := 0
+		var peak := 0.
+		var flash_time := 0.
+		for frame in 144:
+			var t: float = trip * rail.PERIOD + frame / 24.
+			rail.present(t, Vector2.ZERO, false)
+			if not motor.visible:
+				continue
+			var shoe: Vector2 = motor.transform * (motor.SHOE - Vector2(223., 0.))
+			if shoe.x < 0. or shoe.x > 500.:
+				continue
+			gap = maxf(gap, absf(shoe.y - steel.WIRE))
+			if steel._on_wire(shoe) and motor._covers(motor.SHOE):
+				contacts += 1
+			if rail._arc.visible and rail._arc.modulate.a > peak:
+				peak = rail._arc.modulate.a
+				flash_time = t
+		expect(gap < .001 and contacts > 40, "Level contact across trip %d" % trip)
+		expect(peak > .8, "One live splice on trip %d" % trip)
+		rail.present(flash_time, Vector2.ZERO, true)
+		expect(not rail._arc.visible, "Reduced flashes suppresses contact bounce")
+		rail.present(flash_time, Vector2.ZERO, false)
+		expect(rail._arc.visible and rail._arc.modulate.a == peak, "Replay at the splice")
+		_coach_shot(motor, motor.HINGE, "metal")
+		_coach_shot(motor, motor.SHOE + Vector2(2., 1.), "metal")
+		_coach_shot(rail.coaches[0], motor.HINGE, "")
+		expect(motor.extinguished.is_empty(), "Collector hit leaves saloon lit")
+		rail.present(flash_time + 2. * rail.PERIOD, Vector2.ZERO, false)
+		expect(not rail._arc.visible, "No spark on every passing train")
+	game.reset()
 
 
 func _lighting() -> void:
