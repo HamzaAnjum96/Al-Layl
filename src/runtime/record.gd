@@ -1,6 +1,7 @@
 extends RefCounted
 ## Completed paths, preferences and the last occupied hotel room persist.
 ## Draft runs and automated tests never write over a player's discoveries.
+const SaveFile := preload("res://src/runtime/save_file.gd")
 const FILE := "user://layl_progress.cfg"
 var path := FILE
 var settings := ConfigFile.new()
@@ -9,8 +10,7 @@ var last_trip := Vector3i(-1, 0, 0)
 
 
 func restore(contracts: Array, history: Dictionary) -> bool:
-	if settings.load(path) != OK:
-		return false
+	settings = SaveFile.restore(path)
 	var room = settings.get_value("marlowe", "last_room", -1)
 	last_room = room if room is int else -1
 	var trip = settings.get_value("network", "trip", last_trip)
@@ -42,7 +42,7 @@ func save(muted: bool, history: Dictionary, reduced: bool, haptics: bool) -> voi
 	for key in history:
 		for won in history[key]:
 			settings.set_value(key, won, true)
-	if settings.save(path) != OK:
+	if not SaveFile.save(path, settings):
 		push_warning("Could not save mission progress.")
 
 

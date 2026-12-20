@@ -48,9 +48,11 @@ Each campaign win earns **S** for finishing within the route’s shot allowance,
 
 ### Daily contracts
 
-Open **Contracts → Daily** for a challenge that changes at midnight UTC. The date and both modifiers appear above the briefing. Everyone gets the same hotel rooms or Tokyo route that day, even after a retry. The 2× limit applies to photos too. Double speed changes the action and mission clock together, while the menus and scope controls stay at normal speed.
+Open **Contracts → Daily** for a challenge that changes at midnight UTC. The date and both modifiers appear above the briefing. Pause shows the active modifiers. Returning from Training restores the same deal. Everyone gets the same hotel rooms or Tokyo route that day, even after a retry. The 2× limit applies to photos too. Double speed changes the action and mission clock together, while the menus and scope controls stay at normal speed.
 
 Daily solutions and best times are saved on the device in `user://layl_daily.cfg`. The twelve campaign seals, room rotation and Tokyo history are separate. Choose any of the four regular contract cards to return to campaign play.
+
+A completed or deliberately skipped lesson stays complete. Changing preferences during an unfinished lesson no longer ends it. Campaign, daily and control files use separate verified writes. A missing or damaged primary can be restored from the adjacent `.bak` copy. A damaged original is retained with a `.damaged` suffix. A legacy save with no usable copy may require manual recovery.
 
 ### Listen for the music
 

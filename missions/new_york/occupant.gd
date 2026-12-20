@@ -86,10 +86,12 @@ var sash_height := 0.
 var sash_offset := Vector2.ZERO
 var answering := false
 const KNUCKLES := [-3.65, .8, -2.2, -1.35, -.6, -1.94, 1.4, -1.53, 1.69, 1.4, -.2, 2.7, -2.8, 2.47]
+const Phone := preload("res://missions/new_york/desk_phone.gd")
 const GRIP := Vector2(2.6, -.4)
 const DOCK := .21
 const RELEASE := .41
 var _fallen_at := -INF
+var _struck_end := 0.
 var _fallen_from := Transform2D.IDENTITY
 var _return_at := -INF
 var _return_lift := 0.
@@ -1195,6 +1197,8 @@ func present(
 		seat = progress
 	if _prop.dropped and action in ["idle", "sit", "reach"]:
 		action = "watchful"
+	if action == "phone" and is_finite(_fallen_at):
+		action = "watchful"
 	# A short weight transfer between blocking marks. Use the scene clock
 	# so stopping time also stops the turn. A seek samples the new pose.
 	if action != _action:
@@ -1202,9 +1206,7 @@ func present(
 		# visible grip. Keep the trajectory in room space during an exit.
 		if _pickup > 0. and t >= _time and t - _time < .12:
 			if action == "die":
-				_fallen_from = transform * _reflect * _receiver_pose()
-				_fallen_at = _time
-				_return_at = -INF
+				drop_receiver()
 			elif _action == "phone":
 				_return_at = _time
 				_return_lift = _pickup
@@ -1650,7 +1652,20 @@ func on_call() -> bool:
 
 
 func off_hook() -> bool:
-	return visible and (_pickup > 0. or is_finite(_fallen_at))
+	# Walking out of the window must not put a dropped receiver back.
+	return on_call() or is_finite(_fallen_at)
+
+
+func drop_receiver(point := Vector2.INF) -> void:
+	if is_finite(_fallen_at):
+		return
+	_fallen_from = transform * _reflect * _receiver_pose()
+	if point.is_finite():
+		_struck_end = clampf((_fallen_from.affine_inverse() * point).x / 8., -1., 1.)
+	_fallen_at = _time
+	_return_at = -INF
+	_pickup = 0.
+	queue_redraw()
 
 
 func hit(local: Vector2) -> bool:
@@ -1670,10 +1685,12 @@ func contact(local: Vector2) -> String:
 		for poly in _collision[i]:
 			if Geometry2D.is_point_in_polygon(q, poly):
 				return "body"
-	if on_call() and Geometry2D.is_point_in_polygon(
-		_receiver_pose().affine_inverse() * point, pts(KNUCKLES)
-	):
-		return "body"
+	if off_hook():
+		var handset := _receiver_pose().affine_inverse() * point
+		if on_call() and Geometry2D.is_point_in_polygon(handset, pts(KNUCKLES)):
+			return "body"
+		if Phone.on_handle(self, handset):
+			return "receiver"
 	# The fingers in front of the bow, paper and horn belong to the
 	# guest too. Only the exposed portion of a prop can spare them.
 	return _prop.surface(local)
@@ -1967,12 +1984,14 @@ func _receiver_pose() -> Transform2D:
 	# The lacquered handset retains the cradle's width and thickness.
 	var local := (transform * _reflect).affine_inverse()
 	if is_finite(_fallen_at):
-		# A direct hit lets it fall to the limit of its spring cord.
+		# Follow the original room-space release, independent of the
+		# retreating caller. A struck bell kicks up and twists on the cord.
 		var dt := clampf(_time - _fallen_at, 0., .6)
 		var at := _fallen_from.origin
-		at.y = minf(103., at.y + 288. * dt * dt)
-		at.x += (8. if _study else -8.) * dt
-		return local * Transform2D(_fallen_from.get_rotation() + 4.1 * dt, at)
+		at.y = minf(103., at.y + 288. * dt * dt - 42. * absf(_struck_end) * dt)
+		at.x += (8. if _study else -8.) * dt + _struck_end * 13. * sin(dt * PI / .6)
+		var spin := 4.1 - 11. * _struck_end
+		return local * Transform2D(_fallen_from.get_rotation() + spin * dt, at)
 	var angle := _pickup * (.57 + _joint[HEAD].get_rotation())
 	var grip := _joint[L_HAND].origin + GRIP
 	local.origin = grip
@@ -2002,12 +2021,12 @@ func _telephone() -> void:
 	var shine := Color("adc4f4").lerp(Color("ffdea3"), warm)
 	draw_polyline(coil, Color(DARK, slack), .54, true)
 	draw_set_transform_matrix(_reflect * handset)
-	p(DARK, [-11, 5, -10, 1, -5, -1, 5, -1, 10, 1, 11, 5, 6, 5, 5, 2, -5, 2, -6, 5])
+	p(DARK, Phone.HANDLE)
 	p("48446b", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
 	l(metal, [-10, 1, -5, -1, 5, -1, 9, .68], .61)
 	for side in [-1., 1.]:
 		draw_set_transform_matrix(_reflect * handset.scaled_local(V(side, 1.)))
-		p(DARK, [5.86, .67, 10., .73, 11.48, 4.91, 11., 5.8, 5.66, 5.8, 5.1, 4.91])
+		p(DARK, Phone.SPEAKER)
 		p(metal.darkened(.44), [5.86, .67, 9.43, .73, 10.84, 4., 5.57, 4.])
 		p("18142c", [6.53, 1.39, 9.43, 1., 10.53, 3.97, 6.99, 3.96])
 		l(metal, [5.83, .63, 9.53, .68, 10.01, 1.51], .5)

@@ -40,6 +40,7 @@ var _guard := Watchman.new()
 var _shaft := Ink.new()
 var _cone := Ink.new()
 var _housing := Instrument.new()
+var strikes := preload("res://missions/crossing/art/strikes.gd").new()
 
 
 func _ready() -> void:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	for piece in [_guard, _support, _shaft, _cone, _housing]:
 		piece.show_behind_parent = true
 		add_child(piece)
+	add_child(strikes)
 
 
 func begin_round() -> void:
@@ -76,6 +78,7 @@ func begin_round() -> void:
 	_recoil = 0.
 	_shield = 0.
 	_support.marks.clear()
+	strikes.reset()
 	_support.queue_redraw()
 	_refresh_art()
 
@@ -85,6 +88,7 @@ func _scan(t: float) -> float:
 
 
 func idle(t: float) -> void:
+	strikes.advance(maxf(0., t - _time))
 	aim = move_toward(aim, _scan(t), maxf(0., t - _time) * 390.)
 	_time = t
 	_refresh_art()
@@ -99,16 +103,43 @@ func distract(point: Vector2) -> void:
 	locked = false
 
 
-func reach(at: Vector2) -> float:
-	if off:
+# Losing the operator stops detection immediately. The working lamp
+# takes a fraction of a second to swing down. Sample the same cone for
+# the air, the runner, the roof and its reflection during that motion.
+func beam_length() -> float:
+	return lerpf(deck - position.y, 139., slump())
+
+
+func beam_width() -> float:
+	return lerpf(BEAM_RADIUS, 48., slump())
+
+
+func _falloff(y: float) -> float:
+	if broken:
 		return 0.
+	if not fallen:
+		return 1.
+	# Scattered light softens the lower edge. The pool on the wet
+	# slate disappears before the last warm edge on the shoulder.
+	return (1. - .76 * _fall) * (1. - smoothstep(0., 37., y - beam_length()))
+
+
+func floor_power() -> float:
+	return _pulse() * _falloff(deck - position.y)
+
+
+func reach(at: Vector2) -> float:
 	var v := at - position
-	var u := clampf(v.y / (deck - position.y), 0., 1.)
-	var radius := lerpf(16., BEAM_RADIUS, u)
-	return 1. - smoothstep(.8 * radius, radius, absf(v.x - aim * u))
+	var power := _falloff(v.y)
+	if power <= 0.:
+		return 0.
+	var u := clampf(v.y / beam_length(), 0., 1.)
+	var radius := lerpf(16., beam_width(), u)
+	return power * (1. - smoothstep(.8 * radius, radius, absf(v.x - aim * u)))
 
 
 func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
+	strikes.advance(dt)
 	if fallen and _fall == 1. and broken:
 		return
 	_time = t
@@ -145,15 +176,41 @@ func _handle() -> Vector2:
 	return V(-34.,10.+side*aim/245.*8.)
 
 
+func _on_lever(point: Vector2) -> bool:
+	var p := point * _guard.scale
+	var contact := Geometry2D.get_closest_point_to_segment(p, V(-22, 5), _handle())
+	return p.distance_squared_to(contact) <= 2.5 * 2.5
+
+
 func inspect(point: Vector2) -> String:
+	if _on_lever(point):
+		return ""
 	var local := _housing.transform.affine_inverse() * point
-	if not fallen and _guard.hit(point*_guard.scale) and not _housing.covers(local):
-		var lever := point*_guard.scale
-		if lever.distance_squared_to(Geometry2D.get_closest_point_to_segment(lever,V(-22,5),_handle())) > 2.5*2.5:
-			return "operator"
-	if not broken and point.length_squared() <= 25.*25.:
+	if not fallen and _guard.hit(point * _guard.scale) and not _housing.covers(local):
+		return "operator"
+	# The glass sits inside the brass dial. Its ellipse follows the
+	# moving housing even after the operator has let go.
+	if not broken and local.length_squared() <= 32. * 32.:
 		return "lens"
 	return ""
+
+
+func _hardware(point: Vector2) -> int:
+	if _on_lever(point):
+		return strikes.LEVER
+	if _housing.covers(_housing.transform.affine_inverse() * point):
+		return strikes.RIM
+	if Rect2(-14,21,28,18).has_point(point):
+		return strikes.BASE
+	return -1
+
+
+func scatter(point: Vector2, kind: String) -> bool:
+	var part := _hardware(point)
+	if part < 0:
+		return false
+	strikes.strike(point, strikes.GLASS if kind == "lamp" else part)
+	return true
 
 
 func resolve_shot(point: Vector2) -> String:
@@ -173,7 +230,7 @@ func resolve_shot(point: Vector2) -> String:
 		_refresh_art()
 		return "lamp"
 	var local := point * _support.scale
-	if point.length() < 30. or Rect2(-14,21,28,18).has_point(point):
+	if _hardware(point) >= 0:
 		_flinch()
 		return "metal"
 	if _support.stone(local):
@@ -224,20 +281,21 @@ func _pulse() -> float:
 
 
 func axis_gap(at: Vector2) -> float:
-	if off:
+	if _falloff(at.y - position.y) <= 0.:
 		return INF
-	var t := clampf((at.y - position.y) / (deck - position.y), 0., 1.)
+	var t := clampf((at.y - position.y) / beam_length(), 0., 1.)
 	return absf(at.x - position.x - aim * t)
 
 
 func illuminate(surface: CanvasItem, origin: Vector2, axis: float) -> void:
 	var receiver: ShaderMaterial = surface.material
-	receiver.set_shader_parameter("spill", 0. if off else _pulse())
-	if off:
+	var power := _falloff(surface.position.y - 34. - position.y)
+	receiver.set_shader_parameter("spill", power * _pulse())
+	if power <= 0.:
 		return
-	var extent := Vector4(origin.x, origin.y, aim / axis, (deck - position.y) / absf(axis))
+	var extent := Vector4(origin.x, origin.y, aim / axis, beam_length() / absf(axis))
 	receiver.set_shader_parameter("hinge", extent)
-	receiver.set_shader_parameter("radius", BEAM_RADIUS / absf(axis))
+	receiver.set_shader_parameter("radius", beam_width() / absf(axis))
 	receiver.set_shader_parameter("alert", _alert)
 
 
@@ -245,8 +303,8 @@ func _air() -> void:
 	if broken:
 		return
 	var drop := slump()
-	var length := lerpf(deck - position.y, 139., drop)
-	var base := lerpf(BEAM_RADIUS, 48., drop)
+	var length := beam_length()
+	var base := beam_width()
 	var shaft: ShaderMaterial = _shaft.material
 	shaft.set_shader_parameter("focus", V(aim, length))
 	shaft.set_shader_parameter("radius", base)
@@ -260,27 +318,29 @@ func _air() -> void:
 
 
 func _beam() -> void:
-	if off:
+	if broken:
 		return
-	var length := deck - position.y
+	var length := beam_length()
 	var x := aim
-	var w := BEAM_RADIUS
-	var pulse := _pulse()
+	var w := beam_width()
+	var pulse := floor_power()
 	var color := Color("ffc65f").lerp(Color("ff401f"), _alert)
 	var bright := Color("fff1b6").lerp(Color("ff7042"), _alert)
 	# Broad halation reaches the lower edge of the mist. The elliptical
 	# footprint and its broken speculars are drawn in slate.gdshader.
-	_cone.glow(V(x, length - 5.), w * 1.64, Color(color, .67 * pulse), .38)
-	_cone.glow(V(x, length + 4.), w * 1.17, Color(bright, .75 * pulse), .112)
+	if pulse > .001:
+		var roof := deck - position.y
+		_cone.glow(V(x, roof - 5.), w * 1.64, Color(color, .67 * pulse), .38)
+		_cone.glow(V(x, roof + 4.), w * 1.17, Color(bright, .75 * pulse), .112)
 	# Sweep across the mist. The droplets travel with the gust even
 	# when the sentry reverses the lamp.
 	var air := Breeze.drift(_time + (position.x - 800.) * Breeze.TRAVEL)
 	for i in 72:
 		var k := float(i) * 5.37 + phase
 		var px := fposmod(657. * sin(k) + 20. * air, 612.) - 306.
-		var py := fposmod(463. * sin(k * 1.31) - _time * 11., length)
+		var py := fposmod(463. * sin(k * 1.31) - _time * 11., deck - position.y)
 		var u := py / length
-		var visibility := 1. - smoothstep(.72, 1., absf(px - x * u) / lerpf(22., w, u))
+		var visibility := _falloff(py) * (1. - smoothstep(.72, 1., absf(px - x * u) / lerpf(22., w, u)))
 		if visibility > .05:
 			_cone.dot(
 				Color(bright, visibility * (.62 + .27 * cos(_time * 4.57 + k))),

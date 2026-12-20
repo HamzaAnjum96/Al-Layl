@@ -17,12 +17,25 @@ const LETTERS := {
 }
 var letter := false
 var _from_book := false
+var _return_stamp := ""
 var _letter_age := 0.
 
 
 func initial(game) -> bool:
-	# A pre-existing campaign save belongs to a returning player.
-	return game.persistent and not FileAccess.file_exists(game.profile.path)
+	if not game.persistent:
+		return false
+	# Older campaign saves have no opening marker. Only a fresh profile
+	# starts unfinished, even if a pause preference saves it mid-lesson.
+	# A valid backup may already be in memory while the disk is full.
+	if game.profile.settings.get_sections().is_empty() and not FileAccess.file_exists(game.profile.path):
+		game.profile.settings.set_value("opening", "finished", false)
+	return game.profile.settings.get_value("opening", "finished", true) == false
+
+
+func finish_training(game) -> void:
+	if game.persistent and game.profile.settings.get_value("opening", "finished", true) == false:
+		game.profile.settings.set_value("opening", "finished", true)
+		game._save_progress()
 
 
 func reset(game) -> void:
@@ -65,6 +78,9 @@ func back(game) -> bool:
 func command(game, cmd: String) -> bool:
 	if cmd == "train" and game.ledger_open:
 		_from_book = true
+		# The practice scene has its own rules. Preserve the exact daily
+		# briefing underneath the book, including across midnight UTC.
+		_return_stamp = game.daily.stamp
 		game.load_contract(PRACTICE, false)
 		game.sound.play("cloth")
 		return true
@@ -78,12 +94,12 @@ func command(game, cmd: String) -> bool:
 
 
 func _return_to_book(game, ledger: bool) -> void:
-	game.load_contract(game.catalog[game.selection])
+	game.load_contract(game.catalog[game.selection], true, _return_stamp)
+	_return_stamp = ""
 	game.ledger_open = ledger
 	game.page = floori(game.selection / float(game.hud.BOOK_SIZE))
 	_from_book = false
-	# The first deliberate skip or completion also creates an empty save.
-	game._save_progress()
+	finish_training(game)
 	game.sound.play("cloth")
 
 

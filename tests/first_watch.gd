@@ -86,6 +86,16 @@ func drills() -> void:
 	check(game.contract==game.opening.PRACTICE and not game.readying, "Practice from the book")
 	tap(ui.transform * (ui.top_right + game.opening.SKIP.get_center()))
 	check(game.ledger_open and game.contract==game.catalog[0], "Skip back to same book")
+	game.open_daily("2026-12-09")
+	var flags: int = game.daily.flags
+	tap(ui.transform * (ui.top_right + ui.OPEN_BOOK.get_center()))
+	tap(ui.transform * (ui.bottom_left + game.opening.TRAIN.get_center()))
+	check(game.contract == game.opening.PRACTICE and not game.daily.active,
+		"Practice never inherits the daily restrictions")
+	tap(ui.transform * (ui.top_right + game.opening.SKIP.get_center()))
+	game._back()
+	check(game.readying and not game.ledger_open and game.daily.stamp == "2026-12-09"
+		and game.daily.flags == flags and game.rounds == 1, "Training preserves the daily briefing")
 
 
 func dispatches() -> void:
@@ -109,14 +119,60 @@ func dispatches() -> void:
 		game.reset(true)
 
 
+func check_relaunch() -> void:
+	# A pre-training version may have a route and no opening marker.
+	var legacy := ConfigFile.new()
+	legacy.set_value("last_ferry", "paper", true)
+	check(legacy.save(path) == OK, "Create legacy profile")
+	boot()
+	check(game.contract == game.catalog[1] and game.record.last_ferry.has("paper"),
+		"A legacy player keeps the next contract and the letter")
+	game.free()
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
+
+	boot()
+	tap(game.view_mid)
+	tap(ui.transform * (ui.top_right + ui.PAUSE))
+	tap(ui.transform * (ui.top_right + ui.MUTE.get_center()))
+	tap(ui.transform * (ui.bottom_center + ui.PAUSE_FLASHES.get_center()))
+	check(game.paused and game.muted and game.impact.reduced, "Save preferences during training")
+	game.free()
+	boot()
+	check(game.contract == game.opening.PRACTICE and game.readying and game.muted
+		and game.impact.reduced, "Settings alone never count as skipping the lesson")
+	if game.contract == game.opening.PRACTICE:
+		tap(game.view_mid)
+		tap(game.screen(Vector2(738, 544)))
+		tap(ui.transform * ui.lens_at())
+		advance(3.7)
+		trigger(Vector2(738, 544))
+		advance(1.)
+		trigger(Vector2(920, 512))
+		check(game.won(), "Ring the bell before leaving directly from the result")
+	game.free()
+	boot()
+	check(game.contract == game.catalog[0] and game.readying and game.muted
+		and game.impact.reduced, "The bell is remembered without pressing Continue")
+	game.free()
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
+
+
 func main() -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
+	check_relaunch()
 	boot()
 	tap(ui.transform * (ui.top_right + game.opening.SKIP.get_center()))
 	check(game.readying and game.contract==game.catalog[0], "Skip straight from title to campaign")
 	game.free()
+	boot()
+	check(game.readying and game.contract == game.catalog[0], "Deliberate skip survives relaunch")
+	game.free()
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	boot()
 	drills()
 	dispatches()
@@ -135,6 +191,7 @@ func main() -> void:
 		"Resume starts the current score, location and rain")
 	game.free()
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	for i in 6:
 		await process_frame
 	# Give the dummy audio mixer a chance to retire the last environment.

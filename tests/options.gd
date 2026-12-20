@@ -14,10 +14,13 @@ func advance(seconds: float) -> void:
 
 
 func press_support(down: bool) -> void:
-	var event := InputEventScreenTouch.new()
-	event.index = 1
-	event.position = root.get_final_transform() * (ui.transform * ui.steady_at())
-	event.pressed = down
+	touch(ui.transform * ui.steady_at(), down, 1)
+
+
+func drag_contact(point: Vector2, index: int) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = root.get_final_transform() * point
 	root.push_input(event)
 
 
@@ -27,6 +30,140 @@ func dial() -> void:
 
 func trigger() -> void:
 	tap(ui.transform * ui.fire_at())
+
+
+func pinch_and_drag() -> void:
+	game.load_contract(game.catalog[0], false)
+	var middle: Vector2 = game.view_mid
+	var start := middle - Vector2(90, 0)
+	var end := middle + Vector2(90, 0)
+	var fire: Vector2 = ui.transform * ui.fire_at()
+	for lifted in [0, 1]:
+		game.reset()
+		var rounds: int = game.rounds
+		touch(start, true)
+		touch(end, true, 1)
+		drag_contact(start + Vector2(260, 0), 1)
+		drag_contact(start + Vector2(380, 0), 1)
+		check(game.power == 4, "Pinch moves through both stops")
+		advance(.74)
+		# Continue spreading past maximum power, then reverse a third.
+		drag_contact(start + Vector2(540, 0), 1)
+		drag_contact(start + Vector2(350, 0), 1)
+		check(game.power == 2, "Reverse from the actual maximum spread")
+		var target: Vector2 = game.aim
+		touch(fire, false, lifted)
+		var remaining := start if lifted == 1 else start + Vector2(350, 0)
+		var travel := Vector2(-39, 32)
+		drag_contact(remaining + travel, 1 - lifted)
+		var actual: Vector2 = game.screen(game.aim) - game.screen(target)
+		check(actual.distance_to(travel) < .01, "Continue panning with thumb %d" % (1 - lifted))
+		touch(fire, false, 1 - lifted)
+		check(game.rounds == rounds and game.controls.finger == -1, "Neither release can shoot")
+		check(game.screen(game.aim).distance_to(game.screen(target) + travel) < .01,
+			"The last release cannot turn into a tap")
+	game.reset()
+	dial()
+	dial()
+	advance(.74)
+	touch(start, true)
+	touch(end, true, 1)
+	drag_contact(start + Vector2(24, 0), 1)
+	drag_contact(start + Vector2(25, 0), 1)
+	check(game.power == 2, "No second zoom step from jitter at contact")
+	touch(start, false, 0, true)
+	drag_contact(middle, 1)
+	touch(middle, false, 1)
+	check(game.controls.finger == -1 and game.controls.other == -1, "Cancel drops both contacts")
+	advance(.74)
+	var before: Vector2 = game.aim
+	var shot: Vector2 = game.sight_point()
+	touch(end, true)
+	touch(fire, true, 1)
+	touch(fire, false, 1)
+	touch(end, false)
+	check(game.last_impact == shot and game.aim == before, "Two-thumb shot consumes the pending tap")
+	game.reset()
+
+
+func contacts_clear() -> bool:
+	var pad = game.controls
+	return pad.finger == -1 and pad.other == -1 and pad.held.is_empty() and game.options.finger == -1
+
+
+func edge_cancels() -> void:
+	var center: Vector2 = game.view_mid
+	var fire: Vector2 = ui.transform * ui.fire_at()
+	var steady: Vector2 = ui.transform * ui.steady_at()
+	for side in [-1., 1.]:
+		game.reset()
+		dial()
+		dial()
+		advance(.74)
+		var edge := Vector2(1. if side < 0 else game.view_size.x - 1., center.y)
+		var prefix := "%d Hz, edge %d: " % [rate, side]
+		var target: Vector2 = game.aim
+		var rounds: int = game.rounds
+		# End a two-finger pinch at either system edge, with either finger
+		# receiving Android's cancellation first. Reuse its ID right away.
+		for first in [0, 1]:
+			touch(center, true)
+			touch(edge - Vector2(side * 80., 0), true, 1)
+			drag_contact(edge, 1)
+			check(game.controls.other == 1 and game.zoom == 4., prefix + "pinch armed")
+			touch(edge if first else center, false, first, true)
+			check(contacts_clear(), prefix + "first cancel clears pinch")
+			drag_contact(center, 1 - first)
+			touch(fire, false, 1 - first, true)
+			check(game.aim == target and game.rounds == rounds and game.power == 4,
+				prefix + "late pinch events cannot pan, shoot or zoom")
+			touch(center, true, first)
+			var delta := Vector2(side * 40., 0.)
+			drag_contact(center + delta, first)
+			check((game.screen(game.aim) - game.screen(target)).distance_to(delta) < .01,
+				prefix + "next drag starts on first sample")
+			drag_contact(center, first)
+			touch(center, false, first)
+		# An edge gesture can interrupt the aiming thumb while Steady is
+		# still down. Its remaining release may be missing or arrive late.
+		touch(steady, true, 2)
+		touch(edge, true, 1)
+		advance(.16)
+		check(game.options.strength == 1., prefix + "Steady engaged")
+		touch(edge, false, 1, true)
+		check(contacts_clear(), prefix + "cancel releases Steady too")
+		advance(.38)
+		check(game.options.strength == 0., prefix + "breath recovers")
+		touch(steady, false, 2, true)
+		touch(steady, true, 2)
+		touch(center, true)
+		touch(edge, true, 1)
+		game.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		game.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		touch(fire, false)
+		touch(edge, false, 1)
+		touch(steady, false, 2)
+		check(game.paused and contacts_clear(), prefix + "app switch clears all contacts")
+		tap(ui.transform * (ui.bottom_center + ui.PHOTO.get_center()))
+		touch(center, true)
+		touch(edge, true, 1)
+		touch(edge, false, 1, true)
+		check(game.photo and game.photo.contacts.is_empty(), prefix + "photo gesture abandoned")
+		touch(center, false)
+		tap(center)
+		tap(ui.transform * (ui.bottom_center + ui.CONTINUE.get_center()))
+		check(not game.paused and game.rounds == rounds and game.aim.is_equal_approx(target)
+			and game.power == 4, prefix + "explicit resume preserves the sight")
+		# Interrupt Fire by cancelling the support finger first. Even an
+		# ordinary release from the abandoned button must now be harmless.
+		touch(steady, true, 2)
+		touch(fire, true)
+		check(game.controls.held == "fire", prefix + "trigger armed")
+		touch(steady, false, 2, true)
+		check(contacts_clear(), prefix + "cancel disarms trigger")
+		touch(fire, false)
+		check(game.rounds == rounds and game.aim.is_equal_approx(target), prefix + "no stray shot")
+	game.reset()
 
 
 func aim_and_fire(at: Vector2) -> void:
@@ -59,6 +196,7 @@ func settings() -> void:
 	var loaded = Options.new()
 	loaded.restore(path)
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	for key in opt.KEYS:
 		check(loaded.get(key) == true, "Restore " + key)
 	loaded.leave()
@@ -236,6 +374,8 @@ func main() -> void:
 		game.options.saver = hz == 30
 		game.options.apply_limit()
 		check(Engine.max_fps == hz, "Apply frame limit")
+		pinch_and_drag()
+		edge_cancels()
 		ferry()
 		crossing()
 		suites()

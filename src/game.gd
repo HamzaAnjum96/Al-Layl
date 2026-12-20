@@ -408,7 +408,9 @@ func _outcome(rule) -> void:
 		solutions[rule.id] = true
 		if daily.active:
 			daily.complete(session, persistent)
-		elif contract != opening.PRACTICE:
+		elif contract == opening.PRACTICE:
+			opening.finish_training(self)
+		else:
 			profile.award(session)
 			_save_progress()
 		# A rope may settle the puzzle several steps after its bullet.
@@ -641,7 +643,7 @@ func refresh(frame := 0.) -> void:
 	if photo:
 		photo.compose()
 		return
-	if contract.motif in ["city","tokyo"]:
+	if contract.motif in ["city","tokyo","watch"]:
 		stage.reduced = impact.reduced
 	$World.scale = Vector2.ONE * zoom * _cover
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake

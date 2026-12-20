@@ -79,6 +79,7 @@ func save_test() -> void:
 	check(roll.feats.count("One round") == 1, "Reruns never duplicate awards")
 	check(not reloaded.haptics_enabled() and reloaded.reduced_flashes(), "Settings round trip")
 	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK, "Discard test file")
+	DirAccess.remove_absolute(path + ".bak")
 
 
 func capture(id: String) -> void:
@@ -93,12 +94,14 @@ func capture(id: String) -> void:
 	check(image.save_png(destination.path_join("dossier-" + id + ".png")) == OK, "Capture " + id)
 
 
-func tap(local: Vector2) -> void:
+func tap(local: Vector2, hold := 0.) -> void:
 	for pressed in [true, false]:
 		var finger := InputEventScreenTouch.new()
 		finger.pressed = pressed
 		finger.position = root.get_final_transform() * (ui.transform * local)
 		root.push_input(finger)
+		if pressed:
+			game.book_age += hold
 
 
 func solve() -> void:
@@ -110,6 +113,61 @@ func solve() -> void:
 		game._process(1. / 60.)
 
 
+func opening_targets() -> void:
+	var training: Rect2 = Rect2(game.opening.TRAIN.position + ui.bottom_left, game.opening.TRAIN.size)
+	for age in [0., .11, .21, .42]:
+		game.book_age = age
+		for i in game.catalog.size():
+			var tile: Rect2 = ui._moving_tile(i)
+			var upper := tile.position + Vector2(44., -10.)
+			var lower := tile.end - Vector2(44., 6.)
+			check(not tile.grow(6.).intersects(training), "Card clears training during entry")
+			check(ui.button_at(ui.transform * upper).is_empty(), "Empty margin stays inert")
+			check(ui.button_at(ui.transform * lower) == "pick_%d" % i, "Follow card during entry")
+
+
+func print_targets() -> void:
+	# The headless window starts at 64 × 64. Resize it to real test surfaces.
+	# A rendered run keeps the requested physical window throughout.
+	var original := root.size
+	var sizes := [Vector2i(568, 320), Vector2i(780, 360), Vector2i(1024, 768)]
+	for pixels in sizes if DisplayServer.get_name() == "headless" else [original]:
+		root.size = pixels
+		for left in [false, true]:
+			game.options.left = left
+			var inset := Vector2i(pixels.x * (.02 if left else .071), pixels.y * .026)
+			var available: Vector2i = pixels - Vector2i(pixels.x * .091, pixels.y * .062)
+			game._layout_safe_area(Rect2i(DisplayServer.window_get_position() + inset, available))
+			var scale: Vector2 = (root.get_final_transform() * ui.transform).get_scale()
+			for age in [.04, 1.]:
+				for i in game.catalog.size():
+					game.book_age = age
+					var tile: Rect2 = ui._moving_tile(i)
+					check(ui.button_at(ui.transform * tile.get_center()) == "pick_%d" % i,
+						"Complete cards still open the briefing")
+					var mission = game.catalog[i]
+					var slot := 0
+					for n in mission.endings.size():
+						if not mission.endings[n].success:
+							continue
+						var rect := Plates.place(tile.position, mission.solution_count(), slot)
+						slot += 1
+						# Reach just past each edge of the printed image in screen
+						# pixels. Hold while the card rises, then release in place.
+						var edge := rect.size * .5 + Vector2(2., 3.) / scale
+						for offset in [Vector2.ZERO, Vector2(-edge.x, 0), Vector2(edge.x, 0),
+								Vector2(0, -edge.y), Vector2(0, edge.y + 1. / scale.y)]:
+							game.book_age = age
+							tap(rect.get_center() + offset, .12)
+							check(game.ledger_open and game.exhibit == Vector2i(i, n),
+								"Print %s %s left=%s age=%s offset=%s" % [
+									mission.endings[n].id, pixels, left, age, offset])
+							if not game.ledger_open:
+								return
+							game.command("close_print")
+	root.size = original
+
+
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	game.persistent = false
@@ -118,7 +176,12 @@ func run() -> void:
 	game.set_process(false)
 	game.sound.mute(true)
 	save_test()
+	check(Plates.target(1, 1) == "Target met", "No duplicate advice at par")
+	check(Plates.target(1, 2) == "Target met", "A more efficient shot qualifies too")
+	check(Plates.target(2, 1) == "S rank in 1 shot", "Explain the one-shot route")
+	check(Plates.target(4, 3) == "S rank in 3 shots", "Explain the three-shot route")
 	game.command("book")
+	opening_targets()
 	game.book_age = 1.
 	var tile: Rect2 = ui.tile_rect(0)
 	game.command("print_0_2")
@@ -128,6 +191,7 @@ func run() -> void:
 	tap(ui.RESUME.get_center() + ui.bottom_right)
 	solve()
 	await capture("first")
+	check("One round" in game.session.award.feats, "Rendering the score preserves the feat")
 	tap(ui.AGAIN.get_center() + ui.bottom_right)
 	check(game.result == "" and game.session.award.is_empty(), "Replay starts a clean run")
 	solve()
@@ -136,6 +200,9 @@ func run() -> void:
 	game.command("book")
 	game.book_age = 1.
 	await capture("earned")
+	var blank := Plates.place(ui.tile_rect(0).position, 3, 0)
+	tap(blank.get_center())
+	check(game.ledger_open and game.exhibit.x < 0, "A blank next to an earned print stays inert")
 	for i in game.catalog.size():
 		var mission = game.catalog[i]
 		if not game.record.has(mission.id):
@@ -158,6 +225,7 @@ func run() -> void:
 			check(game.ledger_open and game.exhibit.x < 0, "Back returns to the same book")
 			slot += 1
 	await capture("complete")
+	print_targets()
 	game.queue_free()
 	for frame in 8:
 		await process_frame

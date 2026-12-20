@@ -444,16 +444,15 @@ func _contact(actor: Node2D, point: Vector2) -> String:
 	)
 	if material_name.is_empty() or material_name == "body":
 		return material_name
-	# Keep small objects hidden by the solid stops and moving bars
-	# of the sash out of the pick. Clear glass still lets a shot pass.
-	if point.y >= 85.9:
-		return ""
+	return "" if _blocks_prop(point) else material_name
+
+
+# The same stops and rails mask held objects and the telephone on its desk.
+func _blocks_prop(point: Vector2) -> bool:
+	if point.y >= 85.9 or glass.blocks_rail(point):
+		return true
 	var y: float = point.y + glass._rise
-	if glass.blocks_rail(point):
-		return ""
-	if glass.index in [1, 5, 8, 11, 12, 17, 18, 20, 21] and y >= 27. and y <= 30.1:
-		return ""
-	return material_name
+	return glass.index in [1, 5, 8, 11, 12, 17, 18, 20, 21] and y >= 27. and y <= 30.1
 
 
 func is_visible_at(actor: Node2D, point: Vector2) -> bool:
@@ -475,9 +474,15 @@ func strike(point: Vector2) -> String:
 		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
+	elif target == "receiver" or tenant == "receiver":
+		var caller = mark if target == "receiver" else guest
+		caller.drop_receiver(point - _cast_layer.position)
+		kind = "metal"
 	elif not tenant.is_empty():
 		kind = tenant
 		guest.strike_accessory(kind)
+	elif not _blocks_prop(point) and interior.strike_phone(prop):
+		kind = "metal"
 	elif not broken and interior.hits_lamp(prop):
 		broken = true
 		kind = "lamp"

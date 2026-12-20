@@ -124,10 +124,11 @@ jobs:
       - name: Check character motion, prop contacts and Tokyo routes
         run: |
           set -euo pipefail
-          for test in room_motion motion_rates prop_contacts tokyo_street tokyo_routes daily dossiers; do
+          for test in room_motion motion_rates prop_contacts tokyo_street tokyo_routes daily dossiers aftershot save_file; do
             timeout 120s godot --headless --script "tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
             if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/$test.log"; then exit 1; fi
           done
+          timeout 90s python3 tests/save_restart.py
       - name: Play Tokyo at phone and tablet sizes
         run: |
           set -euo pipefail

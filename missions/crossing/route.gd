@@ -29,6 +29,7 @@ var _flinch := 0.
 var _step := 0
 var _shelter := 0.
 var _pick_up := false
+var reduced := false
 
 
 const Wireless := preload("res://src/props/wireless.gd")
@@ -112,16 +113,15 @@ func present(drift: Vector2) -> void:
 	light_map.clear()
 	light_map.pool($Arch.position - Vector2(0, 86), Vector2(222., 287.), Field.FLAME, .48)
 	for lamp in lamps:
+		lamp.strikes.reduced = reduced
 		if lamp.broken:
 			continue
 		var color: Color = lamp.emission()
 		light_map.pool(lamp.position, Vector2(179., 143.), color, .69)
 		# A released yoke leaves a shrinking patch on its own masonry.
 		# The operator falling instantly releases the courier below.
-		var end := Vector2(lamp.position.x + lamp.aim, lamp.deck)
-		var slump: float = lamp.slump()
-		end.y = lerpf(end.y, lamp.position.y + 139., slump)
-		light_map.cone(lamp.position, end, lerpf(lamp.BEAM_RADIUS, 48., slump), color)
+		var end: Vector2 = lamp.position + Vector2(lamp.aim, lamp.beam_length())
+		light_map.cone(lamp.position, end, lamp.beam_width(), color)
 	light_map.publish()
 	super(drift)
 
@@ -356,4 +356,8 @@ func _shadow() -> void:
 
 
 func burst(at: Vector2, kind: String) -> void:
+	if kind in ["metal", "lamp"]:
+		for lamp in lamps:
+			if lamp.scatter(at - lamp.position, kind):
+				return
 	fx.burst(at, kind)

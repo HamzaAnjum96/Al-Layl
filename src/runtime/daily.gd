@@ -1,6 +1,7 @@
 extends RefCounted
 ## The calendar is UTC and the deal is independent of frame rate, save history,
 ## device locale, random seeds and the order of entries in the contract book.
+const SaveFile := preload("res://src/runtime/save_file.gd")
 const Contract := preload("res://src/runtime/contract.gd")
 const GRAIN := preload("res://missions/new_york/street_avenue.gd")
 const BANK := preload("res://src/runtime/daily_fog.gdshader")
@@ -69,8 +70,7 @@ func deal(original: Contract, date: String) -> Contract:
 
 
 func restore() -> void:
-	if FileAccess.file_exists(path):
-		_archive.load(path)
+	_archive = SaveFile.restore(path)
 
 
 func cleared_today() -> bool:
@@ -95,7 +95,7 @@ func complete(session, persistent: bool) -> void:
 	if best(key) <= session.elapsed:
 		return
 	_archive.set_value(stamp, key, session.elapsed)
-	if persistent and _archive.save(path) != OK:
+	if persistent and not SaveFile.save(path, _archive):
 		push_warning("Could not save daily result.")
 
 

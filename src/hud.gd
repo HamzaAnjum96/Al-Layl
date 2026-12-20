@@ -3,7 +3,7 @@ extends "res://src/ui/case_file.gd"
 const BOOK_SIZE := 4
 const Plates := preload("res://src/ui/solution_plates.gd")
 const DAILY := Rect2(1325, 52, 228, 86)
-const CARD := Vector2(352, 590)
+const CARD := Vector2(Plates.TILE_WIDTH, 590)
 const PRINT := Vector2(352, 185)
 const FIRE := Vector2(1512, 813)
 const SCOPE := Vector2(1369, 825)
@@ -71,11 +71,10 @@ func _brief_action(at: Vector2) -> String:
 			return "book"
 		for i in BOOK_SIZE:
 			var index: int = game.page * BOOK_SIZE + i
-			if index < game.catalog.size() and tile_rect(i).has_point(at):
-				var print_id := _prints(index, _moving_tile(index).position, at)
-				if print_id >= 0:
-					return "print_%d_%d" % [index, print_id]
-				return "pick_%d" % index
+			var tile := _moving_tile(index)
+			if index >= game.catalog.size() or not tile.has_point(at):
+				continue
+			return _tile_action(index, at - tile.position)
 		if game.catalog.size() <= BOOK_SIZE:
 			return ""
 	else:
@@ -464,10 +463,30 @@ func intro() -> void:
 	primary("Begin", "start")
 
 
-func _prints(index: int, top: Vector2, at := Vector2.INF) -> int:
+func _tile_action(index: int, local: Vector2) -> String:
 	var mission = game.catalog[index]
 	var found: Dictionary = game.record.get(mission.id, {})
+	var slot := Plates.slot_at(local, mission.solution_count())
+	if slot < 0 or found.is_empty():
+		return "pick_%d" % index
+	# As soon as a print is earned the mounts form their own row. A
+	# neighbouring blank should never dump the player into the briefing.
+	for n in mission.endings.size():
+		var rule = mission.endings[n]
+		if not rule.success:
+			continue
+		if slot == 0:
+			return "print_%d_%d" % [index, n] if found.has(rule.id) else ""
+		slot -= 1
+	return ""
+
+
+func _prints(index: int, top: Vector2, found: Dictionary) -> void:
+	var mission = game.catalog[index]
 	var count: int = mission.solution_count()
+	if not found.is_empty():
+		var y := top.y + Plates.PRINT_ROW
+		box("826b51", top.x + 12., y, CARD.x - 24., 1.6)
 	var slot := 0
 	for n in mission.endings.size():
 		var rule = mission.endings[n]
@@ -476,12 +495,10 @@ func _prints(index: int, top: Vector2, at := Vector2.INF) -> int:
 		var bounds := Plates.place(top, count, slot)
 		slot += 1
 		var unlocked := found.has(rule.id)
-		if at.is_finite():
-			if unlocked and bounds.grow(6.).has_point(at):
-				return n
-		else:
-			Plates.draw(self, bounds, mission.id, rule.id if unlocked else "")
-	return -1
+		if unlocked and game.held == "print_%d_%d" % [index, n]:
+			glow(bounds.get_center(), 109., "ffa83f88")
+			draw_rect(bounds.grow(5.), PALE, false, 3.)
+		Plates.draw(self, bounds, mission.id, rule.id if unlocked else "")
 
 
 # Tiny weather loops over each print are tied to book time only.
@@ -510,7 +527,12 @@ func _print_weather(top: Vector2, motif: String) -> void:
 func _moving_tile(index: int) -> Rect2:
 	var bounds := tile_rect(index % BOOK_SIZE)
 	var delay: float = (index % BOOK_SIZE) * .04
-	bounds.position.y += 34. * (1. - smoothstep(delay, delay + .29, game.book_age))
+	# The first card must clear Training, even on the first frame. Keep
+	# room for the six-unit brass border and a visible gap below it.
+	# Even on a tall tablet the bottom of a print stays inside its cell
+	# through a full press and release while the cards are rising.
+	var travel := minf(19., game.opening.TRAIN.position.y + bottom_left.y - bounds.end.y - 14.)
+	bounds.position.y += travel * (1. - smoothstep(delay, delay + .29, game.book_age))
 	return bounds
 
 
@@ -562,7 +584,7 @@ func _book_entry(index: int, found: Dictionary) -> void:
 			HEAD, top + V(13., 316), mission.title, HORIZONTAL_ALIGNMENT_CENTER, width, 37, 2, PALE
 		)
 	label(mission.objective, center + V(0, 404), 25, SKY, FONT)
-	_prints(index, top)
+	_prints(index, top, found)
 
 
 func _has_daily() -> bool:
@@ -616,9 +638,8 @@ func ledger() -> void:
 	elif cleared == game.catalog.size():
 		tally = "All contracts cleared       ·       %d / %d solutions found" % [discoveries, total]
 	label(tally, V(800, 859), 28, GOLD, FONT)
-	if discoveries:
-		_anchor(bottom_right)
-		label("Tap an earned print", V(1411, 859), 25, SKY, FONT)
+	_anchor(bottom_right)
+	label("Tap an earned print" if discoveries else "Tap a contract", V(1411, 859), 25, SKY, FONT)
 	_anchor(bottom_left)
 	_secondary(game.opening.TRAIN, "Training", "train")
 	if game.exhibit.x >= 0:
@@ -863,7 +884,9 @@ func pause_panel() -> void:
 	crest(V(77, 72), .98)
 	left("Paused", 143, 92, 53)
 	l("a28869", [355, 39, 355, 97], 1.7)
-	_fitted(game.contract.title, 392, 83, 33, PALE, FONT, 410.)
+	_fitted(game.contract.title, 392, 62 if game.daily.active else 83, 33, PALE, FONT, 410.)
+	if game.daily.active:
+		_fitted("Daily   ·   " + game.daily.description(), 392, 101, 27, GOLD, FONT, 440.)
 	var n: int = game.rounds
 	var ammo := "1 round left" if n == 1 else "%d rounds left" % n
 	label(ammo + "    ·    %d×" % game.power, V(969, 81), 26, SKY, FONT)

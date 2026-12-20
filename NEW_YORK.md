@@ -65,6 +65,8 @@ The [pavement mesh](missions/new_york/street_avenue.gd) splits where the depth g
 
 Each 80×92 opening holds a 108×88 [room](missions/new_york/room.gd) just behind the reveal. Every frame, the room pose and its inverse update together. Curtains and glass use that pose directly. The guest and the furnishings each use a constant depth within it. Take the inverse of the current layer transform before checking a projectile against a pane, fixture or animated joint. Keep NPCs on their own plane until they have fully left view.
 
+A shot to the [desk phone](missions/new_york/desk_phone.gd) sends the receiver bouncing in its cradle. A hit to the base knocks the brass dial loose. Neither rings the suite or cuts the incoming line. Aim for the junction box outside to place the call. During a call, a hit to the exposed receiver knocks it out of the caller’s hand. The fingers over the grip still take the shot.
+
 Repeated shots near a guest extend the time in cover. A guest still rising turns back from the current height. A nearby report cannot rewind a prop already in free fall. A power cut during a call preserves the approach to the window. If Grey is already leaving, he finishes his exit before returning. The guest and Grey always cross the jamb separately.
 
 Photo mode can change the world transform while the simulation is paused. On a transform change, update the clipping matrices for the room and the guest together. Apply the same rule to perspective-dependent street details and the lighting on the furniture in Tokyo. The tests pan a paused camera, move to 4×, then return to the original view without running the mission clock.

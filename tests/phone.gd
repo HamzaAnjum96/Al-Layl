@@ -20,10 +20,12 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 
 
-func touch(point: Vector2, pressed: bool) -> void:
+func touch(point: Vector2, pressed: bool, index := 0, canceled := false) -> void:
 	var finger := InputEventScreenTouch.new()
 	finger.position = root.get_final_transform() * point
 	finger.pressed = pressed
+	finger.index = index
+	finger.canceled = canceled
 	root.push_input(finger)
 
 

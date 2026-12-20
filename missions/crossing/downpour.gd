@@ -167,7 +167,7 @@ func _light_pools() -> void:
 	for i in 2:
 		var lamp = stage.lamps[i]
 		var axis: float = lamp.position.x + lamp.aim
-		var power: float = 0. if lamp.off else lamp._pulse()
+		var power: float = lamp.floor_power()
 		_pools[i] = Vector4(axis, lamp.deck, 1./143., power)
 		paving.set_shader_parameter(
 			"west" if i == 0 else "east", Vector4(axis, lamp.aim, power, lamp._alert)
