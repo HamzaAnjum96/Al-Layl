@@ -173,12 +173,24 @@ func check_tokyo() -> void:
 		"Stray leaves the lid at the end of the right machine"
 	)
 	check_stray_shapes(s.stray)
+	# No render between these samples. Focus asks for the new silhouette
+	# during stage presentation, before the next canvas redraw.
+	var perch: Rect2 = s.crows.bounds()
+	check(perch.has_area() and not s.crows.silhouette().is_empty(), "Flock ready before first draw")
 	var first: float = s.clock + s.offset
 	var kind: String = game.fire(Vector2(300., 120.))
 	check(kind == "air" and game.result.is_empty(), "Live shot into the sky, Tokyo")
 	check(game.fire(Vector2(300., 120.)) == "", "A blocked trigger cannot startle Tokyo twice")
 	tick(8)
 	check(s.crows.launched == first and s.crows.visible, "Crows lift off the truss")
+	var flying: Array = s.crows.silhouette()
+	var sky: Rect2 = s.crows.bounds()
+	check(flying.size() == 2 and sky.end.y < perch.position.y, "Focus follows takeoff on this frame")
+	if flying.size() == 2:
+		var box := Rect2(flying[1][0], Vector2.ZERO)
+		for vertex in flying[1]:
+			box = box.expand(vertex)
+		check(box == sky, "Lens and flock share a pose")
 	check(s.stray.startled == first and s.stray.visible, "Stray bolts along the machines")
 	check(calls.count("crows") == 1, "One caw")
 	game.pause(true)
@@ -194,6 +206,7 @@ func check_tokyo() -> void:
 	tick(103)
 	check(calls.count("hounds") == 1 and calls.count("crows") == 1, "No retrigger, Tokyo")
 	check(not s.crows.visible and s.crows.departed, "Crows gone")
+	check(s.crows.silhouette().is_empty() and not s.crows.bounds().has_area(), "Flock clears focus")
 	check(not s.stray.visible and s.stray.gone, "Stray gone")
 	game.reset()
 	calls.clear()
@@ -391,6 +404,54 @@ func check_rain_contact(s) -> void:
 	for spot in sp.DRIPS:
 		landed += int(spot.x > -300. and spot.x < 480.)
 	check(landed == sp.DRIPS.size(), "Every drip falls across the arcade mouth")
+	check_wet_edges(sp, s.rail._shops)
+
+
+func check_wet_edges(sp, shops) -> void:
+	var samples = sp.Layer.new()
+	var flash: float = sp._flash
+	sp._flash = 1.
+	sp._glints(samples, sp._front)
+	sp._flash = flash
+	var valid: bool = not samples._xy.is_empty()
+	for v in samples._xy:
+		valid = valid and v.is_finite()
+	check(valid, "A lightning glint clipped by the karaoke sign keeps the rain batch finite")
+	samples.free()
+
+	# At this age only the beads remain. A moving roof shifts the whole
+	# bead by slip * age, its trail by the slip at the start of the stroke.
+	var still = sp.Layer.new()
+	var moving = sp.Layer.new()
+	var age := .11
+	sp._crown(still, Vector2.ZERO, age, 1., Color.WHITE, 0., 2, .31)
+	sp._crown(moving, Vector2.ZERO, age, 1., Color.WHITE, -64., 2, .31)
+	check(
+		still._xy.size() >= 6 and moving._xy.size() >= 6
+		and is_equal_approx(still._xy[4].x - moving._xy[4].x, 64. * age)
+		and is_equal_approx(still._xy[1].x - moving._xy[1].x, 64. * (age - .018)),
+		"Carriage slip affects rain beads and trails exactly once"
+	)
+	still.free()
+	moving.free()
+
+	# Isolate a single drip above the arcade's second lamp, just as it
+	# releases. Break the lamp without moving the train or the clock.
+	var stamp: float = sp._t
+	var spot: Vector3 = sp.DRIPS[7]
+	var view := Rect2(spot.x - 8., sp.DECK - 5., 16., 30.)
+	sp._t = (1.62 - spot.z) * spot.y + .001
+	var lit = sp.Layer.new()
+	var dim = sp.Layer.new()
+	sp._drips(lit, view, 2)
+	shops._broken[1] = true
+	sp._drips(dim, view, 2)
+	shops._broken.erase(1)
+	sp._t = stamp
+	check(lit._xy.size() == 13, "One six-vertex trail and one bead remain at release")
+	check(lit._xy == dim._xy and lit._tints != dim._tints, "Drip light follows a broken arcade lamp")
+	lit.free()
+	dim.free()
 
 
 func _spatter(sp, s, t: float) -> Array:

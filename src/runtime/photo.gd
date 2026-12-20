@@ -41,6 +41,15 @@ func compose() -> void:
 	var world: Node2D = game.get_node("World")
 	world.scale = Vector2.ONE * factor
 	world.position = game.view_mid - centre * factor
+	_refresh_crop()
+
+
+func _refresh_crop() -> void:
+	# A frozen stage still needs geometry outside the old photograph.
+	# Redraw from the retained time without re-posing anyone.
+	if game.contract.motif == "tokyo":
+		game.stage.spatter.invalidate_view()
+		game.stage.rail._bay.airliner.queue_redraw()
 
 
 func leave() -> void:
@@ -54,6 +63,7 @@ func leave() -> void:
 	# Reuse the exact subframe, including any pan, recoil or focus pull.
 	if game.view_size == _viewport:
 		game.get_node("World").transform = _original
+		_refresh_crop()
 		game.hud.queue_redraw()
 	else:
 		game.refresh()

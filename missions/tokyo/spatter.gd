@@ -83,7 +83,6 @@ var _fixtures := Vector4.ONE
 var _pole := Vector3.ZERO
 var _lit := {}
 var _lit_state := 0
-var _drip_light: Array[Color] = []
 var _front: Array[Strip] = []
 var _back: Array[Strip] = []
 var _tiles: Array[Strip] = []
@@ -211,19 +210,26 @@ func present(t: float, stage) -> void:
 	_flash = flash
 	_perched = t < stage.crows.launched + .2
 	var inn = stage.district
-	_room_x = inn._room.position.x
+	# Sample light positions at a third of the 18 px cache spacing. A swaying
+	# lantern would otherwise discard every roof sample on every tick. Use
+	# the same snapped positions for shading and lookup so seeks agree.
+	_room_x = snappedf(inn._room.position.x, 6.)
 	_lamps = PackedFloat32Array(inn._lamps)
 	_blade = inn.blade
 	_bulbs = stage.gallery._bulbs
 	_ramen = stage.kitchen.ramen
 	_fixtures = stage.kitchen.fixtures()
-	_pole = Vector3(stage.pole._at.x, stage.pole._at.y, stage.pole.power)
-	# Lights change only when something is shot. Keep the samples until then.
-	var state := hash([_lamps, _blade, _bulbs, _ramen, _fixtures, _pole, roundi(_room_x / 6.)])
+	var pole: Vector2 = stage.pole._at.snapped(Vector2(6., 6.))
+	_pole = Vector3(pole.x, pole.y, stage.pole.power)
+	var state := hash([_lamps, _blade, _bulbs, _ramen, _fixtures, _pole, _room_x])
 	if state != _lit_state:
 		_lit_state = state
 		_lit.clear()
-		_drip_light.clear()
+	invalidate_view()
+
+
+# Photo mode can change the crop and detail without advancing the clock.
+func invalidate_view() -> void:
 	for layer in [self, train, dent, back, awning]:
 		layer.queue_redraw()
 
@@ -376,14 +382,16 @@ func _crown(layer: Layer, at: Vector2, age: float, s: float, tint: Color, slide:
 		var flight := age - .015
 		if flight < 0.:
 			continue
-		var vx := (side * (13. + 21. * spin) + WIND * 18.) * s + slide
+		# The origin already travels with the crown. Only the trail needs
+		# velocity in the carriage frame, including the slip over the roof.
+		var vx := (side * (13. + 21. * spin) + WIND * 18.) * s
 		var vy := -(60. + 40. * pace) * s
 		var lift := vy * flight + .5 * BEADS * flight * flight
 		if lift > 2. * s:
 			continue
 		var origin := c + Vector2(side * 1.5 * s, -2. * s)
 		var head := origin + Vector2(vx * flight, lift)
-		var tail := head - Vector2(vx, vy + BEADS * flight) * .018
+		var tail := head - Vector2(vx + slide, vy + BEADS * flight) * .018
 		var fade := strength * (1. - k * k) * (.75 + .25 * pace)
 		layer.seg(tail, head, (.4 + .22 * pace) * s, Color(core, fade))
 
@@ -443,34 +451,27 @@ func _coach_roof(layer: Layer, coach, view: Rect2, detail: int, dents: bool) -> 
 # Water gathers on the deck's drip edge, swells to a bead, lets go and
 # falls across the arcade's mouth, lit by the lamps beneath the line.
 func _drips(layer: Layer, view: Rect2, detail: int) -> void:
-	if _stage == null:
+	if _stage == null or view.end.y < DECK or view.position.y > KERB + 14.:
 		return
 	var drop := sqrt(2. * (KERB - DECK - 2.) / FALL)
-	if _drip_light.is_empty():
-		for spot in DRIPS:
-			_drip_light.append(_stage._outside(Vector2(spot.x, 640.)))
-	for i in DRIPS.size():
-		var spot: Vector3 = DRIPS[i]
-		var x := spot.x
+	for spot in DRIPS:
+		var x: float = spot.x
 		if x < view.position.x - 20. or x > view.end.x + 20.:
 			continue
-		var period := spot.y
-		var cycle := _t / period + spot.z
-		var age := (cycle - floorf(cycle)) * period
-		var swell := .62 * period
-		var light := _drip_light[i]
+		var period: float = spot.y
+		# Age zero is the release. A fresh bead starts to swell immediately.
+		var grow := fposmod(_t / period + spot.z - .62, 1.)
+		# Street light includes moving coaches and independently breakable
+		# lamps in the arcade. Only sample drips in the current crop.
+		var light: Color = _stage._outside(Vector2(x, 640.))
 		var peak := maxf(.001, maxf(light.r, maxf(light.g, light.b)))
 		var hue := Color(light.r / peak, light.g / peak, light.b / peak)
 		var strength := clampf(.25 + .75 * (peak - .5) / .6, .2, 1.)
-		# The bead on the edge for the next release.
-		var grow := minf(1., age / swell)
 		var bead := Vector2(x, DECK + .6 + 1.4 * grow * grow)
 		layer.bead(bead, .45 + .85 * grow, Color(hue.lerp(Color.WHITE, .35), .55 * strength * grow))
 		# The two most recent releases, falling or landing.
 		for back_step in 2:
-			var released := age - swell + back_step * period
-			if released < 0.:
-				continue
+			var released := (grow + back_step) * period
 			if released < drop:
 				var y := DECK + 2. + .5 * FALL * released * released
 				var head := Vector2(x + WIND * 79. * released * released, y)
@@ -521,7 +522,10 @@ func _glints(layer: Layer, strips: Array[Strip]) -> void:
 				for i in range(1, 13):
 					var u := lerpf(strip.span.x, strip.span.y, i / 12.)
 					var p := _site(strip, u, .9)
-					layer.seg(previous, p, 1., cold)
+					# A ridge behind the karaoke sign returns the occlusion
+					# sentinel. Keep it out of the triangle batch.
+					if previous.is_finite() and p.is_finite():
+						layer.seg(previous, p, 1., cold)
 					previous = p
 			TILES:
 				var cold := Color(.78, .86, 1., .6 * reach)
