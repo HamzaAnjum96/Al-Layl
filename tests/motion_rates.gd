@@ -1,11 +1,9 @@
 extends SceneTree
 ## Replay the same interrupted poses on a common 30 Hz sampling grid.
 ## The reference gets one report. Each replay gets a second while in cover.
-const Street := preload("res://missions/new_york/sidewalk.gd")
 const Room := preload("res://missions/new_york/room.gd")
 const Tokyo := preload("res://missions/tokyo/avenue.gd")
 const Cel := preload("res://missions/tokyo/cast_ink.gd")
-const Cut := Street.Cuts
 const GRID := 30
 const REFIRE := 21  # +0.70 s
 const FREEZE := 12  # +0.40 s, cup halfway down
@@ -14,6 +12,11 @@ var quay
 var car
 var study
 var walk
+# In Godot 4.6, preloading the sidewalk alongside the Tokyo rig retains
+# the sidewalk drawing script even when no actors are instantiated.
+# Keep the scripts on the test instance so they release with its tree.
+var Street := load("res://missions/new_york/sidewalk.gd")
+var Cut: Script = Street.Cuts
 var diner := Tokyo.Person.new()
 var pursuit := preload("res://missions/tokyo/network.gd").new()
 var checks := 0
