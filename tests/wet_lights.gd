@@ -324,6 +324,64 @@ func sentry_signal() -> void:
 	stage.free()
 
 
+# A lamp crash can replace the west jar as the first distraction. Keep
+# the contact, its reflection and the reporting guard on simulation time.
+func awning_lantern() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var lamp = stage.fanous
+	var glass: Vector2 = lamp.pose.origin
+	var rope := Vector2(258,382)
+	var rim := Vector2(244,473)
+	stage.runner.position = glass + Vector2(0,110)
+	expect(stage.shoot(glass) == "body" and not lamp.broken, "Courier shields the lantern")
+	stage.start()
+	stage.present(Vector2.ZERO)
+	var floor: float = stage.get_node("Rain").paving.get_shader_parameter("lantern").z
+	var face := Vector2(178,542)
+	var spill: float = stage.light_map.sample(face).r
+	expect(stage.shoot(glass) == "glass", "Glass breaks apart from frame")
+	stage.present(Vector2.ZERO)
+	var dark: float = stage.get_node("Rain").paving.get_shader_parameter("lantern").z
+	expect(floor > .7 and dark == 0., "Wet echo goes dark on impact")
+	expect(spill > stage.light_map.sample(face).r + .1, "Remove spill on the courier")
+	expect(not lamp.cut and stage.left.diverted == 0., "Glass alone does not drop the lamp")
+	stage.start()
+	expect(stage.shoot(rim) == "metal", "Strike the brass lip")
+	for step in 40:
+		stage.advance(1./60.)
+	var swing: Transform2D = lamp.pose
+	stage.present(Vector2.ZERO)
+	stage.present(Vector2.ZERO)
+	expect(lamp.pose == swing and swing.origin.x > 290., "Hold the swinging lamp")
+	expect(stage.shoot(glass) == "air", "No pane remains at the old position")
+	expect(stage.shoot(swing.origin) == "glass", "Hit a tilted moving pane")
+	for hz in [30,60,120]:
+		stage.start()
+		expect(not lamp.cut and not lamp.broken and lamp.pose.origin == glass, "Relight on replay")
+		var dt: float = 1./hz
+		for step in roundi(hz*2.5):
+			stage.advance(dt)
+		expect(stage.shoot(rope) == "rope", "Cut the hanging line")
+		for step in roundi(hz*.4):
+			stage.advance(dt)
+		expect(lamp.cut and not lamp.landed and stage.left.diverted == 0., "Silent in flight")
+		for step in roundi(hz*.4):
+			stage.advance(dt)
+		expect(lamp.landed and lamp.broken and stage.left.diverted > 3., "West hears the crash")
+		expect(stage.right.diverted == 0., "No alert at the distant tower")
+		for step in roundi(hz*2.85):
+			stage.advance(dt)
+		expect(stage.left.diverted < 1., "No retrigger on bounce")
+		expect(is_equal_approx(lamp.pose.origin.y+lamp._low_edge(), lamp.DECK), "Rest on slate")
+		expect(stage.shoot(Vector2(826,642)) == "pot", "Distract east after dropping the light")
+		for step in 4*hz:
+			stage.advance(dt)
+		expect(stage._safe and not stage.left.off and not stage.right.off, "Both towers survive")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -533,6 +591,7 @@ func run() -> void:
 	await released_lamp()
 	await lamp_materials()
 	sentry_signal()
+	awning_lantern()
 	await marlowe()
 	await roof()
 	await brass_cover()

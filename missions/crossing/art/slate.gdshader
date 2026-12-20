@@ -5,6 +5,7 @@ uniform float seconds;
 uniform float drift;
 uniform vec4 west;
 uniform vec4 east;
+uniform vec3 lantern;
 uniform vec3 hit;
 uniform vec3 prior;
 uniform vec3 heel;
@@ -62,6 +63,12 @@ void fragment() {
 	vec2 ripple = p + vec2(1.3*stone.b-.65,ridge.r-.5) + drop*vec2(5.,.83);
 	vec3 pool_light = footprint(west,ripple,stone.r)+footprint(east,ripple,stone.r);
 	vec3 lights = reflection(west,x,t,mirror)+reflection(east,x,t,mirror);
+	// The swinging lantern follows the wet facets down to the paving.
+	float fall = smoothstep(443.,662.,lantern.y);
+	float d = x-lantern.x-10.*t;
+	float flame = 1.61*pool(d/11.)+.64*pool(d/39.);
+	lights += mirror*lantern.z*vec3(1.,.46,.087)*flame*(.81+.48*fall);
+	pool_light += lantern.z*vec3(.76,.25,.045)*fall*pool(d/64.)*pool((p.y-683.)/9.);
 	float door = .58*pool((x-1491.+116.*t)/62.)+.73*pool((x-1432.+124.*t)/24.);
 	float gold = .31*pool((x-24.)/24.) + door;
 	vec3 amber = vec3(1.,.42,.083);
