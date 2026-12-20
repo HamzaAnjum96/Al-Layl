@@ -261,6 +261,9 @@ func shoot(at: Vector2) -> String:
 
 
 func impact_material(at: Vector2, kind: String, fallback: String) -> String:
+	if kind == "ash":
+		# The coal supplies its own spray at the scale of the window.
+		return "air"
 	if kind == "train" and street.glazing_at(at):
 		return "glass"
 	return fallback
