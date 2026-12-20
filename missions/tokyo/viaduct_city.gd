@@ -5,6 +5,7 @@ var _cloud := ColorRect.new()
 var _bay := Distance.new()
 var _towers := Blocks.new()
 var _beacon := Beacon.new()
+var storm := preload("res://missions/tokyo/storm.gd").new()
 
 
 func _ready() -> void:
@@ -15,7 +16,7 @@ func _ready() -> void:
 	cover.shader = preload("res://missions/tokyo/viaduct_sky.gdshader")
 	cover.set_shader_parameter("weather", GRAIN.aggregate())
 	_cloud.material = cover
-	for layer in [_cloud, _bay, _beacon, _towers]:
+	for layer in [_cloud, storm, _bay, _beacon, _towers]:
 		add_child(layer)
 
 
@@ -24,6 +25,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_cloud.position = Vector2(-430., -560.) + drift * Vector2(22, 7)
 	_cloud.material.set_shader_parameter("seconds", time)
 	_bay.position = drift * Vector2(22, 7)
+	storm.position = _bay.position
+	storm.present(t, reduced)
 	_beacon.position = _bay.position
 	_beacon.modulate.a = .63 if reduced else .26 + .74 * pow(.5 + .5 * cos(t * 3.4), 6.)
 	_towers.position = drift * Vector2(11, 4)

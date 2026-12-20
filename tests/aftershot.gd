@@ -98,6 +98,7 @@ func run() -> void:
 		else:
 			check(windows.reported == -INF and not windows.visible, "Clear shutter history")
 		check("hounds" not in calls, "Silent on restart")
+	check_tokyo()
 	game.queue_free()
 	await process_frame
 	print("Aftershot checks: ", checks, " failed: ", failed)
@@ -128,3 +129,122 @@ func check_train(s) -> void:
 			check(s.gutters.spray.get_index() < s.street.get_index(), "Train covers runoff")
 			return
 	check(false, "Expected an occupied track")
+
+
+func check_tokyo() -> void:
+	# Neon Rain: crows on the catenary truss, a stray on the vending machines
+	# and a dog behind the inn answer the first report once.
+	game.load_contract(game.catalog[3], false)
+	var s = game.stage
+	var stamps := []
+	calls.clear()
+	s.cue.connect(func(key, _at):
+		calls.append(key)
+		stamps.append([key, s.clock + s.offset])
+	)
+	tick(25)
+	check(s.crows.launched == INF and s.crows.visible, "Crows roost on the truss")
+	check(s.crows.get_parent() == s.rail, "Crows share the railway plane")
+	check(s.stray.startled == INF and s.stray.visible, "Stray on the vending machine")
+	check(
+		s.stray.get_parent() == s
+		and s.stray.get_index() == s.kitchen.front.get_index() + 1
+		and s.stray.get_index() < s.cast[s.BACK[1]].get_index(),
+		"Stray sits on the machines, behind the people on the pavement"
+	)
+	var widest: float = game.MID.x + game.MAX_WIDTH * .5
+	check(
+		s.stray.SEAT.x + s.stray.reach(s.stray.GONE).x - 24. > widest,
+		"Stray leaves the widest view before it hides"
+	)
+	var path := PackedVector2Array()
+	for age in range(0, 161, 2):
+		path.append(s.stray.reach(age * .01))
+	var drift := 0.
+	var lowest := -INF
+	for i in range(1, path.size()):
+		drift = minf(drift, path[i].x - path[i - 1].x)
+		lowest = maxf(lowest, path[i].y)
+	check(drift >= 0., "Stray only ever runs right")
+	check(lowest == s.stray.HOP.y, "Stray lands on the pavement and stays there")
+	check(
+		s.stray.SEAT.x + s.stray.reach(s.stray.DROP).x + 15. <= s.stray.GLASS,
+		"Stray leaves the lid at the end of the right machine"
+	)
+	var first: float = s.clock + s.offset
+	var kind: String = game.fire(Vector2(300., 120.))
+	check(kind == "air" and game.result.is_empty(), "Live shot into the sky, Tokyo")
+	check(game.fire(Vector2(300., 120.)) == "", "A blocked trigger cannot startle Tokyo twice")
+	tick(8)
+	check(s.crows.launched == first and s.crows.visible, "Crows lift off the truss")
+	check(s.stray.startled == first and s.stray.visible, "Stray bolts along the machines")
+	check(calls.count("crows") == 1, "One caw")
+	game.pause(true)
+	var stopped: float = s.clock
+	tick(30)
+	check(s.clock == stopped and "hounds" not in calls, "Pause holds the dog in Tokyo")
+	game.pause(false)
+	tick(13)
+	check(not game.fire(Vector2(330., 110.)).is_empty(), "Second accepted shot, Tokyo")
+	tick(3)
+	check(calls.count("hounds") == 1, "The dog answers once")
+	check(s.crows.launched == first and s.stray.startled == first, "No second startle")
+	tick(103)
+	check(calls.count("hounds") == 1 and calls.count("crows") == 1, "No retrigger, Tokyo")
+	check(not s.crows.visible and s.crows.departed, "Crows gone")
+	check(not s.stray.visible and s.stray.gone, "Stray gone")
+	game.reset()
+	calls.clear()
+	check(s.crows.launched == INF and s.crows.visible, "Crows back on the truss")
+	check(s.stray.startled == INF and s.stray.visible and not s.stray.gone, "Stray back")
+	check("hounds" not in calls and "crows" not in calls, "Silent on restart, Tokyo")
+	check_platform(s, stamps)
+	check_storm(s, stamps)
+
+
+func check_platform(s, stamps: Array) -> void:
+	# One approach phrase 2.4 s ahead of each train, alternating with the
+	# direction of travel.
+	game.reset()
+	stamps.clear()
+	tick(600)
+	var rails := stamps.filter(func(e): return e[0] == "rail")
+	var chimes := stamps.filter(func(e): return e[0].begins_with("chime_"))
+	check(rails.size() == 3 and chimes.size() == 2, "One phrase before each train")
+	for c in chimes:
+		var next := rails.filter(func(e): return e[1] > c[1])
+		check(not next.is_empty() and absf(next[0][1] - c[1] - s.CALL) < .1, "Phrase leads the train")
+	check(chimes.size() == 2 and chimes[0][0] != chimes[1][0], "Phrases alternate with direction")
+
+
+func check_storm(s, stamps: Array) -> void:
+	# The bolt, the glow and the roll of thunder all follow the stage clock.
+	var storm = s.rail._bay.storm
+	var Storm = s.Storm
+	var strike: float = Storm.strike_time(0)
+	check(Storm.latest(strike - .01) == -1 and Storm.latest(strike) == 0, "First strike")
+	game.reset()
+	s.offset = strike - .02
+	stamps.clear()
+	tick(1)
+	check(storm.flash > .3 and storm._k == 0, "Lightning lights the bay")
+	tick(30)
+	check(storm.flash < .002, "Flash settles")
+	s.offset = strike + Storm.delay(0) - .5 - s.clock
+	tick(20)
+	var thunder := stamps.filter(func(e): return e[0] == "thunder")
+	check(thunder.size() == 1, "One roll of thunder per strike")
+	check(
+		thunder.size() == 1 and absf(thunder[0][1] - strike - Storm.delay(0)) < .06,
+		"Thunder trails the flash"
+	)
+	game.reset()
+	game.impact.reduced = true
+	s.offset = strike - .02
+	var peak := 0.
+	for i in 30:
+		tick(1)
+		peak = maxf(peak, storm.flash)
+	check(peak > 0. and peak <= .2 and storm._quiet, "Reduce flashes keeps one dim glow")
+	game.impact.reduced = false
+	game.reset()

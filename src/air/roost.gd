@@ -8,6 +8,15 @@ const INDIGO := Color("14172e")
 const RIM := Color("acb6df")
 const AMBER := Color("d59268")
 
+# Plumage for this flock. Defaults are the harbour and avenue pigeons.
+var ink := INK
+var slate := SLATE
+var indigo := INDIGO
+var rim := RIM
+var sheen := Color("818ab5")
+var horn := AMBER
+var beak := 1.
+
 var launched := INF
 var departed := false
 var _perch := Vector2.ZERO
@@ -136,8 +145,8 @@ func _bird(i: int) -> void:
 				Vector2(.7, .35),
 				Vector2(1., -.45)
 			],
-			RIM,
-			SLATE
+			rim,
+			slate
 		)
 	if open > 0.:
 		_wing(-1., phase, drive, open)
@@ -155,8 +164,8 @@ func _body(kick: float, crouch: float, seed: float) -> void:
 					Vector2(x + .22, toe - .21),
 					Vector2(x + 1., toe)
 				],
-				INK,
-				AMBER
+				ink,
+				horn
 			)
 	# Fan the tail to steer on takeoff. Folded flights overlap it on the ledge.
 	var spread := .52 + .51 * kick
@@ -167,8 +176,8 @@ func _body(kick: float, crouch: float, seed: float) -> void:
 			Vector2(-1.25, -.87),
 			Vector2(-1., 1.32)
 		],
-		SLATE,
-		INK
+		slate,
+		ink
 	)
 	_strip(
 		[
@@ -181,8 +190,8 @@ func _body(kick: float, crouch: float, seed: float) -> void:
 			Vector2(2.48, 1.),
 			Vector2(3.23, -.3)
 		],
-		INK,
-		INDIGO
+		ink,
+		indigo
 	)
 	var glance := sin(_perched * 2.1 + seed * TAU) + .36 * sin(_perched * 4.7 + 19. * seed)
 	var rest := smoothstep(.34, .92, .59 * seed + .52 * glance) * (1. - kick)
@@ -201,18 +210,18 @@ func _body(kick: float, crouch: float, seed: float) -> void:
 			neck + Vector2(1.02, -.71),
 			neck + Vector2(.37, -1.22)
 		],
-		SLATE,
-		INK
+		slate,
+		ink
 	)
 	var bill := 1. - 2. * turn
 	_strip(
 		[
 			neck + Vector2(.81 * bill, -.55),
 			neck + Vector2(.88 * bill, .25),
-			neck + Vector2(2.23 * bill, .13 + .5 * rest)
+			neck + Vector2((.88 + 1.35 * beak) * bill, .13 + .5 * rest)
 		],
-		INK,
-		AMBER
+		ink,
+		horn
 	)
 	_strip(
 		[
@@ -222,13 +231,13 @@ func _body(kick: float, crouch: float, seed: float) -> void:
 			neck + Vector2(.37, -1.22),
 			neck + Vector2(1.1, -.57)
 		],
-		RIM,
-		SLATE
+		rim,
+		slate
 	)
 	_strip(
 		[Vector2(.41, 1.73), Vector2(2.53, 1.), Vector2(2.2, .69), Vector2(3.22, -.32)],
-		SLATE,
-		AMBER
+		slate,
+		horn
 	)
 
 
@@ -248,14 +257,14 @@ func _wing(side: float, phase: float, drive: float, open: float) -> void:
 	var elbow_back := (root - joint).orthogonal().normalized() * side * width
 	var back := (elbow - outer).orthogonal().normalized() * side * width
 	var fan := (joint - curl).orthogonal().normalized() * side * width
-	var shade := INK if side > 0. else INDIGO
-	var rim := Color("818ab5") if side > 0. else RIM
+	var shade := ink if side > 0. else indigo
+	var edge := sheen if side > 0. else rim
 	var shoulder := Vector2(-1.38, .3)
 	var quill := outer + fan * .49
 	_strip(
 		[root, shoulder, elbow, elbow + elbow_back, joint, joint + back * 1.12, outer, quill, curl],
 		shade,
-		INK
+		ink
 	)
 	_strip(
 		[
@@ -266,7 +275,7 @@ func _wing(side: float, phase: float, drive: float, open: float) -> void:
 			outer.lerp(curl, .66) + fan * .41
 		],
 		shade,
-		INK
+		ink
 	)
 	_strip(
 		[
@@ -279,8 +288,8 @@ func _wing(side: float, phase: float, drive: float, open: float) -> void:
 			outer + fan * .19,
 			curl
 		],
-		rim,
-		SLATE
+		edge,
+		slate
 	)
 
 
