@@ -23,8 +23,6 @@ var clock := 0.
 var gate_blocked := false
 var obstruction := 0.
 var falling := false
-var spill_origin := Vector2.ZERO
-var spill_age := -1.
 
 func _ready() -> void:
 	if Engine.is_editor_hint():return
@@ -52,8 +50,6 @@ func reset() -> void:
 		architecture.set_obstruction(0.)
 	marks.clear()
 	broken_windows.clear()
-	spill_origin = Vector2.ZERO
-	spill_age = -1.
 	for group in [loads,jars,panes]:
 		for prop in group:prop.reset()
 	light_layer.update(0.)
@@ -65,17 +61,11 @@ func unsettled() -> bool:
 			return true
 	return false
 
-func spill(at:Vector2) -> void:
-	spill_origin = at
-	spill_age = 0.
-	spilled.emit(at)
-	queue_redraw()
-
 func _landed(at:Vector2,kind:String) -> void:
 	if kind=="crate":
 		gate_blocked = true
 		falling = false
-	if kind=="fruit":spill(at)
+	if kind=="fruit":spilled.emit(at)
 	landed.emit(at,kind)
 
 func update_scene(dt:float,t:float) -> void:
@@ -93,9 +83,6 @@ func update_scene(dt:float,t:float) -> void:
 		if power!=target:
 			power = power.move_toward(target,dt*4.2)
 			_light_props()
-	if spill_age>=0. and spill_age<1.7:
-		spill_age += dt
-		queue_redraw()
 
 func _light_props() -> void:
 	architecture.set_power(power.x,power.y)
@@ -139,18 +126,3 @@ func _draw() -> void:
 		for i in 3:
 			var ray := Vector2.UP.rotated(2.23*i+m.at.x)
 			draw_line(m.at+ray*4.,m.at+ray*(11.-i*2.),Color("151636"),1.4,true)
-	if spill_age<0.:return
-	# Each orange bounces to a different stop, then stays on the quay.
-	for i in 12:
-		var t := maxf(0.,spill_age-.021*(i%4))
-		var u := 1.-pow(1.-minf(1.,t/(.72+.07*(i%7))),2.)
-		var offset := V(14.*(i-5.5),sin(i*8.)*15.)*u
-		var height := (34.+8.*(i%4))*absf(sin(t*(9.+i%3)))*pow(1.-clampf(t/.89,0.,1.),2.)
-		var ground := spill_origin+offset
-		glow(ground,16,"1a1233db",.3)
-		draw_set_transform(ground-V(0,height+6),u*(i-5)*1.5)
-		dot("9e352b",0,0,8)
-		dot("ff872e",-1,-1,6.8)
-		dot("ffdd72",-3,-4,1.9)
-		p("385255",[-3,-7,1,-12,6,-12,3,-8])
-		draw_set_transform(Vector2.ZERO)

@@ -83,6 +83,7 @@ func run() -> void:
 	check_seal(port)
 	check_brass(port)
 	check_watch(port)
+	check_citrus(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed != 0))
@@ -254,3 +255,57 @@ func check_watch(port) -> void:
 	for i in 8:
 		port.advance(1. / 60.)
 	expect(guard.action == "startle" and staff.released, "A distant report retains the normal flinch")
+
+
+func check_citrus(port) -> void:
+	var rig = port.get_node("Rigging")
+	var basket = port.tackle.get_node("Oranges")
+	var fruit = basket.spill
+	var cues := []
+	port.tackle.spilled.connect(func(at: Vector2): cues.append(at))
+	var rest := Vector2.ZERO
+	for rate in [30,60,120]:
+		port.start()
+		cues.clear()
+		var dt: float = 1./rate
+		rig.simulate(.5,.5)
+		var rim: Vector2 = basket.at + Vector2(-38.,-21.).rotated(basket.angle)*basket.scale
+		expect(port.shoot(basket.at) == "fruit", "Split the wicker in midair")
+		expect(fruit.visible and fruit.point(4).distance_to(rim) < .01, "Fruit inherits the swinging rim")
+		expect(fruit.wet and fruit.material.get_shader_parameter("light_field") != null,
+				"Loose oranges receive wet contact and the live lamp map")
+		var previous: Vector2 = rim
+		var jump := 0.
+		var penetration := 0.
+		for frame in rate*2:
+			rig.simulate(dt,.5+(frame+1)*dt)
+			var next: Vector2 = fruit.point(4)
+			jump = maxf(jump,next.distance_to(previous)/dt)
+			previous = next
+			for i in fruit.PACK.size():
+				var bottom: float = fruit.point(i).y + fruit.PACK[i].z*basket.scale.x
+				penetration = maxf(penetration,bottom-fruit._lane[i])
+			if frame == rate/2:
+				expect(cues.is_empty(), "The mission waits for the basket to reach the floor")
+				expect(fruit.point(8).x-next.x > 144., "Opposite edges of the basket fan apart")
+				var picked: Vector2 = fruit.point(8)
+				expect(rig.resolve_shot(picked) == "fruit", "Pick a single moving orange")
+				expect(not fruit.strike(picked), "No second hit on missing fruit")
+		# Falling from the hook builds nearly 1,000 points/s at impact.
+		# Bound the whole path by the speed just before the first bounce.
+		var peak: Vector2 = fruit._launch[4] + Vector2.DOWN * fruit.GRAVITY * fruit._flight[4]
+		expect(jump <= peak.length() + .01 and penetration < .01,
+				"No teleport or sinking on the first or later contacts")
+		if rate == 30: rest = fruit.point(4)
+		expect(rest.distance_to(fruit.point(4)) < .03, "Same resting mark at 30, 60 and 120 Hz")
+		expect(port.shoot(rest) == "fruit" and not fruit.strike(rest), "Popped fruit stays gone")
+		expect(cues.size() == 1, "One spill cue regardless of hits on loose fruit")
+	port.start()
+	cues.clear()
+	expect(not fruit.visible and not fruit.strike(rest), "Retry clears the fruit picker")
+	expect(port.shoot(Vector2(916.,221.)) == "rope", "Cut the sling instead of breaking the bowl")
+	for step in 12: port.advance(1./30.)
+	expect(not fruit.visible, "Intact load keeps its oranges on the way down")
+	for step in 64: port.advance(1./30.)
+	expect(fruit.visible and cues.size() == 1 and port.crowd.interrupted,
+			"Rope release still spills on impact and trips the courier")

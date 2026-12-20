@@ -4,6 +4,8 @@ extends "res://src/props/fibre.gd"
 ## payload swings about it. Floor and drop length are in stage coordinates.
 signal landed(at:Vector2,kind:String)
 
+const Citrus := preload("res://src/props/citrus.gd")
+var spill: Citrus
 const WICK := preload("res://src/lighting/lantern.png")
 
 @export_enum("cargo","lamp","basket") var kind := "lamp":
@@ -44,6 +46,10 @@ var source:Vector2:
 
 func _ready() -> void:
 	if Engine.is_editor_hint():set_notify_local_transform(true)
+	elif kind == "basket":
+		spill = Citrus.new()
+		spill.name = "Spill"
+		add_child(spill)
 	reset()
 
 func _notification(code:int) -> void:
@@ -51,6 +57,7 @@ func _notification(code:int) -> void:
 		_refresh()
 
 func reset() -> void:
+	if spill: spill.reset()
 	speed = Vector2.ZERO
 	at = position
 	clock = 0.
@@ -65,6 +72,7 @@ func reset() -> void:
 
 func update_scene(dt:float,t:float) -> void:
 	clock = t
+	if spill: spill.advance(dt)
 	if not cut and not smashed:
 		var omega := sqrt(632./drop_length)
 		var amplitude := (.017 if kind=="cargo" else .064)
@@ -85,6 +93,7 @@ func update_scene(dt:float,t:float) -> void:
 				angle = 0.
 				landed.emit(at+V(0,65.*scale.y),"crate")
 			else:
+				if spill and not smashed: spill.release(self)
 				smashed = true
 				landed.emit(V(at.x,floor_y),"fruit" if kind=="basket" else "lamp")
 	if rest and clock-snapped_at>4.:return
@@ -114,7 +123,7 @@ func _sever(where:Vector2) -> String:
 func strike(point:Vector2) -> String:
 	var eye := V(position.x,top)
 	if kind=="cargo" and eye.distance_to(point)<19.:return "metal"
-	if smashed:return ""
+	if smashed:return "fruit" if spill and spill.strike(point) else ""
 	var offset := (point-at).rotated(-angle)/scale
 	if not cut:
 		if tether!=Vector2.ZERO and Geometry2D.get_closest_point_to_segment(point,eye,eye+tether).distance_to(point)<10.:
@@ -135,6 +144,7 @@ func strike(point:Vector2) -> String:
 		_refresh()
 		return "lamp"
 	if kind=="basket" and absf(offset.x)<51. and absf(offset.y)<31.:
+		if spill: spill.release(self)
 		smashed = true
 		snapped_at = clock
 		_refresh()
@@ -186,13 +196,6 @@ func _paint_plane() -> void:
 		if kind=="basket":
 			if rest:
 				_broken_rushes()
-			else:
-				for i in 9:
-					var offset := V(sin(17.*i+1.)*48.,cos(i*9.)*22.)
-					var fruit := at+offset
-					dot("a93529",fruit.x,fruit.y,8.)
-					dot("ff8c26",fruit.x-1.,fruit.y-1.,6.5)
-					dot("ffdf73",fruit.x-3.,fruit.y-3.,1.8)
 		elif rest and kind=="lamp":
 			_broken_lamp()
 		return
@@ -226,20 +229,26 @@ func _loose(anchor:Vector2,t:float,stretch:float,start:float) -> void:
 		a = b
 
 # Leave ragged sections of the weave and a broken rim at the impact point.
-# The scattered oranges and flying slivers are animated by the wharf.
+# The loose fruit and flying weave are drawn by the Spill child.
 func _broken_rushes() -> void:
-	place(V(at.x,floor_y),0.,Vector2.ONE)
-	p("1d123797",[-55,0,42,-4,62,2,-12,6])
+	# The mount is still at the hook. Cancel it before positioning
+	# each half on the stones, where the opening weave came down.
+	var ground := V(at.x,floor_y)
+	var spread := 54. if spill and spill._direct else 0.
+	place((ground-position-V(spread,0.))/scale,0.,Vector2.ONE/scale)
+	p("1d123797",[-55,0,-10,-4,2,2,-12,6])
 	p("371433",[-49,-12,-31,-7,-29,-13,-24,-5,-17,-7,-8,-11,-11,-2,-35,3])
 	p("b94928",[-49,-12,-23,-4,-11,-6,-14,-2,-34,-1])
 	p("ffb554",[-49,-12,-23,-4,-37,-6])
+	l("e89944",[-30,3,-7,-9],2.)
+	place((ground-position+V(spread,0.))/scale,0.,Vector2.ONE/scale)
+	p("1d123797",[12,0,42,-4,62,2,21,5])
 	p("53213a",[17,2,30,-11,32,-6,45,-12,38,2])
 	p("dd8647",[25,-2,47,-13,37,-4])
 	l("ab5934",[19,-3,53,1],2.6)
-	l("e89944",[-30,3,-7,-9],2.)
 
 func _broken_lamp() -> void:
-	place(V(at.x,floor_y),0.,Vector2.ONE)
+	place((V(at.x,floor_y)-position)/scale,0.,Vector2.ONE/scale)
 	p("100e30b9",[-48,6,-12,-1,26,-4,51,7,9,10])
 	p("29162f",[-17,-4,-12,-12,17,-1,18,3,-13,5])
 	p("6c2f37",[-16,-3,-11,-10,2,-5,8,2,-7,1])

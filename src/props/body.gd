@@ -132,6 +132,8 @@ func _lamp() -> void:
 	p("7f3034",[-3,40,-1,41,0,51])
 	glow(V(0,8),32,"ffbd5342")
 
+const Citrus := preload("res://src/props/citrus.gd")
+
 func _orange(x:float,y:float,r:float,leaf:bool) -> void:
 	dot("591d39",x,y,r)
 	dot("b43730",x-.8,y-1.,r*.90)
@@ -144,15 +146,8 @@ func _orange(x:float,y:float,r:float,leaf:bool) -> void:
 func _basket() -> void:
 	p("491a30",[-54,-17,-46,-22,-17,-24,46,-22,54,-17,35,19,-35,19])
 	# Overlapping clusters break the outline. Leaves keep the fruit legible at 1x.
-	_orange(-6,-33,10.,true)
-	_orange(12,-30,9.,false)
-	_orange(-24,-26,10.,true)
-	_orange(28,-26,10.,true)
-	_orange(-38,-21,9.,false)
-	_orange(-18,-18,10.,false)
-	_orange(0,-22,11.,true)
-	_orange(21,-18,10.,false)
-	_orange(40,-20,9.,false)
+	for slot in Citrus.PACK:
+		_orange(slot.x,slot.y,slot.z,slot.w>0.)
 	# A rush coiling changes pitch as the bowl narrows towards the foot.
 	p("411935",[-55,-17,55,-17,38,21,26,30,-24,30,-38,21])
 	for j in 6:
