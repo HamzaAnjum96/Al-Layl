@@ -363,6 +363,72 @@ func roof() -> void:
 	stage.free()
 
 
+# A glancing shot buys a second distraction without shattering the whole urn.
+# The new target is also a second piece of illuminated, mirrored metal.
+func brass_cover() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var lid = stage.cover
+	var jar = stage.pots[1]
+	var rain = stage.get_node("Rain")
+	var crown := Vector2(831, 579)
+	var belly := Vector2(826, 642)
+	var pose: Transform2D = lid.transform
+	stage.runner.position = crown + Vector2(0., 110.)
+	expect(stage.shoot(crown) == "body" and not lid.loose, "Courier in front shields the lid")
+	stage.start()
+	expect(stage.shoot(crown) == "metal" and not jar.broken, "Lift only the brass")
+	expect(stage.right.diverted > 0. and stage.left.diverted == 0., "One listener at the urn")
+	for i in 12:
+		stage.advance(1. / 60.)
+	var flying: Transform2D = lid.transform
+	var moving := await frame()
+	expect(stage.shoot(crown) == "air" and not jar.broken, "No phantom lid over the mouth")
+	var held := await frame()
+	var clip := Rect2i(Vector2i(lid.position) - Vector2i(30, 30), Vector2i(60, 60))
+	expect(lid.transform == flying and changes(moving, held, clip) == 0, "Hold the airborne cover")
+	var rim: Vector2 = flying * Vector2(12., -2.)
+	expect(stage.shoot(rim) == "metal" and lid.transform == flying, "Tilted moving rim takes a shot in place")
+	stage.start()
+	expect(lid.transform == pose and not lid.loose, "Restart seats the cover")
+	expect(stage.shoot(crown) == "metal", "Strike east edge to skip west")
+	for i in 86:
+		stage.advance(1. / 60.)
+	var rested: Vector2 = lid.position
+	expect(rested.x < 660. and is_equal_approx(rested.y, lid.deck), "Lands by the other light")
+	expect(rain._skip.z > .6 and rain._skip.x > rested.x, "Splash on first contact before sliding")
+	var still := await frame()
+	lid._echo.hide()
+	var dry := await frame()
+	var strip := Rect2i(Vector2i(rested) - Vector2i(28, 0), Vector2i(56, 8))
+	expect(changes(still, dry, strip) > 10, "The wet echo follows the cover")
+	lid._echo.show()
+	expect(stage.shoot(rested - Vector2(0., 8.)) == "metal" and stage.left.diverted > 0.,
+		"A second shot draws the listener at the new position")
+	stage.advance(.06)
+	var arc: Vector2 = lid.position
+	expect(stage.shoot(belly) == "pot" and jar.broken, "The exposed jar still breaks")
+	stage.advance(.06)
+	expect(lid.position.distance_to(arc) < 17., "Shattering the jar never restarts the loose cover")
+	stage.start()
+	expect(rain._skip.z < 0. and not jar.broken, "Reset clears splash and restores clay")
+	expect(stage.shoot(belly) == "pot" and lid.loose, "Body strike also releases the lid")
+	stage.advance(.25)
+	expect(lid.position.y < pose.origin.y, "Cover is airborne after a full break")
+	# The rim can substitute for the second broken jar on the ghost route.
+	stage.start()
+	for tick in 510:
+		if tick == 155:
+			expect(stage.shoot(Vector2(225, 634)) == "pot", "Break the western jar")
+		elif tick == 347:
+			expect(stage.shoot(crown) == "metal", "Release the cover at the second lock")
+		stage.advance(1. / 60.)
+	expect(stage._safe and not stage._caught and not jar.broken, "Reach cover without breaking the urn")
+	expect(not stage.left.off and not stage.right.off, "The brass route spares both watchmen")
+	stage.free()
+
+
 func train() -> void:
 	seed(97)
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
@@ -426,6 +492,7 @@ func run() -> void:
 	await lamp_materials()
 	await marlowe()
 	await roof()
+	await brass_cover()
 	await train()
 	print("Wet lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed > 0))

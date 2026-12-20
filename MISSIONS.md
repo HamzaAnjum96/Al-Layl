@@ -59,7 +59,7 @@ Each watchtower has two independently targetable parts. The lens is at the root.
 
 - **The watch falls** requires a guard casualty and a safe crossing. An unattended lamp tips down toward its own tower. Mixed solutions with a guard casualty earn this seal.
 - **Shattered glass** requires a safe crossing with a broken lens and both guards alive. The operator recoils and the beam goes dark.
-- **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it.
+- **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it. A precision variant knocks the brass lid off the middle urn while leaving the clay intact. Strike the moving or landed lid again to draw the guard nearest its new position.
 
 Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path with different briefing lengths so every player gets the same opening sweep.
 
@@ -104,7 +104,7 @@ The first matching ending is final. Order safety failures before wins, then exha
 | `letter.exposed`, `letter.loose` | The intact envelope is visible, or the carrier has dropped it and has yet to pick it up. |
 | `shot.operator`, `shot.lamp` | A watchman was hit or a lens was broken. The courier still registers as `shot.body`. |
 | `west.out`, `east.out`, `clear` | A tower lost its operator or lens, or the runner cleared both threats. |
-| `diversion`, `in.beam`, `detected`, `sheltered` | A guard heard a jar break, the runner is exposed, the meter filled, or the runner reached the arch. |
+| `diversion`, `in.beam`, `detected`, `sheltered` | A guard heard breaking clay or a brass lid, the runner is exposed, the meter filled, or the runner reached the arch. |
 | `sail.down`, `bunting.cut` | The sail support breaks, or the string of flags is cut. |
 | `spent`, `timeout` | The last shot and pending cargo have resolved, or the contract clock runs out. |
 

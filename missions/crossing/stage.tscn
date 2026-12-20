@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://missions/crossing/route.gd" id="1"]
 [ext_resource type="Script" path="res://missions/crossing/backdrop.gd" id="2"]
@@ -11,6 +11,8 @@
 
 [ext_resource type="PackedScene" path="res://src/sky/rain.tscn" id="9"]
 [ext_resource type="Script" path="res://missions/crossing/downpour.gd" id="10"]
+
+[ext_resource type="Script" path="res://missions/crossing/art/courtyard_urn.gd" id="11"]
 
 [sub_resource type="ShaderMaterial" id="Penumbra"]
 resource_local_to_scene = true
@@ -68,6 +70,7 @@ scale = Vector2(-1, 1)
 glaze = 1
 
 [node name="CourtyardJar" parent="Pots" instance=ExtResource("5")]
+script = ExtResource("11")
 position = Vector2(826, 677)
 scale = Vector2(1.12,1.12)
 glaze = 1
