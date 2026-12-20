@@ -19,9 +19,16 @@ static func draw(canvas: CanvasItem, bounds: Rect2, contract: String, ending: St
 	var column := ORDER.keys().find(contract)
 	var row: int = ORDER.get(contract, []).find(ending)
 	if row < 0 or column < 0:
-		# All undiscovered impressions share a blank back.
-		canvas.draw_rect(bounds, Color("6b5f60"))
-		canvas.draw_rect(bounds.grow(-3.), Color("0b0e28"))
+		# Blank mounts share the same four brass corner tabs. No hidden
+		# silhouette, colour or arrangement gives away the illustration.
+		canvas.draw_rect(bounds, Color("090b21"))
+		canvas.draw_rect(bounds.grow(-3.), Color("161834"))
+		canvas.draw_rect(bounds.grow(-2.), Color("544863"), false, 2.)
+		for edge in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var corner: Vector2 = bounds.get_center() + edge * bounds.size * .5
+			canvas.draw_colored_polygon(PackedVector2Array([
+				corner, corner - Vector2(edge.x * 14., 0.), corner - Vector2(0., edge.y * 14.)
+			]), Color("b39560"))
 		return
 	var origin := Vector2(column, row) * SOURCE
 	canvas.draw_texture_rect_region(PRINT, bounds, Rect2(origin, SOURCE).grow(-1.))
@@ -35,6 +42,12 @@ static func place(top: Vector2, count: int, index: int) -> Rect2:
 
 static func clock(ms: int) -> String:
 	return "%d.%02d s" % [ms / 1000, ms % 1000 / 10]
+
+
+static func target(count: int, par: int) -> String:
+	if count <= par:
+		return "Target met"
+	return "S rank in 1 shot" if par == 1 else "S rank in %d shots" % par
 
 
 static func _stamp(ui, at: Vector2, size: float, grade: String) -> void:
@@ -73,18 +86,22 @@ static func sheet(ui, mission, rule, award: Dictionary, archived: bool) -> void:
 	if not award.is_empty():
 		_stamp(ui, Vector2(1151, 307), 1.35 - .30 * age, award.grade)
 		if not archived:
-			var n: int = game.session.shots.size()
-			var shots := "%d round" % n if n == 1 else "%d rounds" % n
-			ui.left("Time", 712, 445, 27, MUTED, ui.FONT)
-			ui.left(clock(award.time_ms), 712, 501, 46, CREAM)
-			ui.left("Best", 980, 445, 27, MUTED, ui.FONT)
-			ui.left(clock(award.best_ms), 980, 501, 46, CREAM)
-			# Each shot count can only earn one grade for the given solution.
-			if award.feats.is_empty():
-				shots += "   ·   Target %d" % award.par
-			else:
-				shots = "   ·   ".join(award.feats)
-			ui._fitted(shots, 712, 570, 32, BRASS, ui.FONT, 517.)
+			# Always show the actual count beside the target, including
+			# runs with feats. The stamp is independent of the stopwatch.
+			ui.left("Time", 712, 435, 27, MUTED, ui.FONT)
+			ui.left(clock(award.time_ms), 712, 484, 44, CREAM)
+			ui.left("Best", 980, 435, 27, MUTED, ui.FONT)
+			ui.left(clock(award.best_ms), 980, 484, 44, CREAM)
+			var count: int = game.session.shots.size()
+			var feats: PackedStringArray = award.feats.duplicate()
+			# The archive retains this feat. The live count already conveys it.
+			feats.erase("One round")
+			var row := 538 if not feats.is_empty() else 563
+			ui.left("1 shot fired" if count == 1 else "%d shots fired" % count, 712, row, 29, CREAM, ui.FONT)
+			ui.left(target(count, award.par), 980, row, 29, CREAM, ui.FONT)
+			if not feats.is_empty():
+				ui.l(Color(BRASS, .38), [712, 557, 1228, 557], 1.5)
+				ui._fitted("  ·  ".join(feats), 712, 601, 31, BRASS, ui.FONT, 517.)
 		else:
 			ui.left("Best time", 712, 458, 31, MUTED, ui.FONT)
 			ui.left(clock(award.best_ms), 945, 459, 44, CREAM)

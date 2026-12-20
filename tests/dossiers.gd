@@ -79,6 +79,7 @@ func save_test() -> void:
 	check(roll.feats.count("One round") == 1, "Reruns never duplicate awards")
 	check(not reloaded.haptics_enabled() and reloaded.reduced_flashes(), "Settings round trip")
 	check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK, "Discard test file")
+	DirAccess.remove_absolute(path + ".bak")
 
 
 func capture(id: String) -> void:
@@ -110,6 +111,19 @@ func solve() -> void:
 		game._process(1. / 60.)
 
 
+func opening_targets() -> void:
+	var training: Rect2 = Rect2(game.opening.TRAIN.position + ui.bottom_left, game.opening.TRAIN.size)
+	for age in [0., .11, .21, .42]:
+		game.book_age = age
+		for i in game.catalog.size():
+			var tile: Rect2 = ui._moving_tile(i)
+			var upper := tile.position + Vector2(44., -10.)
+			var lower := tile.end - Vector2(44., 6.)
+			check(not tile.grow(6.).intersects(training), "Card clears training during entry")
+			check(ui.button_at(ui.transform * upper).is_empty(), "Empty margin stays inert")
+			check(ui.button_at(ui.transform * lower) == "pick_%d" % i, "Follow card during entry")
+
+
 func run() -> void:
 	game = load("res://main.tscn").instantiate()
 	game.persistent = false
@@ -118,7 +132,12 @@ func run() -> void:
 	game.set_process(false)
 	game.sound.mute(true)
 	save_test()
+	check(Plates.target(1, 1) == "Target met", "No duplicate advice at par")
+	check(Plates.target(1, 2) == "Target met", "A more efficient shot qualifies too")
+	check(Plates.target(2, 1) == "S rank in 1 shot", "Explain the one-shot route")
+	check(Plates.target(4, 3) == "S rank in 3 shots", "Explain the three-shot route")
 	game.command("book")
+	opening_targets()
 	game.book_age = 1.
 	var tile: Rect2 = ui.tile_rect(0)
 	game.command("print_0_2")
@@ -128,6 +147,7 @@ func run() -> void:
 	tap(ui.RESUME.get_center() + ui.bottom_right)
 	solve()
 	await capture("first")
+	check("One round" in game.session.award.feats, "Rendering the score preserves the feat")
 	tap(ui.AGAIN.get_center() + ui.bottom_right)
 	check(game.result == "" and game.session.award.is_empty(), "Replay starts a clean run")
 	solve()
