@@ -362,6 +362,10 @@ func sentry_signal() -> void:
 			expect(stage.shoot(lamp.position) == "lamp", "Break lens before signal")
 			for step in step_count:
 				stage.advance(dt)
+			var fold: Vector4 = lamp.post_light.get_shader_parameter("fold")
+			expect(Vector2(fold.z,fold.w).is_equal_approx(guard._elbow * guard.scale),
+				"The sleeve shadow follows the raised elbow on either tower")
+			var hem: Vector2 = guard._hem
 			var palm: Vector2 = guard._hand
 			var finger: Vector2 = palm + Vector2(1,-10).rotated(guard._wrist)
 			var aim: Vector2 = lamp.position + finger * guard.scale
@@ -369,11 +373,13 @@ func sentry_signal() -> void:
 			var age: float = lamp._break_age
 			expect(stage.shoot(lamp.position) == "metal", "Second impact meets broken housing")
 			expect(guard._hand == palm and lamp._break_age == age, "Do not rewind the wave")
+			expect(guard._hem == hem, "Repeated impacts preserve the wind in the mantle")
 			var fastest := 0.
 			for step in 2*hz:
 				stage.advance(dt)
 				fastest = maxf(fastest, palm.distance_to(guard._hand)*hz)
 				palm = guard._hand
+			expect(guard._hem.distance_to(hem) > 1., "The heavy fold settles after the signal")
 			expect(fastest < 390., "Smooth wrist through signal and return at %s Hz" % hz)
 			expect(stage.sight(aim) == "", "No signal-shaped target in the sky")
 			expect(palm.is_equal_approx(lamp._handle()), "Settle at the broken instrument")

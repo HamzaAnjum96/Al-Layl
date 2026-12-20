@@ -9,6 +9,7 @@ uniform vec3 view;
 uniform vec3 emission;
 uniform float pan;
 uniform float coil;
+uniform vec4 fold;
 varying vec2 lamp;
 
 void vertex() {
@@ -39,6 +40,24 @@ void fragment() {
 	vec3 warm = emission * (key*(.10+.58*lit+.61*metal)+coping*(.22*direct+.49*flare));
 	warm += emission*spec*flare*.58;
 	shade *= 1.-.19*coping*flare*emission.r;
+	// Only the operator's plane lies outside the barrel and above the
+	// parapet here. Project the sleeve away from the working lens,
+	// and keep a cold highlight on the raised shoulder in darkness.
+	if (abs(lamp.x)>37. && lamp.y<38.) {
+		vec2 span = fold.zw - fold.xy;
+		vec2 to_pixel = lamp - fold.xy;
+		float t = clamp(dot(to_pixel,span)/max(1.,dot(span,span)),0.,1.);
+		vec2 edge = to_pixel - t*span;
+		vec2 shadow_offset = vec2(11.*sign(fold.x),4.);
+		float occlusion = 1.-smoothstep(4.,12.,length(edge-shadow_offset));
+		warm *= 1.-.85*occlusion;
+		float silk = smoothstep(.04,.25,ink.b)*smoothstep(.12,.43,value);
+		float edge_light = 1.-smoothstep(0.,3.,abs(edge.y+6.));
+		float shoulder = 1.-smoothstep(6.,25.,length(edge));
+		shade += vec3(.11,.19,.31)*silk*edge_light*shoulder;
+		float band = abs(dot(to_pixel, vec2(.42*sign(fold.x),.87))+13.+pan*14.);
+		shade += vec3(.16,.23,.32)*silk*(1.-smoothstep(0.,4.8,band));
+	}
 	shade += warm*(.24+.76*smoothstep(.05,.22,value));
 	// Heat stays inside the reflector and across the wet sill. No beam
 	// or projected light remains on the courier's plane.

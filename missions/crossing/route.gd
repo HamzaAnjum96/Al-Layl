@@ -347,6 +347,7 @@ func _relight() -> void:
 		_secondary = maxf(door, _secondary)
 	_penumbra.set_shader_parameter("spill", _secondary)
 	_penumbra.set_shader_parameter("moon", 1. - smoothstep(-205., -61., threshold))
+	runner.rig.material.set_shader_parameter("sole", at.y)
 	runner.rig.material.set_shader_parameter("incidence", beam)
 	runner.rig.material.set_shader_parameter("beam_side", side)
 	# Exposure is a gameplay timer and can outlast a broken lamp.

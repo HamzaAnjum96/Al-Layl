@@ -280,6 +280,10 @@ func _refresh_art() -> void:
 	var turn := smoothstep(.06, .43, _call_age) * (1. - smoothstep(1.7, 2.32, _call_age))
 	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,_break_age,_handle(),
 		point, _bearing * turn)
+	# The sleeve masks the light on the tunic as the elbow rolls up.
+	var elbow: Vector2 = _guard._elbow * _guard.scale
+	var collar: Vector2 = _guard._shoulder * _guard.scale
+	post_light.set_shader_parameter("fold", Vector4(collar.x, collar.y, elbow.x, elbow.y))
 	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()

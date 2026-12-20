@@ -6,6 +6,7 @@ uniform float alert = 0.;
 uniform float arch = 0.;
 uniform float jamb = 99999.;
 uniform float beam_side = 0.;
+uniform float sole = 690.;
 uniform bool silhouette = false;
 uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform vec3 view = vec3(0.,0.,1.);
@@ -34,6 +35,15 @@ void fragment() {
 	vec3 lit = mix(ground,lantern,warm) + .16*cloth*spill;
 	lit += mix(vec3(.34,.57,1.),vec3(1.,.43,.095),arch)*rim*(.35-.22*warm);
 	lit += beam*(.84*spill+vec3(.12,.07,.02)*incidence);
+	// The underside of a coat or a raised foot picks up light
+	// returned by the wet slate, including the moving searchlights.
+	float hem = smoothstep(sole-87.,sole-6.,stage.y);
+	vec3 bounce = texture(light_field,vec2(stage.x,sole-8.)/vec2(1600.,900.)).rgb;
+	lit += hem*(vec3(.033,.051,.112)+bounce*.26)*(.27+.73*cloth);
+	// A cool, narrow rim on the open side keeps the airborne folds
+	// clear of the evening sky after the nearest lens goes dark.
+	float edge = 1.-texture(TEXTURE,UV-dx*1.65-dy*.86).a;
+	lit += vec3(.14,.25,.41)*edge*(.9-.68*warm)*(.35+.65*cloth);
 	// An alarm reddens only cloth still inside the beam. The remaining
 	// lock time is deliberately independent of this local colour.
 	float red = alert * facing;
