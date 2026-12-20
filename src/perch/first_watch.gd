@@ -26,7 +26,8 @@ func initial(game) -> bool:
 		return false
 	# Older campaign saves have no opening marker. Only a fresh profile
 	# starts unfinished, even if a pause preference saves it mid-lesson.
-	if not FileAccess.file_exists(game.profile.path):
+	# A valid backup may already be in memory while the disk is full.
+	if game.profile.settings.get_sections().is_empty() and not FileAccess.file_exists(game.profile.path):
 		game.profile.settings.set_value("opening", "finished", false)
 	return game.profile.settings.get_value("opening", "finished", true) == false
 

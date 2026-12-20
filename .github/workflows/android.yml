@@ -128,6 +128,7 @@ jobs:
             timeout 120s godot --headless --script "tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
             if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/$test.log"; then exit 1; fi
           done
+          timeout 90s python3 tests/save_restart.py
       - name: Play Tokyo at phone and tablet sizes
         run: |
           set -euo pipefail

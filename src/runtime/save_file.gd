@@ -5,10 +5,11 @@ extends RefCounted
 const HEADER := "; Al Layl save v1 "
 
 
-static func _read(path: String) -> ConfigFile:
-	if not FileAccess.file_exists(path):
-		return null
-	var raw := FileAccess.get_file_as_bytes(path)
+static func _bytes(path: String) -> PackedByteArray:
+	return FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+
+
+static func _decode(raw: PackedByteArray) -> ConfigFile:
 	if raw.is_empty():
 		return null
 	var text := raw.get_string_from_utf8()
@@ -24,7 +25,7 @@ static func _read(path: String) -> ConfigFile:
 	return data
 
 
-static func _publish(path: String, bytes: PackedByteArray) -> bool:
+static func _stage(path: String, bytes: PackedByteArray) -> bool:
 	var staging := path + ".tmp"
 	var file := FileAccess.open(staging, FileAccess.WRITE)
 	if not file:
@@ -35,9 +36,16 @@ static func _publish(path: String, bytes: PackedByteArray) -> bool:
 	if FileAccess.get_file_as_bytes(staging) != bytes:
 		DirAccess.remove_absolute(staging)
 		return false
+	return true
+
+
+static func _publish(path: String, bytes: PackedByteArray) -> bool:
+	if not _stage(path, bytes):
+		return false
+	var staging := path + ".tmp"
 	# Keep the exact bytes of any unreadable file for manual recovery.
 	# Never replace the only copy if storage is too full to preserve it.
-	if FileAccess.file_exists(path) and _read(path) == null:
+	if FileAccess.file_exists(path) and _decode(_bytes(path)) == null:
 		var damaged := path + ".damaged"
 		var n := 0
 		while FileAccess.file_exists(damaged):
@@ -54,15 +62,28 @@ static func _publish(path: String, bytes: PackedByteArray) -> bool:
 
 
 static func restore(path: String) -> ConfigFile:
-	var live := _read(path)
-	if live:
-		return live
-	var backup := _read(path + ".bak")
-	if not backup:
+	var mirror := path + ".bak"
+	var primary := _bytes(path)
+	var backup := _bytes(mirror)
+	var data := _decode(primary)
+	# The rename commits the save. A process can die after that rename
+	# but before refreshing the mirror. Repair it now so an unrelated
+	# loss of the primary later cannot roll progress back a generation.
+	if data:
+		if backup != primary and not _publish(mirror, primary):
+			push_warning("Using the primary. Could not refresh " + mirror)
+	else:
+		data = _decode(backup)
+		if data and not _publish(path, backup):
+			push_warning("Using the backup. Could not restore " + path)
+	if not data:
 		return ConfigFile.new()
-	if not _publish(path, FileAccess.get_file_as_bytes(path + ".bak")):
-		push_warning("Using the backup. Could not restore " + path)
-	return backup
+	# Only a committed file can authorize cleanup. A complete-looking
+	# staging file may contain a write that never reached its rename.
+	for staging in [path + ".tmp", mirror + ".tmp"]:
+		if FileAccess.file_exists(staging):
+			DirAccess.remove_absolute(staging)
+	return data
 
 
 static func save(path: String, data: ConfigFile) -> bool:
