@@ -30,6 +30,8 @@ uniform vec3 suite;
 uniform vec3 lounge;
 uniform vec3 wash;
 uniform vec2 bays_offset;
+// Source in scene coordinates and current sky exposure, including reduced flashes.
+uniform vec3 backlight = vec3(0.);
 #include "res://missions/tokyo/inn_power.gdshaderinc"
 uniform sampler2D stage_glow : hint_default_black, filter_linear, repeat_disable;
 uniform vec2 crescent = vec2(420.,177.);
@@ -210,6 +212,14 @@ void vertex() {
 		dye = mix(dye,vec3(.19,.89,1.),tint.z);
 		visible = (.35+.31*key+.33*max(sky,city)+.12*depth)*(1.-smoothstep(680.,823.,head.y));
 		opacity *= mix(.98,.43,focus);
+		// A drop between the bolt and the lens catches a silver edge.
+		// Keep the effect on the streak mesh, behind the sharp foreground
+		// beads and away from the sheltered rooms to the east.
+		vec2 delta = (head - backlight.xy) * vec2(.0016,.0013);
+		float scatter = 1. - smoothstep(.012, 1., dot(delta,delta));
+		float glint = min(1.,backlight.z) * scatter * (1. - .62*near_field);
+		dye = mix(dye,vec3(.9,.95,1.),glint);
+		opacity *= 1. + .5*glint;
 	}
 	COLOR = vec4(dye,ink.a*visible*(opacity*1.19+heat*.29)*strength);
 }

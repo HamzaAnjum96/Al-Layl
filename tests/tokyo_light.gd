@@ -192,6 +192,7 @@ func run() -> void:
 	expect(changes(dark, ring, Rect2i(650, 620, 150, 156)) == 0, "A ripple stays below the pedestrian")
 	await canopies()
 	await handrail()
+	await rain_backlight()
 	stage.free()
 	await rooms()
 	print("Tokyo lighting checks: ", checks, " failed: ", failed)
@@ -219,3 +220,42 @@ func reflected_storm(paint: ShaderMaterial, empty: Image) -> void:
 	expect(soft > 1. and soft < .5 * bright.b, "Reduced flash attenuates wet highlights")
 	paint.set_shader_parameter("flash", 0.)
 	expect(changes(empty, await frame(), pool) == 0, "Afterglow clears with the storm")
+
+
+# Compare the same falling bank twice, changing only the lighting uniform.
+# The sheet and the accessible slow swell must follow the actual sky clock.
+func rain_backlight() -> void:
+	for child in stage.get_children():
+		if child is CanvasItem:
+			child.visible = child == stage.shower
+	var material: ShaderMaterial = stage.shower.bank.material
+	var drift := Vector2(.6, -.5)
+	var storm = stage.rail._bay.storm
+	stage.reduced = false
+	stage.offset = storm.strike_time(1) - stage.clock + .001
+	stage.present(drift)
+	var lit: Vector3 = material.get_shader_parameter("backlight")
+	var origin: Vector2 = storm.centre()
+	expect(lit.z > .95 and origin.is_equal_approx(Vector2(lit.x, lit.y)), "Rain follows the moving mast")
+	var peak := await frame()
+	material.set_shader_parameter("backlight", Vector3.ZERO)
+	var dark := await frame()
+	expect(changes(peak, dark, Rect2i(54, 5, 454, 325)) > 300, "Backlit streaks over the bay")
+	expect(changes(peak, dark, Rect2i(1020, 5, 450, 325)) == 0, "No silver wash over the inn")
+	stage.reduced = true
+	stage.offset += .35
+	stage.present(drift)
+	lit = material.get_shader_parameter("backlight")
+	expect(lit.z > .18 and lit.z <= .2 + .0001, "Gentle rain light with reduced flashes")
+	stage.offset = storm.sheet_time(0) - stage.clock + .111
+	stage.present(drift)
+	lit = material.get_shader_parameter("backlight")
+	expect(lit.z == 0., "Reduced flashes suppress the sheet on the rain")
+	stage.reduced = false
+	stage.present(drift)
+	lit = material.get_shader_parameter("backlight")
+	expect(lit.z > .4 and is_equal_approx(lit.z, storm.flash), "Rain follows the first sheet")
+	stage.offset += 2.
+	stage.present(drift)
+	lit = material.get_shader_parameter("backlight")
+	expect(lit.z == 0., "No retained lightning on the next bank")

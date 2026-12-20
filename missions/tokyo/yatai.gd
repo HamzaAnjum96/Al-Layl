@@ -3,6 +3,7 @@ extends "res://src/batch/plane.gd"
 ## counter guests have the same contact line on the pavement.
 signal spill(at: Vector2)
 signal broth(at: Vector2)
+const Cel = preload("res://missions/tokyo/cast_ink.gd")
 const Breeze = preload("res://src/air/breeze.gd")
 const FIXTURES := preload("res://missions/tokyo/district_goods.gd")
 const WET := preload("res://missions/tokyo/yatai.gdshader")
@@ -210,6 +211,24 @@ func reset() -> void:
 	_fan_angle = 0.
 	_sign.queue_redraw()
 	_bicycle.queue_redraw()
+
+
+# Sample after posing so the shadow under a raised elbow and the pool
+# under a folded coat follow the same frame as bullet picks and mirrors.
+func diner_shadows(cast: Array) -> void:
+	var centers := Vector3.ZERO
+	var elbows := Vector3.ZERO
+	var pressure := Vector3.ZERO
+	for i in DINING.size():
+		var guest = cast[Cel.GUEST + i]
+		var elbow: Vector2 = guest._bones[Cel.SLEEVE].origin
+		centers[i] = guest.center().x
+		elbows[i] = elbow.x
+		pressure[i] = 1. - smoothstep(2., 18., absf(elbow.y - 705.))
+	_bar.set_shader_parameter("diners", centers)
+	_bar.set_shader_parameter("elbows", elbows)
+	_bar.set_shader_parameter("pressure", pressure)
+	_leather.set_shader_parameter("diners", centers)
 
 
 func present(t: float, drift: Vector2, reduced: bool) -> void:

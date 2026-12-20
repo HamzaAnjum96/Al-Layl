@@ -443,6 +443,11 @@ func _diners() -> void:
 	var right := PackedVector2Array()
 	var heads := PackedVector2Array()
 	var previous := PackedVector2Array()
+	var bar: ShaderMaterial = stage.kitchen._bar
+	var early: Vector3 = bar.get_shader_parameter("diners")
+	var pinned := 0.
+	var shadow := 0.
+	var knot := Vector2(-15., -31.)
 	for id in range(7, 10):
 		var actor = stage.cast[id]
 		left.append(actor._bones[Cel.BACK_BOOT].origin)
@@ -457,19 +462,36 @@ func _diners() -> void:
 	for frame in 76:
 		if frame == 21:
 			var still: PackedVector2Array = stage.cast[7].posed.duplicate()
+			var pressure: Vector3 = bar.get_shader_parameter("pressure")
 			game.pause(true)
 			game._process(.2)
 			expect(still == stage.cast[7].posed, "Pause holds the hand halfway to the head")
+			expect(pressure == bar.get_shader_parameter("pressure"), "Hold the elbow shadow on pause")
 			game.pause(false)
 		game._process(1. / 60.)
+		var guest = stage.cast[Cel.GUEST]
+		var tip: Vector2 = guest._bones[Cel.SILK] * knot
+		pinned = maxf(pinned, tip.distance_to(guest._bones[Cel.COAT] * knot))
+		var elbows: Vector3 = bar.get_shader_parameter("elbows")
 		for i in 3:
 			var actor = stage.cast[7 + i]
+			shadow = maxf(shadow, absf(elbows[i] - actor._bones[Cel.SLEEVE].origin.x))
 			var head: Vector2 = actor._bones[Cel.PROFILE].origin
 			worst = maxf(worst, previous[i].distance_to(head))
 			previous[i] = head
 			anchor = maxf(anchor, left[i].distance_to(actor._bones[Cel.BACK_BOOT].origin))
 			anchor = maxf(anchor, right[i].distance_to(actor._bones[Cel.BOOT].origin))
 			contact = contact and actor.pick(stage.DINERS[i] - Vector2(0, 41)) == "body"
+	var late: Vector3 = bar.get_shader_parameter("diners")
+	expect(early.distance_to(late) > 4., "A deep bow shifts the shadow along the bar")
+	expect(late == stage.kitchen._leather.get_shader_parameter("diners"), "The cushion shares that weight")
+	expect(shadow < .01, "All three contact shadows track the sleeve through cover")
+	expect(pinned < .01, "The guest's loose scarf stays fastened at the collar")
+	for i in range(Cel.GUEST, Cel.PILOT + 1):
+		var actor = stage.cast[i]
+		var huddle: Vector4 = actor.material.get_shader_parameter("huddle")
+		expect(huddle == actor.mirror.material.get_shader_parameter("huddle") and huddle.x > 0.,
+				"Reflection carries the bent neck and arm shadow at seat %d" % i)
 	expect(worst < 3., "Cover has no head snap at 60 Hz")
 	expect(anchor < .01 and contact, "Feet stay on the rung or street and hips stay on the stool")
 	for i in 3:

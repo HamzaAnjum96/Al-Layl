@@ -356,7 +356,7 @@ func _fold(slot: int, point: Vector2) -> Vector2:
 		var loose := smoothstep(-17., -37., point.x)
 		var wind := sin(3.1 * _clock + point.x * .18)
 		point.x -= loose * (2.6 * wind + 5.8 * _scarf_lift)
-		point.y -= loose * (1.75 * wind + 9. * _scarf_lift)
+		point.y -= loose * (2.1 * wind + 12. * _scarf_lift)
 		return point
 	if slot == Cel.SILK:
 		var u := clampf(-point.x / 77., 0., 1.)
@@ -407,6 +407,10 @@ func _mesh() -> void:
 		layer.material.set_shader_parameter("lamps", _light)
 		layer.material.set_shader_parameter("clock", _clock)
 		layer.material.set_shader_parameter("pavement", _feet.y)
+		if _seated():
+			var neck := _bones[Cel.PROFILE] * V(0., -9.)
+			var elbow := _bones[Cel.SLEEVE].origin
+			layer.material.set_shader_parameter("huddle", Vector4(neck.x, neck.y, elbow.x, elbow.y))
 		if style >= Cel.LADY:
 			# Trace the canopy shade to the rim of the posed umbrella.
 			var near := _bones[Cel.PROP] * V(-59, -43)
@@ -590,11 +594,20 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	roll -= (.13 if office else .072) * meal
 	roll += (.09 if office else -.1) * brace * (1. - fall)
 	roll -= .087 * recoil_lean
+	# Rotate the yoke with the spine. The coat gathers at the belt
+	# instead of collapsing into a horizontal strip during a deep bow.
+	var fold := smoothstep(.10, .84, alarm) * (1. - fall)
+	roll += (.24 if scarf else (.22 if worker else -.08)) * fold
 	var down := V(-shift, height) / 49.
 	var axis := Transform2D(V(.93 if office else .96, roll), down, V(0., -51.) - 15. * down)
 	_bones[Cel.COAT] = root * axis
 	if style == Cel.GUEST:
-		_bones[Cel.SILK] = _bones[Cel.COAT]
+		# The knot moves with the collar but the free ends keep falling
+		# behind the shoulder instead of inheriting the jacket shear.
+		var knot := V(-15., -31.)
+		var silk := Transform2D(.11 * fold, Vector2.ZERO)
+		silk.origin = axis * knot - silk * knot
+		_bones[Cel.SILK] = root * silk
 		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch + .47 * lean
 	var tuck := smoothstep(.03, .78, alarm)
 	var neck := axis * V(1., -34.) + V(1., 2. * meal + 7. * tuck + 3. * fall)
@@ -698,11 +711,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var lift := sin(PI * reach)
 	var shoulder := axis * V(-18. if office else -9., -26.)
 	if office:
-		elbow = V(-31., -65. + .5 * breath).lerp(V(-31., -75.), reach)
+		elbow = V(-31., -65. + .5 * breath).lerp(V(-34., -79.), reach)
+		elbow += V(-2., -3.) * peek + V(-1., 2.) * hunch
 		grip = V(-44., -80.).lerp(neck + V(-11., -9.), reach)
 		grip += V(-4., -5.) * lift
 	elif worker:
-		elbow = V(-20., -61.).lerp(V(-11., -73.), reach)
+		# Throw the elbow high, then draw it in around the head.
+		elbow = V(-20., -61.).lerp(V(-17., -80.), reach)
+		elbow += V(-1., -8.) * lift + V(2., 2.) * peek
 		# Attach the palm to the cap in head space. It travels with
 		# the crown as the worker peeks out from under the brim.
 		var crown := neck + V(-14., -10.).rotated(nod)
@@ -713,7 +729,8 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		# Carry the elbow forward with the shoulders, leaving the palm
 		# planted when the guest lifts her head or the footrest rings.
 		var plant := smoothstep(.0, .78, alarm)
-		elbow = V(-13., -62.).lerp(V(-13., -77.), plant)
+		elbow = V(-13., -62.).lerp(V(-7., -79.), plant)
+		elbow.x += 3. * lean
 		grip = V(8., -56. + .48 * breath).lerp(V(-16., -53.), plant)
 		grip += V(1., -3.) * sin(PI * plant)
 	elbow += V(-4., -6.) * lift

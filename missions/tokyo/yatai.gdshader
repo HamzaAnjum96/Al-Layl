@@ -6,6 +6,9 @@ uniform vec2 fan_at;
 uniform bool outside = false;
 uniform bool furniture = false;
 uniform vec4 seats = vec4(1.,0.,1.,0.);
+uniform vec3 diners = vec3(1020.,1170.,1290.);
+uniform vec3 elbows;
+uniform vec3 pressure;
 uniform vec3 heels = vec3(1.);
 uniform float clock;
 uniform float ramen = 1.;
@@ -100,6 +103,14 @@ void fragment() {
 		ink += vec3(.074,.152,.264)*sky*edge*(.46+skim);
 		ink += vec3(.29,.22,.12)*brass*spill*skim;
 		ink *= .77+.23*edge;
+		if (at.y > 719. && at.y < 740.) {
+			// The leading edge of the cushion emerges when the guest
+			// leans forward. Empty seats keep the full lacquer highlight.
+			vec3 seat = mix(diners,vec3(1020.,1170.,1290.),.72);
+			vec3 masked = 1.-smoothstep(vec3(4.),vec3(16.),abs(at.x-seat));
+			float contact = dot(masked,vec3(1.))*(1.-smoothstep(723.,738.,at.y));
+			ink *= 1.-vec3(.75,.82,.52)*contact;
+		}
 		if (at.y > 741. && at.y < 749.) {
 			vec3 heel = abs(at.x-vec3(1018.,1180.,1279.));
 			float sole = dot(heels,1.-smoothstep(vec3(5.),vec3(10.),heel));
@@ -108,15 +119,20 @@ void fragment() {
 	} else if (outside) {
 		float spot = pool((at-vec2(1081.,701.))/vec2(16.,4.));
 		ink += burner*vec3(.127,.37,.59)*spot*(.85+.15*sin(13.*clock+at.x));
+		if (at.y >= 697. && at.y < 716.) {
+			vec3 arm = 1.-smoothstep(vec3(1.5),vec3(13.),abs(at.x-elbows));
+			float seat = dot(arm,pressure)*pool(vec2(0.,(at.y-705.)/5.));
+			ink *= 1.-vec3(.70,.76,.56)*seat;
+		}
 		if (at.y >= 703. && interior > .0) {
 			// Stools and their occupants interrupt the reflection of the
 			// bar lights. A cool recess is left behind the three pairs of
 			// knees. The edge of each pool is visible between the seats.
 			float height = smoothstep(704.,759.,at.y);
-			vec3 offset = at.x - vec3(1020.,1170.,1290.);
+			vec3 offset = at.x - mix(diners,vec3(1020.,1170.,1290.),height);
 			offset -= vec3(-7.,3.,10.)*height;
 			vec3 silhouette = 1.-smoothstep(vec3(10.),vec3(29.+height*7.),abs(offset));
-			float occlusion = dot(silhouette,vec3(1.))*smoothstep(704.,728.,at.y);
+			float occlusion = dot(silhouette,vec3(1.))*smoothstep(704.,717.,at.y);
 			vec3 rays = (at.x-vec3(1037.,1138.,1266.)+pan.x*4.)/vec3(38.,48.,39.);
 			vec3 lobes = 1./(1.+rays*rays);
 			float gleam = dot(lobes,counter);

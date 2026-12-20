@@ -3,6 +3,8 @@ render_mode unshaded;
 
 // Alpha on the incident light describes its direction, from left to right.
 uniform vec4 lamps = vec4(1.);
+// Posed head and near elbow of a seated diner, in street coordinates.
+uniform vec4 huddle;
 uniform float pavement;
 uniform float covered;
 // Underside rim of a held canopy, tip to tip, in figure space. Clear vinyl
@@ -55,6 +57,20 @@ void fragment() {
 	float rim = (.121+.16*wet+.088*energy) * (.47+.53*height);
 	cloth += bounce * edge * rim * (.65+.35*light_wrap);
 	cloth += key * (luminance*.062+.006) * height;
+	if (huddle.x > 0. && part == 10.) {
+		// The lamps above the pass cut a warm rim around each yoke.
+		// Break that rim under the chin, then roll the vest into a
+		// denser cool shadow where the arm folds across it.
+		vec2 chin = at - huddle.xy;
+		vec2 cuff = at - huddle.zw;
+		float nape = 1.-smoothstep(4.,18.,length(chin*vec2(1.,.56)));
+		float arm = 1.-smoothstep(3.,16.,length(cuff));
+		float lap = 1.-smoothstep(36.,48.,pavement-at.y);
+		float shade = max(arm,max(.64*nape,lap));
+		cloth *= 1.-vec3(.47,.49,.29)*shade;
+		float gold = smoothstep(47.,68.,pavement-at.y)*edge*(1.-shade);
+		cloth += vec3(1.,.52,.24)*gold*energy*.31;
+	}
 	if (part == 11. && luminance < .12) {
 		cloth = mix(COLOR.rgb*.79,cloth,.45);
 	}

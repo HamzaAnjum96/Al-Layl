@@ -410,7 +410,8 @@ func present(drift: Vector2) -> void:
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), rail.train_x, gallery.bar_light())
 	spatter.present(t, self)
-	chain.present(t, kitchen.fixtures().w, rail._bay.storm.flash, reduced)
+	var storm = rail._bay.storm
+	chain.present(t, kitchen.fixtures().w, storm.flash, reduced)
 	# The two lenses clear the stairwell at different times. Put each
 	# shaft on its own lens when a single housing is shot.
 	var cab = rail.coaches[0]
@@ -421,6 +422,8 @@ func present(drift: Vector2) -> void:
 		rail.direction, .67 * lights
 	)
 	var rain = shower.bank.material
+	var cell: Vector2 = storm.centre()
+	rain.set_shader_parameter("backlight", Vector3(cell.x, cell.y, storm.flash))
 	rain.set_shader_parameter("bays_offset", district._room.position)
 	rain.set_shader_parameter("suite", district.bay_power(0))
 	rain.set_shader_parameter("lounge", district.bay_power(1))
@@ -456,6 +459,7 @@ func present(drift: Vector2) -> void:
 		_apply(
 			i + 7, Vector4(at.x, at.y, 0., 0.), -1. if i == 2 else 1., duck
 		)
+	kitchen.diner_shadows(cast)
 	_walkers()
 	street.contacts(_footfalls)
 	_projected.queue_redraw()
