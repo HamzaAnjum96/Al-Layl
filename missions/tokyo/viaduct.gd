@@ -4,6 +4,7 @@ extends Node2D
 const CITY = preload("res://missions/tokyo/viaduct_city.gd")
 const COACH = preload("res://missions/tokyo/viaduct_coach.gd")
 const ALLEY = preload("res://missions/tokyo/viaduct_alley.gd")
+const MASK = preload("res://src/batch/silhouette.gd")
 const PERIOD := 14.
 const STEP := 452.
 const SPEED := 273.
@@ -19,6 +20,7 @@ var _steel := Trestle.new()
 var _trip := -1
 var _signal := SignalLamp.new()
 var _arc := Arc.new()
+var _mask := PackedVector2Array()
 
 
 func _ready() -> void:
@@ -90,6 +92,39 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	front.material.set_shader_parameter("dark_panes", lamps_out)
 	front.material.set_shader_parameter("pair", pair)
 	front.material.set_shader_parameter("clock", t)
+
+
+# The railway plane on the scope's depth plate, as one triangle list in the
+# parent's space: the trestle, both wires, the signal, the parapet and each
+# carriage in view with its collector. Sky seen through the steel and under
+# the line keeps the sky's depth, so the skyline behind it never bands.
+func silhouette() -> PackedVector2Array:
+	if _mask.is_empty():
+		_steel.silhouette(_mask)
+		_signal.silhouette(_mask)
+		front.silhouette(_mask)
+	var shape := _mask.duplicate()
+	for coach in coaches:
+		if coach.visible:
+			shape.append_array(coach.transform * coach.silhouette())
+	return transform * shape
+
+
+# The scope racks to the railway anywhere on its steel, wires or parapet,
+# not only on a member, so panning across the lattice cannot make it hunt.
+func on_line(at: Vector2) -> bool:
+	at = transform.affine_inverse() * at
+	if Rect2(-385., 349., 951., 43.).has_point(at) or Rect2(-391., 451., 961., 60.).has_point(at):
+		return true
+	if _signal.BODY.grow(1.).has_point(at):
+		return true
+	for x in Trestle.POSTS:
+		if Rect2(x - 9., 349., 19., 145.).has_point(at):
+			return true
+	for coach in coaches:
+		if coach.covers(at):
+			return true
+	return false
 
 
 # The flank vanishes behind the stair tower. Receivers use the actual
@@ -222,6 +257,44 @@ class Trestle:
 		box("131932", SPLICE - 5., WIRE - 1.5, 10., 1.75)
 		box("a18d85", SPLICE - 3., WIRE - 1.5, 6., .49)
 
+	# Member for member with _paint_plane and _catenary. The far overhead
+	# lines belong to the sky above the bay and stay out.
+	func silhouette(into: PackedVector2Array) -> void:
+		for i in POSTS:
+			MASK.box(into, Rect2(i - 4, 350, 8, 144))
+			MASK.box(into, Rect2(i - 9, 362, 19, 5))
+			MASK.box(into, Rect2(i - 6, 350, 12, 7.8))
+			MASK.bar(into, V(i, 392), V(i + 26, 371), 3.2)
+			MASK.bar(into, V(i, 392), V(i - 26, 371), 3.2)
+		for i in 38:
+			var a := -375 + i * 25
+			MASK.bar(into, V(a, 359), V(a + 13, 372), 1.4)
+			MASK.bar(into, V(a + 13, 372), V(a + 25, 359), 1.4)
+		MASK.box(into, Rect2(-380, 357, 940, 4.4))
+		MASK.box(into, Rect2(-380, 371, 940, 3))
+		for j in 20:
+			MASK.box(into, Rect2(-365 + j * 50, 358, 5, 15))
+		for j in range(1, ANCHORS.size()):
+			var a: float = ANCHORS[j - 1]
+			var length: float = ANCHORS[j] - a
+			var count := roundi(length / 46.)
+			var path := PackedVector2Array()
+			for k in range(2 * count + 1):
+				var u := float(k) / (2 * count)
+				var x := a + u * length
+				var y := _messenger(u)
+				path.append(V(x, y))
+				if k % 2 == 0 and k < 2 * count:
+					MASK.box(into, Rect2(x - .34, y, .68, WIRE - y))
+					MASK.box(into, Rect2(x - 1.25, WIRE - 1.56, 2.5, 1.48))
+			MASK.line(into, path, .91)
+			if j < ANCHORS.size() - 1:
+				MASK.box(into, Rect2(ANCHORS[j] - 1.2, 364., 2.4, 16.))
+				MASK.box(into, Rect2(ANCHORS[j] - 3.5, 374., 7., 5.08))
+		MASK.box(into, Rect2(-382, WIRE - .81, 948, 1.48))
+		MASK.box(into, Rect2(SPLICE - 5, WIRE - 1.5, 10, 1.75))
+		MASK.box(into, Rect2(-377, 480, 943, 13))
+
 	func _paint_plane() -> void:
 		# Insulators and a long span of overhead wires high above the bay.
 		for j in [0, 1, 4]:
@@ -273,8 +346,14 @@ class Trestle:
 class SignalLamp:
 	extends "res://src/batch/plane.gd"
 	const BODY := Rect2(405., 318., 13., 28.)
+	const HOUSING := [405, 322, 408, 318, 415, 318, 418, 322, 418, 341, 415, 346, 408, 346, 405, 341]
 	var broken := {}
 	var _stop := true
+
+	func silhouette(into: PackedVector2Array) -> void:
+		MASK.box(into, Rect2(409, 342, 4, 12))
+		MASK.shape(into, pts(HOUSING))
+		MASK.box(into, Rect2(417, 323, .63, 17))
 
 	func show_block(occupied: bool) -> void:
 		if _stop != occupied:
@@ -292,10 +371,7 @@ class SignalLamp:
 	func _paint_plane() -> void:
 		box("0d1432", 409, 342, 4, 12)
 		box("8697bc", 412, 344, .82, 8.)
-		p(
-			"090f27",
-			[405, 322, 408, 318, 415, 318, 418, 322, 418, 341, 415, 346, 408, 346, 405, 341]
-		)
+		p("090f27", HOUSING)
 		box("575978", 417, 323, .63, 17.)
 		for i in 2:
 			var v := 326. + i * 11.
@@ -335,6 +411,20 @@ class Rail:
 		material = ShaderMaterial.new()
 		material.shader = preload("res://missions/tokyo/viaduct_rail.gdshader")
 		add_child(_flame)
+
+	# The parapet's rails, balusters and fascia, as _paint_plane lays them.
+	func silhouette(into: PackedVector2Array) -> void:
+		MASK.box(into, Rect2(-385, 454.1, 951, 2.52))
+		MASK.box(into, Rect2(-385, 481.1, 951, 1.53))
+		for x in range(-389, 566, 26):
+			var heavy: bool = (x - 1) % 78 == 0
+			MASK.box(into, Rect2(x - 1. if heavy else x - .65, 455, 2. if heavy else 1.26, 39))
+			if heavy:
+				MASK.box(into, Rect2(x - 2.45, 451.8, 5, 4.2))
+				MASK.box(into, Rect2(x - 3, 484, 6, 9))
+		MASK.box(into, Rect2(-380, 491, 950, 20))
+		for i in range(-389, 568, 78):
+			MASK.box(into, Rect2(i - 2, 494, 5, 16))
 
 	func gleam(x: float, power: float, spill: Vector2) -> void:
 		if spill != _spill:

@@ -9,6 +9,7 @@ const FOOT := Vector2(182., -5.)
 const INK := "080d25"
 const WINDOWS := [39, 78, 152, 191, 267, 306]
 const FRACTURE := preload("res://missions/new_york/fracture.gd")
+const MASK := preload("res://src/batch/silhouette.gd")
 const DOORS := [4, 117, 231, 345]
 const FRONT := [377, 0, 414, 0, 431, 5, 438, 15, 444, 42, 446, 71, 438, 80, 377, 80]
 const SCREENS := [
@@ -24,6 +25,7 @@ var holes := PackedVector2Array()
 var dark := 0
 var extinguished := {}
 var route_lit := true
+var _outline := PackedVector2Array()
 
 
 func _init() -> void:
@@ -46,6 +48,48 @@ func move(center: float, direction: float, clock: float, ambient := Vector2.ONE)
 		transform = Transform2D(Vector2(direction, 0), Vector2.DOWN, V(center, ROOF))
 		material.set_shader_parameter("motion", Vector3(center, direction, clock))
 		material.set_shader_parameter("spill", ambient)
+
+
+# Whether a point in the parent's space lands on this carriage.
+func covers(at: Vector2) -> bool:
+	if not visible:
+		return false
+	var q := transform.affine_inverse() * at
+	q.x += 223.
+	return _covers(q)
+
+
+# This carriage on the scope's depth plate, as triangles in its own space:
+# body, bellows, truck and roof coolers and, on the motor car, each member
+# of the collector, so the sky between its arms keeps the sky's depth.
+func silhouette() -> PackedVector2Array:
+	if not _outline.is_empty():
+		return _outline
+	var nose: Array = FRONT.slice(2, 14) + [421, 80] if serial == 0 else [441, 0, 446, 9, 446, 78, 421, 78]
+	var body := pts([-8, 18, 0, 18, 0, 5, 8, 0] + nose + [421, 86, 9, 86, 9, 78, 0, 78, 0, 74, -8, 74])
+	var shape := PackedVector2Array()
+	MASK.shape(shape, body)
+	for x in [72., 247.]:
+		MASK.shape(shape, pts(_cooler(x)))
+	if serial == MOTOR:
+		MASK.box(shape, Rect2(174., -5.7, 58., 2.2))
+		for x in [180., 226.]:
+			MASK.box(shape, Rect2(x - 4., -5., 8., 6.))
+		MASK.shape(shape, pts([175, -5, 178, -8.1, 184, -8.1, 190, -5]))
+		MASK.bar(shape, FOOT, HINGE, 1.7)
+		MASK.bar(shape, HINGE, SHOE + V(0., 2.), 1.21)
+		MASK.bar(shape, V(210., -5.), V(225., -12.), .66)
+		MASK.bar(shape, V(195., -20.), V(222., -13.), .51)
+		MASK.bar(shape, V(183., -6.3), V(225., -13.8), .36)
+		MASK.bar(shape, V(225., -13.95), SHOE + V(0., 1.2), .37)
+		for joint in [FOOT, HINGE]:
+			MASK.box(shape, Rect2(joint - V(1.4, 1.4), V(2.8, 2.8)))
+		var x := SHOE.x
+		var y := SHOE.y
+		MASK.shape(shape, pts([x - 15, y + 4, x - 10, y, x + 10, y, x + 15, y + 4, x + 9, y + 2.1, x - 9, y + 2.1]))
+		MASK.box(shape, Rect2(x - 3., y + 2., 6., .78))
+	_outline = Transform2D(0., V(-223., 0.)) * shape
+	return _outline
 
 
 func headlight_power() -> float:

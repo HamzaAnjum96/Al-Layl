@@ -84,6 +84,24 @@ func present(time: float) -> void:
 		queue_redraw()
 
 
+# The flock as last drawn, for a depth plate: [indices, points] in this
+# node's space. Empty once every bird has left the shot.
+func silhouette() -> Array:
+	if departed or not visible or _points.is_empty():
+		return []
+	return [_triangles, _points]
+
+
+# The box around the flock as last drawn, in this node's space.
+func bounds() -> Rect2:
+	if _points.is_empty():
+		return Rect2()
+	var box := Rect2(_points[0], Vector2.ZERO)
+	for v in _points:
+		box = box.expand(v)
+	return box
+
+
 func _draw() -> void:
 	_points.clear()
 	_colors.clear()

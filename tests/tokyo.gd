@@ -247,6 +247,7 @@ func main() -> void:
 	step(.41)
 	check(s.lens.distance == s.lens.SKY, "Tower in focus")
 	await snap("tower")
+	await check_railway_focus()
 	replay()
 	# At the start of this gust the ivory coat covers the old aim point.
 	# A visible hem takes a hit. Its reflection on the wet road cannot.
@@ -278,6 +279,100 @@ func main() -> void:
 		await process_frame
 	await create_timer(.4).timeout
 	quit(int(failed > 0))
+
+
+# Read the scope's depth plate where the stage paints a point.
+func plate_depth(plate: Image, at: Vector2) -> float:
+	var texel := Vector2i((s.lens.canvas_transform * at).floor())
+	if not Rect2i(Vector2i.ZERO, plate.get_size()).has_point(texel):
+		return -1.
+	return plate.get_pixelv(texel).r
+
+
+# The collector, both wires, the trestle, the crows and the signal share
+# the carriages' depth through the scope. The skyline seen through the
+# steel, or under the line between trains, keeps the sky's.
+func check_railway_focus() -> void:
+	replay()
+	var rail = s.rail
+	var motor = rail.coaches[motor_index()]
+	var shoe := Vector2.ZERO
+	g.power = 4
+	for i in 600:
+		step(.05)
+		shoe = motor.transform * (motor.SHOE - Vector2(223., 0.))
+		if motor.visible and g.zoom == 4. and absf(shoe.x - 230.) < 60.:
+			break
+	# One 4× view holds the collector, the roosting crows and the signal.
+	g.aim = Vector2(300., 440.)
+	step(.12)
+	shoe = motor.transform * (motor.SHOE - Vector2(223., 0.))
+	check(s.lens.subject == s.lens.TRAIN and s.lens.distance == s.lens.TRAIN, "Carriage takes focus")
+	# The flock exactly as the plate will paint it, in the stage's space.
+	var flock: Array = s.lens._flock
+	check(flock.size() == 2, "Roosting crows on the plate")
+	for frame in 2:
+		await RenderingServer.frame_post_draw
+	var plate: Image = s.lens.get_texture().get_image()
+	var wire: float = motor.ROOF + motor.SHOE.y
+	var crow := Vector2.ZERO
+	var largest := 0.
+	for k in range(0, flock[0].size() if flock.size() == 2 else 0, 3):
+		var a: Vector2 = flock[1][flock[0][k]]
+		var b: Vector2 = flock[1][flock[0][k + 1]]
+		var c: Vector2 = flock[1][flock[0][k + 2]]
+		var area := absf((b - a).cross(c - a))
+		if area > largest:
+			largest = area
+			crow = (a + b + c) / 3.
+	var line := {
+		"collector shoe": motor.transform * (motor.SHOE + Vector2(-223., 1.2)),
+		"collector arm": motor.transform * ((motor.HINGE + motor.SHOE) * .5 + Vector2(-223., 1.)),
+		"contact wire": Vector2(shoe.x + 37., wire),
+		"truss chord": Vector2(shoe.x, 359.),
+		"crow": crow,
+		"signal": Vector2(411.5, 338.),
+		"coach": Vector2(300., 440.),
+	}
+	for name in line:
+		var depth := plate_depth(plate, line[name])
+		check(absf(depth - s.lens.TRAIN) < .03, "Railway depth on the %s: %.3f" % [name, depth])
+	var panel := int((shoe.x + 362.) / 25.) | 1
+	var gap := Vector2(-362. + 25. * panel, 364.5)
+	for x in [-253., 55., 411., -244., 65., 423.]:
+		if absf(gap.x - x) < 14.:
+			gap.x += 50.
+	var sky := {"web": gap, "roof": Vector2(shoe.x + 60., 399.)}
+	for name in sky:
+		var depth := plate_depth(plate, sky[name])
+		check(absf(depth - s.lens.SKY) < .03, "Sky depth through the %s: %.3f" % [name, depth])
+	await snap("railway")
+	# Between trains the band under the line is open sky, not a carriage.
+	var under := Vector2(200., 430.)
+	for i in 600:
+		var covered := false
+		for coach in rail.coaches:
+			covered = covered or coach.covers(under) or coach.covers(under + Vector2(0., -40.))
+		if not covered:
+			break
+		step(.05)
+	g.aim = under
+	step(.12)
+	check(s.lens.subject == s.lens.SKY, "Skyline under an empty line takes focus")
+	for frame in 2:
+		await RenderingServer.frame_post_draw
+	plate = s.lens.get_texture().get_image()
+	check(absf(plate_depth(plate, under) - s.lens.SKY) < .03, "Empty line leaves the skyline sharp")
+	check(absf(plate_depth(plate, Vector2(209., 470.)) - s.lens.TRAIN) < .03, "Baluster keeps its depth")
+	g.aim = Vector2(200., wire)
+	step(.05)
+	check(s.lens.subject == s.lens.TRAIN, "Bare contact wire takes focus")
+	g.power = 1
+	step(.9)
+
+
+func motor_index() -> int:
+	return s.rail.COACH.MOTOR
 
 
 func replay() -> void:
