@@ -25,6 +25,17 @@ func clear() -> void:
 func handle(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
+	# Godot splits Android's ACTION_CANCEL into one event per pointer.
+	# The first ends the gesture, even if later releases are lost.
+	if event is InputEventScreenTouch and event.canceled:
+		if finger >= 0:
+			clear()
+		if game.options.finger >= 0:
+			game.options.finger = -1
+		if game.photo:
+			game.photo.contacts.clear()
+		game.hud.queue_redraw()
+		return
 	if event is InputEventKey and event.keycode == KEY_B and not event.echo:
 		if not event.pressed and game.options.finger == -3:
 			game.options.finger = -1
@@ -137,9 +148,6 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 		# Continue from the thumb still on the glass. Neither release may
 		# turn into an aim tap, trigger or menu command.
 		if not event.pressed and id in [finger, other]:
-			if event.canceled:
-				clear()
-				return
 			if id == finger:
 				finger = other
 				pointer = second
