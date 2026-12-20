@@ -48,7 +48,9 @@ const SPOKES := preload("res://src/vehicle/spokes.svg")
 const BEAM := preload("res://src/vehicle/beam.svg")
 const HEADLAMP := preload("res://src/vehicle/headlamps.svg")
 
-static var _opaque: BitMap
+# A tool scene can be instantiated by the exporter. Keep its hit mask
+# with the vehicle so tearing down that preview releases the resource.
+var _opaque := BitMap.new()
 var disabled := false
 var _clock := 0.
 var _pier_light := 0.
@@ -118,6 +120,8 @@ func _init() -> void:
 	_taillight.modulate = Color("ff462375")
 	_add_part(self, _exhaust, "Plumes")
 	_exhaust.draw.connect(_paint_plumes)
+	# Retain seat backs, pillars and trim through every reset.
+	_opaque.create_from_image_alpha(BODY.get_image(), .9)
 	reset()
 
 func _add_part(parent: Node, node: Node, label: String) -> void:
@@ -133,10 +137,6 @@ func _sprite(parent: Node, label: String, texture: Texture2D, centre: Vector2, s
 	return item
 
 func reset() -> void:
-	if _opaque == null:
-		# Retain a one-bit silhouette, including seat backs, pillars and trim.
-		_opaque = BitMap.new()
-		_opaque.create_from_image_alpha(BODY.get_image(), .9)
 	disabled = false
 	_burning = false
 	_ignition_time = 0.

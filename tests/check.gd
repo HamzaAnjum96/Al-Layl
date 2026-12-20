@@ -29,6 +29,7 @@ func run() -> void:
 	parked = game.stage.car.position
 	test_letter()
 	test_motion()
+	test_vehicle_preview()
 	test_quay_poses()
 	test_reaction()
 	test_innocents()
@@ -705,6 +706,17 @@ func test_motion() -> void:
 			check(peak < (1200. if alarm else 600.), "Continuous wrist motion at %d Hz" % hz)
 	cast.queue_free()
 	car.queue_free()
+
+
+func test_vehicle_preview() -> void:
+	# The exporter can instantiate a tool scene off-tree. A static hit mask
+	# survived the preview and left the vehicle assets live at editor exit.
+	var car = load("res://src/vehicle/saloon.tscn").instantiate()
+	var mask := weakref(car._opaque) as WeakRef
+	car.reset()
+	check(car._opaque == mask.get_ref() and car.covers(Vector2(170, -43)), "Car reuses its opaque mask on reset")
+	car.free()
+	check(mask.get_ref() == null, "Closing a vehicle preview releases its collision mask")
 
 
 func test_quay_poses() -> void:
