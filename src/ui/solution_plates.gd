@@ -8,6 +8,8 @@ const ORDER := {
 	"tokyo": ["lead", "middle", "tail"],
 }
 const SOURCE := Vector2(320., 400.)
+const TILE_WIDTH := 352.
+const PRINT_ROW := 417.
 const NIGHT := Color("090b21")
 const BRASS := Color("edba6b")
 const CREAM := Color("fff1c7")
@@ -35,9 +37,18 @@ static func draw(canvas: CanvasItem, bounds: Rect2, contract: String, ending: St
 
 
 static func place(top: Vector2, count: int, index: int) -> Rect2:
-	var width := minf(90., 308. / count - 9.)
-	var x := 176. - width * .5 + (index - (count - 1) * .5) * (width + 13.)
-	return Rect2(top + Vector2(x, 489. - width * .625), Vector2(width, width * 1.25))
+	var cell := TILE_WIDTH / count
+	var width := minf(96., cell - 15.)
+	var x := (index + .5) * cell - width * .5
+	return Rect2(top + Vector2(x, 490. - width * .625), Vector2(width, width * 1.25))
+
+
+# The entire lower strip is divided on the midpoints between illustrations.
+# Quantise once so rounding cannot leave a one-pixel launch strip between them.
+static func slot_at(local: Vector2, count: int) -> int:
+	if local.y < PRINT_ROW:
+		return -1
+	return clampi(floori(local.x * count / TILE_WIDTH), 0, count - 1)
 
 
 static func clock(ms: int) -> String:
