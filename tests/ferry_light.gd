@@ -81,6 +81,7 @@ func run() -> void:
 	var cool: Color = port.crowd.post.paper_tint
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
 	check_seal(port)
+	check_brass(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed != 0))
@@ -134,3 +135,60 @@ func check_seal(port) -> void:
 				expect(post.pitch == 1. and post.hit(floor_point), "Landing restores exposed wax")
 				port.start()
 				expect(post.pitch == 0. and post.skew == 0. and not post.visible, "Reset clears tilt and grip")
+
+
+func check_brass(port) -> void:
+	var rig = port.get_node("Rigging")
+	expect(rig.hoods.size() == 3, "One solid brass roof per lantern")
+	for hood in rig.hoods:
+		var lamp = hood.lamp
+		var landing := Vector2.ZERO
+		for rate in [30, 60, 120]:
+			var dt: float = 1. / rate
+			port.start()
+			expect(not hood.visible, "Restart clears loose brass")
+			expect(rig.resolve_shot(lamp.at - Vector2(6., 0.)) == "lamp", "Break the glass")
+			expect(hood.visible and lamp.smashed, "Roof separates when the wick dies")
+			var lowest := -INF
+			for frame in rate * 2:
+				rig.simulate(dt, frame * dt)
+				for v in hood.outline:
+					lowest = maxf(lowest, (hood.pose * v).y)
+			expect(absf(lowest - lamp.floor_y) < .01, "The rotating edge never crosses the quay")
+			if rate == 30:
+				landing = hood.at
+			expect(landing.distance_to(hood.at) < .01, "Brass lands on the same stone at each rate")
+			expect(not hood.strike(hood.pose * hood.RING), "The hole in the eyelet stays empty")
+			var edge: Vector2 = hood.pose * Vector2(19., 2.)
+			expect(hood.strike(edge), "The fallen rim remains solid")
+			rig.simulate(.13, 2.13)
+			expect(hood.at.x < landing.x - 12. and hood.at.y < landing.y - 8.,
+					"Rim skips away from a second hit")
+			expect(not hood.strike(edge), "The brass leaves no stale collision behind")
+			rig.simulate(1., 3.13)
+			var resting: Vector2 = hood.at
+			rig.resolve_shot(Vector2(878., 108.))
+			rig.simulate(.2, 3.33)
+			expect(hood.at == resting, "Unrelated reports cannot relaunch the canopy")
+		port.start()
+		var rope := Vector2(lamp.position.x, lamp.top + 7.)
+		expect(rig.resolve_shot(rope) == "rope", "The chain remains severable")
+		rig.simulate(.12, .12)
+		expect(not lamp.smashed and not hood.visible, "Intact falling light carries its own roof")
+		for frame in 48:
+			rig.simulate(1. / 60., .12 + frame / 60.)
+		expect(lamp.rest and hood.visible, "The roof separates when the glass reaches the stones")
+
+	# Replay a street shot through the full stack. The fallen staff is close
+	# to the lip, so test the high side of the crown where the metal is clear.
+	port.start()
+	for i in 23:
+		port.advance(1. / 30.)
+	expect(port.shoot(port.tackle.market_lamp.at - Vector2(6., 0.)) == "lamp", "Market hit")
+	for i in 47:
+		port.advance(1. / 30.)
+	var market = rig.hoods[1]
+	var old: Vector2 = market.at
+	expect(port.shoot(old + Vector2(0., -5.)) == "metal", "Loose brass uses the metal impact")
+	port.advance(.1)
+	expect(market.at.y < old.y - 8., "A second live shot lifts the same piece")

@@ -126,7 +126,7 @@ func burst(at: Vector2, kind: String) -> void:
 
 
 func idle(dt: float, at: float) -> void:
-	tackle.update_scene(dt, at)
+	$Rigging.simulate(dt, at)
 	car.update_scene(at, 0.)
 	fx.update_scene(dt, at)
 	if crowd.has_method("standby"):
@@ -148,6 +148,6 @@ func _foley() -> void:
 
 
 func aftermath(dt: float, at: float) -> void:
-	tackle.update_scene(dt, at)
+	$Rigging.simulate(dt, at)
 	car.update_scene(at, 0.)
 	fx.update_scene(dt, at)
