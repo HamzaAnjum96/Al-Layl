@@ -55,6 +55,7 @@ func run() -> void:
 	_service()
 	_ladle()
 	_counter_reach()
+	_occupied_stools()
 	_tea()
 	_noren()
 	_steam()
@@ -730,12 +731,47 @@ func _counter_reach() -> void:
 	game.reset()
 
 
+func _occupied_stools() -> void:
+	for i in 3:
+		game.reset()
+		wait_until(.26)
+		var actor = stage.cast[7 + i]
+		var rung := Cel.BOOT if i == 0 else Cel.BACK_BOOT
+		var pavement := Cel.BACK_BOOT if i == 0 else Cel.BOOT
+		var heel: Vector2 = actor._bones[rung].origin
+		var other: Vector2 = actor._bones[pavement].origin
+		expect(absf(heel.y + 3.8 - 746.) < 1. and absf(other.y + 3.8 - 765.) < .1,
+				"One sole on the hoop, the other on the pavement")
+		var at: Vector2 = stage.DINERS[i] + Vector2(0., -19.)
+		for x in [0., -9., 9., -5., 5.]:
+			at.x = stage.DINERS[i].x + x
+			if actor.pick(at).is_empty():
+				break
+		shoot(at, "metal")
+		var began: float = stage.kitchen.rung_at[i]
+		wait_until(.46)
+		expect(actor._bones[rung].origin.y < heel.y - 4.5, "React to the ringing brass")
+		expect(actor._bones[pavement].origin == other, "Opposite heel stays on the street")
+		expect(stage.kitchen.strike(at) == "metal" and stage.kitchen.rung_at[i] == began,
+				"No restart during foot recoil")
+		wait_until(.92)
+		expect(actor._bones[rung].origin == heel, "Return to the same rung")
+		shoot(heel, "body")
+		expect(stage.case.hits[7 + i] < INF, "Shoe shields the hoop")
+	game.reset()
+	expect(stage.kitchen.rung_at == Vector3(-INF, -INF, -INF), "Clean rungs on replay")
+
+
 func _tea() -> void:
 	var diner = stage.cast[Cel.CLERK]
 	for mark in [.98, 2.1, 3.22]:
 		game.reset()
 		var rest: Transform2D = diner._bones[Cel.UTENSIL]
 		wait_until(mark)
+		if mark == 2.1:
+			var rim: Vector2 = diner._bones[Cel.UTENSIL] * Vector2(-7, -9)
+			var lip: Vector2 = diner._bones[Cel.PROFILE] * Vector2(11, -7)
+			expect(rim.distance_to(lip) < .1, "Cup rim follows the nod at the top of the sip")
 		shoot(Vector2(380, 838), "water")
 		var worst := 0.
 		var gap := 0.

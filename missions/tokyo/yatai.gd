@@ -28,6 +28,7 @@ var _burner := INF
 var _runoff := Runoff.new()
 var _topple := PackedFloat64Array([INF, INF])
 var _seats: Array[Board] = []
+var rung_at := Vector3(-INF, -INF, -INF)
 var _sign := Board.new()
 var _props := FIXTURES.new()
 var _steam := ShaderMaterial.new()
@@ -147,6 +148,7 @@ func actor_light(at: Vector2) -> Color:
 
 
 func reset() -> void:
+	rung_at = Vector3(-INF, -INF, -INF)
 	counter = Vector3.ONE
 	_burner = INF
 	_runoff.hide()
@@ -335,6 +337,16 @@ func _wares(at: Vector2) -> String:
 		if not material_hit.is_empty():
 			_topple[i] = minf(_topple[i], _time)
 			return material_hit
+	# Cast picking already resolved any shoe in front of this point.
+	# The occupied stool bears weight. Only a strike to its exposed
+	# brass hoop makes the diner snatch that foot off the metal.
+	for i in DINING.size():
+		var surface := _seat_hit(at - V(DINING[i], 765))
+		if surface.is_empty():
+			continue
+		if surface == "metal" and _time - rung_at[i] > .56:
+			rung_at[i] = _time
+		return surface
 	if _stockpot(at):
 		if _burner == INF:
 			_burner = _time

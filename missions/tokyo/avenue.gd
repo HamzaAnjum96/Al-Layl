@@ -6,8 +6,10 @@ const Journey := preload("res://missions/tokyo/itinerary.gd")
 const PAVEMENT := [0, 7, 8, 9, 11, 12, 13, 14]
 const DINERS := [Vector2(1020, 765), Vector2(1170, 765), Vector2(1290, 765), Vector2(1108, 743)]
 const REACTION := [Vector2(.12, .51), Vector2(.23, .58), Vector2(.055, .47), Vector2(.16, .55)]
-const LANES := [Vector2(263, 788), Vector2(1582, 782), Vector2(726, 778), Vector2(1988, 799)]
-const SPEED := [54., -61., 68., -48.]
+# Offset the two clear umbrellas. Their first run used to converge
+# directly over the middle seat during the move into cover.
+const LANES := [Vector2(263, 788), Vector2(1798, 782), Vector2(697, 778), Vector2(1988, 799)]
+const SPEED := [54., -61., 49., -48.]
 const BACK := [10, 7, 8, 9, 1, 2, 3, 4, 5, 6, 0]
 const FORE := [13, 12, 11, 14]
 const Storm := preload("res://missions/tokyo/storm.gd")
@@ -421,6 +423,8 @@ func present(drift: Vector2) -> void:
 		# The diners time their own wrist, head and elbow arcs. Feed them
 		# linear beats so those arcs aren't eased a second time.
 		cast[i + 7].interrupted_at = case.alarm
+		if i < 3:
+			cast[i + 7].rung_age = t - kitchen.rung_at[i]
 		var age := clock - case.alarm
 		var duck := -clampf((age - timing.x) / timing.y, 0., 1.)
 		if i == 3:
