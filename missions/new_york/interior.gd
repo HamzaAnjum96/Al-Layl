@@ -367,11 +367,12 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 		axis = next
 
 
-func depth(view: Vector2, anchor: Vector2) -> void:
+func depth(view: Vector2, anchor: Vector2, prop: Vector4 = Vector4.ZERO) -> void:
 	# Move the whole render item, including locally scaled/rotated pieces.
 	# The shell quad overscans the opening, and its rays start on the glass.
 	position = view * PARALLAX
 	_light.set_shader_parameter("view", Vector4(view.x, view.y, anchor.x, anchor.y))
+	_light.set_shader_parameter("accessory", prop)
 
 
 func _flush() -> void:

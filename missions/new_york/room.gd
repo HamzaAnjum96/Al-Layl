@@ -351,6 +351,10 @@ func _tenant(t: float) -> void:
 	elif _set_id == 0 and cycle < 13.:
 		action = "phone"
 		phase = (cycle - 3.) / 10.
+	# Let the porter finish inspection before his exit. Sample the same
+	# held clock as the walk, including after returning from cover.
+	elif _set_id == 4 and role == "guest":
+		phase = cycle
 	elif _set_id == 13:
 		# The reader glances over the top of his newspaper.
 		action = "idle"
@@ -442,7 +446,7 @@ func present(
 	var anchor := Vector2(-200., -200.)
 	if actor.visible:
 		anchor = actor.shadow_anchor() + _cast_layer.position
-	interior.depth(view, anchor)
+	interior.depth(view, anchor, actor.prop_shadow(_cast_layer.position))
 	var old_heat: float = interior._bell_light
 	interior.handset(guest.off_hook() or (mark != null and mark.off_hook()), _now - _bell, lit)
 	# The furniture plane moves with the lens. Its brass foot is the

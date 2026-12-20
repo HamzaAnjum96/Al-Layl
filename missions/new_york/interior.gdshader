@@ -10,6 +10,7 @@ uniform vec4 tungsten : source_color;
 uniform vec2 flame;
 uniform vec4 phase; // flicker, picture roll, air current, birdsong
 uniform vec4 view; // position in lens (xy), guest head in aperture space (zw)
+uniform vec4 accessory; // projected accessory centre and radii in the aperture
 uniform float dado;
 uniform float wallpaper;
 uniform vec4 handset_pose = vec4(1., 0., 0., -13.);
@@ -136,7 +137,16 @@ vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
 	float falloff = max(spill,shade*(.58+.42*side_light));
 	ink *= mix(vec3(.53,.355,.42),vec3(1.),clamp(falloff,0.,1.));
 	ink += tungsten.rgb*(.13*key + .16*side_light*slit + .093*louvre);
-	ink *= 1.-.50*cast_shadow(pane,lamp,shift);
+	float shade_cast = cast_shadow(pane,lamp,shift);
+	if (accessory.z > 0. && state.x > .0) {
+		// Use the same lamp as the guest. The penumbra of the object
+		// merges with the larger shadow instead of darkening it twice.
+		vec2 travel = clamp((accessory.xy-lamp)*vec2(.55,.34),vec2(-23.,-18.),vec2(23.,12.));
+		vec2 d = (pane-accessory.xy-shift*.5-travel) / accessory.zw;
+		float object = 1.-smoothstep(.28,2.5,dot(d,d));
+		shade_cast = max(shade_cast,.76*object);
+	}
+	ink *= 1.-.50*shade_cast;
 	ink *= mix(1.,.64+.22*smoothstep(8.,58.,y),cool*(1.-smoothstep(.25,.40,tungsten.r)));
 
 	// A darkened return catches the lighter bevel of the panel moulding.

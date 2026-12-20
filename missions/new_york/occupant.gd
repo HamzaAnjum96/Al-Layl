@@ -120,6 +120,10 @@ var _fingerboard := Vector2.ZERO
 var _bow := Transform2D.IDENTITY
 var _accent := 0.
 var _cover := 0.
+var _lid := Transform2D.IDENTITY
+var _inspect := 0.
+var _grasp := 0.
+var _rouge := 0.
 var _hat := false
 var _instrument := false
 var _prop := Prop.new()
@@ -553,6 +557,13 @@ func _jacket() -> void:
 		_cut(INK, [-6, -21, 1, -15, 5, -21, 3, -24, -3, -23])
 		_cut(METAL, [-4, -21, 1, -17.2, 5, -21, 1, -15.9])
 		_cut(LIGHT, [1, -17.5, 2, -16.4, 1, -14.1, 0, -16.4])
+		if _look == STARLET:
+			# Piped satin and a garnet cabochon at the sweetheart neckline.
+			_cut(JEWEL, [-6,-20, -1,-17, 1,-13, 5,-18, 6,-13, 4,-7, -4,-6, -5,-11])
+			_cut(SILK, [-3.55,-15.3, 1,-12.6, 5.6,-16, 4.1,-11, -2.7,-7, .32,-11.8])
+			_cut(LIGHT, [-5.8,-19.8, .8,-13.1, 5.3,-18, .7,-11.9])
+			_cut(RIM, [-4.3,-22.2, -1,-20.1, 1,-17.5, -1.3,-19.49])
+			_cut(METAL, [-5,-5.59, 5.16,-5.43, 5,-4.79, -5.2,-4.75])
 		if _look in [DANCER, TROUPE]:
 			_cut(JEWEL, [-4, -24, 5, -22, 4, -19, -6, -21, -8, -16, -13, -12, -10, -18])
 		return
@@ -592,6 +603,14 @@ func _jacket() -> void:
 	if _look in [PORTER, USHER]:
 		_cut(JEWEL, [-4, -24, 4, -24, 4, -20, -4, -21])
 		_cut(METAL, [-width, -21, -4, -23, -6, -20, -width + 1, -19])
+		if _look == PORTER:
+			# Braided piping, twin rows of buttons and a folded napkin.
+			_cut(JEWEL, [-7,-19, 3,-20, 2,-5, -4,-5])
+			_cut(FAR, [-6,-18, 1.7,-18.9, 1.25,-5, -3.3,-5.1])
+			_cut(METAL, [-7.7,-20, 2,-20.9, 2,-20.3, -7,-19.5])
+			_cut(LINEN, [-6,-19, -3.4,-20.3, -2.6,-19.2, -1.3,-20, -.86,-18.7, -5.4,-17.8])
+			for y in [-16., -11., -6.]:
+				_cut(LIGHT, [-4.7,y, -3.8,y-.84, -2.93,y, -3.8,y+.88])
 		_cut(SEAM, [3, -21, 3.3, 5, 2.6, 5, 2, -20])
 		for j in 3:
 			var y := -17 + 5 * j
@@ -992,6 +1011,13 @@ func _profile() -> void:
 			)
 			_cut(LIGHT, [-8, -10.22, -4.4, -13, 1.87, -14.08, 5.98, -11.2, .36, -12.5])
 			_cut(METAL, [-1.73, -4, -.9, -.83, -1.7, 1.36, -2.39, -.99])
+			if _look == STARLET:
+				_cut(JEWEL, [-9.6,-6.8, -7.8,-10.7, -.4,-12.49, 5,-11, -.2,-11, -6.5,-9.6])
+				_cut(RIM, [-8,-9.5, -3.7,-11.4, 1.3,-11.97, -3.4,-11.01])
+				# A single fan-shaped comb breaks the profile.
+				_cut(INK, [-7.1,-8.2, -14.5,-12.7, -13.5,-15.71, -10.3,-13.3, -10.3,-16.6, -7.9,-15.5, -6.34,-10.1])
+				_cut(SEAM, [-7,-9, -13.5,-15.5, -10.7,-13.3])
+				_cut(METAL, [-9.22,-8.78, -7.91,-10.29, -6.47,-8.69, -7.89,-7.1])
 			if _look == DIVA:
 				_cut(JEWEL, [-9, -8, -6.2, -11, 4.7, -11.43, 6, -9.52, -5, -9.15])
 				_cut(
@@ -1072,6 +1098,10 @@ func _profile() -> void:
 			)
 			_cut(JEWEL, [-6, -14, 0, -15.54, 5, -14.2, 6, -9, -6, -10])
 			_cut(METAL, [-6, -11.5, 6, -10.5, 6, -9, -6, -10])
+			if _look == PORTER:
+				_cut(RIM, [-6,-14, 0,-15.54, 5,-14.2, .1,-14.71])
+				_cut(LIGHT, [-2,-12.7, -.55,-14.33, .87,-12.7, -.56,-11.55])
+				_cut(SEAM, [1,-8.47, 6,-8.12, 9,-7.25, 4,-7.32])
 		_:
 			_cut(
 				INK,
@@ -1184,6 +1214,9 @@ func _arm(start: int, root: Vector2, wrist: Vector2, guard: float) -> void:
 	# Shield with the near elbow forward, the far one outside the cheek.
 	var shield := V(.95, .32) if start == R_SLEEVE else V(-.88, .49)
 	reach = reach.lerp(shield.rotated(_joint[COAT].get_rotation()), guard)
+	# Keep the elbow below the tray handle so the sleeve clears the chin.
+	if start == L_SLEEVE and _look == PORTER:
+		reach = reach.lerp(V(.14, .99), _grasp)
 	var arc := sqrt(maxf(1.4, 10.7 * 10.7 - d.length_squared() * .25))
 	var joint := root + d * .5 + reach * arc
 	_bone(start, root, joint, 11.)
@@ -1325,6 +1358,21 @@ func present(
 		nod = lerpf(.08, nod + .112 * _puff - .184 * release, take)
 		lean = lerpf(.033, .032 + .013 * sin(phase * .97) + .027 * _puff - .015 * release, take)
 		rise -= (.61 * _puff - .33 * release) * take
+	# A wrist and an elbow support the cloche. The other hand takes
+	# the knob first, then lifts the lid clear and turns it to one side.
+	_grasp = 0.
+	_inspect = 0.
+	_rouge = 0.
+	if action == "idle" and _look == PORTER:
+		var cue := fposmod(progress - 3.94, 4.8)
+		_grasp = smoothstep(0., .46, cue) * (1. - smoothstep(1.91, 2.38, cue))
+		_inspect = smoothstep(.52, 1.04, cue) * (1. - smoothstep(1.38, 1.86, cue))
+		var glance := smoothstep(.08, .54, cue) * (1. - smoothstep(1.55, 2.21, cue))
+		lean = .032 + .088 * _inspect - .085 * glance
+		nod = .43 * glance - .082 * _inspect + .023 * _accent
+		rise += 1.25 * _inspect - .97 * glance
+		shoulder = 1.24 * _grasp
+	_lid = Transform2D(.38 * _inspect, V(-.71, -9.4) * _inspect)
 	var scrape := 0.
 	var cup := 0.
 	if walk:
@@ -1417,8 +1465,15 @@ func present(
 				nod += (.056 - .19 * smoothstep(.36, 1., _activity)) * seat
 				lean += .075 * _activity
 	if action == "reach":
-		lean -= .08 * u
-		nod += (.04 - .16 * _activity) * u + .19 * (1. - u)
+		# Raise the glass, lean close for two dabs, pull back to judge
+		# the result. The silhouette holds on either side of the stroke.
+		var cue := fposmod(t - 3.86, 3.85)
+		_rouge = smoothstep(.04,.72,cue) * (1. - smoothstep(1.77,2.35,cue)) * u
+		var admire := smoothstep(1.89,2.58,cue) * (1. - smoothstep(2.95,3.69,cue)) * u
+		lean += .164 * _rouge - .146 * admire
+		nod += .19 * (1. - u) - .307 * _rouge - .08 * admire
+		rise -= 1.41 * _rouge - .57 * admire
+		shoulder -= .93 * _rouge
 	var hips := -34.35 + 5.1 * seat + 1.74 * flinch + 3.3 * brace
 	var pelvis := V(
 		sway * sin(phase * .72) - 3.1 * seat - 5.8 * crouch,
@@ -1488,10 +1543,14 @@ func present(
 			wrist_r = body * V(19., -16. - 3. * beat)
 			wrist_l = body * V(4., -13. - 3. * beat)
 	elif action == "reach":
-		wrist_r = (body * V(17., -14.)).lerp(body * V(21.1, -21.8 + _accent), u)
-		wrist_l = (body * V(-2., -10.)).lerp(
-			mouth + V(1.1, 4.2) + V(1., .18) * _accent, u * smoothstep(-.62, .32, sin(phase * 1.42))
-		)
+		var cue := fposmod(t - 3.86, 3.85)
+		var dab := smoothstep(.61, .86, cue) * (1. - smoothstep(.94, 1.23, cue))
+		var second := smoothstep(1.22, 1.39, cue) * (1. - smoothstep(1.58, 1.82, cue))
+		var look := head * V(17.7 - 3.32 * _rouge, 2.1 + .41 * _accent)
+		wrist_r = (body * V(17., -14.)).lerp(look, u)
+		var tip := mouth + V(.26 + 2.6 * (1. - dab - second), .57 * dab - .13 * second)
+		wrist_l = (body * V(-2., -10.)).lerp(tip - Prop.ROUGE_TIP.rotated(_rouge_angle()), _rouge)
+		wrist_l += V(3.3,-.56) * sin(PI * _rouge)
 	elif action == "type":
 		var keys := (transform * _reflect).affine_inverse()
 		var tap := line * 17.7 + .63 * sin(line * 6.)
@@ -1585,7 +1644,11 @@ func present(
 				wrist_l = (body * V(-2., -6.)).lerp(mouth + V(-1.6, 3.), beat)
 				wrist_r = (body * V(8., -7.)).lerp(mouth + V(7., 2.), beat)
 			PORTER:
-				wrist_r = body * V(18. + rise, -11.)
+				wrist_r = body * V(18. - 4.4 * _grasp, -12.3 - .35 * _grasp)
+				var knob := wrist_r + _lid * Prop.KNOB
+				var hook := knob + V(-2.32, -1.36)
+				wrist_l = (body * V(-6., -3.)).lerp(hook, _grasp)
+				wrist_l.y -= 5.9 * sin(PI * _grasp)
 			HORN:
 				wrist_r = head * V(11.41, 13.92 + .58 * _accent)
 				wrist_l = head * V(9.3, 7.84 + .51 * _accent)
@@ -1633,6 +1696,14 @@ func present(
 		_bone(L_HAND, wrist_l, _bow.origin, 2.23)
 	elif action == "reach":
 		_bone(R_HAND, wrist_r, wrist_r + V(1., -2.), 2.4)
+		_bone(L_HAND, wrist_l, wrist_l + V(0.,-2.34).rotated(_rouge_angle()), 2.4)
+	elif _look == PORTER and action in ["idle", "walk"]:
+		_bone(R_HAND, wrist_r, wrist_r + V(3.1, .23), 3.2)
+		if _grasp > 0.:
+			var grip := V(2.32, 1.36)
+			var free := _joint[L_HAND]
+			_bone(L_HAND, wrist_l, wrist_l + grip, 2.64)
+			_joint[L_HAND] = free.interpolate_with(_joint[L_HAND], _grasp)
 	if phone or hanging_up:
 		var free := _joint[L_HAND]
 		_bone(L_HAND, wrist_l, wrist_l + GRIP, 2.47)
@@ -1651,6 +1722,10 @@ func present(
 	queue_redraw()
 
 
+func _rouge_angle() -> float:
+	return -.16 + .05 * _accent - .44 * _rouge
+
+
 func _accessory(light: Color) -> void:
 	if _prop.dropped or (_action in ["shock", "duck", "die"] and _look != GUARD):
 		_prop.release(_time, true)
@@ -1662,8 +1737,8 @@ func _accessory(light: Color) -> void:
 		at = _joint[L_CUFF]
 	elif _action == "reach":
 		piece = Prop.MIRROR
-		at = at.rotated_local(.17 + .13 * _accent)
-		var rouge := Transform2D(-.16 + .05 * _accent, _joint[L_HAND].origin)
+		at = at.rotated_local(.17 + .13 * _accent + .23 * _rouge)
+		var rouge := Transform2D(_rouge_angle(), _joint[L_HAND].origin)
 		_prop.secondary = at.affine_inverse() * rouge
 	elif _instrument:
 		piece = Prop.VIOLIN
@@ -1683,6 +1758,7 @@ func _accessory(light: Color) -> void:
 				at = at.rotated_local(.12 - .22 * _camera_lift)
 			PORTER:
 				piece = Prop.TRAY
+				_prop.secondary = _lid
 			HORN:
 				piece = Prop.HORN
 				at = _joint[HEAD]
@@ -1698,6 +1774,38 @@ func _accessory(light: Color) -> void:
 	_prop.activity = _activity
 	_prop.rim = _rim
 	_prop.hold(_reflect * at, piece, _time, light)
+
+
+# A soft penumbra follows the part of each object that breaks the
+# silhouette. Accessory transforms already contain the facing mirror.
+func prop_shadow(offset: Vector2) -> Vector4:
+	if not visible or not _prop.visible:
+		return Vector4.ZERO
+	var center: Vector2
+	var size: Vector2
+	match _prop.kind:
+		Prop.MIRROR:
+			center = V(0., -9.8)
+			size = V(8., 7.)
+		Prop.TRAY:
+			center = _prop.secondary * V(0., -5.)
+			size = V(14., 7.)
+		Prop.NEWSPAPER:
+			center = V(-7., -4.)
+			size = V(13., 9.)
+		Prop.VIOLIN:
+			center = V(5., 0.)
+			size = V(16., 6.)
+		Prop.CAMERA:
+			center = V(-3., -5.)
+			size = V(12., 8.)
+		Prop.HORN:
+			center = V(16., 19.)
+			size = V(11., 10.)
+		_:
+			return Vector4.ZERO
+	center = offset + transform * (_prop.transform * center)
+	return Vector4(center.x, center.y, size.x, size.y)
 
 
 func shadow_anchor() -> Vector2:
