@@ -41,6 +41,7 @@ class Person:
 	var hem_drag := 0.
 	var rustle := 0.
 	var swing := 0.
+	var silk_lift := 0.
 	var key := Color(0., 0., 0., 0.)
 	var hem := Color(0., 0., 0., 0.)
 	var prop := Color(0., 0., 0., 0.)
@@ -81,6 +82,8 @@ class Person:
 			var lag := time * 5.7 - u * 7.8
 			var crest := sin(lag) + .44 * sin(lag * 1.67 + 1.48)
 			var wake := 4.2 * sin(lag + .6) if y < 0. else -1.7 * cos(lag * .74)
+			# The free end catches the gust later than the collar.
+			point.y -= u * u * silk_lift
 			point.y += u * (crest * (4.2 + gust * 2.5) + wake + 4. - 12. * gust)
 			point.x += u * u * (2.4 * crest - 8. * gust)
 		elif piece == Cuts.HEM:
@@ -127,7 +130,14 @@ class Person:
 			var near: Vector2 = bones[Cuts.OBJECT] * RIBS[0]
 			var far: Vector2 = bones[Cuts.OBJECT] * RIBS[2]
 			canopy = Vector4(near.x, near.y, far.x, far.y)
+		# Shade the coat with the real glove, elbow and collar. Reuse
+		# the same coordinates in the street reflection.
+		var head := bones[Cuts.HEAD] * Vector2(0., -2.)
+		var elbow := bones[Cuts.CUFF].origin
+		var arm := Vector4(elbow.x, elbow.y, bones[Cuts.HAND].origin.x, bones[Cuts.HAND].origin.y)
 		for layer in [glass, paper]:
+			layer.material.set_shader_parameter("head", head)
+			layer.material.set_shader_parameter("forearm", arm)
 			layer.material.set_shader_parameter("covered", covered)
 			layer.material.set_shader_parameter("canopy", canopy)
 			layer.material.set_shader_parameter("clock", t)
@@ -525,6 +535,13 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var alert := t - p.alarm
 	var run := smoothstep(.08, .54, alert)
 	var fear := sin(PI * smoothstep(0., .58, alert))
+	# Three silhouettes before the sprint. The guest ducks her chin
+	# under the departing canopy, the porter springs back from the
+	# case and the reader shields his hat. This is the original alarm
+	# clock, so a second shot cannot interrupt the recovery.
+	var flinch := smoothstep(.10, .33, alert) * (1. - smoothstep(.33, .66, alert))
+	var shield := smoothstep(.25, .45, alert) * (1. - smoothstep(.45, .79, alert))
+	var retreat := smoothstep(.23, .49, alert) * (1. - smoothstep(.49, .89, alert))
 	var progress := maxf(0., alert - .20)
 	var dash := 176. * (progress - .24 * (1. - exp(-progress / .24)))
 	var phi := t * 1.39 + i * 1.93
@@ -579,10 +596,18 @@ func _pose(p: Person, i: int, now: float) -> void:
 	p.gust = gust * (1. - fall)
 	p.hem_drag = p.gust
 	p.swing = (1. - fall) * (1.4 * pace * idle + 3.65 * run * yaw)
-	# The porter tests the weight against one brass foot. His knees
-	# bend before the pull, with a second shorter dip as the case lands.
+	# The last step in the wind loads the umbrella-side shoulder,
+	# then the scarf snaps past her back as she lets go.
+	var brace := smoothstep(.43, .94, t) * (1. - smoothstep(1., 1.63, t)) * idle
+	p.silk_lift = (10. * retreat + 4. * brace) * (1. - fall)
+	# The porter dips before he pulls and again as the case lands.
 	var port := fposmod(t + 1.1, 6.45)
 	var heave := smoothstep(1.6, 2.28, port) * (1. - smoothstep(3.2, 3.77, port)) * idle
+	# The handle sticks. He draws back once, the case catches on
+	# its brass shoe, then he gives it one shorter tug.
+	var catch := smoothstep(2.12, 2.40, port) * (1. - smoothstep(2.40, 2.79, port)) * idle
+	var pull := smoothstep(2.41, 2.88, port) * (1. - smoothstep(2.95, 3.42, port)) * idle
+	heave += .31 * pull - .30 * catch
 	var dip := smoothstep(1., 1.59, port) * (1. - smoothstep(1.59, 2.18, port))
 	dip += .68 * smoothstep(3.46, 3.83, port) * (1. - smoothstep(3.83, 4.46, port))
 	dip *= idle
@@ -591,18 +616,24 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var read := fposmod(t + .65, 7.2)
 	var glance := smoothstep(2.41, 2.94, read) * (1. - smoothstep(4.68, 5.25, read)) * idle
 	var lower := smoothstep(2.57, 3.15, read) * (1. - smoothstep(4.45, 5.05, read)) * idle
+	# A small preparatory fold precedes the full page shake.
+	var pinch := smoothstep(.88, 1.22, read) * (1. - smoothstep(1.33, 1.85, read)) * idle
 	var flick := smoothstep(4.89, 5.25, read) * (1. - smoothstep(5.25, 5.72, read)) * idle
-	p.rustle = 1.32 * flick + .44 * gust + .13 * sin(5. * t)
+	p.rustle = .91 * pinch + 1.32 * flick + .44 * gust + .13 * sin(5. * t)
 
 	# Load weight on the support leg before pushing off. The shoulder
 	# swing and coat tail trail the contact by different amounts.
 	var bounce := lerpf(1.65 * walk * walk, 1.9 * cos(2. * (sprint + .23)), travel)
 	var offset_y := sin(phi * 2.) * .38 + bounce + run * 3. + fear * 5.
 	var waist := at + V(1.35 * shift + p.direction * (-3. * recoil + 7. * settle), -52. + offset_y)
-	if i == Cuts.PORTER:
+	if i == Cuts.LADY:
+		waist += V(-1.5 * brace, 1.4 * brace + 4. * flinch)
+	elif i == Cuts.PORTER:
 		# Squat over the handhold so his weight takes the load.
 		waist += V(3. * idle - 1.6 * heave + 2.2 * dip, 3.5 * idle + 3.75 * dip - .7 * heave)
+		waist += V(-2.3 * pull + 1.46 * catch - 2. * flinch, 2.24 * catch - 1.67 * pull - 3.2 * flinch)
 	elif i == Cuts.READER:
+		waist += V(-1.18 * pinch, 1.6 * retreat)
 		waist += V(2.5 * lower - 1.7 * flick, .57 * sin(phi)) * idle
 	waist.y = lerpf(waist.y, at.y - 12., knees)
 	for n in 2:
@@ -620,13 +651,20 @@ func _pose(p: Person, i: int, now: float) -> void:
 		stride = stride.lerp(bolt, travel)
 		var foot := at + V(stride.x, -3. + stride.y)
 		foot = foot.lerp(at + V(-p.direction * (29. + side * 7.), -3. - n * 3.), knees)
+		var heel_roll := 0.
+		if i == Cuts.PORTER and n == 0:
+			# Roll the back heel around its planted toe before solving the
+			# knee. Once the shoe lifts, only the running stride rotates it.
+			heel_roll = (.19 * dip + .25 * catch) * (1. - knees) * (1. - travel)
+			var tip := V(10., 3.)
+			foot += tip - tip.rotated(heel_roll)
 		var knee := _bend(hip, foot, hips, 25.1)
 		knee = knee.lerp(at + V(p.direction * (-11. + side * 3.), -6. - n * 4.), settle)
 		# The forward knee catches the fall before the coat settles.
 		knee.y = minf(knee.y, at.y - 6.)
 		_limb(p, base, hip, knee, 26.)
 		_limb(p, base + 1, knee, foot, 23.)
-		var angle := stride.z + p.direction * fall * .31
+		var angle := stride.z + p.direction * fall * .31 + heel_roll
 		var toe := lerpf(facing, p.direction, smoothstep(.09 + n * .07, .33 + n * .07, alert))
 		var ankle := Transform2D(angle, foot)
 		p.bones[Cuts.FAR_HEEL + n] = ankle
@@ -644,7 +682,13 @@ func _pose(p: Person, i: int, now: float) -> void:
 		lean = .53 + .042 * sin(phi) + .092 * dip - .16 * heave
 	elif i == Cuts.READER:
 		lean = -.04 + .022 * sin(phi) + .085 * lower - .09 * flick
+	else:
+		lean += .094 * brace
 	lean = lerpf(lean, .31 * p.direction, run)
+	if i == Cuts.PORTER:
+		lean -= .28 * flinch
+	elif i == Cuts.LADY:
+		lean += .22 * flinch
 	lean += -.14 * fear * facing - .25 * recoil * p.direction - .038 * shift
 	lean = lerpf(lean, 1.585 * p.direction, settle)
 	var breadth := 1. + .15 * (1. - yaw * yaw)
@@ -657,6 +701,10 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var fold := Transform2D(V(1. - .54 * settle, 0.), Vector2.DOWN, Vector2.ZERO)
 	p.bones[Cuts.HEM] = body * fold * Transform2D(sway, V(0., -9.)) * Transform2D(0., V(0., 9.))
 	var nod := .037 * waver - .12 * fear
+	if i == Cuts.LADY:
+		nod += -.33 * brace + .29 * flinch - .15 * retreat
+	elif i == Cuts.READER:
+		nod += -.13 * pinch + .24 * flinch
 	if i == Cuts.PORTER:
 		nod += (.082 + .084 * sin(phi) - .41 * heave + .12 * dip) * idle
 	if i == Cuts.READER:
@@ -687,8 +735,9 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var rear := body * V(6., -6.)
 	var prop_pose := Transform2D.IDENTITY
 	if i == Cuts.LADY:
-		front += V(-2.27 * gust, -3.42 * gust)
-		prop_pose = Transform2D(-.187 + .044 * waver - .111 * gust, front)
+		# Pull the crook to the lapel. The ribs and cast shade follow.
+		front += V(-2.27 * gust - 4.6 * brace, -3.42 * gust - 1.4 * brace)
+		prop_pose = Transform2D(-.187 + .044 * waver - .111 * gust + .24 * brace, front)
 		rear = body * V(-11. - 7. * walk, -6.)
 	elif i == Cuts.PORTER:
 		var foot := V(-13., 35.)
@@ -698,7 +747,7 @@ func _pose(p: Person, i: int, now: float) -> void:
 		rear = body * V(-9., -7.)
 	else:
 		front = body * V(-2.8 - 2.3 * lower, -13. + sin(phi) * 1.17 + 8.4 * lower - 3.54 * flick)
-		prop_pose = Transform2D(.027 + .049 * sin(phi * 1.4) - .27 * lower + .154 * flick, front)
+		prop_pose = Transform2D(.027 + .049 * sin(phi * 1.4) - .27 * lower + .154 * flick + .11 * pinch, front)
 		rear = prop_pose * V(-30. + 8. * lower, -6.)
 	if p.released >= NEXT:
 		p.bones[Cuts.OBJECT] = prop_pose
@@ -720,6 +769,24 @@ func _pose(p: Person, i: int, now: float) -> void:
 		var beat := pump if far else -pump
 		var back := .36 - .98 * beat * run
 		var fore := lerpf(.58, 1.58 - back, run)
+		# The porter throws his weight backwards with both hands out.
+		# The reader raises the near forearm almost to his brim. Bend
+		# links at the joints so the sleeve never scales to do this.
+		if i == Cuts.PORTER:
+			back -= .53 * shield
+			fore += (.66 if far else .88) * shield
+		elif i == Cuts.READER and not far and shield > 0.:
+			# The cuff doubles back once the hand reaches the hat.
+			# Use the turned head to find the brim from either side.
+			var target := head * V(13. * p.direction, -9.)
+			var joint := _bend(shoulder, target, -p.direction, 16.2)
+			var upper := (joint - shoulder).angle() - PI * .5
+			var lower_link := (target - joint).angle() - PI * .5
+			back = lerp_angle(back, upper * p.direction, shield)
+			fore = lerp_angle(fore, -lower_link * p.direction, shield)
+		elif i == Cuts.LADY and not far:
+			back += .43 * shield
+			fore += 1.29 * shield
 		var spread := (1. - yaw * yaw) * (-.70 if far else .70)
 		var swing := shoulder + Vector2.DOWN.rotated(back * yaw) * 16.7
 		var glove := swing + Vector2.DOWN.rotated(-fore * yaw - spread) * 15.6

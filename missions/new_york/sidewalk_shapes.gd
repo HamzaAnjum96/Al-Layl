@@ -137,6 +137,10 @@ func _p(hue: String, points: Array, low: String = "") -> void:
 		finish = 4
 	elif _slot == SCARF:
 		finish = 5
+	elif _slot == TORSO or _slot == HEM:
+		finish = 6
+	elif _slot == CUFF or _slot == ARM:
+		finish = 7
 	for pt in poly:
 		var height := (pt.y - top) / maxf(.01, bottom - top)
 		var side := 2. * (pt.x - left) / maxf(.01, right - left) - 1.
@@ -243,6 +247,11 @@ func _cuff(near: bool) -> void:
 	_p(low, [-3.6, -2, -.5, 0, -2, 3, 1, 4, -.6, 13, -3, 14])
 	_p(RIM, [3, 1, 3.6, -2, 3, 14, 2, 12])
 	_p("ffd08a" if person == PORTER else "ffe9c6", [-3, 12, 3, 11.8, 3, 14, -3, 14])
+	if person == LADY and near:
+		# A short storm tab fastened with a dark horn button.
+		_p("864354", [-3.2, 8, 2.9, 7.9, 3., 10.3, -3., 10.8])
+		_p("ffbf84", [-3., 8., 3., 7.8, 1., 9., -2.8, 10.])
+		_pin("52192e", .4, 9.25, .86)
 	if person == PORTER:
 		_p(RIM, [-3, 9, 3, 8.8, 3, 10, -3, 10])
 	if not near:
@@ -268,6 +277,13 @@ func _hem() -> void:
 			_p("a84f4e", [1, -3, 5, 23, 2, 17])
 			_p("ffeecc", [-11, 13, -17, 25, -30, 28, -20, 23])
 			_p("84404f", [-7, 23, -9, 26, -24, 28])
+			# Overlap the lining with the pleated front. The trailing
+			# belt has a dark underside that reads against the silk.
+			_p("c55149", [3, -6, 7, 23, 4, 24, 1, 11], "8e2345")
+			_p("ffe2af", [1, -6, 4, 8, 8, 21, 13, 20, 6, 25, 2, 15])
+			_p("e39770", [-4,-6,-6,6,-17,18,-9,6])
+			_p("6c2040", [-7,-10,-13,-6,-25,-4,-26,-1,-12,-3,-5,-8])
+			_p("ba523a", [-7,-9,-12,-7,-25,-4,-19,-4,-10,-6])
 		PORTER:
 			_p("831427", [-10, -12, 9, -12, 12, 11, -13, 14], "4b112e")
 			_p("b42637", [-7, -10, 0, -9, -2, 12, -13, 14])
@@ -336,6 +352,10 @@ func _coat() -> void:
 			for y in [-27., -22.2, -17.4, -12.6]:
 				_p("f5a85a", [1., y, 7., y - .46, 7., y + .23, 1., y + .44])
 			_pin("fff3b5", 9.7, -31., 1.06)
+			# Braided shoulder cord against the dark side of the tunic.
+			_p("4c1130", [-11,-26,-8,-22,-5,-22,-2,-29,-3,-22,-8,-20])
+			_p(GOLD, [-11,-28,-8,-24,-5,-24,-2,-30,-4,-23,-8,-23])
+			_p("ee7945", [-11,-26,-8,-22,-5,-22,-2,-28,-4,-21,-8,-21])
 		READER:
 			_p("2b4161", [-13, -28, -3, -34, 5, -34, 13, -29, 9, -9, -9, -6], "18243e")
 			_p("45618a", [-8, -29, -3, -34, 7, -34, 9, -30, 2, -15, -2, -8, -6, -14])
@@ -455,6 +475,9 @@ func _crown() -> void:
 			_p("647694", [-8., -19., -2., -19., 4., -20., 0., -18., -6., -18.])
 			_p("090e26", [-8., -17., -2., -19., 4., -19., 0., -17.7, -4., -17.])
 			_p("b67b47", [-7., -14., -6., -14., -6., -12., -7., -12.])
+			# Split crimson feather slipped under the band.
+			_p("a02635", [-5,-14,-8,-16,-14,-23,-8,-21,-7,-18,-5,-18], "6a172d")
+			_p("f98342", [-14,-23,-9,-22,-6,-19,-11,-21,-8,-17])
 	if person == READER:
 		vertices[CROWN] = Transform2D.FLIP_X * vertices[CROWN]
 
@@ -655,6 +678,17 @@ func _trunk() -> void:
 	_p("ffe598", [-13, 0, -12, 1, -12, 33, -13, 34])
 	_p("e6c399", [-1, 9, 4, 12, 1, 18, -3, 15])
 	_p("9a4447", [0, 11, 3, 12, 1, 16, -1, 15])
+	# Deep handle shadow, two catches, worn rounded corner and a
+	# recessed strap all pick up the same moving entrance lights.
+	_p("41142b", [-4, 2, 5, 2, 5, 3, -2, 4])
+	_p("ac4838", [-4, 6, 2, 5, 2, 7, -4, 9])
+	_p("64182f", [9, 5, 13, 5, 13, 29, 9, 32], "33162b")
+	for x in [-6., 5.]:
+		_p("361429", [x-1.8,4, x+1.7,4, x+1.7,8, x-1.8,8])
+		_p("ffbd6e", [x-1.4,4, x+1.4,4, x+1.4,7, x-1.4,7])
+		_p("7e3930", [x-.65,5, x+.7,5, x+.7,6.4, x-.65,6.4])
+	_p("d77944", [-11,28,-4,32,-8,32,-11,31])
+	_p("f8a04c", [9,31,14,29,14,34,10,35])
 
 
 func _gazette() -> void:

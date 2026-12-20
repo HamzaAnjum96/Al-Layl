@@ -1421,6 +1421,7 @@ func main() -> void:
 func check_sidewalk_motion(s) -> void:
 	var walk = s.sidewalk
 	var cuts = walk.Cuts
+	check_street_gestures(walk)
 	# Catch a lifted suitcase, a lowered paper and an umbrella mid-step.
 	for i in 3:
 		var start: float = [1.58, 1.58, 3.2][i]
@@ -1482,6 +1483,54 @@ func check_sidewalk_motion(s) -> void:
 	check(last.distance_to(lady.anchor) < 13., "Walk back into frame without sprinting")
 	walk.reset()
 	check_newsprint(walk)
+
+
+func check_street_gestures(walk) -> void:
+	var cuts = walk.Cuts
+	walk.reset()
+	var porter = walk.people[cuts.PORTER]
+	var guest = walk.people[cuts.LADY]
+	walk.present(.49, true, 0.)
+	var heel: Transform2D = porter.bones[cuts.FAR_SHOE]
+	check(
+		heel.origin.y < porter.ground - 4. and absf((heel * Vector2(10., 3.)).y - porter.ground) < .01,
+		"Porter rocks on the toe of his back shoe before he pulls"
+	)
+	walk.present(.94, true, 0.)
+	var umbrella: Transform2D = guest.bones[cuts.OBJECT]
+	check(
+		umbrella.origin == guest.bones[cuts.HAND].origin and guest.silk_lift > 3.,
+		"Handle stays in the raised glove as the scarf lifts"
+	)
+	walk.present(1.30, true, 0.)
+	var angle: float = porter.bones[cuts.OBJECT].get_rotation()
+	var corner: Vector2 = porter.bones[cuts.OBJECT] * Vector2(-13., 35.)
+	walk.present(1.79, true, 0.)
+	check(
+		angle - porter.bones[cuts.OBJECT].get_rotation() > .12
+		and corner.distance_to(porter.bones[cuts.OBJECT] * Vector2(-13., 35.)) < .001,
+		"The second tug rotates the case around the same brass foot"
+	)
+	for direction in [-1., 1.]:
+		walk.reset()
+		var reader = walk.people[cuts.READER]
+		reader.alarm = 1.58
+		reader.direction = direction
+		walk.present(2.03, true, 0.)
+		var hand: Vector2 = reader.bones[cuts.HAND].origin
+		var brim: Vector2 = reader.bones[cuts.HEAD] * Vector2(13. * direction, -9.)
+		check(hand.distance_to(brim) < 1., "A turn in either direction keeps the glove by the brim")
+		var elbow: Vector2 = reader.bones[cuts.CUFF].origin
+		var aim := Vector4(elbow.x, elbow.y, hand.x, hand.y)
+		for layer in [reader.paper, reader.glass]:
+			check(
+				layer.material.get_shader_parameter("forearm") == aim,
+				"Elbow shade follows the sleeve on the coat and in the reflection"
+			)
+		walk.scare(reader.anchor)
+		walk.present(2.03, true, .9)
+		check(hand == reader.bones[cuts.HAND].origin, "Refire leaves the raised glove in place")
+	walk.reset()
 
 
 func check_newsprint(walk) -> void:
