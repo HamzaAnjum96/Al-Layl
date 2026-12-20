@@ -282,6 +282,72 @@ func lamp_materials() -> void:
 	stage.free()
 
 
+# The operator, coping and coil all stay on one tower. Track fracture,
+# a follow-up chip, first bounce and the final pose on each mirrored ledge.
+func cooling_lens() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for lamp in stage.lamps:
+		var spray = lamp.strikes
+		for tilt in [-336.,0.,336.]:
+			stage.start()
+			lamp.aim = tilt
+			lamp._refresh_art()
+			var delta := Vector2(0., signf(tilt) * 31.4)
+			var at: Vector2 = lamp.position + lamp._housing.transform * delta
+			var impact: String = stage.shoot(at)
+			expect(impact == "lamp", "Offset Fresnel contact")
+			stage.burst(at, impact)
+			var hit = spray.marks[0]
+			expect(hit.facets.size() > 11, "The broadest sections split before leaving the rim")
+			var bounded := true
+			var rests := true
+			var edge := true
+			for chip in hit.facets:
+				var first: Transform2D = lamp._housing.transform.affine_inverse() * chip.pose(0.)
+				var last: Transform2D = chip.pose(spray.LIFE)
+				var low := -INF
+				for vertex in chip.shape:
+					bounded = bounded and (first * vertex).length() <= 32.
+					low = maxf(low, (last * vertex).y)
+				rests = rests and absf(low - (spray.LEDGE + .7)) < .01
+				rests = rests and last.is_equal_approx(chip.pose(3.))
+				var final_x: float = last.origin.x * -lamp.side
+				edge = edge and final_x >= -120.01 and final_x <= 23.01
+			expect(bounded and edge, "Lens sectors originate on glass and land between stones")
+			expect(rests, "Glass settles on the coping and stays there")
+			spray.advance(.18)
+			var warmth: float = lamp.post_light.get_shader_parameter("coil")
+			expect(warmth > 0. and warmth < 1. and lamp.floor_power() == 0.,
+				"Only the metal retains heat after the light goes out")
+			var chip_pose: Transform2D = hit.facets[0].pose(hit.age)
+			var nick: Vector2 = lamp.position + lamp._housing.transform * Vector2(0,-42)
+			stage.burst(nick, stage.shoot(nick))
+			expect(spray.marks.size() == 2 and hit.facets[0].pose(hit.age) == chip_pose,
+				"New nick leaves the glass mid-flight")
+			spray.advance(1.3)
+			expect(lamp.post_light.get_shader_parameter("coil") == 0., "The wire cools")
+		stage.start()
+		var point: Vector2 = lamp.position
+		stage.burst(point, stage.shoot(point))
+		var rect := Rect2i(Vector2i(point) - Vector2i(22, 19), Vector2i(44, 40))
+		var hot := await frame()
+		spray.advance(1.3)
+		var cold := await frame()
+		expect(loss(hot, cold, rect) > 240, "Cooling visible on this lens")
+		spray.hide()
+		var empty := await frame()
+		var ledge := Rect2i(int(point.x) - 130, int(point.y) + 33, 260, 12)
+		expect(changes(cold, empty, ledge) > 40, "Settled glass is still visible")
+		spray.show()
+		stage.start()
+		stage.burst(point, stage.shoot(point))
+		stage.start()
+		expect(spray.marks.is_empty() and lamp.post_light.get_shader_parameter("coil") == 0.,
+			"Replay resets the lens during the hot phase")
+	stage.free()
+
+
 # The watchman's hand leaves the lens, clears the turban, then closes
 # around the same lever. Check both mirrors through the actual shot path.
 func sentry_signal() -> void:
@@ -652,6 +718,7 @@ func run() -> void:
 	await cast_on_slate()
 	await released_lamp()
 	await lamp_materials()
+	await cooling_lens()
 	sentry_signal()
 	await sentry_turn()
 	awning_lantern()
