@@ -190,7 +190,9 @@ func main() -> void:
 	var first: float = s.case.rush
 	check(first == s.clock and s.street.lantern == 0., "Scenery hit starts escape and kills lamp")
 	step(.69)
-	shot(Vector2(91, 780), "metal")
+	# A fleeing pedestrian now crosses the left edge of the gutter.
+	# Aim at the exposed grate so this second shot only tests the timer.
+	shot(Vector2(265, 783), "metal")
 	check(s.case.rush == first and s.case.seconds_left() < 6.3, "No second escape timer")
 	step(6.65)
 	check(g.result == "escape", "A live target got away")
