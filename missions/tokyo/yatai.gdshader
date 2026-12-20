@@ -45,6 +45,15 @@ void vertex() {
 	}
 }
 
+// The varnish reflects a soft impression of an empty seat. Use the
+// same foot pivots as the street but let the grain spread it vertically.
+float seat_return(vec2 p, vec2 axis, float side) {
+	vec2 d = mat2(vec2(axis.x,-axis.y),axis.yx)*p + vec2(14.*side,0.);
+	float cushion = pool((d+vec2(0.,35.))/vec2(14.,6.));
+	float legs = pool(vec2((abs(d.x)-14.-.15*d.y)/3.8,(d.y+15.)/17.));
+	return max(cushion,.82*legs);
+}
+
 void fragment() {
 	vec3 ink = COLOR.rgb;
 	float grain = hash(floor(at*1.65))-.5;
@@ -117,8 +126,15 @@ void fragment() {
 			ink *= 1.-vec3(.68,.72,.51)*sole;
 		}
 	} else if (outside) {
-		float spot = pool((at-vec2(1081.,701.))/vec2(16.,4.));
-		ink += burner*vec3(.127,.37,.59)*spot*(.85+.15*sin(13.*clock+at.x));
+		if (burner>.0 && at.y>693. && at.y<709. && abs(at.x-1082.)<34.) {
+			// Individual jets flicker. Pick them up both in the
+			// rolled base of the pot and in the strip of wet lacquer.
+			float jet = floor((at.x-1070.)*.25);
+			float strength = .79+.16*sin(13.*clock+2.31*jet)+.05*sin(19.*clock+.72*jet);
+			float spot = pool((at-vec2(1082.,701.))/vec2(15.,3.4));
+			float blue = pool(vec2((at.x-1082.)/11.,(at.y-704.7)/1.05));
+			ink += vec3(.104,.39,.67)*strength*(spot+blue*.71);
+		}
 		if (at.y >= 697. && at.y < 716.) {
 			vec3 arm = 1.-smoothstep(vec3(1.5),vec3(13.),abs(at.x-elbows));
 			float seat = dot(arm,pressure)*pool(vec2(0.,(at.y-705.)/5.));
@@ -160,6 +176,14 @@ void fragment() {
 			ink += vec3(.12,.052,.025)*lit*slats;
 			ink *= 1.-vec3(.63,.65,.34)*occlusion;
 			ink += vec3(.011,.014,.05)*occlusion;
+			if (at.x>1058. && at.x<1268. && at.y>710.) {
+				bool left = at.x<1162.;
+				vec2 p = at-vec2(left ? 1106. : 1218.,764.);
+				p.x += (left ? 4. : -4.) + pan.x*2.;
+				float seat = seat_return(p, left ? seats.xy : seats.zw, left ? 1. : -1.);
+				ink *= 1.-vec3(.61,.72,.42)*seat;
+				ink += vec3(.017,.013,.042)*seat;
+			}
 		}
 	} else if (interior>.0 && at.y>621. && at.y<708.) {
 		// Diffused amber paper across the rear wall. The fan side has
@@ -181,6 +205,18 @@ void fragment() {
 		// Keep occlusion in the vent and in the joints between shelves.
 		float vent = pool((at-fan_at)/vec2(24.,23.));
 		wall *= 1.-.78*vent*(1.-matte);
+		// Keep each shelf in its own recess. Light passing the paper
+		// lantern glances off glazed rims but leaves the backing cool.
+		float cabinet = smoothstep(979.,985.,at.x)*(1.-smoothstep(1039.,1047.,at.x))
+			+ smoothstep(1195.,1204.,at.x)*(1.-smoothstep(1251.,1255.,at.x));
+		cabinet *= smoothstep(636.,644.,at.y)*(1.-smoothstep(679.,684.,at.y));
+		float recess = cabinet*(1.-smoothstep(.12,.58,light));
+		wall *= 1.-vec3(.42,.45,.25)*recess;
+		wall += vec3(.015,.012,.05)*recess;
+		// The paper transmits the backlight. Blotchy pigment absorbs it.
+		float print = smoothstep(1088.,1101.,at.x)*(1.-smoothstep(1172.,1192.,at.x));
+		print *= smoothstep(638.,646.,at.y)*(1.-smoothstep(671.,681.,at.y));
+		wall *= 1.-vec3(.25,.41,.12)*print*(1.-smoothstep(.23,.56,light));
 		// Warm light bounced from the work surface catches the lower
 		// recess, leaving a contact shadow just underneath the sill.
 		float apron = smoothstep(681.,687.,at.y);

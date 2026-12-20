@@ -190,7 +190,7 @@ func reset() -> void:
 	_scars.clear()
 	front.queue_redraw()
 	_topple.fill(INF)
-	_leather.set_shader_parameter("seats", Vector4(1., 0., 1., 0.))
+	_seat_angles(Vector4(1., 0., 1., 0.))
 	_leather.set_shader_parameter("heels", Vector3.ONE)
 	for i in _seats.size():
 		_seats[i].transform = Transform2D.IDENTITY
@@ -290,7 +290,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	if _topple[0] < INF or _topple[1] < INF:
 		var a := _seats[0].transform.x
 		var b := _seats[1].transform.x
-		_leather.set_shader_parameter("seats", Vector4(a.x, a.y, b.x, b.y))
+		_seat_angles(Vector4(a.x, a.y, b.x, b.y))
 	for i in _planters.size():
 		if _pot_cracks[i] < INF:
 			var dt := t - _pot_cracks[i]
@@ -306,6 +306,11 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 		_bicycle.position = V(912, 765)
 		_bicycle.rotation = 0.
 		_bicycle.scale = Vector2.ONE
+
+
+func _seat_angles(axes: Vector4) -> void:
+	_leather.set_shader_parameter("seats", axes)
+	_bar.set_shader_parameter("seats", axes)
 
 
 func strike(at: Vector2) -> String:
@@ -504,7 +509,8 @@ func _paint_plane() -> void:
 	g("ff9529", "862523", [1158, 632, 1328, 626, 1328, 700, 1158, 703], 0)
 	p("291025", [947, 597, 1338, 597, 1338, 621, 1244, 645, 1065, 632, 1000, 658, 947, 662])
 	# Shaded maple panels and a wall of shoji behind the cook.
-	g("da471c", "ffde78", [1034, 629, 1206, 629, 1218, 701, 1026, 701])
+	g("a63926", "ffdd80", [1034, 629, 1206, 629, 1218, 701, 1026, 701])
+	_paper_landscape()
 	for i in 11:
 		var x := 1031. + i * 17.35
 		box("4d1222a2", x + 2., 632, 2.9, 72)
@@ -563,12 +569,22 @@ func _paint_plane() -> void:
 	# bottles behind the last guest, letting a dark cap read in profile.
 	var x0 := FAN.x
 	var y0 := FAN.y
-	box("612b23", x0-17, y0-17, 34, 34)
-	g("77312b", "e09751", [x0-15,y0-15, x0+15,y0-15, x0+15,y0+15, x0-15,y0+15])
-	dot("401d29", x0, y0, 13.)
-	dot("221425", x0, y0, 11.7)
-	for i in 10:
-		box("fbaf6354", x0-12, y0-12 + i * 2.4, 24, 1)
+	p("250d22b1", [x0-17,y0-17, x0+17,y0-17, x0+21,y0+19, x0-13,y0+20])
+	g("341328", "722937", [x0-17,y0-17, x0+17,y0-17, x0+17,y0+17, x0-17,y0+17])
+	g("4f2830", "b67547", [x0-15.8,y0-15.7, x0+15.8,y0-15.7, x0+15.8,y0+15.7, x0-15.8,y0+15.7], 0)
+	box("ffcb79", x0-16, y0+15.5, 31, .76)
+	box("ff9a56", x0+15.2, y0-15, .63, 30)
+	for i in [-14, 14]:
+		for j in [-14, 14]:
+			box("2b162b", x0+i-1, y0+j-1, 2, 2)
+			box("fea163", x0+i-.61, y0+j, 1.22, .65)
+	dot("ffb169", x0+.48, y0+.35, 13.7)
+	dot("381c29", x0, y0, 13.5)
+	dot("15122a", x0, y0, 12.)
+	for i in 8:
+		var offset := -10.5 + i * 3.
+		var half := sqrt(144. - offset * offset)
+		box("a0574059", x0-half, y0+offset, half*2., .64)
 	_glazed_panel()
 	# Glazed far cabinet.
 	g("93221b", "ffbb47", [1287, 625, 1327, 622, 1327, 699, 1287, 702])
@@ -625,6 +641,27 @@ func _paint_plane() -> void:
 	box("090c21", 910, 752, 650, 13)
 
 
+# A two-colour mountain print on the backlit screen. The mullions and
+# the serving hatch pass in front of it, keeping the cook in a clear pool.
+func _paper_landscape() -> void:
+	dot("ffdc87c5", 1121, 650, 11.7)
+	p("ffedb8bb", [1083, 649, 1118, 647.4, 1129, 648.7, 1119, 649.2])
+	p("ffb052be", [1116, 653, 1140, 651.4, 1160, 652, 1152, 653])
+	g("5b2030fb", "d45d2b81", [1067, 672, 1106, 661, 1123, 655, 1135, 647, 1142, 647,
+		1154, 656, 1172, 663, 1204, 668, 1204, 682, 1067, 682])
+	p("fff1b4c6", [1121, 656, 1135, 647, 1142, 647, 1151, 654, 1143, 651,
+		1144, 654, 1139, 651, 1135, 657, 1136, 651, 1129, 655, 1131, 652])
+	p("60203686", [1142, 647, 1155, 656, 1171, 663, 1161, 665, 1144, 656])
+	p("ffd982a7", [1129, 659, 1157, 656.6, 1172, 658, 1155, 658.7])
+	p("652039b5", [1032, 663, 1069, 665, 1081, 669, 1094, 668, 1118, 674, 1133, 673,
+		1146, 668, 1165, 666, 1181, 659, 1204, 651, 1204, 681, 1032, 681])
+	p("59193088", [1095, 680, 1128, 677, 1141, 673, 1166, 671, 1183, 666, 1204, 663,
+		1204, 680])
+	for i in 4:
+		var x := 1124. + i * 5.1
+		box("ffca7d87", x, 667. - i, 16. - i * 1.8, .64)
+
+
 func _glazed_panel() -> void:
 	var a := PANEL.position
 	var b := PANEL.end
@@ -633,10 +670,24 @@ func _glazed_panel() -> void:
 		p("fff0b5", [a.x,b.y, a.x,b.y-7, a.x+2,b.y-3, a.x+6,b.y-5, a.x+8,b.y])
 		p("f6d6a2", [b.x-7,a.y, b.x,a.y, b.x,a.y+9, b.x-3,a.y+2, b.x-4,a.y+4])
 		return
-	g("b03d27f5", "ffb451f7", [a.x,a.y, b.x,a.y, b.x,b.y, a.x,b.y])
+	g("783032f5", "ffb451f7", [a.x,a.y, b.x,a.y, b.x,b.y, a.x,b.y])
 	for j in 7:
 		var x := a.x + 2. + 4.5 * j
+		box("64203942", x-.82, a.y, .74, PANEL.size.y)
 		box("ffde8752", x, a.y, .65, PANEL.size.y)
+	# Frosted glass beads at the cold top edge. A couple of trickles
+	# leave long trails through the bloom, all lost with the pane.
+	for j in 16:
+		var x := a.x + 1.8 + fmod(j * 11.18, 28.)
+		var y := a.y + 2. + 17. * pow(.5 + .5 * cos(j * 4.13), 2.)
+		var span := 1.28 if j % 5 == 1 else .72
+		if span > 1.:
+			box("fcd98749", x-.28, a.y, .64, y-a.y)
+		p("641d37a5", [x-.57,y, x,y-1.35*span, x+.69,y, x+.35,y+.62, x-.41,y+.51])
+		box("ffefa3ca", x-.38, y+.13, .76, .54)
+	box("4a1a2b6b", a.x, a.y, 2., PANEL.size.y)
+	box("51142e86", a.x, a.y, PANEL.size.x, 1.8)
+	box("ffeab58a", a.x, b.y-1.2, PANEL.size.x, .65)
 	p("ffefa032", [a.x,a.y+19, a.x+14,a.y, a.x+22,a.y, a.x,a.y+28])
 	p("ffe08748", [a.x,a.y+31, a.x+24,a.y, a.x+26,a.y, a.x,a.y+33])
 	if _panel_crack != null:
@@ -653,6 +704,10 @@ func _panel_edge(a: Vector2, b: Vector2) -> void:
 
 func _shelf(x: float, y: float, w: float) -> void:
 	g("180b22", "67231f", [x, y, x + w, y, x + w, y + 44, x, y + 44])
+	for i in [0., 23.]:
+		g("100c29eb", "210b2500", [x,y+i, x+w,y+i, x+w,y+i+16, x,y+i+16])
+		p("200b2ad3", [x,y+i, x+9,y+i+1, x+9,y+i+17, x,y+i+20])
+		p("74262dc5", [x+w,y+i, x+w-5,y+i+2, x+w-5,y+i+17, x+w,y+i+20])
 	box("420e20", x - 2, y, 3.7, 47)
 	box("e88427", x + 1.6, y, .7, 46)
 	for row in 2:
@@ -675,10 +730,11 @@ func _shelf(x: float, y: float, w: float) -> void:
 			if row == 0 and i % 4 < 2:
 				for j in 3 + i % 3:
 					var k := base - j * 2.5
-					p("cb6932", [b, k, b + 5, k, b + 7, k - 2., b - 1, k - 2.])
+					g("ffd68d", "a74c28", [b, k, b + 5, k, b + 7, k - 2., b - 1, k - 2.], 0)
+					box("502042", b+.82, k-1.31, 1.6, .9)
 					box("ffda78", b - 1, k - 2.3, 8, .72)
 			else:
-				var tint := Color(["702224", "8d3124", "533028", "a44922"][i % 4])
+				var tint := Color(["1f162c", "7c2727", "203132", "822a26"][i % 4])
 				p(
 					tint,
 					[
@@ -700,23 +756,30 @@ func _shelf(x: float, y: float, w: float) -> void:
 						top + 4
 					]
 				)
+				p("240d2794", [b,top+6, b+2,top+4, b+2.1,base-.6, b,base])
+				p("ffc77374", [b+4,top+2, b+4.38,top+4, b+6,top+6, b+3,top+5.7])
 				box("ae4b27", b + 1, top, 4, 1.3)
-				box("ffce69" if i % 3 else "ee5925", b, top + 6., 5, 4.9)
+				box("ffd484", b + 1.3, top, 1.86, .65)
+				box("ffce69" if i % 3 else "ee5925", b+.39, top + 6.5, 4.37, 4.2)
 				box("732624", b + 1.8, top + 6.9, .8, 2.7)
 				box("ffb947", b + 4, top + 4, .6, 7.)
 				box("ffc058", b + .75, base - 1.7, 3.77, .48)
 		box("461024", x - 2, base, w + 4, 3)
 		box("ffa944", x - 2, base, w + 4, .86)
 		box("2d0e2166", x - 2, base + 3, w + 4, 4)
+		for i in [3., w - 3]:
+			box("e28e42", x+i, base+1.1, .88, .85)
 
 
 func _fan_blades(a: Board) -> void:
 	for i in 4:
 		a.place(Vector2.ZERO, PI * .5 * i)
-		a.g("79432a", "ad522e", [0, 1, 1, -4, 5, -10, 8, -8, 8, -5, 4, -1])
-		a.l("ec9958", [1, -1, 8, -7], .61)
-	a.dot("d08d55", 0, 0, 2.7)
-	a.dot("52242d", 0, 0, 1.7)
+		a.g("a75636", "411e2d", [0, 1, -.4, -5, 2, -11.3, 5, -10.8, 9, -8, 8.2, -5, 4, -1])
+		a.p("cc7841", [1, -1, 3.5, -6, 9, -8, 5, -4.5])
+		a.p("fcb264", [3.5,-6, 8.9,-8, 8.1,-6.7])
+	a.dot("9e533b", 0, 0, 3.2)
+	a.dot("291730", 0, 0, 2.65)
+	a.box("e68e50", -.8, -.8, 1.6, 1.6)
 
 
 func _counter(a: Board) -> void:
@@ -806,22 +869,37 @@ func _utensils(a: Board) -> void:
 		var x := 1071. + 4 * i
 		a.p("5ac2ff", [x, 702, x + 1, 698, x + 2.5, 702])
 		a.box("d1ffff", x + 1, 701, 1.4, 1)
-	a.g("4b1726", "bd5021", [1070, 686, 1094, 686, 1093, 700, 1072, 700], 0)
-	a.box("561725", 1084, 688, 7, 11)
-	a.box("ffcc67", 1072, 688, 2, 10)
-	a.box("ff792b", 1081, 688, .7, 11)
-	a.p("3c132a", [1067, 684, 1070, 682, 1093, 682, 1097, 684, 1093, 686, 1070, 686])
-	a.box("ee873a", 1071, 683, 21, 2)
-	a.l("ffdb71", [1070, 683, 1094, 683], .75)
+	# Hammered copper with a dark reflected apron, a pair of brass
+	# rivets, two rolled seams and the cool strip reflected off the hob.
+	a.g("4a1429", "ef7533", [1070, 686, 1094, 686, 1093, 699, 1091, 700,
+		1073, 700, 1071, 699], 0)
+	a.g("270e27", "933227", [1075,686, 1092,686, 1091,698, 1076,698], 0)
+	a.p("431a32", [1079,687, 1084,687, 1091,695, 1091,697, 1084,697, 1080,694])
+	a.p("eb632a", [1070,687, 1076,687, 1077,698, 1072,698])
+	a.p("ffd382", [1072,687, 1074,687, 1075,697, 1073,697])
+	a.p("ff9144", [1080,687, 1082,687, 1082,697, 1081,697])
+	a.p("ffca60", [1091,687, 1092,687, 1091,697, 1090.4,697])
+	a.g("280f29b5", "481d2800", [1070,686, 1094,686, 1094,691, 1070,691])
+	a.p("3c132a", [1067,684, 1070,682, 1093,682, 1097,684, 1093,686, 1070,686])
+	a.box("c5441b", 1071, 683, 21, 2)
+	a.p("ffdc75", [1069,684,1071,682.3,1093,682.3,1094,683,1074,683])
 	a.box("9d3525", 1068, 684, 28, 3)
-	a.box("fff398", 1067, 684, 28, 1.1)
-	a.box("60172a", 1066, 691, 5, 2)
-	a.box("501628", 1093, 691, 5, 2)
-	a.box("ffb644", 1075, 686, 1.2, 12)
-	a.box("d96a38", 1092, 687, .7, 10)
-	a.box("fead53", 1073, 699, 19, .75)
+	a.box("ffeba1", 1067, 684, 28, .97)
+	a.box("ff9434", 1071, 686, 20, .57)
+	for side in [-1., 1.]:
+		var handle: float = 1082. + side * 12.6
+		a.box("361129", handle-3., 691, 6, 2.2)
+		a.box("ffa447", handle-3., 690.8, 6, .71)
+		var stud: float = 1082. + side * 8.7
+		a.box("250d20", stud-1., 691, 1.82, 1.94)
+		a.box("fff6a4", stud-.68, 690.86, 1.32, .91)
+	a.box("300e1f", 1072, 697.8, 20, 1.4)
+	a.box("fead53", 1073, 697.8, 19, .61)
+	a.box("ef975c", 1074, 699.4, 14, .54)
 	if _burner == INF:
-		a.glow(V(1080, 701), 18, "4594ff89", .24)
+		a.box("97c0ef", 1075, 699.7, 15, .49)
+		a.glow(V(1082, 701), 18, "4594ff89", .24)
+		a.g("80f2ffc0", "4474cf19", [1073,704, 1090,704, 1095,706, 1077,706])
 	else:
 		a.dot("ffad43", 1079, 693, 2.6)
 		a.dot("230e1e", 1079, 693, 2.)
@@ -864,6 +942,9 @@ func _bowl(a: Board, x: int) -> void:
 	a.box("768543", x - 4, 691.4, 2.8, 2.6)
 	a.box("c5b44a", x - 1.6, 692.6, 1.4, 1.7)
 	a.box("ffc651", x - 6.3, 694., 6.8, .58)
+	# Break the straight stripe into a curved highlight on glazed china.
+	a.p("fff7c5", [x-9,695, x-6,695.5, x+3,695.8, x+6,695.4, x+3,696.5, x-5,696.4])
+	a.p("fffde29d", [x-7,696, x-5,696, x-4,698, x-6.6,697.6])
 	if x == BOWLS[1]:
 		a.p("411e2a", [x + 2, 694, x + 10, 685, x + 11, 686, x + 4, 695])
 		a.p("ee9c36", [x + 2, 694, x + 9, 685, x + 10, 685, x + 3, 694])
@@ -948,6 +1029,17 @@ func _stool(a: Board, x: int) -> void:
 			x - 4, 725.4, x - 9, 726.1])
 		a.p("ffdd70", [x - 11, 726, x - 8, 725.5, x - 6, 725.9, x - 10, 726.5])
 		a.p("ff9750", [x - 12, 728, x - 5, 729, x + 3, 729.35, x - 5, 729.8])
+		# A long compression crease and two scuffs interrupt the empty
+		# cushion's highlight. The raised piping turns with the seat.
+		a.p("7d163286", [x-8,726.5, x-5,726.2, x+6,726.8, x+3,727.4])
+		a.p("ffba5e86", [x-6,726.7, x-1,727.2, x+3,727.4, x-5,727.6])
+		a.p("8520329f", [x-13,726.8, x-9,726.6, x-10,727.3])
+		a.p("83323889", [x+11,727.3, x+10,726.2, x+13.2,726.7])
+		a.p("ce753f", [x+6,729, x+12,727.8, x+10.8,728.7])
+	for k in [-1., 1.]:
+		var side: float = x+9.3*k
+		a.box("4a1a29", side-1.8, 736.1, 3.6, 1.56)
+		a.box("fbb456", side-1.61, 736.3, 3.22, .59)
 
 
 func _noren(a: Board) -> void:
