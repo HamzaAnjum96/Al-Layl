@@ -33,7 +33,7 @@ func act(
 	# drives the lamp or changes the other tower's detection.
 	_dark = smoothstep(.0124,.31,break_age)
 	var t := break_age - (.11 if captain else 0.)
-	var raise := smoothstep(.65,1.11,t)
+	var raise := smoothstep(.79,1.14,t)
 	var lower := smoothstep(1.99,2.61,t)
 	var salute := raise * (1.-lower)
 	var wave := smoothstep(1.08,1.34,t) - smoothstep(1.34,1.63,t)
