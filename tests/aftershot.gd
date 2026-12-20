@@ -709,6 +709,15 @@ func check_bay_life(s) -> void:
 		var top: float = Road.ORIGIN.y + Road.SIZE * (Road.level(u) - 15.)
 		band = band and deck > 405. and deck < 445. and top > 395.
 	check(band, "The deck and its gantry sit in the gap under the truss")
+	road.present(10., Vector2.ZERO, .7)
+	var flashed: bool = road.sheen.visible and road.gleam.visible and absf(road.sheen.modulate.a - .7) < .001
+	road.present(10., Vector2.ZERO, 0.)
+	check(
+		flashed and not road.sheen.visible and not road.gleam.visible
+		and road.gleam.get_index() == road.get_child_count() - 1
+		and road.sheen.get_index() < road.far.get_index(),
+		"Lightning flashes in the wet road under the traffic and along the near parapet"
+	)
 	var towers = city._towers
 	var screen = towers.billboard
 	var Screen = screen.get_script()

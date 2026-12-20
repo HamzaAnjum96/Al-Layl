@@ -3,20 +3,25 @@ extends Node2D
 ## tower, leaning away on the wind and lit warm from the streets below,
 ## and the cold glare a lightning flash leaves on the glass towers. Both
 ## follow the stage clock and the storm, so a replay shows the same sky.
-## The steam is a handful of soft puffs redrawn each frame; the glare is
-## painted once and only changes opacity.
+## The steam is a dozen billowy puffs redrawn each frame from a sprite
+## baked when the scene loads; the glare is painted once and only changes
+## opacity.
 ## Roof, height of the plume, its rate in rises a second and its seed.
 const PLUMES := [
 	[Vector2(505., 291.), 44., .085, 2.3],
 ]
-const PUFFS := 8
-const WARM := Color(1., .78, .86)
-const COOL := Color(.76, .82, 1.)
+const PUFFS := 12
+# The body of the plume, and the light it takes from the streets below and
+# the sky above.
+const BODY := Color(.6, .62, .78)
+const UNDER := Color(1., .72, .62)
+const OVER := Color(.84, .9, 1.)
 var glare := Glare.new()
 var _steam := Steam.new()
 
 
 func _ready() -> void:
+	_steam.sprites = Steam.billows()
 	add_child(_steam)
 	add_child(glare)
 
@@ -30,8 +35,9 @@ func present(t: float, flash: float) -> void:
 class Steam:
 	extends "res://src/ink.gd"
 	var t := 0.
+	var sprites: Array[ImageTexture] = []
 
-	## Where a puff is, how big and how bright, by plume and puff.
+	## Where a puff is, how big and how dense, by plume and puff.
 	static func puff(at_time: float, plume: int, i: int) -> Array:
 		var spec: Array = PLUMES[plume]
 		var base: Vector2 = spec[0]
@@ -40,17 +46,59 @@ class Steam:
 		var rise := p * height
 		# The wind shears the column more the higher it climbs.
 		var lean := -rise * .22 - rise * rise * .006 + 1.6 * sin(p * 5.3 + i * 1.7 + spec[3])
-		# The halo texture is dense only in its middle third.
-		var radius := 7. + 27. * p
-		var alpha := .42 * smoothstep(0., .14, p) * (1. - smoothstep(.5, 1., p))
+		# Dense where it leaves the stack, thinning as it spreads.
+		var radius := 3.5 + 15. * sqrt(p)
+		var alpha := .78 * smoothstep(0., .06, p) * pow(1. - p, 1.6)
 		return [base + Vector2(lean, -rise), radius, alpha, p]
 
+	## Soft, lumpy balls of vapour: a flat middle with a broken edge.
+	static func billows() -> Array[ImageTexture]:
+		var made: Array[ImageTexture] = []
+		for noise_seed in [3371, 8807, 1453]:
+			var noise := FastNoiseLite.new()
+			noise.seed = noise_seed
+			noise.frequency = .09
+			noise.fractal_octaves = 3
+			var image := Image.create(48, 48, false, Image.FORMAT_RGBA8)
+			for y in 48:
+				for x in 48:
+					var d := Vector2(x - 23.5, y - 23.5) / 23.5
+					var lump := noise.get_noise_2d(x, y)
+					var edge := 1. - smoothstep(.42 + .22 * lump, 1., d.length())
+					var body := .62 + .38 * clampf(.5 + lump, 0., 1.)
+					image.set_pixel(x, y, Color(1., 1., 1., edge * body))
+			made.append(ImageTexture.create_from_image(image))
+		return made
+
 	func _draw() -> void:
+		if sprites.is_empty():
+			sprites = billows()
 		for j in PLUMES.size():
+			var base: Vector2 = PLUMES[j][0]
+			# The vent: a squat cooling tower with a lit fan deck.
+			box(Color(.11, .12, .2), base.x - 5., base.y - 1.5, 10., 4.)
+			box(Color(.26, .27, .4), base.x - 5.5, base.y - 2.2, 11., .9)
+			glow(base + V(0., -2.), 4., Color(UNDER, .35), .5)
 			for i in PUFFS:
 				var each := puff(t, j, i)
-				var tint := WARM.lerp(COOL, each[3])
-				glow(each[0], each[1], Color(tint, each[2]), .82)
+				var at: Vector2 = each[0]
+				var r: float = each[1]
+				var a: float = each[2]
+				var p: float = each[3]
+				if a < .004:
+					continue
+				var sprite := sprites[(i + j) % sprites.size()]
+				# Each puff churns as it climbs and stretches on the wind.
+				var turn := i * 1.9 + p * (2.4 if i % 2 else -2.)
+				var stretch := Vector2(1. + .35 * p, 1. - .12 * p)
+				draw_set_transform(at, turn, stretch)
+				draw_texture_rect(sprite, Rect2(-r, -r, 2. * r, 2. * r), false, Color(BODY, a))
+				draw_set_transform(at + V(0., .3 * r), turn, stretch * .8)
+				var under := Color(UNDER, a * .55 * (1. - p))
+				draw_texture_rect(sprite, Rect2(-r, -r, 2. * r, 2. * r), false, under)
+				draw_set_transform(at + V(-.12 * r, -.34 * r), turn, stretch * .62)
+				draw_texture_rect(sprite, Rect2(-r, -r, 2. * r, 2. * r), false, Color(OVER, a * .42))
+		draw_set_transform(Vector2.ZERO)
 
 
 ## Cold streaks down the glass towers, shown only by lightning.

@@ -4,12 +4,17 @@ extends Node2D
 ## a koi pond. Each is a static plane, so a change is a cross-fade of
 ## opacity, with a bright refresh line wiping down the panel as the next
 ## one comes up. Each programme carries its own spill of coloured light
-## onto the facade. The rotation follows the stage clock. With reduced
-## flashes the fades are slower and there is no refresh line.
+## onto the facade and a bloom around the bezel. Through the scope the
+## picture resolves into a grid of LEDs; at 1x the grid's mipmaps blend it
+## into an even tint instead of stripes. The rotation follows the stage
+## clock. With reduced flashes the fades are slower and there is no
+## refresh line.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
 const FADE := .55
 const SLOW := 1.6
+# One LED cell, in panel units.
+const PITCH := .75
 var programmes: Array = []
 var scan := Scan.new()
 var neon := Neon.new()
@@ -20,9 +25,13 @@ var _frame := Frame.new()
 func _ready() -> void:
 	# Haze across the bay mutes the panel a little.
 	modulate = Color(.9, .92, 1.)
+	var grid := Face.led_grid()
 	for kind in 3:
 		var show := Programme.new()
 		show.kind = kind
+		show.grid = grid
+		show.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		show.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		programmes.append(show)
 		add_child(show)
 	add_child(_frame)
@@ -70,16 +79,57 @@ func present(t: float, reduced: bool) -> void:
 
 class Face:
 	extends "res://src/batch/plane.gd"
+	var grid: ImageTexture
+
+	## One LED cell: a round emitter in a dark mask, with mipmaps so a
+	## distant panel averages to an even tint.
+	static func led_grid() -> ImageTexture:
+		var image := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		for y in 8:
+			for x in 8:
+				var d := Vector2(x - 3.5, y - 3.5).length()
+				image.set_pixel(x, y, Color(0., 0., .04, smoothstep(2.5, 3.8, d)))
+		image.generate_mipmaps()
+		return ImageTexture.create_from_image(image)
 
 	func _rgb(top: Variant, bottom: Variant, axis := 1) -> void:
 		g(top, bottom, [0., 0., RECT.size.x, 0., RECT.size.x, RECT.size.y, 0., RECT.size.y], axis)
 
-	# Rows of LEDs read as fine dark lines through the scope.
-	func _rows(alpha: float) -> void:
-		var y := .55
-		while y < RECT.size.y:
-			box(Color(0., 0., .05, alpha), 0., y, RECT.size.x, .16)
-			y += .75
+	# The LED mask over the whole picture, in panel space.
+	func _leds(alpha: float) -> void:
+		if grid == null:
+			return
+		var cell := PITCH / 8.
+		place(RECT.position, 0., Vector2(cell, cell))
+		draw_texture_rect(grid, Rect2(Vector2.ZERO, RECT.size / cell), true, Color(1., 1., 1., alpha))
+		place(RECT.position)
+
+	# The picture is brightest in the middle, as a backlit panel is.
+	func _falloff(alpha: float) -> void:
+		var w := RECT.size.x
+		var h := RECT.size.y
+		var dark := Color(0., 0., .04, alpha)
+		var clear := Color(0., 0., .04, 0.)
+		g(dark, clear, [0., 0., w, 0., w, 4., 0., 4.])
+		g(clear, dark, [0., h - 5., w, h - 5., w, h, 0., h])
+		g(dark, clear, [0., 0., 4., 0., 4., h, 0., h], 0)
+		g(clear, dark, [w - 4., 0., w, 0., w, h, w - 4., h], 0)
+
+	# Light bleeding past the bezel into the wet air, falling off outwards.
+	func _bloom(tint: Color, width: float, alpha: float) -> void:
+		var a := RECT.position - Vector2.ONE
+		var b := RECT.end + Vector2(1., 1.2)
+		var o := Vector2(width, width)
+		var lit := Color(tint, alpha)
+		var gone := Color(tint, 0.)
+		var corners := [a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]
+		var outer := [a - o, Vector2(b.x + o.x, a.y - o.y), b + o, Vector2(a.x - o.x, b.y + o.y)]
+		for i in 4:
+			var j := (i + 1) % 4
+			shade_shape(
+				PackedVector2Array([corners[i], corners[j], outer[j], outer[i]]),
+				PackedColorArray([lit, lit, gone, gone])
+			)
 
 	func _stroke(c: Variant, points: Array, width: float) -> void:
 		for i in range(0, points.size() - 2, 2):
@@ -96,6 +146,9 @@ class Programme:
 		var middle := RECT.get_center()
 		glow(middle, 66., SPILL[kind], .8)
 		glow(middle + V(0., 30.), 34., Color(SPILL[kind], SPILL[kind].a * .6), 1.4)
+		var bloom: Color = SPILL[kind].lightened(.25)
+		_bloom(bloom, 7., .2)
+		_bloom(bloom, 2.4, .42)
 		place(RECT.position)
 		match kind:
 			FORECAST:
@@ -104,7 +157,8 @@ class Programme:
 				_soda()
 			KOI:
 				_koi()
-		_rows(.16)
+		_falloff(.14)
+		_leds(.36)
 		place(Vector2.ZERO)
 
 	# The weather: an umbrella and the character for rain over a ticker.
@@ -260,7 +314,11 @@ class Neon:
 	func _paint_plane() -> void:
 		place(AT)
 		if not faulty:
-			glow(V(1.5, 10.), 9., Color(1., .28, .66, .3), 2.4)
+			# The tubes light the rain around the sign and the edge of the
+			# spire's glass beside it.
+			glow(V(1.5, 10.), 30., Color(1., .26, .6, .22), 2.3)
+			glow(V(1.5, 10.), 13., Color(1., .3, .66, .42), 2.6)
+			glow(V(-3.2, 10.), 12., Color(1., .36, .72, .2), 3.6)
 			box("120a26", 0., 0., 3., 20.)
 			for side in [[0., 0., 3., 0.], [3., 0., 3., 20.], [3., 20., 0., 20.], [0., 20., 0., 0.]]:
 				_stroke(Color(TUBE, .55), side, .2)
@@ -272,10 +330,11 @@ class Neon:
 				for i in range(0, stroke_at.size(), 2):
 					pts_at.append_array([.5 + stroke_at[i], 1.2 + k * 6.2 + stroke_at[i + 1]])
 				if lit:
-					_stroke(Color(TUBE, .5), pts_at, .85)
-					_stroke(Color(1., .9, .96), pts_at, .3)
+					_stroke(Color(TUBE, .16), pts_at, 1.9)
+					_stroke(Color(TUBE, .55), pts_at, .95)
+					_stroke(Color(1., .9, .96), pts_at, .32)
 				elif not faulty:
 					_stroke(Color(.42, .2, .34, .9), pts_at, .3)
 		if faulty:
-			glow(V(1.5, 10.), 4., Color(1., .3, .68, .35), 1.)
+			glow(V(1.5, 10.), 9., Color(1., .3, .68, .4), 1.2)
 		place(Vector2.ZERO)

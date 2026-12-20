@@ -4,8 +4,11 @@ extends Node2D
 ## with its headlamps leading; the far one runs east. Each lane is painted
 ## once over two repeats and slides along the deck, so a frame costs two
 ## transforms. The carriageway sits behind the traffic, the parapet, lamp
-## standards and sign gantry in front of it. Everything follows the stage
-## clock, so a pause, a seek or a replay shows the same traffic.
+## standards and sign gantry in front of it. On the wet road every vehicle
+## trails a lamp-lit mist of spray, red behind its tail lamps, and the far
+## lane's lamps streak the asphalt under it. Lightning flashes in the wet
+## road and along the parapet's top. Everything follows the stage clock, so
+## a pause, a seek or a replay shows the same traffic.
 const SLOPE := -.012
 ## The deck is drawn in its own units with the near parapet's foot at
 ## height zero at the origin, then scaled onto the stage.
@@ -24,6 +27,8 @@ const GANTRY := 148.
 ## Where the piers vanish behind the viaduct's parapet.
 const FOOT := 36.
 var deck := Carriageway.new()
+var sheen := Sheen.new()
+var gleam := Sheen.new()
 var far := Lane.new()
 var near := Lane.new()
 var front := Parapet.new()
@@ -36,7 +41,9 @@ func _ready() -> void:
 	far.seed = 70213
 	near.seed = 51871
 	scale = Vector2(SIZE, SIZE)
-	for part in [deck, far, near, front]:
+	gleam.near = true
+	for part in [deck, sheen, far, near, front, gleam]:
+		part.visible = part != sheen and part != gleam
 		add_child(part)
 
 
@@ -50,8 +57,11 @@ static func slide(t: float, speed: float) -> float:
 	return -fposmod(t * speed, SPAN)
 
 
-func present(t: float, drift: Vector2) -> void:
+func present(t: float, drift: Vector2, flash := 0.) -> void:
 	position = ORIGIN + drift * Vector2(8., 3.)
+	for lit in [sheen, gleam]:
+		lit.visible = flash > .002
+		lit.modulate.a = clampf(flash, 0., 1.)
 	var west := slide(t, NEAR_SPEED)
 	near.position = Vector2(west, west * SLOPE)
 	var east := -SPAN - slide(t, FAR_SPEED)
@@ -90,6 +100,20 @@ class Carriageway:
 		for i in 20:
 			var x := LEFT + i * 45.
 			glow(V(x, level(x) - 5.), 36., Color(.6, .7, 1., .1), .28)
+
+
+## The sky's flash on the wet road and the far parapet's rounded top,
+## under the traffic; or, in front of everything, along the near parapet's.
+class Sheen:
+	extends Strip
+	var near := false
+
+	func _paint_plane() -> void:
+		if near:
+			band(-1.75, -1.3, Color(.88, .93, 1., .55), Color(.88, .93, 1., .1))
+			return
+		band(-4.3, -1.5, Color(.72, .8, 1., .34), Color(.72, .8, 1., .12))
+		band(-5.1, -4.75, Color(.86, .92, 1., .5), Color(.86, .92, 1., .2))
 
 
 ## One carriageway of traffic, painted over two repeats of the span.
@@ -191,10 +215,23 @@ class Lane:
 				lamp_h = 1.4
 		var head := V(nose - heading * .3, base - lamp_h)
 		var rear := V(tail + heading * .3, base - lamp_h - .1)
+		# Spray off the wheels hangs behind the vehicle, lit by the deck
+		# lamps; heavy vehicles throw more of it.
+		var heavy := kind == TRUCK or kind == BUS
+		var mist := 4.2 + length * .42
+		var behind := V(tail - heading * (2.4 + length * .12), base - 1.1)
+		_glows.append([behind, mist, Color(.74, .8, .98, (.21 if heavy else .12) * dim), .42])
+		# The tail lamps glow red through it.
+		_glows.append([rear + V(-heading * 2.2, .5), 4.4, Color(1., .16, .22, .2 * dim), .55])
 		# Each headlamp throws a short beam down the road ahead.
 		_glows.append([head + V(heading * 7.2, .15), 9.5, Color(1., .96, .88, .42 * dim), .26])
 		_glows.append([head, 2.7, Color(1., .97, .9, .95 * dim), 1.])
 		_glows.append([rear, 3., Color(1., .1, .18, .78 * dim), 1.])
+		# On the far lane the wet asphalt between the wheels and the near
+		# parapet shows each lamp again, drawn out toward the viewer.
+		if wheels > 1.:
+			_glows.append([V(head.x, base + .9), 1.5, Color(1., .95, .85, .34 * dim), 2.6])
+			_glows.append([V(rear.x, base + .9), 1.5, Color(1., .14, .2, .3 * dim), 2.6])
 		_cores.append([head, Color(1., .99, .95, dim), .5])
 		_cores.append([rear, Color(1., .3, .32, dim), .42])
 

@@ -43,7 +43,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	scud.modulate = Color(1. + .5 * storm.flash, 1. + .5 * storm.flash, 1. + .7 * storm.flash, 1. + 2.4 * storm.flash)
 	_beacon.modulate.a = .63 if reduced else .26 + .74 * pow(.5 + .5 * cos(t * 3.4), 6.)
 	_towers.position = drift * Vector2(11, 4)
-	expressway.present(t, drift)
+	expressway.present(t, drift, storm.flash)
 	_bay.pulse(t, reduced)
 	_towers.pulse(t, reduced)
 	_towers.billboard.present(t, reduced)
