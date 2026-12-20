@@ -291,11 +291,37 @@ func plate_depth(plate: Image, at: Vector2) -> float:
 	return plate.get_pixelv(texel).r
 
 
+# Probe one crest in each direction. The dark core sits inside the metal
+# while a bright upper lip catches the sky, even at the lower scope power.
+func check_roof_rain() -> void:
+	var sp = s.spatter
+	var at := Vector2(280., 411.9)
+	for detail in [1, 2]:
+		for slip in [-64., 64.]:
+			var shade = sp.Layer.new()
+			var light = sp.Layer.new()
+			for layer in [shade, light]:
+				sp._coach_splash(layer, at, .05, 1., slip, detail, layer == shade, false, .27)
+			var contact := at + Vector2(slip * .05, 0.)
+			var core := false
+			var lip := false
+			for i in shade._xy.size():
+				var d: Vector2 = shade._xy[i] - contact
+				core = core or (absf(d.x) < 1. and d.y > .4 and shade._tints[i].a > .47)
+			for i in light._xy.size():
+				var d: Vector2 = light._xy[i] - contact
+				lip = lip or (absf(d.x) < 2. and d.y < -.25 and light._tints[i].a > .4)
+			check(core and lip, "Carriage reflection breaks underneath the bright rim at %d×" % (detail * 2))
+			shade.free()
+			light.free()
+
+
 # The collector, both wires, the trestle, the crows and the signal share
 # the carriages' depth through the scope. The skyline seen through the
 # steel, or under the line between trains, keeps the sky's.
 func check_railway_focus() -> void:
 	replay()
+	check_roof_rain()
 	var rail = s.rail
 	var motor = rail.coaches[motor_index()]
 	var shoe := Vector2.ZERO

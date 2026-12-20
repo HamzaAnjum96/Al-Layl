@@ -408,6 +408,53 @@ static func roof_site(serial: int, h: float) -> Vector2:
 	return Vector2(q - 223., y + .9)
 
 
+# A drop on a bright steel crest first interrupts the reflected sky. The
+# dark oval opens below the contact. Two small bright lips split away
+# from the crown before the sheen closes. Keep the rim on the same plate
+# as the roof and use the same slip as the airborne beads.
+func _coach_splash(layer: Layer, at: Vector2, age: float, s: float, slide: float,
+		detail: int, dents: bool, lid: bool, seed: float) -> void:
+	var c := at + Vector2(slide * age, 0.)
+	var pressure := 1. - smoothstep(.025, .165, age)
+	var travel := minf(1., age / .17)
+	var spread := travel * (2. - travel)
+	var radius := (2.4 + 4.7 * spread) * s
+	if dents:
+		if pressure <= 0.:
+			return
+		# On a cooler, the air slots behind the lid are already in shadow.
+		var depth := .60 if lid else 1.
+		var opacity := (.32 if detail == 0 else .91) * pressure * depth
+		layer.patch(c + Vector2(0., .83), Vector2(radius, 1.86 * s),
+			Color(.52, .48, .34, opacity))
+		return
+	var tint := _lit_at(at, -1, 1.)
+	tint.a = minf(.88, tint.a * (1.19 if lid else 1.48))
+	_crown(layer, at, age, s, tint, slide, detail, seed)
+	if detail == 0 or pressure <= 0.:
+		return
+	var ice := tint.lerp(Color.WHITE, .61)
+	var shine := tint.a * pressure
+	# Put the thin glint on the upper edge of the dimple so the two
+	# strokes survive separately at 2×. The wind tears the lower lip.
+	layer.patch(c + Vector2(-.17 * radius, -.47), Vector2(radius, .97), Color(ice, .94 * shine))
+	if detail > 1:
+		layer.patch(c + Vector2(.68 * radius, .81), Vector2(.47 * radius, .67),
+			Color(ice, .76 * shine))
+	# The ragged tips tear away as the sheet folds back into the roof.
+	var rise := smoothstep(0., .045, age)
+	var sheet := 1. - smoothstep(.05, .115, age)
+	for side: float in [-1., 1.]:
+		var lift := (3.55 + side * (seed - .5) * 3.) * s * rise
+		var tip := Vector2(.68 * side * radius + WIND * 5. * rise, -lift)
+		if sheet > 0.:
+			layer.seg(c + Vector2(.23 * side * radius, 0.), c + tip * sheet,
+				.68 * s, Color(ice, .84 * shine * sheet))
+		var flight := maxf(0., age - .045)
+		var bead := tip + Vector2(0., flight * (-17. + .5 * BEADS * flight))
+		layer.bead(c + bead, .58 * s, Color(ice, shine * rise))
+
+
 func _coach_roof(layer: Layer, coach, view: Rect2, detail: int, dents: bool) -> void:
 	var pose: Transform2D = coach.transform
 	var span := Rect2(pose * Vector2(-223., -8.), Vector2.ZERO).expand(pose * Vector2(223., 0.)).grow(6.)
@@ -419,7 +466,7 @@ func _coach_roof(layer: Layer, coach, view: Rect2, detail: int, dents: bool) -> 
 	var seed := roof.seed
 	var beats := roof.beats
 	var phases := roof.phases
-	var slide := -float(_stage.rail.direction) * 64.
+	var drift := -float(_stage.rail.direction)
 	for j in range(0, beats.size(), 1 if detail > 0 else 3):
 		var phase := _t * beats[j] + phases[j]
 		var cycle := floorf(phase)
@@ -434,13 +481,20 @@ func _coach_roof(layer: Layer, coach, view: Rect2, detail: int, dents: bool) -> 
 		if not view.has_point(at):
 			continue
 		var s := 1.08 * (.72 + .56 * fposmod(h * 91.7, 1.))
-		if dents:
-			var dimple := 1. - smoothstep(0., LIFE * .8, age)
-			var reach := (1.6 + 2.4 * age / LIFE) * s
-			var c := at + Vector2(slide * age, .35 * s)
-			layer.seg(c - Vector2(reach, 0.), c + Vector2(reach, 0.), 1.1 * s, Color(.42, .4, .36, .75 * dimple))
-			continue
-		_crown(layer, at, age, s, _lit_at(at, -1, 1.), slide, detail, fposmod(h * 13.37, 1.))
+		# Keep the thinning contact on the panel where the drop landed.
+		# Without the lip the backward slip paints the air between coaches.
+		var x := spot.x + 223.
+		var edge := 6.
+		if spot.y < 0.:
+			edge = 79. if x < 154. else 254.
+		elif x > 329.:
+			edge = 329.
+		elif serial == COACH.MOTOR and x >= 241.:
+			edge = 241.
+		elif x > 154.:
+			edge = 154.
+		var slide := drift * minf(64., (x - edge) / .165)
+		_coach_splash(layer, at, age, s, slide, detail, dents, spot.y < 0., fposmod(h * 13.37, 1.))
 	if dents:
 		return
 	if _flash > .01:
