@@ -90,6 +90,12 @@ void fragment() {
 			shade += vec3(.067,.047,.094)*smoothstep(.8,.98,streak)*wet;
 		}
 	}
+	// Wet newsprint darkens from the edge touching the street. Keep
+	// the type readable where the marquee catches the raised folds.
+	if (page > .5) {
+		float damp = 1. - smoothstep(.3, 7.5, floor_y - subject.y);
+		shade *= mix(vec3(1.), vec3(.51, .52, .68), damp);
+	}
 	COLOR.rgb = shade;
 	if (reflection) {
 		float street_y = xy.y-xy.x*.004;

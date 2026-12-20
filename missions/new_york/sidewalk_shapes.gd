@@ -44,11 +44,15 @@ var _slot: int
 var _total := 0
 
 
-func _init(who: int) -> void:
+func _init(who: int, leaf := -1) -> void:
 	person = who
 	vertices.resize(COUNT)
 	for i in COUNT:
 		vertices[i] = PackedVector2Array()
+	if leaf >= 0:
+		_slot = OBJECT
+		_insert(leaf)
+		return
 	# Every piece is emitted in painter's order.
 	for piece in COUNT:
 		_slot = piece
@@ -715,3 +719,34 @@ func _gazette() -> void:
 	_p("fff0bd", [-8., -26., -6., -26., 0., -4., -1., -5.])
 	_p("fae5b3", [-15., 5., -3., 4., -2., 8., -8., 7.])
 	_p("99574a", [-7., 4., -3., 3.6, -3., 5.5])
+
+
+# Loose newspaper inserts. Separate strips along the long axis let the
+# type follow the curl. Use a deckled return edge and a turned-down ear.
+func _insert(leaf: int) -> void:
+	for n in 5:
+		var x := -15. + 6. * n
+		var top := -10. + .68 * absf(n - 2)
+		var edge := -10. + .68 * absf(n - 1)
+		if n == 4:
+			edge += 2.3
+		var y := 9. - .5 * (n % 2)
+		_p("ffefcb", [x, top, x + 6., edge, x + 6., 17.5 - y, x, y], "c18469")
+		_p("fff5db", [x, top, x + 6., edge, x + 6., edge + .74, x, top + .74])
+		if n == 4:
+			_p("955449", [9, top, 15, edge, 10, edge + 1.])
+			_p("eeb979", [9, top, 15, edge, 10, edge])
+		var left := x + 1.
+		var right := x + 5.6
+		if n == 4:
+			right -= .85
+		var first := -3. if n < 4 else -4.
+		if n < 4:
+			_p("6a3237", [x + .7, -7., x + 6., -7., x + 6., -4.3, x + .7, -4.3])
+		if (leaf == 0 and n in [1, 2]) or (leaf == 1 and n == 3):
+			_p("502d36", [left, -3., right, -3., right, 3., left, 3.])
+			_p("d99564", [left, 3., right - 2., -2.5, right, 2., right, 3.])
+			first = 4.
+		while first < 7.:
+			_p("8f5145", [left, first, right, first, right, first + .74, left, first + .74])
+			first += 2.05

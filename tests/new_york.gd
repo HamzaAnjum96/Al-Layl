@@ -1397,3 +1397,39 @@ func check_sidewalk_motion(s) -> void:
 	walk.present(49.25, true, 0.)
 	check(last.distance_to(lady.anchor) < 13., "Walk back into frame without sprinting")
 	walk.reset()
+	check_newsprint(walk)
+
+
+func check_newsprint(walk) -> void:
+	var reader = walk.people[walk.Cuts.READER]
+	var first = walk.inserts[0]
+	var last = walk.inserts[1]
+	walk.scare(reader.anchor)
+	walk.present(1., true, 0.)
+	check(reader.released < 1. and not first.visible, "A startled reader drops an intact edition")
+	walk.reset()
+	walk.present(.75, true, 0.)
+	var at: Vector2 = walk.prop(walk.Cuts.READER)
+	check(walk.strike(at) == "paper", "The folded edition takes the first hit")
+	walk.present(1.23, true, 0.)
+	var gap: float = first.center.distance_to(last.center)
+	check(gap > 42. and last.center.y < at.y, "A gust separates the two loose inserts")
+	check(walk.strike(last.center) == "paper", "Falling type takes another hit")
+	var vertices: PackedVector2Array = last.mesh.duplicate()
+	walk.present(1.23, false, .9)
+	check(last.mesh == vertices and last.born == .75, "Refire and flash preserve the paper's arc")
+	walk.present(2.12, true, 0.)
+	check(
+		first.center.y > reader.ground - 3. and last.center.y < reader.ground - 10.,
+		"The two inserts catch on the wet paving at different times"
+	)
+	walk.present(3., true, 0.)
+	vertices = last.mesh.duplicate()
+	walk.present(5., true, 0.)
+	var floor_ok := true
+	for vertex in last.mesh:
+		floor_ok = floor_ok and vertex.y <= reader.ground and vertex.y >= reader.ground - 5.
+	check(vertices == last.mesh and floor_ok, "Wet type stays pressed to the paving")
+	check(walk.strike(last.center) == "paper", "The fallen paper remains shootable")
+	walk.reset()
+	check(not first.visible and not last.hit(last.center), "Replay clears ink and its silhouette")

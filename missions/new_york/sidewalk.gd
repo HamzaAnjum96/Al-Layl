@@ -3,6 +3,7 @@ extends "res://src/ink.gd"
 ## joints drive the ink, reflected outline, muzzle hit and dropped prop.
 signal landed(kind: String, at: Vector2)
 const Breeze = preload("res://src/air/breeze.gd")
+const Insert = preload("res://missions/new_york/newsprint.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Cuts = preload("res://missions/new_york/sidewalk_shapes.gd")
 const Wet = preload("res://missions/new_york/sidewalk.gdshader")
@@ -90,7 +91,8 @@ class Person:
 			point.x -= hem * (4.4 * hem_drag + 1.69 * roll + swing)
 			point.y += hem * (-4.8 * gust + 1.7 * roll - 1.25 * swing)
 		elif piece == Cuts.OBJECT:
-			var fold := smoothstep(0., 20., -x - 21.)
+			var loose := 1. - smoothstep(.86, PAPER_LAND, time - released)
+			var fold := loose * smoothstep(0., 20., -x - 21.)
 			var lip := 1. - smoothstep(-25., -6., y)
 			point.x += fold * rustle * (2.5 + lip * 2.6)
 			point.y -= fold * (rustle * (1.8 + lip * 2.) + lip * .86 * sin(9. * time + x * .16))
@@ -197,9 +199,9 @@ class Person:
 				var u := smoothstep(0., PAPER_LAND, elapsed)
 				var reach := 80. + 44. * Breeze.pulse(released, point.x)
 				point += Vector2(-reach * u + 15. * sin(u * TAU * 1.5), -16. * sin(u * PI))
-				point.y = lerpf(point.y, ground - 1.8, u)
+				point.y = lerpf(point.y, ground - 1.45, u)
 				var angle := lerpf(initial, .02, u) + sin(u * PI * 4.) * (1. - u)
-				var scale_y := .21 + .79 * absf(cos(PI * u * 2.5))
+				var scale_y := .16 + .84 * absf(cos(PI * u * 2.5))
 				bones[Cuts.OBJECT] = (
 					Transform2D(angle, point)
 					* Transform2D(Vector2.RIGHT, Vector2.DOWN * scale_y, Vector2.ZERO)
@@ -214,6 +216,7 @@ var _drips := PackedVector3Array()
 var _shed := false
 
 var people: Array[Person] = []
+var inserts: Array[Insert] = [Insert.new(0), Insert.new(1)]
 var _clock := 0.
 var incident := preload("res://missions/new_york/avenue_light.gd").new()
 
@@ -222,6 +225,9 @@ func _init() -> void:
 	for i in 3:
 		people.append(Person.new(i))
 	for i in ORDER:
+		if i == Cuts.READER:
+			for leaf in inserts:
+				add_child(leaf)
 		add_child(people[i])
 	reset()
 
@@ -230,6 +236,8 @@ func reset() -> void:
 	_drips.resize(2 * RIBS.size())
 	_drips.fill(Vector3(0., 0., -1.))
 	_shed = false
+	for leaf in inserts:
+		leaf.reset()
 	for p in people:
 		p.phase = Vector2(-1., -1.)
 		p.prints.fill(Vector3.ZERO)
@@ -260,6 +268,10 @@ func _pick(at: Vector2) -> Vector2i:
 			var hit := people[id].pick(at)
 			if hit >= 0:
 				return Vector2i(id, hit)
+			if id == Cuts.READER:
+				for leaf in inserts:
+					if leaf.hit(at):
+						return Vector2i(id, 1)
 	return Vector2i(-1, -1)
 
 
@@ -280,6 +292,10 @@ func strike(at: Vector2) -> String:
 	p.detach(_clock)
 	scare(at)
 	if contact.y == 1:
+		if id == Cuts.READER and inserts[0].born < 0.:
+			for leaf in inserts:
+				leaf.start = at
+				leaf.born = _clock
 		return ["metal", "wood", "paper"][id]
 	return "body"
 
@@ -313,6 +329,9 @@ func present(t: float, _powered: bool, flash: float) -> void:
 		p.hem = incident.sample(p.anchor)
 		p.prop = incident.sample(prop(i))
 		p.show_pose(t, flash)
+		if i == Cuts.READER:
+			for leaf in inserts:
+				leaf.present(t, p.ground, incident, flash)
 		if i == Cuts.LADY:
 			_catch_rain(p, canopy, previous)
 		if i != Cuts.LADY and p.released < NEXT:
@@ -350,6 +369,22 @@ func _draw() -> void:
 			glow(V(corner.x, y), 16., Color("030417d3"), .23)
 		elif p.art.person == Cuts.LADY:
 			_runoff(p)
+		elif p.art.person == Cuts.READER:
+			if _clock >= p.released:
+				var fold := prop(Cuts.READER)
+				var contact := 1. - smoothstep(.0, 43., y - fold.y)
+				var spot := V(fold.x, y)
+				glow(spot, 35., Color("030417", .94 * contact), .15)
+				_splash(spot, (_clock - p.released - PAPER_LAND) / RIPPLE_LIFE, .5, p.prop)
+			for leaf in inserts:
+				if not leaf.visible:
+					continue
+				var point := V(leaf.center.x, y)
+				var contact := 1. - smoothstep(0., 43., y - leaf.center.y)
+				glow(point, 26., Color("030417", .86 * contact), .17)
+				var age: float = _clock - leaf.born - Insert.LAND[leaf.sheet]
+				if age >= 0. and age < RIPPLE_LIFE:
+					_splash(point, age / RIPPLE_LIFE, .32, incident.sample(point))
 
 
 func _splash(sole: Vector2, u: float, speed: float, key: Color) -> void:
