@@ -54,6 +54,7 @@ func run() -> void:
 	_turn()
 	_release()
 	_set_down()
+	_case_strikes()
 	_service()
 	_ladle()
 	_counter_reach()
@@ -967,3 +968,49 @@ func _singer() -> void:
 	expect(actor._release == INF, "New set restores the microphone")
 	shoot(actor.center(), "body")
 	expect(stage.case.hits[Cel.SINGER] < INF and not actor._mic_hit, "A body hit lets go without the kick")
+
+
+func _case_strikes() -> void:
+	game.reset()
+	var actor = stage.cast[Cel.COURIER]
+	wait_until(.86)
+	var tx: Transform2D = actor._bones[Cel.PROP]
+	shoot(tx * Vector2(17, 7), "metal")
+	game.refresh()
+	expect(stage.case.hits[0] == INF and actor._holes.size() == 1, "Dent without a body hit")
+	expect(tx.is_equal_approx(actor._bones[Cel.PROP]), "A corner hit begins at the existing grip")
+	wait_until(.97)
+	expect(actor._tug.y < -5. and actor._tug.z < -.3, "Right corner kicks first and pulls the wrist")
+	for layer in [actor, actor.mirror]:
+		expect(layer.material.get_shader_parameter("punctures") == 1, "Both views carry the dent")
+	game.reset()
+	var foot := Vector2(393, 758)
+	for side in [-1., 1.]:
+		actor.reset()
+		actor.pose(0., foot, side, 0., 0., 0., -1., Color.WHITE)
+		actor.dent(actor._bones[Cel.PROP] * Vector2(-21, 9), 0.)
+		actor.pose(.09, foot, side, 0., 0., 0., -1., Color.WHITE)
+		expect(actor._tug.z > .47, "The opposite side lifts on a left corner strike")
+		var prior: Transform2D = actor._bones[Cel.PROP]
+		actor.dent(prior * Vector2(15, 5), .09)
+		actor.pose(.09, foot, side, 0., 0., 0., -1., Color.WHITE)
+		expect(prior.is_equal_approx(actor._bones[Cel.PROP]), "Second dent preserves the swing in progress")
+		var slip := 0.
+		for step in 55:
+			actor.pose(.09 + step / 60., foot, side, 0., 0., 0., -1., Color.WHITE)
+			var handle: Vector2 = actor._bones[Cel.PROP] * Vector2(0, -22)
+			slip = maxf(slip, handle.distance_to(actor._bones[Cel.GLOVE].origin))
+		expect(slip < .01 and absf(actor._tug.z) < .01, "Handle stays in the palm through recovery")
+		actor.detach(1.)
+		var down: Transform2D = actor._dropped_case(1.)
+		actor._bones[Cel.PROP] = down
+		actor.dent(down * Vector2(19, -6), 2.)
+		var kicked: Transform2D = actor._dropped_case(1.07)
+		expect(absf(kicked.x.y) > .1, "A resting corner can be kicked up independently")
+		var lowest := -INF
+		for v in actor._cel.source[Cel.PROP]:
+			lowest = maxf(lowest, (kicked * v).y)
+		expect(absf(foot.y - lowest) < .02, "Rock on the opposite foot without breaking the road")
+	actor.reset()
+	expect(actor._knocks.is_empty() and actor.material.get_shader_parameter("punctures") == 0,
+		"No damage or impulse on the next route")

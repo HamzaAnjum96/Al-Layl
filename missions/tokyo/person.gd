@@ -43,7 +43,10 @@ var _momentum := 0.
 var _speed := 0.
 var _spin := 4.7
 var _holes := PackedVector2Array()
-var _impact := -INF
+# Store the local lever and the time of each dent. A second impulse
+# rides the residual swing rather than resetting the wrist to rest.
+var _knocks := PackedVector4Array()
+var _tug := Vector4.ZERO
 var _turn := -INF
 var _previous: Array[Transform2D] = []
 var _facing := 0.
@@ -104,10 +107,11 @@ func reset() -> void:
 	_mic_contact = INF
 	_holes.clear()
 	_spin = 4.7
-	if style >= Cel.LADY:
+	if style >= Cel.LADY or style == Cel.COURIER:
 		for layer in [self, mirror]:
 			layer.material.set_shader_parameter("punctures", 0)
-	_impact = -INF
+	_knocks.clear()
+	_tug = Vector4.ZERO
 	_turn = -INF
 	_previous.clear()
 	_facing = 0.
@@ -233,10 +237,37 @@ func dislodge_ladle(at: Vector2) -> void:
 
 
 func dent(at: Vector2, t: float) -> void:
-	if style == Cel.COURIER:
-		_holes.append(_bones[Cel.PROP].affine_inverse() * at)
-		_impact = t
-		queue_redraw()
+	if style != Cel.COURIER or _holes.size() >= 5:
+		return
+	var local := _bones[Cel.PROP].affine_inverse() * at
+	_holes.append(local)
+	var lever := clampf(local.x / 21., -1., 1.)
+	var strength := .4 + .6 * smoothstep(-18., 11., local.y)
+	_knocks.append(Vector4(t, lever, strength, float(t - _release >= .53)))
+	var dents := _holes.duplicate()
+	dents.resize(5)
+	for layer in [self, mirror]:
+		layer.material.set_shader_parameter("tears", dents)
+		layer.material.set_shader_parameter("punctures", _holes.size())
+	queue_redraw()
+
+
+func _case_recoil() -> Vector4:
+	var pull := Vector4.ZERO
+	for strike in _knocks:
+		var age := _clock - strike.x
+		if age < 0. or age >= .94:
+			continue
+		var torque := strike.y * strike.z
+		var weight := sin(PI * smoothstep(.0, .34, age))
+		var check := sin(PI * smoothstep(.075, .49, age))
+		# A corner rises first, then he pulls the handle to his chest.
+		# The shoulder catches up after the elbow and rocks back.
+		pull.x += (15. * torque - 4.) * weight
+		pull.y -= (8. + 10. * strike.z) * weight - 3. * check
+		pull.z -= (1.12 * torque + .11) * sin(17. * age) * exp(-4.9 * age) * (1. - smoothstep(.67, .94, age))
+		pull.w += (.08 * torque - .139) * check
+	return pull
 
 
 func pick(at: Vector2) -> String:
@@ -890,6 +921,8 @@ func pose(
 		# Turn the shoulder toward the courier before showing the seal.
 		lean += .185 * _gesture + .052 * sin(PI * _gesture)
 	if courier:
+		_tug = _case_recoil() if _release == INF and not _knocks.is_empty() else Vector4.ZERO
+		lean += _tug.w
 		# His weight goes over the front foot before his hand opens.
 		lean += .207 * smoothstep(.0, .79, _gesture) + .044 * pace
 		lean += .023 * sin(step * TAU - .52) * pace
@@ -1090,6 +1123,8 @@ func _arms(
 			grip = grip.lerp(_greeting(near), 1. - pace)
 		var guard := V(23. + 13. * arm, -64.)
 		grip = grip.lerp(guard, duck)
+		if near and bind and style == Cel.COURIER:
+			grip += V(_tug.x, _tug.y)
 		grip = grip.lerp(V(41. + 17. * arm, -6. - 3. * arm), knees)
 		var elbow := _bend(joint, grip, -1., 28.9)
 		if near and bind and style == Cel.COURIER:
@@ -1162,9 +1197,7 @@ func _prop(
 	if style == Cel.COURIER:
 		var swing := -.112 * gait * pace + .029 * sin(_clock * 2.3)
 		swing += .104 * sin(PI * _gesture)
-		if _impact > -INF:
-			var age := _clock - _impact
-			swing += .31 * sin(27. * age) * exp(-6. * age)
+		swing += _tug.z
 		var tx := root * Transform2D(swing, grip + V(0, 19.36).rotated(swing))
 		tx = tx.scaled_local(Vector2(.88, .88))
 		if _release < INF:
@@ -1199,6 +1232,15 @@ func _dropped_case(u: float) -> Transform2D:
 	var decay := exp(-8.8 * bounce)
 	var initial := atan2(_released.x.y, absf(_released.x.x))
 	var tilt := (initial + .49 * smoothstep(0., hit, u)) * cos(24. * bounce) * decay
+	# A later corner strike rocks the grounded case on its opposite
+	# foot. Keep the original flight and one-shot landing cue intact.
+	var skid := 0.
+	for strike in _knocks:
+		var age := u + _release - strike.x
+		if strike.w == 0. or age < 0.:
+			continue
+		tilt -= strike.y * .39 * sin(20. * age) * exp(-7. * age)
+		skid += strike.y * 7. * smoothstep(.0, .23, age)
 	var down := size * cos(tilt)
 	var side := width * sin(tilt)
 	var corner := maxf(16. * down + maxf(22. * side, -23. * side),
@@ -1211,7 +1253,7 @@ func _dropped_case(u: float) -> Transform2D:
 	tx.x = tx.x.normalized() * size
 	tx = tx.rotated_local(tilt - initial)
 	tx.x *= width / size
-	tx.origin = V(_released.origin.x + slide, drop)
+	tx.origin = V(_released.origin.x + slide + _sign * skid, drop)
 	if _lifted and (drop + corner >= _floor - .001 or u >= hit):
 		_lifted = false
 		prop_contact.emit("prop_case", V(tx.origin.x, _floor))
@@ -1289,10 +1331,6 @@ func _draw() -> void:
 			draw_line(start, end, Color("af4522", radius), 1.6, true)
 			draw_line(start, end, Color(shine, radius), .78, true)
 	if style == Cel.COURIER and case_at.x >= hide_left and case_at.x <= hide_right:
-		for scar in _holes:
-			var at := _bones[Cel.PROP] * scar
-			dot("ffbc6c", at.x, at.y, 2.)
-			dot("200f20", at.x - .14, at.y + .22, 1.58)
 		var glint := smoothstep(.76, 1., sin(_clock * 2.42))
 		var exposure := maxf(_light.r, _light.g)
 		glow(case_at, 32., Color("ff3423", .21 * exposure), .72)

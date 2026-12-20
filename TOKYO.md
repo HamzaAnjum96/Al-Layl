@@ -118,3 +118,9 @@ godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1600
 ```
 
 This freezes the clock, moves the train past the corner in both directions and compares the road by itself. It also checks the handrail after a coach window breaks, isolates the stair light on a coat and its reflection, and measures what a road shot changes in the reflected cloth. Upstairs it checks the stage beam, lacquer, shattered glass and replay. For the final composite, use photo mode at 4× to inspect the stair foot and at 1× to check the direction of the moving glints.
+
+### The lounge and the red case
+
+- Watch the singer through the left pane of the karaoke lounge. Her free hand rises on the longer note. The microphone follows the other hand, with its own grille and a grip covered by her fingers. A direct hit sends it spinning. A hit on the singer lets it fall. The upright microphone on the empty stage remains a separate prop.
+- Either corner of the case can take a hit. The hand lifts with the handle, then the shoulder absorbs the swing. Repeated impacts add to the same movement. After the case lands, a corner strike tips it on the opposite foot and moves it across the ground. Chipped lacquer moves with the case in both the main view and its reflection.
+- Run `godot --headless --script tests/tokyo_street.gd` for grip, hit order, rebound and replay checks. The route and the time allowed for the chase stay the same.

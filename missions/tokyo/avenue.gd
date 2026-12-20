@@ -220,6 +220,7 @@ func shoot(at: Vector2) -> String:
 			cast[prop].dislodge_ladle(at)
 		elif kind == "metal":
 			cast[prop].dent(at, clock)
+			district.pierce(at)
 	else:
 		for layer in [pole, riser, kitchen, district, gallery]:
 			kind = layer.strike(at)

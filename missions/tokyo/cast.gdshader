@@ -74,6 +74,19 @@ void fragment() {
 			cloth = COLOR.rgb*(.55+.16*energy+.16*exposed+.14*key);
 			float bevel = smoothstep(.31,.42,stripe) * (1.-smoothstep(.42,.45,stripe));
 			cloth += shine * (.016+.21*bevel)*COLOR.r*exposed;
+			// Crumpled lacquer reveals a crescent of brass. Shade in
+			// case space so the rim respects glass, cover and reflections.
+			for (int i = 0; i < punctures; i++) {
+				vec2 d = surface - tears[i];
+				float r = length(d);
+				if (r < 4.6) {
+					r += .24 * sin(d.x * 3.1 + d.y) * cos(2.6*d.y);
+					float lip = smoothstep(-1.5, 1., dot(d,vec2(.35,.84)));
+					vec3 brass = shine * (.12 + .88*lip) * (.28+.72*exposed);
+					vec3 pit = mix(vec3(.055,.02,.055),brass,smoothstep(2.,2.8,r));
+					cloth = mix(pit,cloth,smoothstep(3.22,4.11,r));
+				}
+			}
 		} else {
 			float wound = 100.;
 			float fold = 0.;
