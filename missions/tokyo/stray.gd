@@ -25,6 +25,11 @@ const WARM := Color(1., .7, .46)
 const SKY := Color(.55, .66, 1.)
 const SODA := Color(.42, .93, 1.)
 const EYES := Color(.72, 1., .6)
+const RAIL := preload("res://missions/tokyo/viaduct.gd")
+# Every so often the cat shakes the rain off its head: first shake, then
+# the period and length of each, in seconds.
+const SHAKE := Vector3(9., 23., .5)
+const SHAKE_DROPS := 7
 # Seated in profile, facing the street: one closed outline from the front
 # toe up the chest, over the face and both ears, down the back and haunch
 # and back along the lid past the hind paw. Points 8 to 20 are the head,
@@ -111,9 +116,9 @@ func present(t: float, lamp: Color, fixtures := Vector4.ONE) -> void:
 		hide()
 		return
 	# Sitting, nothing moves faster than a slow tail: twenty frames a second
-	# is plenty. Running, every frame.
+	# is plenty. Running or shaking off the rain, every frame.
 	var frame := floori(t * 20.)
-	if age >= 0. or frame != _frame:
+	if age >= 0. or frame != _frame or shake(t) >= 0.:
 		_frame = frame
 		queue_redraw()
 
@@ -182,22 +187,38 @@ func _lights(at: Vector2, glow: float) -> Array:
 	]
 
 
+# How far into a shake the cat is at a time, or -1 when it is still.
+static func shake(t: float) -> float:
+	var age := fposmod(t - SHAKE.x, SHAKE.y)
+	return age if t >= SHAKE.x and age < SHAKE.z else -1.
+
+
 # The seated silhouette at a time, startled into a crouch from 0 to 1:
 # the closed body and tail outlines and how the head is carried.
 func sitting(t: float, crouch := 0.) -> Dictionary:
 	var breath := 1. + .02 * sin(t * 2.7)
-	# Every few seconds the head lifts to follow something on the street.
-	var cycle := fposmod(t, 7.3)
+	# Now and then the head lifts to follow something on the street, and it
+	# lifts to watch every train go over the viaduct.
+	var cycle := fposmod(t, 11.9)
 	var look := smoothstep(4.6, 5.3, cycle) * (1. - smoothstep(6.4, 7.1, cycle))
-	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch
-	var flick := 1. - smoothstep(0., .14, fposmod(t, 4.3))
+	var train := fposmod(t, RAIL.PERIOD)
+	look = maxf(look, smoothstep(.25, .75, train) * (1. - smoothstep(2.3, 3., train)))
+	# A quick shiver of the head, fastest in the middle, ears flattened.
+	var wet := shake(t)
+	var shiver := 0.
+	var flat := 0.
+	if wet >= 0.:
+		flat = sin(PI * wet / SHAKE.z) * (1. - crouch)
+		shiver = .3 * flat * sin(wet * TAU * 8.5)
+	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver
+	var flick := maxf(1. - smoothstep(0., .14, fposmod(t, 4.3)), flat)
 	var outline := []
 	for i in SITTING.size():
 		var v: Vector2 = SITTING[i]
 		if i == 15:
-			v += Vector2(.5 * flick + 1.3 * crouch, .7 * flick + 1.5 * crouch)
+			v += Vector2(.5 * flick + 1.3 * crouch + .9 * flat, .7 * flick + 1.5 * crouch + 1.2 * flat)
 		elif i == 18:
-			v += Vector2(.7 * crouch, 1.2 * crouch)
+			v += Vector2(.7 * crouch + 1.2 * flat, 1.2 * crouch + 1.6 * flat)
 		var weight := 1. if i >= 8 and i <= 20 else (.5 if i == 7 or i == 21 else 0.)
 		outline.append(_posed(v, weight, nod, crouch, breath))
 	# The tail hangs over the front of the lid, in front of the lit glass,
@@ -210,8 +231,33 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 		V(8.6 + 1.8 * sway + .7 * tip, 14.3)
 	], false), 1.2, .8)
 	return {
-		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick
+		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick,
+		"shiver": flat
 	}
+
+
+# The drops a shake flings from the crown and ears, in the cat's space:
+# each a tail and a head, until it falls past the lid.
+func flung(t: float, nod: float, breath: float) -> Array:
+	var drops := []
+	var wet := shake(t)
+	if wet < 0.:
+		return drops
+	for i in SHAKE_DROPS:
+		var age := wet - (.08 + .045 * i)
+		if age < 0.:
+			continue
+		var spread := fposmod(i * .618, 1.)
+		# Off the face and crown only: nothing falls back across the body.
+		var dir := Vector2.UP.rotated(-1.5 + .17 * i + .1 * sin(i * 7.1))
+		var from := _posed(PIVOT + V(-1.6, -2.4) + dir * 4.6, 1., nod, 0., breath)
+		var speed := dir * (34. + 16. * spread) + V(-10., 0.)
+		var head := from + speed * age + V(0., 450. * age * age)
+		if head.y > .5:
+			continue
+		var tail := head - (speed + V(0., 900. * age)) * .014
+		drops.append([tail, head])
+	return drops
 
 
 func _seated(crouch: float) -> void:
@@ -236,7 +282,8 @@ func _seated(crouch: float) -> void:
 	draw_colored_polygon(ear, Color(1., .5, .36, .3 * warm))
 	var eye := _posed(V(-8.1, -16.9), 1., nod, crouch, breath)
 	var shine := .4 + .55 * maxf(warm, cabinet)
-	if fposmod(_t + 1.3, 5.7) > .13:
+	var shiver: float = pose.shiver
+	if fposmod(_t + 1.3, 5.7) > .13 and shiver < .3:
 		draw_colored_polygon(PackedVector2Array([
 			eye + V(-.75, .1), eye + V(0., -.32), eye + V(.68, -.05), eye + V(0., .33)
 		]), Color(EYES, shine))
@@ -244,6 +291,12 @@ func _seated(crouch: float) -> void:
 	var muzzle := _posed(V(-9.4, -15.3), 1., nod, crouch, breath)
 	for end in [V(-3.9, -.8), V(-4.2, .2), V(-3.6, 1.3)]:
 		draw_line(muzzle, muzzle + end, Color(1., .86, .7, .22 + .3 * warm), .3, true)
+	# Shaken drops catch the lantern on one side and the sky on the other.
+	if crouch == 0.:
+		var drop := SKY.lerp(WARM, .55 * warm)
+		for each in flung(_t, nod, breath):
+			draw_line(each[0], each[1], Color(drop, .55), .5, true)
+			draw_circle(each[1], .36, Color(drop.lightened(.5), .8))
 
 
 # A seated outline point moved with the head and the crouch.

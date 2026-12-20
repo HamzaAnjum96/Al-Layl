@@ -99,6 +99,7 @@ func run() -> void:
 			check(windows.reported == -INF and not windows.visible, "Clear shutter history")
 		check("hounds" not in calls, "Silent on restart")
 	check_tokyo()
+	await check_warning_lamps(game.stage)
 	game.queue_free()
 	await process_frame
 	print("Aftershot checks: ", checks, " failed: ", failed)
@@ -237,6 +238,28 @@ func check_stray_shapes(stray) -> void:
 	check(broken == 0, "Every stray outline triangulates, %d broken" % broken)
 	check(front <= stray.NOSE, "Stray reaches %.1f ahead along the lids" % front)
 	check(-back <= stray.TAIL, "Stray trails %.1f behind on the pavement" % -back)
+	# Idle life: the stray watches each train and now and then shakes the
+	# rain off its head, flinging drops clear of its body.
+	var Stray = stray.get_script()
+	var shaking := 0
+	var flung := 0
+	var inside := 0
+	for i in 4600:
+		var t := i * .02
+		if Stray.shake(t) < 0.:
+			continue
+		shaking += 1
+		var sit: Dictionary = stray.sitting(t)
+		for drop in stray.flung(t, sit.nod, sit.breath):
+			flung += 1
+			inside += int(Geometry2D.is_point_in_polygon(drop[1], sit.body))
+	check(
+		shaking > 0 and shaking < 4600 * .03 and flung > 0 and inside == 0,
+		"Stray shakes off the rain now and then, %d of %d drops on its body" % [inside, flung]
+	)
+	var watching: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 3. + 1.5)
+	var idle: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 3. + 8.)
+	check(watching.nod > idle.nod + .07, "Stray lifts its head to watch the train go over")
 
 
 func check_platform(s, stamps: Array) -> void:
@@ -307,8 +330,15 @@ func check_rain_contact(s) -> void:
 		"Stair roof splashes stay behind the cast"
 	)
 	check(
-		sp.train.get_parent() == s.rail and sp.train.get_index() == s.crows.get_index() + 1,
-		"Train roof splashes share the railway plane"
+		sp.train.get_parent() == s.rail and sp.dent.get_parent() == s.rail
+		and sp.dent.get_index() == s.crows.get_index() + 1
+		and sp.train.get_index() == sp.dent.get_index() + 1,
+		"Train roof splashes share the railway plane, over the dents in the roof's sheen"
+	)
+	check(
+		sp.dent.material.blend_mode == CanvasItemMaterial.BLEND_MODE_SUB
+		and sp.train.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD,
+		"Dents take light away and crowns add it"
 	)
 	var t: float = s.clock + s.offset
 	var first := _spatter(sp, s, t)
@@ -367,7 +397,7 @@ func _spatter(sp, s, t: float) -> Array:
 	sp._t = -1.
 	sp.present(t, s)
 	var out := []
-	for layer in [sp, sp.train, sp.back, sp.awning]:
+	for layer in [sp, sp.train, sp.dent, sp.back, sp.awning]:
 		layer._xy = PackedVector2Array()
 		layer._tints = PackedColorArray()
 		layer._tri = PackedInt32Array()
@@ -381,6 +411,92 @@ func _spatter(sp, s, t: float) -> Array:
 
 
 # The airliners keep to a timetable on the stage clock and to open sky.
+func check_warning_lamps(s) -> void:
+	# The skyline paints itself, and publishes its lamps, on a drawn frame.
+	for i in 3:
+		await process_frame
+	var city = s.rail._bay
+	var total := 0
+	var shared := 0
+	for plane in [city._bay, city._towers]:
+		check(
+			plane.warnings.size() == 2
+			and plane.warnings.all(func(w): return w.get_parent() == plane),
+			"Each skyline plane flashes its own lamps over its towers"
+		)
+		for w in plane.warnings:
+			total += w.lamps.size()
+		shared += plane.warnings[0].lamps.size()
+	check(
+		city._bay.warnings[0].lamps.size() >= 15 and city._towers.warnings[0].lamps.size() >= 10,
+		"Obstruction lamps across the far and near towers, %d in all" % total
+	)
+	check(shared > total * .55, "Most of the city's lamps flash together, %d of %d" % [shared, total])
+	var clear := true
+	for w in city._bay.warnings:
+		for each in w.lamps:
+			var at: Vector2 = each[0]
+			var half := 3.
+			if at.y > 211.:
+				half = 3.17 + pow((at.y - 211.) / 137.2, 2.45) * 36.
+			if at.y > 150. and absf(at.x - 311.) < half:
+				clear = false
+	for w in city._towers.warnings:
+		for each in w.lamps:
+			var at: Vector2 = each[0]
+			var y := at.y - 224.
+			if y > 0. and y < 140.:
+				var a := 20. * sqrt(maxf(0., 1. - pow((y - 88.) / 99., 2.)))
+				if absf(at.x - 222.) < a:
+					clear = false
+	check(clear, "No lamp shows through the tower lattice or the glass spire")
+	var lowest := -INF
+	var hud := false
+	for plane in [city._bay, city._towers]:
+		for w in plane.warnings:
+			for each in w.lamps:
+				var at: Vector2 = each[0]
+				lowest = maxf(lowest, at.y)
+				hud = hud or (at.x < 475. and at.y < 100.) or (at.x < 245. and at.y < 178.)
+	check(lowest < 300. and not hud, "Lamps stay on the rooftops, clear of the HUD")
+	var w0 = city._towers.warnings[0]
+	var on := 0
+	var peak := 0.
+	var floor_ := INF
+	for i in 120:
+		var f: float = w0.flash(i / 60., w0.clock)
+		on += int(f > .5)
+		peak = maxf(peak, f)
+		floor_ = minf(floor_, f)
+	check(
+		peak > .99 and floor_ == 0. and on > 24 and on < 60
+		and absf(w0.flash(.4, w0.clock) - w0.flash(2.4, w0.clock)) < .001,
+		"Lamps flash thirty times a minute and go dark between flashes"
+	)
+	city._towers.pulse(7.3, true)
+	city._bay.pulse(.1, true)
+	check(
+		[city._bay, city._towers].all(func(plane): return plane.warnings.all(
+			func(w): return w.modulate.a == .5)),
+		"Reduced flashes hold the lamps steady"
+	)
+	city._towers.pulse(7.3, false)
+	city._bay.pulse(.1, false)
+	var scud = city.scud
+	var Scud = scud.get_script()
+	check(
+		scud.get_index() == city._beacon.get_index() + 1 and scud.get_index() == city._towers.get_index() - 1,
+		"Scud passes in front of the far city and the tower top, behind the near towers"
+	)
+	var lap: float = Scud.SPAN / Scud.SPEED
+	var seam := absf(Scud.slide(3.7) - Scud.slide(3.7 + lap)) < .01
+	var covered := true
+	for i in 200:
+		var shift: float = Scud.slide(i * lap / 200.)
+		covered = covered and Scud.LEFT + shift < -460. and Scud.LEFT + 2. * Scud.SPAN + shift > 900.
+	check(seam and covered, "Scud repeats seamlessly and always covers the widest view")
+
+
 func check_airliner(s) -> void:
 	var city = s.rail._bay
 	var air = city.airliner

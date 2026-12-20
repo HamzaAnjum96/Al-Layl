@@ -7,6 +7,7 @@ var _towers := Blocks.new()
 var _beacon := Beacon.new()
 var storm := preload("res://missions/tokyo/storm.gd").new()
 var airliner := preload("res://missions/tokyo/airliner.gd").new()
+var scud := Scud.new()
 
 
 func _ready() -> void:
@@ -18,7 +19,9 @@ func _ready() -> void:
 	cover.set_shader_parameter("weather", GRAIN.aggregate())
 	_cloud.material = cover
 	# The airliner flies above the far ridge and behind the near towers.
-	for layer in [_cloud, storm, _bay, airliner, _beacon, _towers]:
+	# Low scud and rain shafts pass in front of the far city, the tower's
+	# top and the aircraft, and behind the near towers.
+	for layer in [_cloud, storm, _bay, airliner, _beacon, scud, _towers]:
 		add_child(layer)
 
 
@@ -32,17 +35,85 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	airliner.position = _bay.position
 	airliner.present(t, reduced)
 	_beacon.position = _bay.position
+	scud.position = drift * Vector2(17, 6) + Vector2(Scud.slide(time), 0.)
+	# Lightning lights the scud from behind.
+	scud.modulate = Color(1. + .5 * storm.flash, 1. + .5 * storm.flash, 1. + .7 * storm.flash, 1. + 2.4 * storm.flash)
 	_beacon.modulate.a = .63 if reduced else .26 + .74 * pow(.5 + .5 * cos(t * 3.4), 6.)
 	_towers.position = drift * Vector2(11, 4)
+	_bay.pulse(t, reduced)
+	_towers.pulse(t, reduced)
 
 
 class City:
 	extends "res://src/batch/plane.gd"
 	var rng := RandomNumberGenerator.new()
+	## Obstruction lamps flash on their own planes, one per clock, so a
+	## flash is only a change of opacity. Each lamp remembers how many
+	## silhouettes had been painted, and anything painted after it that
+	## covers it hides it.
+	var warnings: Array = []
+	var _solid: Array[Rect2] = []
+	var _lamps: Array = []
+	var _crown := 0.
+
+	func _init() -> void:
+		for clock in beats():
+			var lamps := Warning.new()
+			lamps.clock = clock
+			warnings.append(lamps)
+			add_child(lamps)
+
+	## Two thirds of the city's lamps share one clock. The rest drift.
+	func beats() -> Array[Vector2]:
+		return [Vector2(2., 0.), Vector2(2.17, .43)]
+
+	func _draw() -> void:
+		_solid.clear()
+		_lamps.clear()
+		super()
+		_publish()
+
+	func pulse(t: float, reduced: bool) -> void:
+		for lamps in warnings:
+			lamps.modulate.a = .5 if reduced else Warning.flash(t, lamps.clock)
+
+	## Fixed per building and independent of the paint generator, so the
+	## skyline itself does not change.
+	static func lot(x: float) -> float:
+		return fposmod(sin(x * 12.9898 + 4.1) * 43758.5453, 1.)
+
+	func lamp(at: Vector2, size: float, building: float, own := false) -> void:
+		var group := 0 if lot(building + 7.) < .68 else 1
+		_lamps.append([at, size, -1 if own else _solid.size(), group])
+
+	func solid(x: float, y: float, w: float, h: float) -> void:
+		_solid.append(Rect2(x, y, w, h))
+
+	func visible_lamps() -> Array:
+		var shown := []
+		for each in _lamps:
+			var at: Vector2 = each[0]
+			var hidden := false
+			for i in range(each[2], _solid.size()):
+				if _solid[i].has_point(at):
+					hidden = true
+					break
+			if not hidden:
+				shown.append(each)
+		return shown
+
+	func _publish() -> void:
+		for lamps in warnings:
+			lamps.lamps.clear()
+		for each in visible_lamps():
+			warnings[each[3]].lamps.append(each)
+		for lamps in warnings:
+			lamps.queue_redraw()
 
 	# Static window runs use short strips of vertex-coloured glass. Each
 	# district has its own vanishing height and apparent storey size.
-	func slab(x: float, y: float, w: float, base: Color, detail: float) -> void:
+	func slab(x: float, y: float, w: float, base: Color, detail: float, crown := 0.) -> void:
+		_crown = crown
 		var rim := rng.randf_range(.16, .36) * w
 		var e := x + w
 		var face := base.lerp(Color("697ed7"), .42)
@@ -98,6 +169,8 @@ class City:
 				box(cold, u + w * .17, top, .81, 4.2)
 				box(cold, u + w * .23, top, .81, 4.2)
 				box("ff7c82", u + .3, top - .92, 1.6, 1.6)
+				if crown > 0.:
+					lamp(V(u + 1.1, top - .3), crown, x, true)
 		if q in [0, 3, 4]:
 			for c in range(1, cols, 2):
 				box(Color(high, .71), z + c * step - .34, y, .8 * detail, 476. - y)
@@ -111,6 +184,19 @@ class City:
 				box(Color(lit, .86), z + i * step + detail, floor_y - .46, step * .63, 1.94)
 			glow(V(z + .39 * w, floor_y), w * .68, Color(lit, .32), .34)
 		_roof(x, y, w, detail, base, q)
+		solid(x, y, w, 490. - y)
+		# Medium-intensity lamps mark the parapet corners. The tallest
+		# towers carry a second pair partway down their edges.
+		if crown > 0. and not (q == 4 and detail < 1.32):
+			lamp(V(x + 1.3, y - .55), crown, x, true)
+			lamp(V(e - 1.7, y - .55), crown, x, true)
+		if crown >= 1. and y < 250.:
+			lamp(V(x + .5, y + 47.), crown * .8, x, true)
+			lamp(V(e - .7, y + 47.), crown * .8, x, true)
+		for each in _lamps:
+			if each[2] < 0:
+				each[2] = _solid.size()
+		_crown = 0.
 
 	func _roof(x: float, y: float, w: float, d: float, c: Color, kind: int) -> void:
 		var depth := rng.randf_range(3., 9.) * d
@@ -120,6 +206,7 @@ class City:
 		box("5985d373", x, y, w, .85)
 		if kind <= 3:
 			box(c, a, h, w * .45, depth)
+			solid(a, h, w * .45, depth)
 			box(ink, a, h, w * .13, depth)
 			box(c, a + w * .32, h - 2.5, w * .08, 3.)
 			if kind == 3:
@@ -142,10 +229,15 @@ class City:
 		if d > .87:
 			glow(V(px, mast), 9., "ff345b93")
 		box("ff7670", px - .5, mast - 1., 1.76, 1.62)
+		if _crown > 0.:
+			lamp(V(px + .38, mast - .2), _crown, x, true)
 
 
 class Distance:
 	extends City
+
+	func beats() -> Array[Vector2]:
+		return [Vector2(2., .02), Vector2(1.91, .71)]
 
 	func _paint_plane() -> void:
 		rng.seed = 38062
@@ -165,6 +257,8 @@ class Distance:
 			if far.randf() < .38:
 				box("5369bc76", x + w * .4, top - 14., .86, 10.)
 				box("fa748bcd", x + w * .4, top - 15., 1.28, .96)
+				if lot(x) < .6:
+					lamp(V(x + w * .4 + .64, top - 14.6), .5, x)
 			for i in 3:
 				var h := top + 2. + i * 6.
 				if int(x * 3.) % 3 == i:
@@ -177,7 +271,8 @@ class Distance:
 		while x < 812.:
 			var width := rng.randf_range(17., 35.)
 			var y := rng.randf_range(255., 317.)
-			slab(x, y, width, Color("425aa5").lerp(Color("708cda"), rng.randf()), .78)
+			var crown := .72 if y < 287. and lot(x) < .55 else 0.
+			slab(x, y, width, Color("425aa5").lerp(Color("708cda"), rng.randf()), .78, crown)
 			x += width - rng.randf_range(0., 2.)
 		glow(V(308, 312), 234., "697ee97f", .49)
 		_tower()
@@ -241,6 +336,14 @@ class Distance:
 		glow(V(0, 196), 28., "f960407b", 1.77)
 		_deck(9.2, 207., 8)
 		_deck(20., 263., 13)
+		place(Vector2.ZERO)
+		# The lattice hides the lamps of the blocks behind it.
+		solid(308., 151., 6., 60.)
+		solid(311. - 9.2, 205., 18.4, 16.)
+		solid(311. - 20., 261., 40., 15.)
+		for i in 15:
+			var half := 5.2 + pow((i + 1) / 14., 2.45) * 36.
+			solid(311. - half, 211. + i * 9.8, half * 2., 9.8)
 
 	func _deck(w: float, y: float, panes: int) -> void:
 		glow(V(0, y + 3), w * 2.95, "ff643999", .41)
@@ -283,6 +386,107 @@ class Beacon:
 			glass_glint(pos, 11., Color("ffaf7395"))
 
 
+## Ragged scud under the cloud deck, lit from below by the city, and grey
+## rain shafts hanging from it. The plane is painted once over two repeats
+## and slides, so a frame costs one transform.
+class Scud:
+	extends "res://src/batch/plane.gd"
+	const SPAN := 1460.
+	const SPEED := 4.6
+	const LEFT := -520.
+
+	static func slide(t: float) -> float:
+		return -fposmod(t * SPEED, SPAN)
+
+	func _paint_plane() -> void:
+		for copy in 2:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 51217
+			var x := LEFT + copy * SPAN
+			# Shafts first, so the scud they hang from draws over them.
+			for i in 3:
+				_shaft(x + rng.randf_range(80., 380.) + i * SPAN / 3., rng.randf_range(36., 82.), rng.randf_range(.08, .13))
+			for i in 4:
+				var at := V(x + rng.randf_range(0., 300.) + i * SPAN / 4., rng.randf_range(148., 252.))
+				_wisp(at, rng.randf_range(130., 270.), rng.randf_range(9., 19.), rng)
+
+	# A soft band of falling rain, thickest below the cloud and leaning
+	# with the wind.
+	func _shaft(x: float, w: float, peak: float) -> void:
+		var tint := Color(.6, .66, .95)
+		var across := [0., .62, 1., .62, 0.]
+		var rows := [[70., 0.], [165., .85], [262., 1.], [375., .74]]
+		for r in rows.size() - 1:
+			for c in across.size() - 1:
+				var quad := PackedVector2Array()
+				var colors := PackedColorArray()
+				for corner in [[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]]:
+					var y: float = rows[corner[1]][0]
+					var lean := -(y - 70.) * .085
+					quad.append(V(x + lean + (corner[0] - 2.) * w * .5, y))
+					colors.append(Color(tint, peak * across[corner[0]] * rows[corner[1]][1]))
+				shade_shape(quad, colors)
+
+	# A torn, stretched band of cloud: a strip whose edges fade out, with
+	# its thickness and density varying along its length. The top is in
+	# shadow and the underside takes the warm light of the city below.
+	func _wisp(at: Vector2, length: float, thick: float, rng: RandomNumberGenerator) -> void:
+		var steps := 28
+		var seed_a := rng.randf_range(0., TAU)
+		var seed_b := rng.randf_range(0., TAU)
+		var shade := Color(.4, .44, .8)
+		var body := Color(.69, .73, 1.)
+		var under := Color(1., .77, .9)
+		var prev: Array = []
+		for i in steps + 1:
+			var k := i / float(steps)
+			var u := (k - .5) * length
+			var taper := pow(maxf(0., 1. - pow(2. * k - 1., 2.)), .6)
+			var torn := .55 + .45 * sin(k * 17. + seed_a) * sin(k * 7.3 + seed_b)
+			var h := thick * taper * (.7 + .45 * torn)
+			var c := at + V(u, sin(k * 5.1 + seed_b) * thick * .35)
+			var a := .25 * taper * clampf(torn + .25, 0., 1.)
+			var column := [
+				[c + V(0., -h * 1.15), Color(shade, 0.)],
+				[c + V(0., -h * .45), Color(shade, a * .7)],
+				[c, Color(body, a)],
+				[c + V(0., h * .5), Color(under, a * .75)],
+				[c + V(0., h), Color(under, 0.)],
+			]
+			if not prev.is_empty():
+				for j in 4:
+					shade_shape(
+						PackedVector2Array([prev[j][0], column[j][0], column[j + 1][0], prev[j + 1][0]]),
+						PackedColorArray([prev[j][1], column[j][1], column[j + 1][1], prev[j + 1][1]])
+					)
+			prev = column
+
+
+## Red obstruction lamps on one flash clock. Painted once; a flash is
+## only a change of the plane's opacity.
+class Warning:
+	extends "res://src/batch/plane.gd"
+	var lamps: Array = []
+	var clock := Vector2(2., 0.)
+
+	## About thirty flashes a minute, as medium-intensity red lamps flash.
+	## Each one swells, holds and fades instead of snapping on and off.
+	static func flash(t: float, beat: Vector2) -> float:
+		var u := fposmod(t / beat.x + beat.y, 1.) * beat.x
+		return smoothstep(0., .2, u) * (1. - smoothstep(.55, 1.05, u))
+
+	func _paint_plane() -> void:
+		# All the halos first, so they draw as two runs of one texture.
+		for each in lamps:
+			glow(each[0], 13. * each[1], Color(1., .1, .19, .5))
+		for each in lamps:
+			glow(each[0], 4.2 * each[1], Color(1., .27, .27, .96))
+		_flush()
+		for each in lamps:
+			var at: Vector2 = each[0]
+			dot(Color(1., .86, .8), at.x, at.y, .86 * each[1])
+
+
 class Blocks:
 	extends City
 
@@ -294,14 +498,15 @@ class Blocks:
 			var y := rng.randf_range(269., 327.)
 			if x < 340 and x + w >= 276:
 				y += 77.
-			slab(x, y, w, Color("162458").lerp(Color("304991"), rng.randf()), 1.11)
+			var crown := 1. if y < 300. and lot(x) < .72 else 0.
+			slab(x, y, w, Color("162458").lerp(Color("304991"), rng.randf()), 1.11, crown)
 			x += w - rng.randf_range(0., 4.)
 		glow(V(319, 338), 195., "608cf747", .69)
 		glow(V(227, 288), 124., "6986e055", .52)
 		glow(V(-46, 303), 142., "e07cad59", .37)
 		_crane(V(453, 252))
 		for b in [V(95, 228), V(211, 279), V(360, 289), V(437, 243), V(-209, 209)]:
-			slab(b.x, b.y, 42., Color("1a316a"), 1.12)
+			slab(b.x, b.y, 42., Color("1a316a"), 1.12, 1.)
 		_glass_spire(V(222, 224))
 		_setbacks(V(357, 265))
 		_site(V(437, 243))
@@ -334,6 +539,7 @@ class Blocks:
 			var y := rng.randf_range(351., 393.)
 			var a := x + w * .33
 			g("1c30627c", "30408a", [x, y, x + w, y, x + w, 479., x, 479.])
+			solid(x, y, w, 479. - y)
 			box("2e467691", a, y - 5., w * .45, 5.)
 			box("18256071", a, y - 7., 2., 3.)
 			for j in 6:
@@ -377,10 +583,17 @@ class Blocks:
 			glow(V(u, y), 6., "fd32507f")
 			box("ff7f61", u - .72, y - 1., 1.42, 1.38)
 		place(Vector2.ZERO)
+		solid(anchor.x, anchor.y - 37., 3.9, 75.)
+		solid(anchor.x - 66., anchor.y - 26., 95., 4.3)
 
 	# The west tower is a curved glass shell. Counter-rotating ribs
 	# follow its circumference, so the windows wrap to either side.
 	func _glass_spire(anchor: Vector2) -> void:
+		lamp(anchor + V(.5, -3.), 1., anchor.x)
+		for i in 28:
+			var y := i * 5.
+			var a := 20. * sqrt(1. - pow((y - 88.) / 99., 2.))
+			solid(anchor.x - a, anchor.y + y, a * 2., 5.1)
 		place(anchor)
 		for i in 28:
 			var y := i * 5.
@@ -414,6 +627,11 @@ class Blocks:
 
 	# The two prongs catch different reflections of the moon.
 	func _setbacks(anchor: Vector2) -> void:
+		for i in 2:
+			solid(anchor.x + i * 24., anchor.y + 2., 17., 77.)
+			solid(anchor.x + i * 24. + 2., anchor.y - 4., 13., 35.)
+			solid(anchor.x + i * 24. + 5., anchor.y - 9., 7., 6.)
+		solid(anchor.x, anchor.y + 27., 41., 51.)
 		place(anchor)
 		for i in 2:
 			var x := i * 24.
@@ -447,6 +665,7 @@ class Blocks:
 		place(Vector2.ZERO)
 
 	func _site(anchor: Vector2) -> void:
+		solid(anchor.x, anchor.y - 15., 42., 17.)
 		place(anchor)
 		box("223567", 14., -15., 10., 17.)
 		for i in 3:

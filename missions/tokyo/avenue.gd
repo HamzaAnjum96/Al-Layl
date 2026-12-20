@@ -86,6 +86,7 @@ func _ready() -> void:
 	crows.horn = Color("0a0a12")
 	crows.beak = 1.55
 	rail.add_child(crows)
+	rail.add_child(spatter.dent)
 	rail.add_child(spatter.train)
 	crows.setup(PERCH, 3, 1.3, -1.)
 	# The dog answers from a yard behind the inn.

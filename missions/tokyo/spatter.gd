@@ -64,6 +64,10 @@ class Strip:
 
 
 var train := Layer.new()
+## Carriage roofs are lit so brightly that added light vanishes on them.
+## This subtractive layer, under the train's splashes, dents the sheen
+## where each drop lands, so the crown has something dark to rise out of.
+var dent := Layer.new()
 var back := Layer.new()
 var awning := Layer.new()
 var _stage
@@ -90,6 +94,7 @@ var _roofs: Array[Strip] = []
 func _init() -> void:
 	painter = _paint_front
 	train.painter = _paint_train
+	dent.painter = _paint_dents
 	back.painter = _paint_back
 	awning.painter = _paint_awning
 	# The inn's balcony rails sit under deep eaves and see little rain. The
@@ -140,7 +145,7 @@ func _init() -> void:
 	_steel[0].trim = TRUSS
 	for serial in 3:
 		var roof := Strip.new()
-		roof.rate = 9. * 4.3
+		roof.rate = 9. * 7.4
 		roof.seed = 13.7 + serial * 5.1
 		_roofs.append(roof)
 	for strip in _front + _back + _tiles + _steel + _roofs:
@@ -152,6 +157,9 @@ func _ready() -> void:
 		var add := CanvasItemMaterial.new()
 		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		layer.material = add
+	var sub := CanvasItemMaterial.new()
+	sub.blend_mode = CanvasItemMaterial.BLEND_MODE_SUB
+	dent.material = sub
 
 
 func _line(a: Vector2, b: Vector2, density: float, row: int, open: float) -> Strip:
@@ -216,7 +224,7 @@ func present(t: float, stage) -> void:
 		_lit_state = state
 		_lit.clear()
 		_drip_light.clear()
-	for layer in [self, train, back, awning]:
+	for layer in [self, train, dent, back, awning]:
 		layer.queue_redraw()
 
 
@@ -255,7 +263,17 @@ func _paint_train(layer: Layer) -> void:
 		return
 	for coach in _stage.rail.coaches:
 		if coach.visible:
-			_coach_roof(layer, coach, view, detail)
+			_coach_roof(layer, coach, view, detail, false)
+
+
+func _paint_dents(layer: Layer) -> void:
+	if _stage == null:
+		return
+	var view := layer.view(14.)
+	var detail := layer.detail()
+	for coach in _stage.rail.coaches:
+		if coach.visible:
+			_coach_roof(layer, coach, view, detail, true)
 
 
 # Deterministic arrivals. Each slot lands once per cycle at a place hashed
@@ -371,16 +389,18 @@ func _crown(layer: Layer, at: Vector2, age: float, s: float, tint: Color, slide:
 
 
 # Where a drop meets a carriage roof, in coach space: on the roof or on a
-# cooler's lid, but never on the base of the motor car's collector.
+# cooler's lid, but never on the base of the motor car's collector. The
+# contact sits just inside the roof's edge, on the carriage's depth plate,
+# so the scope's focus keeps it sharp along with the train.
 static func roof_site(serial: int, h: float) -> Vector2:
 	var q := lerpf(6., 410. if serial == 0 else 437., h)
 	if serial == COACH.MOTOR and q > 165. and q < 241.:
 		return Vector2.INF
 	var y := -6. if (q > 79. and q < 154.) or (q > 254. and q < 329.) else 0.
-	return Vector2(q - 223., y - .25)
+	return Vector2(q - 223., y + .9)
 
 
-func _coach_roof(layer: Layer, coach, view: Rect2, detail: int) -> void:
+func _coach_roof(layer: Layer, coach, view: Rect2, detail: int, dents: bool) -> void:
 	var pose: Transform2D = coach.transform
 	var span := Rect2(pose * Vector2(-223., -8.), Vector2.ZERO).expand(pose * Vector2(223., 0.)).grow(6.)
 	if not view.intersects(span):
@@ -405,9 +425,16 @@ func _coach_roof(layer: Layer, coach, view: Rect2, detail: int) -> void:
 		var at := pose * spot
 		if not view.has_point(at):
 			continue
-		var tint := _lit_at(at, -1, 1.)
-		var s := .9 * (.72 + .56 * fposmod(h * 91.7, 1.))
-		_crown(layer, at, age, s, tint, slide, detail, fposmod(h * 13.37, 1.))
+		var s := 1.08 * (.72 + .56 * fposmod(h * 91.7, 1.))
+		if dents:
+			var dimple := 1. - smoothstep(0., LIFE * .8, age)
+			var reach := (1.6 + 2.4 * age / LIFE) * s
+			var c := at + Vector2(slide * age, .35 * s)
+			layer.seg(c - Vector2(reach, 0.), c + Vector2(reach, 0.), 1.1 * s, Color(.42, .4, .36, .75 * dimple))
+			continue
+		_crown(layer, at, age, s, _lit_at(at, -1, 1.), slide, detail, fposmod(h * 13.37, 1.))
+	if dents:
+		return
 	if _flash > .01:
 		var glint := Color(.8, .88, 1., .5 * _flash)
 		layer.seg(pose * Vector2(-217., -.4), pose * Vector2(end - 223., -.4), .7, glint)
