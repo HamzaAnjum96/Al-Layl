@@ -30,6 +30,7 @@ func _ready() -> void:
 	move_child(lights, $Rigging.get_index())
 	crowd.vehicle = car
 	crowd.post.wet = rain
+	crowd.post.key_at = lights._sample
 	lights.setup(crowd, tackle, car, rain)
 	super()
 	tackle.landed.connect(_landed)
