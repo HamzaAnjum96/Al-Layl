@@ -426,7 +426,11 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var age := maxf(0., _clock - interrupted_at)
 	var motion := minf(age, .09)
 	var table_time := _clock - age + motion * (1. - motion / .18)
-	var beat := fposmod(table_time + (2.8 if worker else 0.), 6.7 if worker else 5.4)
+	# At street scale a bite and a sip both read as "hand to mouth".
+	# Give each prop a separate beat. During the sip the scarf is
+	# stirring and the capped worker is resting his sticks on the rim.
+	var offset := 0. if office else (4.92 if worker else 2.54)
+	var beat := fposmod(table_time - offset, 8.2)
 	var eat := smoothstep(.54, 1.46, beat) - smoothstep(2., 3.03, beat)
 	var sip := smoothstep(.78, 1.82, beat) - smoothstep(2.62, 3.74, beat)
 	var meal := sip * (1. - smoothstep(.01, .43, alarm)) if office else eat * (1. - brace)
@@ -479,7 +483,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		cup += V(5., -3.) * sin(meal * PI)
 		# The leading rim should meet the profile, not bury the cup
 		# in the silhouette. Let the sip follow the chin through a nod.
-		var angle := -.41 * tilt * meal
+		var angle := -.47 * tilt * meal
 		var lip := _bones[Cel.PROFILE] * V(11., -7.)
 		var contact := root.affine_inverse() * lip - V(-7., -9.).rotated(angle)
 		cup = cup.lerp(contact, smoothstep(.5, 1., meal))
@@ -501,6 +505,9 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		var arc := sin(PI * guard)
 		grip = (tea * V(6., 1.)).lerp(neck + V(11., -14.), guard)
 		grip += V(3., -9.) * arc
+		# Lead the wrist outwards. Leave a notch of warm wall between
+		# the pale sleeve and the dark cup foot as the rim tilts.
+		elbow += V(6., 1.) * meal
 		elbow = elbow.lerp(V(30., -70.), guard) + V(4., -4.) * arc
 	else:
 		# Both pairs are independent rigid props. The pinch travels in an
@@ -515,10 +522,10 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		# across the bowl during the long beat between mouthfuls.
 		var rest := 0.
 		if worker:
-			rest = smoothstep(3., 3.86, beat) - smoothstep(5.62, 6.56, beat)
+			rest = smoothstep(3., 3.86, beat) - smoothstep(6.35, 7.5, beat)
 		var stir := sin(table_time * (2.9 if worker else 3.7)) * (1. - meal)
 		tip += V(stir * 2.3, 1.4 * stir)
-		var slant := lerpf(lerpf(.46 + .16 * stir, 1.35, meal), 1.49, maxf(release,rest))
+		var slant := lerpf(lerpf(.67 + .13 * stir, 1.35, meal), 1.49, maxf(release,rest))
 		tip = tip.lerp(bowl + V(-8., 0.), rest)
 		tip = tip.lerp(bowl + V(-11., 1.), release)
 		# Once the rim is gone the sticks roll a little farther and

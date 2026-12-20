@@ -30,7 +30,7 @@ The two outside diners turn toward their bowls. The clerk sits square to the cou
 
 The cook moves the ladle from the stockpot to the service bowl. At 3.4 s the ladle should pour over the bowl at x = 1124. The steel ladle can spin free while the cook pours. Its turn follows where it was struck and the bar masks it as it drops. A shattered serving bowl leaves its former outline clear. The clerk lifts a tea cup around 2.1 s. Exposed ceramic breaks on a hit and a hand in front of the cup takes a body hit. The clerk returns the cup to the bar before shielding his ear. Breaking it frees that hand immediately.
 
-Watch the tips of the chopsticks as the diners lift a bite. The lacquer can break separately from the hand. If the bowl is still intact the sticks rest across the rim during cover. Break the rim and the pair drops onto the bar. The reflection uses the same pose.
+Watch the tips of the chopsticks as the diners lift a bite. At 1× the clerk drinks first, then the guest in the scarf eats around 4.2 s and the worker in the cap around 6.6 s. Only one utensil reaches a mouth at a time. The lacquer can break separately from the hand. If the bowl is still intact the sticks rest across the rim during cover. Break the rim and the pair drops onto the bar. The reflection uses the same pose.
 
 The motor coach runs with a single-arm pantograph. Its shoe tracks the straight copper wire while the upper cable sags between supports. The same splice produces a brief arc on selected trips. Reduced flashes disables the arc.
 

@@ -282,15 +282,19 @@ func _arm(front: bool) -> void:
 func _sleeve(front: bool) -> void:
 	if id in [GUEST, CLERK, PILOT]:
 		var linen := id == CLERK
-		var key := "f7c194" if linen else ("417180" if id == GUEST else "ed9549")
-		var cuff := "714155" if linen else _dark
+		var key := "78617a" if linen else ("417180" if id == GUEST else "ed9549")
+		var cuff := "2c2346" if linen else _dark
 		_cut(key if front or linen else _coat, [-6,-1, 2,-5, 7,0, 6,6, 5,14,
 			6,17, 4,26, -4,26, -5,21, -6,19], 2.5, cuff)
 		_p(cuff, [-6,0, 1,6, -3,14, -2,21, -5,24])
 		_p("fcac6b", [6,0, 6,8, 4,4])
 		_p(cuff, [-5,16, 3,13, 0,17])
 		_p(BLACK, [-3,24, 3,24, 3,31, -3,31])
-		_p("fff0bd" if linen else _dark, [-5,22, 5,21, 5,26, -5,27])
+		_p("2b2036" if linen else _dark, [-5,22, 5,21, 5,26, -5,27])
+		if linen:
+			_p("ecc399", [-5,0, 5,-2, 6,4, -6,7])
+			_p("bc745e", [-6,7, 5,4, -3,9])
+			_p("bd7351", [4,15, 5,22, 2,21])
 		if not front:
 			_cut(BLACK, [-3,28, 2,27, 4,30, 4,35, 1,36, -3,34, -4,31], 1.)
 			_p("cc7853", [3,28, 4,30, 4,35, 2,33])

@@ -483,14 +483,25 @@ func _diners() -> void:
 
 
 func _chopsticks() -> void:
+	game.reset()
+	# The bite and the sip must stay distinct at 1×. Sample the three
+	# peaks and a second cycle, using the rendered tips and cup.
+	for peak in [2.1, 4.22, 6.6, 10.3]:
+		wait_until(peak)
+		var raised := []
+		for id in [Cel.GUEST, Cel.CLERK, Cel.PILOT]:
+			if stage.cast[id]._bones[Cel.UTENSIL].origin.y < 686.:
+				raised.append(id)
+		var lead := Cel.GUEST if peak == 4.22 else (Cel.PILOT if peak == 6.6 else Cel.CLERK)
+		expect(raised == [lead], "One clear meal gesture at %.2f" % peak)
 	for who in [Cel.GUEST, Cel.PILOT]:
 		game.reset()
 		var actor = stage.cast[who]
 		# A bite brings the tips to the chin. Hit the exposed lacquer in
 		# the air between jaw and wrist, never the silhouette behind it.
-		wait_until(1.22 if who == Cel.GUEST else 5.12)
+		wait_until(3.76 if who == Cel.GUEST else 6.14)
 		expect(actor._noodle > 5., "A strand trails the tips on the way up")
-		wait_until(1.68 if who == Cel.GUEST else 5.58)
+		wait_until(4.22 if who == Cel.GUEST else 6.60)
 		var pose: Transform2D = actor._bones[Cel.UTENSIL]
 		var chin: Vector2 = actor._bones[Cel.PROFILE] * Vector2(13., -7.)
 		expect(pose.origin.distance_to(chin) < 3., "Tips reach the chin")
@@ -708,7 +719,7 @@ func _counter_reach() -> void:
 		var shortest := INF
 		var longest := 0.
 		var step := 0.
-		for start in [.12, 1.26, 1.83, 3.41, 4.65, 5.58]:
+		for start in [.12, 1.26, 1.83, 3.41, 4.22, 4.65, 5.58, 6.14, 6.6, 7.4]:
 			actor.reset()
 			actor.interrupted_at = start
 			var previous := PackedVector2Array()
