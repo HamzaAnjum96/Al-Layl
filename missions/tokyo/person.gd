@@ -34,6 +34,8 @@ var _noodle := 0.
 var _scarf_lift := 0.
 var _utensil_broken := INF
 var _lifted := false
+var _mic_hit := false
+var _mic_contact := INF
 var _pour := 0.
 var _hold: Array[Transform2D] = []
 var _release := INF
@@ -98,6 +100,8 @@ func reset() -> void:
 	_noodle = 0.
 	_utensil_broken = INF
 	_lifted = false
+	_mic_hit = false
+	_mic_contact = INF
 	_holes.clear()
 	_spin = 4.7
 	if style >= Cel.LADY:
@@ -129,6 +133,8 @@ func _seated() -> bool:
 
 
 func detach(t: float) -> void:
+	if style == Cel.SINGER:
+		drop_mic(t, false)
 	if _release == INF and (style == Cel.COURIER or style >= Cel.LADY):
 		_release = t
 		_released = _bones[Cel.PROP]
@@ -139,6 +145,59 @@ func detach(t: float) -> void:
 		_momentum = _speed
 		_floor = _feet.y
 		_sign = signf(_bones[Cel.COAT].x.x)
+
+
+func drop_mic(t: float, direct: bool) -> void:
+	if style != Cel.SINGER or _release < INF:
+		return
+	_release = t
+	_mic_hit = direct
+	_released = _bones[Cel.UTENSIL]
+	_floor = _feet.y
+	_sign = _facing
+	# Solve the floor crossing once. Do not follow the singer into cover.
+	var up := 64. if direct else 6.
+	var height := maxf(.1, _floor - _released.origin.y - 3.5)
+	_mic_contact = (up + sqrt(up * up + 1680. * height)) / 840.
+	_lifted = true
+
+
+func _microphone() -> void:
+	if _release == INF:
+		var grasp := _bones[Cel.BACK_SLEEVE] * V(0, 35)
+		var mouth := _bones[Cel.PROFILE] * V(9, -5)
+		# Point the grille at the singer. Roll it down at the end of a phrase.
+		var tilt := (mouth - grasp).angle() + PI * .5
+		var song := _song()
+		var strength := song.y * (1. - _gesture) * (1. - _rest)
+		var angle := lerp_angle(-.24 * _facing, tilt, .81 * strength)
+		_bones[Cel.UTENSIL] = Transform2D(angle, grasp).scaled_local(V(_size, _size))
+		return
+	var age := maxf(0., _clock - _release)
+	var air := minf(age, _mic_contact)
+	var roll := smoothstep(_mic_contact, _mic_contact + .43, age)
+	var bounce := clampf((age - _mic_contact) / .24, 0., 1.)
+	var kick := 96. if _mic_hit else 37.
+	var up := 64. if _mic_hit else 6.
+	var p := _released.origin + V(_sign * (air * kick + roll * 10.), (420. * air - up) * air)
+	p.y -= 6. * sin(PI * bounce)
+	var target := _sign * (TAU + PI * .5) if _mic_hit else -_sign * PI * .5
+	var spin := lerpf(_released.get_rotation(), target, air / _mic_contact)
+	spin += .26 * _sign * sin(PI * bounce)
+	p.y = minf(p.y, _floor - _size * (5. + 14. * absf(cos(spin))))
+	_bones[Cel.UTENSIL] = Transform2D(spin, p).scaled_local(V(_size, _size))
+	if _lifted and age >= _mic_contact:
+		_lifted = false
+		prop_contact.emit("metal", p)
+
+
+# Breath, two sung notes, a sustained note and a rest. Lead with the
+# sternum, then open the free hand on the sustained note.
+func _song() -> Vector2:
+	var beat := fposmod(_clock + .48, 5.4)
+	var note := smoothstep(.21, .8, beat) - smoothstep(1.62, 2.11, beat)
+	var high := smoothstep(1.91, 2.65, beat) - smoothstep(3.86, 4.91, beat)
+	return V(high, maxf(note, high))
 
 
 func puncture(at: Vector2, t: float) -> void:
@@ -298,7 +357,9 @@ func _mesh() -> void:
 		else:
 			posed.append_array(_bones[slot] * mesh)
 	_bound = Rect2(_feet - Vector2(98, 165), Vector2(202, 189))
-	if _release < INF:
+	if style == Cel.SINGER and _release < INF:
+		_bound = _bound.merge(Rect2(_bones[Cel.UTENSIL].origin - V(16, 16), V(32, 32)))
+	elif _release < INF:
 		_bound = _bound.merge(Rect2(_bones[Cel.PROP].origin - Vector2(100, 100), Vector2(200, 200)))
 	var curb := minf(hide_below, _feet.y) if _rest > .1 else hide_below
 	if _bound.position.x < hide_left or _bound.end.x > hide_right or _bound.end.y > curb:
@@ -822,7 +883,9 @@ func pose(
 		var serve := smoothstep(1.22, 2.87, beat) - smoothstep(3.75, 5.21, beat)
 		lean += (-.21 + .28 * serve) * (1. - duck)
 	if style == Cel.SINGER:
-		lean += .065 * sin(phi) * (1. - pace) * (1. - _gesture)
+		var song := _song()
+		var solo := (1. - pace) * (1. - _gesture) * (1. - duck) * (1. - fall)
+		lean += (.076 * song.y - .19 * song.x + .029 * sin(phi)) * solo
 	if style >= Cel.BUYER and style <= Cel.FAN:
 		# Turn the shoulder toward the courier before showing the seal.
 		lean += .185 * _gesture + .052 * sin(PI * _gesture)
@@ -842,6 +905,8 @@ func pose(
 		nod += .121 * sin(_gesture * PI) - .06 * pace
 	elif style >= Cel.BUYER and style <= Cel.FAN:
 		nod += .155 * sin(PI * _gesture) - .085 * _gesture
+		if style == Cel.SINGER:
+			nod += (.19 - .32 * _song().y) * (1. - pace) * (1. - _gesture) * (1. - duck)
 	elif style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
@@ -872,7 +937,9 @@ func pose(
 			layer.material.set_shader_parameter("covered", _covered)
 			layer.material.set_shader_parameter("vinyl", style != Cel.LADY)
 	_pivot()
-	if _release < INF:
+	if style == Cel.SINGER:
+		_microphone()
+	elif _release < INF:
 		_let_go()
 	if style >= Cel.BUYER and style <= Cel.FAN:
 		# The seal turns out of the palm. Attach it after pivoting so
@@ -1057,7 +1124,13 @@ func _greeting(near: bool) -> Vector2:
 	var wave := sin(2.1 * _clock + style)
 	if not near:
 		if style == Cel.SINGER:
-			return V(25., -116. + wave * 3.).lerp(V(22., -76.), _gesture)
+			var song := _song()
+			var voice := V(21., -94.).lerp(V(33. - 7. * song.x, -117. + 2. * wave), song.y)
+			if _release < INF:
+				var age := _clock - _release
+				voice = voice.lerp(V(8., -89.), smoothstep(.03, .31, age))
+				voice += V(-8., -9.) * sin(PI * smoothstep(0., .24, age))
+			return voice.lerp(V(22., -76.), _gesture)
 		if style == Cel.HOSTESS:
 			return V(11., -86. + wave * 1.3)
 		if style == Cel.BUYER:
@@ -1072,6 +1145,9 @@ func _greeting(near: bool) -> Vector2:
 	]
 	var reach := smoothstep(.32, .92, sin(.84 * _clock + style * 2.3))
 	hand = hand.lerp(target[style], reach)
+	if style == Cel.SINGER:
+		var high := _song().x
+		hand = V(9., -83.).lerp(V(26., -103.), high) + V(7., 5.) * sin(PI * high)
 	hand += V(1.2 * wave, 2. * wave)
 	var offer := V(Route.MEETING_GAP - Route.SEAL_X, _seal_height()) / _size - PINCH.rotated(SHOW_SEAL)
 	return hand.lerp(offer, _gesture) + V(-4., -13.) * sin(PI * _gesture)

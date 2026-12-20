@@ -213,6 +213,9 @@ func shoot(at: Vector2) -> String:
 				kind = "glass"
 		elif kind == "cloth":
 			cast[prop].puncture(at, clock)
+		elif kind == "metal" and prop == Person.Cel.SINGER:
+			cast[prop].drop_mic(clock, true)
+			district.pierce(at)
 		elif kind == "metal" and prop == 10:
 			cast[prop].dislodge_ladle(at)
 		elif kind == "metal":

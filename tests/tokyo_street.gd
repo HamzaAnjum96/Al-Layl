@@ -49,6 +49,7 @@ func run() -> void:
 	_diners()
 	_counter_reflex()
 	_chopsticks()
+	_singer()
 	_reports()
 	_turn()
 	_release()
@@ -931,3 +932,38 @@ func _steam() -> void:
 	expect(c.seconds_left() > .8 and game.result == "", "Final runner still in the room")
 	shoot(stage.cast[a].center(), "body")
 	expect(game.won(), "Blocked exit buys enough time for the last round")
+
+
+func _singer() -> void:
+	game.reset()
+	var actor = stage.cast[Cel.SINGER]
+	wait_until(2.54)
+	var mic: Transform2D = actor._bones[Cel.UTENSIL]
+	var grip: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0, 35)
+	expect(grip.distance_to(mic.origin) < .01, "Microphone stays in the palm on a high note")
+	expect(actor.pick(grip) == "body", "The hand covers the microphone barrel")
+	var grille := mic * Vector2(0, -14)
+	var when: float = stage.clock
+	shoot(grille, "metal")
+	game.refresh()
+	expect(stage.case.hits[Cel.SINGER] == INF, "A hit on just the microphone spares the singer")
+	expect(mic.is_equal_approx(actor._bones[Cel.UTENSIL]), "Release begins in the grip")
+	var landing: float = when + actor._mic_contact
+	wait_until(when + .19)
+	var airborne: Transform2D = actor._bones[Cel.UTENSIL]
+	expect(airborne.origin.distance_to(grip) > 15., "Microphone spins clear of the raised hand")
+	expect(actor.pick(airborne * Vector2(0, -14)) == "metal", "Grille has its own moving pick")
+	wait_until(landing + .09)
+	var rebound: Vector2 = actor._bones[Cel.UTENSIL].origin
+	wait_until(landing + .6)
+	var down: Transform2D = actor._bones[Cel.UTENSIL]
+	expect(down.origin.y > rebound.y + 4. and absf(down.y.y) < .01, "Short bounce then a horizontal rest")
+	expect(not actor._lifted, "The landing cue is consumed")
+	shoot(down * Vector2(0, -14), "metal")
+	wait_until(landing + .88)
+	expect(down.is_equal_approx(actor._bones[Cel.UTENSIL]), "Repeat shot cannot replay the mic drop")
+	game.reset()
+	wait_until(.94)
+	expect(actor._release == INF, "New set restores the microphone")
+	shoot(actor.center(), "body")
+	expect(stage.case.hits[Cel.SINGER] < INF and not actor._mic_hit, "A body hit lets go without the kick")

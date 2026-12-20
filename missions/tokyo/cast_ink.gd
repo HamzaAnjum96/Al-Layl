@@ -112,8 +112,14 @@ func _init(who: int) -> void:
 			UTENSIL:
 				table_vertex = paint.size()
 				utensil_start = indices.size()
-				_tableware()
+				if id == SINGER:
+					_microphone()
+				else:
+					_tableware()
 	var utensil := indices.slice(utensil_start)
+	if id == SINGER:
+		# The hand covers the handle. A visible knuckle still counts as a person.
+		indices = indices.slice(0, far_start) + utensil + indices.slice(far_start, utensil_start)
 	if id == CHEF:
 		indices = indices.slice(0, glove_start) + utensil + indices.slice(glove_start, utensil_start)
 	if id in [GUEST, CLERK, PILOT]:
@@ -341,9 +347,8 @@ func _sleeve(front: bool) -> void:
 		return
 	if singer:
 		_cut("130c23", [-3,29, 1,28, 4,32, 6,37, 5,38, 3,36, 3,40, -2,41, -4,36], .7)
-		_p("111128", [-9,24, -8,23, 8,43, 5,45])
-		_cut("251533", [3,45, 6,40, 11,40, 14,45, 11,50, 6,50], 2.6, BLACK)
-		_p("fda1a6", [7,40, 11,40, 14,45, 10,42, 6,43])
+		_p("fba281", [1,28, 4,32, 6,37, 3,34])
+		_p("b7666c", [-2,38, 3,37, 3,38, -2,39])
 		_p("784766", [-3,30, -1,34, -2,40, -4,36])
 	elif id == COURIER:
 		# A palm seen edge-on. Group the two short fingers and leave
@@ -404,6 +409,18 @@ func _hand() -> void:
 	_p("b36c69", [-4,-2.5, -1,-3.7, 3,-3.2, 3,-2.5, 0,-2.8])
 	_p("804663", [2,-.5, 4,-1.3, 3.8,.2, -.1,.9])
 	_p("5b3c5f", [3,1.2, 3.8,1.8, .2,2.1, -1.7,1.5])
+
+
+func _microphone() -> void:
+	# A tapered lacquer barrel, gold ferrule and silver wire basket.
+	_cut("141124", [-3,-11, 3,-11, 1.8,14, -1.8,14], .72, BLACK)
+	_p("97465a", [1,-9, 2.5,-9, 1.2,12, .4,12])
+	_p("ffbc7b", [-3,-9, 3,-9, 2.8,-7, -2.8,-7])
+	_p("dc6a5b", [-1.7,11, 1.7,11, 1.7,12, -1.7,12])
+	_cut("302746", [-5,-16, -2,-19, 2,-19, 5,-16, 5,-13, 2,-10, -2,-10, -5,-13], 2., BLACK)
+	_p("ac5d7a", [-4,-16, -1,-18.6, 2,-18.6, 4,-16, 2,-13, 2,-16])
+	_p("ffe1ac", [-2.8,-17, -1,-19, 1.7,-19, 2.8,-17.8, 0,-18])
+	_p("f28b92", [-5,-15, 5,-15, 4.8,-14, -4.8,-14])
 
 
 func _tableware() -> void:
