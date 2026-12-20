@@ -28,6 +28,7 @@ var _burner := INF
 var _runoff := Runoff.new()
 var _topple := PackedFloat64Array([INF, INF])
 var _seats: Array[Board] = []
+var _contacts: Array[Board] = []
 var rung_at := Vector3(-INF, -INF, -INF)
 var _sign := Board.new()
 var _props := FIXTURES.new()
@@ -79,6 +80,16 @@ func _ready() -> void:
 	_leather.shader = WET
 	_leather.set_shader_parameter("outside", true)
 	_leather.set_shader_parameter("furniture", true)
+	# Contact ink stays on the pavement. Only the two empty seats can tip.
+	var grounded := Board.new()
+	grounded.paint_board = _occupied_feet
+	front.add_child(grounded)
+	for i in VACANT.size():
+		var contact := Board.new()
+		contact.paint_board = _footing.bind(0)
+		contact.position = V(VACANT[i], 0)
+		_contacts.append(contact)
+		front.add_child(contact)
 	var taken := Board.new()
 	taken.paint_board = _occupied
 	taken.material = _leather
@@ -161,8 +172,11 @@ func reset() -> void:
 	front.queue_redraw()
 	_topple.fill(INF)
 	_leather.set_shader_parameter("seats", Vector4(1., 0., 1., 0.))
-	for seat in _seats:
-		seat.transform = Transform2D.IDENTITY
+	_leather.set_shader_parameter("heels", Vector3.ONE)
+	for i in _seats.size():
+		_seats[i].transform = Transform2D.IDENTITY
+		_contacts[i].position.x = VACANT[i]
+		_contacts[i].scale.x = 1.
 	_houseware.queue_redraw()
 	_props.reset()
 	turntable.reset()
@@ -188,13 +202,21 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_props.counter_light(counter)
 	_fan.modulate = Color("24224c").lerp(Color.WHITE, .11 * fixtures().y + .89 * counter.z)
 	_runoff.modulate = Color("633871").lerp(Color.WHITE, .62 * counter.x + .38 * counter.y)
-	_light.set_shader_parameter("pan", drift)
-	for mat in [_bar, _light, _leather]:
+	for mat in [_light, _bar, _leather]:
+		mat.set_shader_parameter("pan", drift)
 		mat.set_shader_parameter("clock", heat)
 		mat.set_shader_parameter("fixtures", fixtures())
 		mat.set_shader_parameter("ramen", ramen)
 		mat.set_shader_parameter("counter", counter)
 		mat.set_shader_parameter("burner", float(_burner == INF))
+	# The shoe hides the reflection on the brass while it rests on the
+	# hoop. Lift the shadow with the recoil, including the held beat.
+	var heels := Vector3.ONE
+	for i in DINING.size():
+		var age := t - rung_at[i]
+		if age < .56:
+			heels[i] += smoothstep(.24, .56, age) - smoothstep(.055, .19, age)
+	_leather.set_shader_parameter("heels", heels)
 	noren.present(t, counter, fixtures(), reduced)
 	_steam.set_shader_parameter("clock", heat)
 	var draft := Breeze.flow(heat, 1082.)
@@ -284,6 +306,12 @@ func _tip(i: int, age: float) -> void:
 		spin -= .20 * absf(sin(24. * (age - .41))) * exp(-9. * (age - .41))
 	var anchor := V(VACANT[i] + d * 14., 765)
 	_seats[i].transform = Transform2D(d * spin, anchor - anchor.rotated(d * spin))
+	# As the far leg lifts, the footprint shrinks to the pivot. The seat's
+	# edge lays down a longer shadow as it approaches the wet stones.
+	var heel := 28. * smoothstep(.67, 1., cos(spin))
+	var rim := 39. * smoothstep(.54, 1., sin(spin))
+	_contacts[i].position.x = anchor.x + d * (rim - heel) * .5
+	_contacts[i].scale.x = maxf(.23, (heel + rim) / 28.)
 
 
 # Test in the stool's moving frame. A shot between the legs should leave
@@ -616,7 +644,11 @@ func _counter(a: Board) -> void:
 		var hue := Color("ad3b20").lerp(Color("781e26"), .53 + .47 * cos(7.5 * x))
 		a.g(Color("3b1224"), hue, [x, 708, x + 8.42, 708, x + 8.42, 753, x, 753])
 		a.box("c55225", x + 1., 712, .65, 40)
-		a.p("48102175", [x + 2, 718, x + 3.7, 724, x + 5., 750, x + 3., 743])
+		var knot := 732. + sin(i * 8.57) * 8.
+		var cut := x + 3.6 + .98 * cos(i * 2.3)
+		a.p("48102189", [cut - .72, 716, cut + .92, knot, cut + .43, 750, cut - .6, knot + 2.])
+		a.p("fc90424c", [cut + .85, knot, cut + 1.4, knot + 1., cut + .51, 751])
+		a.box("311127ad", x + 7.77, 723, .7, 28)
 	for i in 4:
 		var x := 955. + i * 98.
 		a.glow(V(x + 37, 738), 84, "ff783074", .37)
@@ -630,15 +662,8 @@ func _counter(a: Board) -> void:
 	a.box("3b0d22", 944, 755, 401, 3)
 	a.glow(V(1148, 761), 225, "ff71256b", .024)
 	a.box("fc7b29", 971, 759, 340, 1.2)
-	# Long shadows of the occupied stools crossing the lower kickboard.
-	for x in DINING:
-		var edge: float = (x - 1138) * .087
-		a.g(
-			"210c24ad",
-			"27123729",
-			[x - 19, 731, x + 21, 731, x + 23 + edge, 762, x - 26 + edge, 762]
-		)
-		a.glow(V(x, 733), 35, "270f2eba", .56)
+	# Tangential reflection off the underside of the overhang.
+	a.g("090a22d6", "2b122300", [946, 715, 1331, 715, 1330, 730, 946, 730])
 	a.box("320f1c", 944, 706, 389, 9)
 	a.g("fff097", "a93f25", [948, 703, 1335, 703, 1342, 708, 940, 708])
 	a.box("581127", 942, 708, 398, 4)
@@ -651,7 +676,11 @@ func _counter(a: Board) -> void:
 		a.g("ffde7700", "ffe6a1cd", [x - 44, 705, x, 705, x, 707, x - 44, 706], 0)
 		a.g("ffe6a1cd", "ffde7700", [x, 705, x + 44, 705, x + 44, 706, x, 707], 0)
 	a.g("1f0d218e", "2d102000", [944, 712, 1334, 712, 1334, 721, 944, 721])
-	a.l("fff6ac", [956, 705, 1335, 705], .76)
+	# Bottle bases stay on the counter even when the necks break.
+	for x in FIXTURES.BOTTLES:
+		a.g("3b1329ed", "5f1d2500", [x, 704, x + 6, 704, x + 7, 708, x - 1, 708])
+	a.l("fff6ac", [956, 705, 1335, 705], .54)
+	a.box("42132c", 943, 710, 396, .7)
 	a.glow(V(1114, 704), 190, "ffa62d76", .044)
 	_noren(a)
 	_roof(a)
@@ -751,6 +780,25 @@ func _bowl(a: Board, x: int) -> void:
 		a.p("91341e", [x + 4, 695, x + 13, 686, x + 14, 687, x + 5, 695])
 
 
+# Thin shadows on the pavement need unlit ink. The furniture shader
+# would add lantern light to the heel marks when all three strips are off.
+func _footing(a: Board, x: int) -> void:
+	a.g("160e3000", "0b0925eb", [x - 17, 759, x + 17, 759, x + 17, 765, x - 17, 765])
+	a.g("0b0925eb", "0e0c2200", [x - 17, 765, x + 17, 765, x + 13, 767, x - 13, 767])
+	for edge in [-1, 1]:
+		var heel: int = x + 17 * edge
+		a.g("0b0925ab" if edge == 1 else "0e0c2200", "0e0c2200" if edge == 1 else "0b0925ab",
+			[heel, 760, heel + edge * 6, 762, heel + edge * 6, 765, heel, 765], 0)
+		var foot: int = x + 14 * edge
+		a.p("060719", [foot - 4, 765, foot - 1, 764, foot + 3, 764.6, foot + 4, 765.5,
+			foot - 3, 765.6])
+
+
+func _occupied_feet(a: Board) -> void:
+	for x in DINING:
+		_footing(a, x)
+
+
 func _occupied(a: Board) -> void:
 	for x in DINING:
 		_stool(a, x)
@@ -776,6 +824,9 @@ func _stool(a: Board, x: int) -> void:
 		a.box("482035", foot - 1.6, 761, 3.1, 2.6)
 		a.box("dc823a", foot - 1.25, 761, 2.5, .6)
 		a.box("0b0e23", foot - 1.9, 763, 3.7, 2.1)
+		a.p("f2aa5c", [foot - 1.4, 761, foot - .5, 761, foot - .65, 762.9, foot - 1.3, 762.6])
+		a.g("0a0b28dd", "160b2800", [v - 2, 735, v + 2, 735,
+			v + 2 + edge, 742, v - 2 + edge, 742])
 	# Foreshortened brass rail with a bright crescent at the worn edge.
 	a.p("1c1129", [x - 13, 744.5, x - 6, 745.8, x + 8, 745.8, x + 13, 744.5,
 		x + 13, 746.6, x + 8, 748.3, x - 7, 748.3, x - 13, 746.6])
@@ -795,8 +846,13 @@ func _stool(a: Board, x: int) -> void:
 	a.p("541126", [x + 8, 729, x + 7, 733.2, x + 9, 732.8])
 	a.p("eba450", [x - 13, 731.1, x - 8, 732.4, x + 4, 733, x + 2, 733.6, x - 9, 732.9])
 	if taken:
-		a.g("090c22ff", "31142c7d", [x - 14, 724, x + 14, 724, x + 13, 731,
+		# Compression is deepest directly under the sitter. The welt still
+		# catches reflected light under the shadow of their coat.
+		a.g("090a20", "33112a56", [x - 13, 726, x + 13, 726, x + 13, 731,
 			x + 5, 733, x - 8, 733, x - 13, 731])
+		a.p("160c27", [x - 12, 726, x + 12, 726, x + 8, 729.1, x + 3, 730, x - 6, 730])
+		a.p("d66443", [x - 13, 728.3, x - 8, 731, x - 11, 730.5, x - 13, 729.6])
+		a.p("7a2130", [x + 9, 729.5, x + 13, 727.6, x + 13, 729, x + 10, 730.1])
 	else:
 		a.p("ffb551", [x - 14, 727, x - 10, 725.2, x - 5, 724.4, x + 5, 724.4, x + 9, 725,
 			x - 4, 725.4, x - 9, 726.1])
