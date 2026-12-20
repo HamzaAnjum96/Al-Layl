@@ -102,6 +102,7 @@ func run() -> void:
 	check_tokyo()
 	await check_aircraft_mix(game.stage)
 	await check_warning_lamps(game.stage)
+	check_bay_life(game.stage)
 	game.queue_free()
 	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
 	await create_timer(.55).timeout
@@ -715,3 +716,120 @@ func check_aircraft_mix(s) -> void:
 	mix.aircraft(54., view, true)
 	check(not jet.playing and not mix._jets[1].playing, "No service starts after a result")
 	game.reset()
+
+
+# The expressway, the video screen, the neon, the steam, the glare and
+# the sheet lightning across the bay. All scenery, all on the stage clock.
+func check_bay_life(s) -> void:
+	var city = s.rail._bay
+	var road = city.expressway
+	var Road = road.get_script()
+	check(
+		road.get_parent() == city and road.get_index() == city._towers.get_index() + 1
+		and road.get_index() == city.get_child_count() - 1 and city.get_index() < s.rail._steel.get_index(),
+		"The expressway runs in front of the waterfront and behind the railway"
+	)
+	var west: float = Road.slide(10.5, Road.NEAR_SPEED) - Road.slide(10., Road.NEAR_SPEED)
+	road.present(10., Vector2.ZERO)
+	var east_from: float = road.far.position.x
+	road.present(10.5, Vector2.ZERO)
+	check(west < 0. and road.far.position.x > east_from, "Near traffic heads west, far traffic east")
+	var seam := true
+	for lane in [[Road.NEAR_SPEED, 3.1], [Road.FAR_SPEED, 7.9]]:
+		var lap: float = Road.SPAN / lane[0]
+		seam = seam and absf(Road.slide(lane[1], lane[0]) - Road.slide(lane[1] + lap, lane[0])) < .01
+	var covered := true
+	for i in 120:
+		var shift: float = Road.slide(i * .37, Road.NEAR_SPEED)
+		for drift in [-1., 1.]:
+			var left: float = (-400. - Road.ORIGIN.x - drift * 8.) / Road.SIZE
+			var right: float = (760. - Road.ORIGIN.x - drift * 8.) / Road.SIZE
+			covered = covered and Road.LEFT + shift <= left and Road.LEFT + 2. * Road.SPAN + shift >= right
+	check(seam and covered, "Traffic repeats seamlessly and fills the widest view")
+	var lights := 0
+	for lane in [road.near, road.far]:
+		lights += lane._glows.size()
+	check(lights > 150, "Two carriageways of traffic, %d lamps lit" % lights)
+	var band := true
+	for x in range(-400, 761, 20):
+		var u: float = (x - Road.ORIGIN.x) / Road.SIZE
+		var deck: float = Road.ORIGIN.y + Road.SIZE * Road.level(u)
+		var top: float = Road.ORIGIN.y + Road.SIZE * (Road.level(u) - 15.)
+		band = band and deck > 405. and deck < 445. and top > 395.
+	check(band, "The deck and its gantry sit in the gap under the truss")
+	var towers = city._towers
+	var screen = towers.billboard
+	var Screen = screen.get_script()
+	var rect: Rect2 = Screen.RECT
+	check(
+		screen.get_parent() == towers and towers.warnings.all(func(w): return w.get_index() < screen.get_index())
+		and rect.position.x > 437. and rect.end.x < 479. and rect.position.y > 243. and rect.end.y < 296.,
+		"The video screen hangs on the face of the tower under the crane"
+	)
+	var shown := [0, 0, 0]
+	var single := true
+	var blended := 0
+	for i in 400:
+		var t: float = i * Screen.turn() * 3. / 400.
+		screen.present(t, false)
+		var lit: Array = screen.programmes.filter(func(p): return p.visible)
+		if lit.size() == 1:
+			single = single and lit[0].modulate.a == 1.
+			shown[screen.programmes.find(lit[0])] += 1
+		else:
+			blended += 1
+	check(
+		shown.all(func(n): return n > 100) and single and blended > 0 and blended < 50,
+		"The screen holds each programme and cross-fades between them"
+	)
+	screen.present(Screen.turn() - .2, true)
+	var steady: bool = not screen.scan.visible and screen.fault.modulate.a == 1.
+	screen.present(Screen.turn() - .2, false)
+	check(steady and screen.scan.visible, "Reduced flashes drop the refresh line and the stutter")
+	var dark := 0
+	for i in 730:
+		dark += int(screen.Neon.flicker(i * .01) < .5)
+	check(dark > 20 and dark < 120, "One neon tube stutters, briefly")
+	var roofs = towers.rooftops
+	var Steam = roofs.Steam
+	var rising := true
+	var clear := true
+	for j in roofs.PLUMES.size():
+		var base: Vector2 = roofs.PLUMES[j][0]
+		for i in 200:
+			for k in roofs.PUFFS:
+				var puff: Array = Steam.puff(i * .11, j, k)
+				var at: Vector2 = puff[0]
+				rising = rising and at.y <= base.y + .01 and at.x < base.x + 2.
+				if puff[3] > .97:
+					rising = rising and puff[2] < .01
+				clear = clear and not rect.grow(2.).has_point(at)
+	check(rising and clear, "Steam rises off the roof, leans downwind and clears the screen")
+	roofs.present(1., .7)
+	var glare: float = roofs.glare.modulate.a
+	roofs.present(1., 0.)
+	check(absf(glare - .7) < .001 and roofs.glare.modulate.a == 0., "Glass towers glare only in lightning")
+	var Storm = s.Storm
+	var apart := true
+	var sheets := 0
+	for n in 40:
+		if not Storm.sheet_clear(n):
+			continue
+		if Storm.sheet_time(n) < 120.:
+			sheets += 1
+		for k in 20:
+			apart = apart and absf(Storm.strike_time(k) - Storm.sheet_time(n)) > 3.
+	check(apart and sheets >= 8, "Sheet lightning keeps clear of the strikes, %d in two minutes" % sheets)
+	var storm = city.storm
+	var peak := 0.
+	var street := 0.
+	for i in 30:
+		var t: float = Storm.sheet_time(0) + i * .04
+		storm.present(t, false)
+		peak = maxf(peak, storm.sheet)
+		street = maxf(street, storm.flash)
+	storm.present(Storm.sheet_time(0) + .11, true)
+	check(
+		peak > .3 and peak <= 1. and street <= .6 and storm.sheet == 0.,
+		"Sheets light the cloud, reach the street faintly and stay off with reduced flashes"
+	)
