@@ -34,6 +34,7 @@ func _ready() -> void:
 	lights.setup(crowd, tackle, car, rain)
 	super()
 	tackle.landed.connect(_landed)
+	harbor.dhow.lamp.quenched.connect(_quench)
 	tackle.spilled.connect(_spill)
 	crowd.passed.connect(_transfer)
 	crowd.dropped.connect(_dropped)
@@ -68,6 +69,10 @@ func _transfer(_from: String, _to: String) -> void:
 func _phase(phase: String) -> void:
 	for step in ["approach", "exchange", "departure", "chase"]:
 		publish("phase." + step, step == phase)
+
+
+func _quench(at: Vector2) -> void:
+	cue.emit("water", $Waterfront.transform * harbor.dhow.transform * at)
 
 
 func _landed(at: Vector2, kind: String) -> void:

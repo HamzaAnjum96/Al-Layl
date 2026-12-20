@@ -84,6 +84,7 @@ func run() -> void:
 	check_wake(port)
 	check_tear(port)
 	check_brass(port)
+	check_riding_light(port)
 	check_watch(port)
 	check_citrus(port)
 	port.free()
@@ -413,3 +414,49 @@ func check_wake(port) -> void:
 			port.start()
 			expect(not wake.visible and wake.impact == INF and wake.peel == INF,"Restart clears the print")
 	page.wet = true
+
+
+func check_riding_light(port) -> void:
+	var harbor = port.harbor
+	var boat = harbor.dhow
+	var lamp = boat.lamp
+	var splash := Vector2.ZERO
+	var cues: Array[Vector2] = []
+	var collect := func(kind: String, at: Vector2):
+		if kind == "water": cues.append(at)
+	port.cue.connect(collect)
+	for rate in [30, 60, 120]:
+		port.start()
+		harbor.update_scene(.8, Vector2(.4,-.2))
+		expect(lamp.lit() and lamp.cut < 0., "Replay hoists an intact riding light")
+		var start: Vector2 = lamp.at
+		var link: Vector2 = lamp.HOOK.lerp(start,.4)
+		expect(port.shoot(boat.transform * link) == "rope", "Cut the swaying outboard chain")
+		expect(boat.hit(link) != "rope", "No floating chain pick")
+		for i in range(1,rate+1):
+			harbor.update_scene(.8+float(i)/rate,Vector2.ZERO)
+			if i == rate/3:
+				var key: Vector3 = harbor.sky.get_shader_parameter("riding_light")
+				var falling: Vector2 = lamp.at
+				expect(falling.y>start.y+20. and lamp.lit(), "Intact light slips overboard")
+				expect(Vector2(key.x,key.y)==falling and key.z>0., "Water follows the falling wick")
+				expect(not boat.lantern_on, "Gunwale blocks warm key to crew")
+				expect(boat.hit(falling)=="lamp" and boat.hit(start)!="lamp", "Pick follows the glass")
+				harbor.update_scene(.8+float(i)/rate,Vector2(.2,.3))
+				expect(lamp.at == falling, "Presenting while paused leaves the lamp still")
+		if rate==30: splash = lamp.at
+		expect(cues.size()==1, "A single splash cue plays on contact")
+		cues.clear()
+		expect(splash.distance_to(lamp.at)<.01 and splash.y==lamp.SEA, "One landing at every cadence")
+		expect(not lamp.lit() and harbor.sky.get_shader_parameter("riding_light").z==0.,
+				"Water quenches the outboard light")
+	port.start()
+	port.present(Vector2.ZERO)
+	expect(port.shoot(boat.transform*lamp.HOOK.lerp(lamp.at,.4))=="rope", "Chain restored")
+	harbor.update_scene(.29,Vector2.ZERO)
+	expect(harbor.strike(boat.transform*lamp.at)=="lamp", "Glass still breaks in flight")
+	expect(harbor.sky.get_shader_parameter("riding_light").z==0., "No stale water reflection on impact")
+	harbor.update_scene(.8,Vector2.ZERO)
+	expect(cues.is_empty(), "Shattered glass cannot play the intact splash later")
+	port.cue.disconnect(collect)
+	expect(not lamp.lit() and lamp.broken>=0., "Airborne break kills the flame immediately")

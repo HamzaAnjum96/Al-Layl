@@ -6,6 +6,7 @@ varying vec2 plate;
 uniform vec2 moon = vec2(420.,177.);
 uniform vec2 mooring = vec2(0.);
 uniform float deck_flame = 1.;
+uniform vec3 riding_light = vec3(347.,456.,1.);
 uniform vec2 yard = vec2(0.,1.);
 uniform float pitch = 0.;
 uniform float arcade_shift = 0.;
@@ -147,8 +148,12 @@ vec3 dhow_image(vec3 sea, vec2 keel, float chop, float slope, float chop_lip, fl
 	sea += vec3(.19,.29,.44)*canvas*open*(.11+.74*facets);
 	float trim = max(rub,.52*hem)*side;
 	vec3 glints = vec3(.17,.27,.53)*trim;
+	float plume = exp(-abs(x-riding_light.x)*.046)*riding_light.z;
+	float gap = max(0.,534.-riding_light.y);
+	float wick = 1.-smoothstep(4.,42.+aa,abs(height-gap));
+	sea += vec3(.9,.39,.083)*open*(.20+.80*facets)*plume*(.14+.65*smoothstep(.37*gap,.93*gap+.1,height)+.54*wick);
 	if (deck_light) {
-		float lantern = exp(-abs(x-347.)*.046)+.78*exp(-abs(x-234.)*.042);
+		float lantern = .78*exp(-abs(x-234.)*.042);
 		float cabin = smoothstep(197.,207.,x)*(1.-smoothstep(257.,268.,x));
 		float window = (1.-smoothstep(7.,11.+aa,abs(height-69.)))*cabin;
 		float repeated = abs(fract((x-254.)/22.+.5)-.5)*22.;
@@ -197,9 +202,9 @@ vec3 water(vec2 p, float pixel) {
 	sea += vec3(.044,.051,.071)*colonnade*(.59-smoothstep(.195,.41,arch));
 	sea += vec3(.136,.160,.25)*(.20+.96*moonlit)*((a.y-.53)*a.x + (b.y-.46)*b.x);
 	float amber = .63*exp(-abs(shore-638.-curve*.3)*.027)*colonnade;
+	amber += .56*riding_light.z*exp(-abs(p.x-riding_light.x-mooring.x+curve*.39)*.055);
 	if (deck_light) {
-		amber += deck_flame * (.56*exp(-abs(p.x-347.-mooring.x+curve*.39)*.055)
-				+ .58*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042));
+		amber += deck_flame*.58*exp(-abs(p.x-234.-mooring.x-curve*.4)*.042);
 	}
 	sea += vec3(.68,.229,.08)*amber*(.184+.73*a.x+.42*b.x)*(1.-near*.76);
 	// A narrow trail of broken highlights crossing the open water,
