@@ -19,40 +19,65 @@ var _fall := 0.
 var _wind := 0.
 var _dark := 0.
 var _open := 0.
+var _wrist := 0.
+var _dropped := 0.
 
 
 func act(
 	time: float, pan: float, alert: float, listen: float, recoil: float,
-	fall: float, shield: float, handle: Vector2
+	fall: float, break_age: float, handle: Vector2
 ) -> void:
 	_fall = fall
-	_dark = shield
+	# Shield against the spray, signal the opposite tower, then check the
+	# housing. The captain answers with one decisive sweep. Neither arm
+	# drives the lamp or changes the other tower's detection.
+	_dark = smoothstep(.0124,.31,break_age)
+	var t := break_age - (.11 if captain else 0.)
+	var raise := smoothstep(.65,1.11,t)
+	var lower := smoothstep(1.99,2.61,t)
+	var salute := raise * (1.-lower)
+	var wave := smoothstep(1.08,1.34,t) - smoothstep(1.34,1.63,t)
+	if not captain:
+		wave += .75 * (smoothstep(1.63,1.84,t) - smoothstep(1.84,2.09,t))
+	var inspect := smoothstep(1.84,2.54,t)
+	var shield := _dark * (1.-raise)
+	var check_back := inspect * (.5+.5*sin((t-2.5)*3.4))
 	_wind = sin(time * 4.1) - 1.86 * Breeze.pulse(time, get_parent().position.x)
 	var brace := recoil * .25
 	var lean := .12 + pan * .10 + alert * .16 + listen * .09 - brace - .18*shield
+	lean += .28*inspect - .08*check_back - .1*salute + .055*wave
 	# The pivot stays at the hips. On impact the hands release first,
 	# then the shoulders roll back and settle behind the parapet.
 	var angle := lean - 1.67*smoothstep(.04,.84,fall)
 	var sink := 2.1*alert + .7*sin(time*2.5) + 7.*recoil + 56.*fall*fall
+	sink += 4.*inspect - 3.*salute
 	_pose = Transform2D(angle,HIP + V(-4.*recoil, sink))
-	_head = _pose * Transform2D(.08+listen*.36+pan*.09-.26*recoil+.4*shield, V(4,-50))
+	var look := .08+listen*.36+pan*.09-.26*recoil+.4*shield
+	_head = _pose * Transform2D(look - .16*salute + .24*check_back, V(4,-50))
 	_shoulder = _pose * V(-6,-30)
 	_reach = _pose * V(7,-31)
 	var release := smoothstep(0.,.65,fall)
 	# Both gloves share the control rod, including during a full diversion.
 	# Keep a live searchlight in the far hand through a near miss.
-	var released := maxf(release, shield)
-	_grip = V(-22,5).lerp(handle,.29).lerp(_pose * V(23,-6),released)
-	_grip.y += 8.*sin(PI*released)
-	_near_elbow = _reach.lerp(_grip,.48)+V(2.,-5.-alert+25.*released)
-	# Withdraw the near hand in an arc. An intact lamp can be regripped;
-	# after a lens break the palm stays between the face and the shards.
-	_open = 1.-(1.-listen)*(1.-recoil)*(1.-shield)
+	_dropped = maxf(release, _dark * (1.-smoothstep(1.61,2.16,t)))
+	_grip = V(-22,5).lerp(handle,.29).lerp(_pose * V(23,-6),_dropped)
+	_grip.y += 8.*sin(PI*_dropped)
+	_near_elbow = _reach.lerp(_grip,.48)+V(2.,-5.-alert+25.*_dropped)
+	_open = 1.-(1.-listen)*(1.-recoil)*(1.-_dark)
 	var target := _head * V(9.-15.*listen,6.-3.*listen)
 	_hand = handle.lerp(target,_open)
 	_hand.x += 8.*sin(PI*_open)
+	# Arc out past the brow, sweep from the shoulder and let the wrist
+	# lead the return. The near hand comes back to the actual lever tip.
+	var palm := _shoulder + V(30.+16.*wave,-45.+14.*wave)
+	_hand = _hand.lerp(palm,raise)
+	_hand.x += 9.*sin(raise*PI)
+	_hand = _hand.lerp(handle,lower)
+	_hand.x += 8.*sin(lower*PI)
 	_hand = _hand.lerp(_pose*V(-21,-3),release)
-	_open *= 1.-release
+	_open *= (1.-release) * (1.-lower)
+	var turn := smoothstep(.84,1.17,t) * (1.-lower)
+	_wrist = -.18-.24*_open + (.53+wave*.62)*turn*(1.-release)
 	var arm := _hand-_shoulder
 	var bend := sqrt(maxf(0., 30.*30.-.25*arm.length_squared()))
 	var outside := -arm.orthogonal().normalized()
@@ -74,7 +99,8 @@ var _hit := false
 
 
 func hit(at: Vector2) -> bool:
-	if _fall > 0. or at.y >= 39. or not Rect2(-164,-72,178,112).has_point(at):
+	# Leave room above the turban for the extended fingertips.
+	if _fall > 0. or not Rect2(-164,-86,178,125).has_point(at):
 		return false
 	_picking = true
 	_point = at
@@ -120,6 +146,17 @@ func _sleeve(start: Vector2, end: Vector2, width: float, coat: String) -> void:
 	fill_shape(PackedVector2Array([start-n,start+n,end+n*.75,end-n*.75]),Color(coat))
 
 
+# A hard crease along the moon-facing seam and a second, shorter fold
+# at the elbow. Use joint space so the highlights follow a raised arm.
+func _fold(start: Vector2, end: Vector2, width: float, tint: Color) -> void:
+	var seam := end-start
+	var n := seam.normalized().orthogonal()*width
+	var high := start+n
+	var low := end+n*.75
+	fill_shape(PackedVector2Array([high,low,low-n*.23,high-n*.49]),tint)
+	fill_shape(PackedVector2Array([low-n*.27,low-n*.79,low-.29*seam-n*.30]),tint.darkened(.25))
+
+
 func _paint_plane() -> void:
 	if _fall >= 1.:
 		return
@@ -134,7 +171,7 @@ func _paint_plane() -> void:
 	l(gold, [_near_elbow.x,_near_elbow.y-4,_grip.x,_grip.y-3], 1.35)
 	var cuff_back := _near_elbow.lerp(_grip,.72)
 	_sleeve(cuff_back,cuff_back.lerp(_grip,.35),3.9,"b88562")
-	_glove(_grip,.13 + 1.7*maxf(_fall,_dark),.42*_dark)
+	_glove(_grip,.13 + 1.7*_dropped,.42*_dropped)
 	place_matrix(_pose)
 	p(INK,[-7,-49,9,-49,8,-36,-4,-29])
 	p(INK,[-22,-34,-6,-41,12,-39,18,-30,11,-2,-14,6])
@@ -166,6 +203,8 @@ func _paint_plane() -> void:
 	p("fff6d7",[-15,-5,12,-12,14,-9,-10,0])
 	p("be5943",[-11,-2,13,-9,12,-6,-9,1])
 	p(gold,[7,-7,11,-11,14,-7,11,-3])
+	p("fff9de",[-12,-10,-6,-15,6,-16,-5,-13])
+	p("8d6180",[-10,0,-1,0,-8,2])
 	if captain:
 		p("17112e",[-12,-7,-7,-11,12,-12,14,-9,-11,-3])
 		p(gold,[-12,-5,13,-10,14,-8,-12,-4])
@@ -175,13 +214,16 @@ func _paint_plane() -> void:
 	place(Vector2.ZERO)
 	_sleeve(_shoulder, _elbow, 8.1, INK)
 	_sleeve(_shoulder+V(0,-1), _elbow, 6.1, "55315e" if captain else "353f83")
+	var seam := Color("b57596" if captain else "707ec0")
+	_fold(_shoulder, _elbow, 6.5, seam)
 	dot(INK,_elbow.x,_elbow.y,5.25)
 	_sleeve(_elbow, _hand, 5.1, INK)
 	var cuff := _elbow.lerp(_hand,.69)
 	_sleeve(_elbow, cuff, 5.3, "252a58")
+	_fold(_elbow, cuff, 5.3, seam)
 	_sleeve(cuff, cuff.lerp(_hand,.36), 4.6, "c3704e")
-	l(gold, [cuff.x,cuff.y-4,_hand.x,_hand.y-3], 1.1)
-	_glove(_hand,-.18-.24*_open,_open)
+	_fold(cuff, _hand, 4.6, gold)
+	_glove(_hand,_wrist,_open)
 
 
 func _glove(at: Vector2, angle: float, spread: float) -> void:
@@ -193,3 +235,6 @@ func _glove(at: Vector2, angle: float, spread: float) -> void:
 	var reach := 7.*spread
 	p(INK,[-4,-2,-4,-4-reach,-2,-5-reach,-1,-4,0,-6-reach,2,-6-reach,2,-3,4,-4-.8*reach,5,-3-.8*reach,4,1])
 	p(gold,[3,-4,5,-2,4,3,3,0])
+	if spread > .1:
+		p(INK,[-3,3,-4-5*spread,-3,-3-4*spread,-5,-1,-2])
+		p(gold,[0,-6-reach,2,-6-reach,2,-3,1,-4])

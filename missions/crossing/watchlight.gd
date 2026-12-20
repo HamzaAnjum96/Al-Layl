@@ -34,7 +34,7 @@ var _alert := 0.
 var _listen := 0.
 var _fall := 0.
 var _recoil := 0.
-var _shield := 0.
+var _break_age := 0.
 var _support := Tower.new()
 var _guard := Watchman.new()
 var _shaft := Ink.new()
@@ -76,7 +76,7 @@ func begin_round() -> void:
 	_listen = 0.
 	_fall = 0.
 	_recoil = 0.
-	_shield = 0.
+	_break_age = 0.
 	_support.marks.clear()
 	strikes.reset()
 	_support.queue_redraw()
@@ -144,8 +144,8 @@ func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
 		return
 	_time = t
 	_recoil = maxf(0., _recoil - dt)
-	if broken:
-		_shield = minf(1., _shield + dt / .31)
+	if broken and not fallen:
+		_break_age += dt
 	if fallen:
 		_fall = minf(1., _fall+dt*1.58)
 		# Released from the hands, the yoke pitches down onto its stop.
@@ -255,11 +255,10 @@ func _refresh_art() -> void:
 	post_light.set_shader_parameter("pan", -tilt)
 	_housing.rotation = tilt*.58
 	_housing.scale = V(.55*cos(tilt*.69),.55-.08*_fall)
-	# The short startle and the sustained shield have separate clocks.
-	# Later impacts can rock the shoulders without lowering the hand.
+	# The impact and the signal have separate clocks. A later chip can
+	# rock the shoulders without rewinding the original gesture.
 	var recoil := smoothstep(0., .36, _recoil) * (1. - smoothstep(.36, .56, _recoil))
-	var shield := smoothstep(.04, 1., _shield)
-	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,shield,_handle())
+	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,_break_age,_handle())
 	_shaft.queue_redraw()
 	_cone.queue_redraw()
 	queue_redraw()

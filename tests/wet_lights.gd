@@ -282,6 +282,48 @@ func lamp_materials() -> void:
 	stage.free()
 
 
+# The watchman's hand leaves the lens, clears the turban, then closes
+# around the same lever. Check both mirrors through the actual shot path.
+func sentry_signal() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for lamp in stage.lamps:
+		for hz in [30,60,120]:
+			stage.start()
+			var guard = lamp._guard
+			var dt: float = 1. / hz
+			var step_count: int = roundi(hz * 1.2)
+			expect(stage.shoot(lamp.position) == "lamp", "Break lens before signal")
+			for step in step_count:
+				stage.advance(dt)
+			var palm: Vector2 = guard._hand
+			var finger: Vector2 = palm + Vector2(1,-10).rotated(guard._wrist)
+			var aim: Vector2 = lamp.position + finger * guard.scale
+			expect(finger.y < -60 and stage.sight(aim) == "operator", "Pick high signal fingers")
+			var age: float = lamp._break_age
+			expect(stage.shoot(lamp.position) == "metal", "Second impact meets broken housing")
+			expect(guard._hand == palm and lamp._break_age == age, "Do not rewind the wave")
+			var fastest := 0.
+			for step in 2*hz:
+				stage.advance(dt)
+				fastest = maxf(fastest, palm.distance_to(guard._hand)*hz)
+				palm = guard._hand
+			expect(fastest < 390., "Smooth wrist through signal and return at %s Hz" % hz)
+			expect(stage.sight(aim) == "", "No signal-shaped target in the sky")
+			expect(palm.is_equal_approx(lamp._handle()), "Settle at the broken instrument")
+			expect(lamp.floor_power() == 0. and not lamp.locked, "No relight when checking lever")
+			stage.start()
+			expect(lamp._break_age == 0. and guard._open == 0., "Replay cancels signal")
+			stage.shoot(lamp.position)
+			for step in step_count:
+				stage.advance(dt)
+			expect(stage.shoot(aim) == "operator", "Interrupt signal by hitting a fingertip")
+			for step in hz:
+				stage.advance(dt)
+			expect(lamp.fallen and stage.sight(aim) == "", "Fallen watchman stays down")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -490,6 +532,7 @@ func run() -> void:
 	await cast_on_slate()
 	await released_lamp()
 	await lamp_materials()
+	sentry_signal()
 	await marlowe()
 	await roof()
 	await brass_cover()
