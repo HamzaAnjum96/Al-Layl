@@ -10,9 +10,11 @@ var moved := false
 var other := -1
 var second := Vector2.ZERO
 var span := 0.
+var _title_down := -1
 
 
 func clear() -> void:
+	_title_down = -1
 	finger = -1
 	other = -1
 	held = ""
@@ -22,6 +24,17 @@ func clear() -> void:
 func handle(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
+	if event is InputEventKey and event.keycode == KEY_B and not event.echo:
+		if not event.pressed and game.options.finger == -3:
+			game.options.finger = -1
+		elif event.pressed and game.hud.can_steady():
+			game.options.press(-3)
+		return
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		var owner: int = event.index if event is InputEventScreenTouch else -2
+		if owner == game.options.finger and not event.pressed:
+			game.options.finger = -1
+			return
 	if game.photo:
 		game.photo.handle(event)
 		return
@@ -46,7 +59,7 @@ func handle(event: InputEvent) -> void:
 				elif game.paused:
 					game.pause(false)
 				else:
-					game.fire(game.aim)
+					game.fire(game.sight_point())
 			KEY_LEFT, KEY_RIGHT, KEY_TAB:
 				if game.readying:
 					game.command("prev" if event.keycode == KEY_LEFT else "next")
@@ -67,7 +80,7 @@ func handle(event: InputEvent) -> void:
 				game.change_power()
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and game.power > 1:
 				game.change_power(-1)
-			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < game.MAX_POWER:
+			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < game.lens_stops().back():
 				game.change_power()
 		return
 	if not (
@@ -77,6 +90,8 @@ func handle(event: InputEvent) -> void:
 	var id: int = -2 if event is InputEventMouse else event.index
 	var pixel: Vector2 = event.position
 	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if _title_down >= 0 and id == finger and down.distance_to(pixel) > 38.:
+			_title_down = -1
 		if other != -1:
 			if id == finger:
 				pointer = pixel
@@ -103,7 +118,7 @@ func handle(event: InputEvent) -> void:
 func _pinch() -> void:
 	var distance := pointer.distance_to(second)
 	var dir := 1 if distance > span * 1.34 else -1 if distance < span * .74 else 0
-	if (dir == 1 and game.power < game.MAX_POWER) or (dir == -1 and game.power > 1):
+	if (dir == 1 and game.power < game.lens_stops().back()) or (dir == -1 and game.power > 1):
 		game.change_power(dir)
 		span = maxf(44., distance)
 
@@ -119,6 +134,11 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 			return
 		game.sound.unseal()
 		var button: String = game.hud.button_at(pixel)
+		# The support thumb holds breath independently of a drag, a trigger
+		# tap or the other two contacts of a pinch. It never aims on release.
+		if button == "steady":
+			game.options.press(id)
+			return
 		if id != finger and finger != -1:
 			if button == "pause" and held == "aim":
 				game.command("pause")
@@ -133,13 +153,17 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 						game.refresh()
 					return
 				if button == "fire":
-					game.fire(game.aim)
+					game.fire(game.sight_point())
 				if button == "zoom":
 					game.change_power()
 					moved = true
 			return
 		finger = id
 		held = button
+		if button.is_empty() and game.ledger_open and not game.preview:
+			var at: Vector2 = game.hud.transform.affine_inverse() * pixel - game.hud.top_center
+			if Rect2(600, 45, 400, 110).has_point(at):
+				_title_down = Time.get_ticks_msec()
 		down = pixel
 		pointer = pixel
 		moved = false
@@ -150,8 +174,13 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 	elif id == finger:
 		var cmd := held
 		var dragged := moved
+		var test := _title_down >= 0 and Time.get_ticks_msec() - _title_down >= 2000
 		clear()
 		if not event.canceled:
+			if test and game.ledger_open and pixel.distance_to(down) < 38.:
+				game.benchmark = preload("res://src/runtime/benchmark.gd").new()
+				game.hud.add_child(game.benchmark)
+				return
 			if cmd == "aim":
 				if not dragged and game.power != 1:
 					game.tap_aim(pixel)

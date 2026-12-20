@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D weather : filter_linear, repeat_enable;
 uniform float seconds;
+uniform bool moonless = false;
 varying vec2 at;
 
 void vertex() { at = VERTEX - vec2(430.,560.); }
@@ -63,17 +64,17 @@ void fragment() {
 	vec3 zenith = mix(vec3(.01,.015,.084),vec3(.033,.068,.193),smoothstep(-286.,0.,at.y));
 	vec3 blue = mix(zenith,vec3(.119,.284,.612),h*h);
 	vec2 delta = at - vec2(427.,170.);
-	float moon = light_at(delta/vec2(84.,75.));
+	float moon = moonless ? .0 : light_at(delta/vec2(84.,75.));
 	float lift = light_at((at-vec2(308.,295.))/vec2(166.,75.));
 	blue += vec3(.108,.164,.243)*moon;
 	blue += vec3(.267,.128,.08)*lift;
 	vec2 air = vec2(at.x + seconds*3.6, at.y + .226*at.x);
 	blue = shelf(blue,air,moon,h);
 	blue += vec3(.076,.116,.145)*moon*moon;
-	blue += vec3(.156,.109,.075)*light_at((delta+vec2(11.,-6.))/32.);
+	if (!moonless) { blue += vec3(.156,.109,.075)*light_at((delta+vec2(11.,-6.))/32.); }
 	float t = sin(seconds*.37);
 	float cast = shaft(at-vec2(115.,330.),.4+t*.34) + shaft(at-vec2(465.,325.),-.58-t*.5);
 	blue += cast*vec3(.051,.064,.117);
 	blue += vec3(.121,.113,.13)*smoothstep(173.,292.,at.y);
-	COLOR = vec4(crescent(blue,delta,h),1.);
+	COLOR = vec4(moonless ? blue * vec3(.72,.73,.83) : crescent(blue,delta,h),1.);
 }

@@ -1,10 +1,13 @@
 extends "res://src/ui/case_file.gd"
 ## The dial and buttons stay outside the magnified world.
 const BOOK_SIZE := 4
+const Plates := preload("res://src/ui/solution_plates.gd")
+const DAILY := Rect2(1325, 52, 228, 86)
 const CARD := Vector2(352, 590)
 const PRINT := Vector2(352, 185)
 const FIRE := Vector2(1512, 813)
 const SCOPE := Vector2(1369, 825)
+const ControlsPlate := preload("res://src/ui/control_plate.gd")
 const PAUSE := Vector2(1541, 54)
 const RESUME := Rect2(1248, 756, 294, 98)
 const AGAIN := Rect2(1030, 753, 200, 99)
@@ -60,11 +63,18 @@ func tile_rect(i: int) -> Rect2:
 
 func _brief_action(at: Vector2) -> String:
 	if game.ledger_open:
+		if game.exhibit.x >= 0:
+			return "close_print"
+		if _has_daily() and DAILY.has_point(at - top_right):
+			return "daily"
 		if RETURN.has_point(at):
 			return "book"
 		for i in BOOK_SIZE:
 			var index: int = game.page * BOOK_SIZE + i
 			if index < game.catalog.size() and tile_rect(i).has_point(at):
+				var print_id := _prints(index, _moving_tile(index).position, at)
+				if print_id >= 0:
+					return "print_%d_%d" % [index, print_id]
 				return "pick_%d" % index
 		if game.catalog.size() <= BOOK_SIZE:
 			return ""
@@ -87,6 +97,9 @@ func _brief_action(at: Vector2) -> String:
 
 func button_at(pixel: Vector2) -> String:
 	var at := transform.affine_inverse() * pixel
+	var opening_action: String = game.opening.button(self, at)
+	if opening_action != "":
+		return opening_action
 	if game.readying:
 		return _brief_action(at)
 	if game.paused:
@@ -99,6 +112,8 @@ func button_at(pixel: Vector2) -> String:
 
 
 func _pause_action(at: Vector2) -> String:
+	if game.options.opened:
+		return ControlsPlate.action(at - middle, game.options)
 	if at.distance_to(top_right + PAUSE) < 59. or CONTINUE.has_point(at - bottom_center):
 		return "pause" if game.pending_action == "" else "cancel"
 	if game.pending_action != "":
@@ -107,6 +122,8 @@ func _pause_action(at: Vector2) -> String:
 		return "haptics"
 	if PHOTO.has_point(at - bottom_center):
 		return "photo"
+	if ControlsPlate.OPEN.has_point(at - bottom_center):
+		return "controls"
 	if PAUSE_FLASHES.has_point(at - bottom_center):
 		return "flashes"
 	if RESTART.has_point(at - bottom_center):
@@ -119,14 +136,20 @@ func _pause_action(at: Vector2) -> String:
 
 
 func primary_action() -> String:
+	if game.contract == game.opening.PRACTICE:
+		return "skip_training" if game.won() else "replay"
 	if not game.won() or game.preview:
 		return "replay"
+	if game.daily.active:
+		return "book"
 	return "next" if game.selection + 1 < game.catalog.size() else "book"
 
 
 func _menu_action(at: Vector2) -> String:
 	if game.finish < game.RESULTS_AT:
 		return ""
+	if game.can_print() and game.SharePrint.BUTTON.has_point(at - top_right):
+		return "share"
 	if RESUME.has_point(at - bottom_right):
 		return primary_action()
 	if game.preview:
@@ -137,6 +160,8 @@ func _menu_action(at: Vector2) -> String:
 
 
 func _play_action(at: Vector2) -> String:
+	if game.contract == game.opening.PRACTICE:
+		return "pause" if at.distance_to(top_right + PAUSE) < 59. else play_button(at)
 	if game.contract.motif in ["city", "tokyo"]:
 		if CASE_FILE.grow(6.).has_point(at):
 			return "pause"
@@ -155,17 +180,52 @@ func _play_action(at: Vector2) -> String:
 		return "pause"
 	if _timer_visible() and at.distance_to(_timer_position(objective)) < 40.:
 		return "pause"
-	if at.distance_to(bottom_right + FIRE) < 80.:
+	return play_button(at)
+
+
+func _trigger_side(at: Vector2) -> Vector2:
+	if game.options.left:
+		return bottom_left + V(1600. - at.x, at.y)
+	return bottom_right + at
+
+
+func fire_at() -> Vector2:
+	return _trigger_side(V(1486, 790) if game.options.large else FIRE)
+
+
+func fire_radius() -> float:
+	return 89. if game.options.large else 66.
+
+
+func lens_at() -> Vector2:
+	return _trigger_side(V(1314, 821) if game.options.large else SCOPE)
+
+
+func steady_at() -> Vector2:
+	return bottom_right + V(1500, 676) if game.options.left else bottom_left + V(100, 676)
+
+
+func can_steady() -> bool:
+	return (
+		game.options.sway and not game.benchmark and game.zoom > 1.35 and game.power > 1 and game.result == ""
+		and not game.paused and not game.readying and not game.impact.active
+	)
+
+
+func play_button(at: Vector2) -> String:
+	if at.distance_to(fire_at()) < fire_radius() + 14.:
 		return "fire"
-	if at.distance_to(bottom_right + SCOPE) < 70.:
+	if at.distance_to(lens_at()) < 70.:
 		return "zoom"
+	if can_steady() and at.distance_to(steady_at()) < 74.:
+		return "steady"
 	return "aim"
 
 
 func reticle() -> void:
 	# Do not let display insets shift or scale the reticle off the optical axis.
 	draw_set_transform_matrix(transform.affine_inverse())
-	var at: Vector2 = game.screen(game.aim)
+	var at: Vector2 = game.screen(game.sight_point())
 	var z: float = smoothstep(1.05, 1.58, game.zoom)
 	# A short kick opens the sight. The marks ease home on the same
 	# clock as the physical bolt, leaving the true aim point stationary.
@@ -186,7 +246,7 @@ func reticle() -> void:
 				transform * V(115., 134.), transform * (bottom_right + V(1485., 774.))
 			)
 			panel(Rect2(spot - V(99, 22), V(198, 44)), 10., Color("210b1ae6"), RED, 1.6)
-			label("HOLD FIRE", spot + V(0, 9), 23, Color("ffb785"), FONT)
+			label("HOLD FIRE", spot + V(0, 9), 24, CREAM, FONT)
 	if operator and not game.paused:
 		# Open gold corners distinguish the watch from protected figures,
 		# even where the beam is bright enough to wash out the crosshair.
@@ -387,6 +447,11 @@ func intro() -> void:
 		if game.catalog.size() > 1:
 			_arrows(game.selection + 1, game.catalog.size())
 	_band()
+	if game.daily.active:
+		plate(Rect2(45, 571, 486, 112), 16., GOLD, Color("080e28ed"))
+		star(ACCENT, 84, 607, 13.)
+		label("DAILY    ·    " + game.daily.stamp + " UTC", V(297, 616), 25, GOLD, FONT)
+		_fitted(game.daily.description(), 72, 661, 34, PALE, HEAD, 431.)
 	var slide := 1. - smoothstep(0., .39, game.brief_time)
 	insignia(V(110, 801), .98 - .19 * slide, game.contract.motif, game.brief_time)
 	_fitted(game.contract.title, 216 + 48. * slide, 793, 64, PALE, HEAD, 737.)
@@ -398,14 +463,24 @@ func intro() -> void:
 	primary("Begin", "start")
 
 
-func _caption(mission, found: Dictionary) -> String:
-	if not found.is_empty():
-		for rule in mission.endings:
-			if rule.success and not found.has(rule.id) and rule.clue != "":
-				return rule.clue
-		if found.size() == mission.solution_count():
-			return "All solutions found"
-	return mission.objective
+func _prints(index: int, top: Vector2, at := Vector2.INF) -> int:
+	var mission = game.catalog[index]
+	var found: Dictionary = game.record.get(mission.id, {})
+	var count: int = mission.solution_count()
+	var slot := 0
+	for n in mission.endings.size():
+		var rule = mission.endings[n]
+		if not rule.success:
+			continue
+		var bounds := Plates.place(top, count, slot)
+		slot += 1
+		var unlocked := found.has(rule.id)
+		if at.is_finite():
+			if unlocked and bounds.grow(6.).has_point(at):
+				return n
+		else:
+			Plates.draw(self, bounds, mission.id, rule.id if unlocked else "")
+	return -1
 
 
 # Tiny weather loops over each print are tied to book time only.
@@ -431,10 +506,15 @@ func _print_weather(top: Vector2, motif: String) -> void:
 	_pose()
 
 
-func _book_entry(index: int, found: Dictionary) -> void:
+func _moving_tile(index: int) -> Rect2:
 	var bounds := tile_rect(index % BOOK_SIZE)
 	var delay: float = (index % BOOK_SIZE) * .04
 	bounds.position.y += 34. * (1. - smoothstep(delay, delay + .29, game.book_age))
+	return bounds
+
+
+func _book_entry(index: int, found: Dictionary) -> void:
+	var bounds := _moving_tile(index)
 	var top := bounds.position
 	var mission = game.catalog[index]
 	var chosen: bool = game.held == "pick_%d" % index
@@ -475,28 +555,19 @@ func _book_entry(index: int, found: Dictionary) -> void:
 	var width := CARD.x - 26.
 	var w := HEAD.get_string_size(mission.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 43).x
 	if w <= width:
-		label(mission.title, center + V(0, 357), 43)
+		label(mission.title, center + V(0, 342), 43)
 	else:
 		draw_multiline_string(
-			HEAD, top + V(13., 333), mission.title, HORIZONTAL_ALIGNMENT_CENTER, width, 40, 2, PALE
+			HEAD, top + V(13., 316), mission.title, HORIZONTAL_ALIGNMENT_CENTER, width, 37, 2, PALE
 		)
-	var n: int = mission.solution_count()
-	if n <= 8:
-		for j in n:
-			tick_mark(center + V((j - (n - 1) * .5) * 42., 423), j < found.size(), 1.19)
-	else:
-		label("%d / %d" % [found.size(), n], center + V(0, 437), 26, GOLD, FONT)
-	var caption := _caption(mission, found)
-	draw_multiline_string(
-		FONT,
-		top + V(15, 483),
-		caption,
-		HORIZONTAL_ALIGNMENT_CENTER,
-		CARD.x - 30.,
-		25,
-		2,
-		Color("e1d9cf")
-	)
+	label(mission.objective, center + V(0, 404), 25, SKY, FONT)
+	_prints(index, top)
+
+
+func _has_daily() -> bool:
+	return game.catalog.size() == BOOK_SIZE and game.Daily.index_for(
+		game.catalog, Time.get_date_string_from_system(true)
+	) >= 0
 
 
 func ledger() -> void:
@@ -509,6 +580,13 @@ func ledger() -> void:
 	label("Contracts", V(800, 116), 64)
 	diamond(V(592, 94), 15., GOLD)
 	diamond(V(1008, 94), 15., GOLD)
+	if _has_daily():
+		_anchor(top_right)
+		_secondary(DAILY, "Daily", "daily")
+		if game.daily.cleared_today():
+			tick_mark(DAILY.get_center() - V(75., 0.), true, 1.31)
+		else:
+			star(ACCENT, DAILY.position.x + 39., DAILY.get_center().y, 13.)
 	_anchor(Vector2.ZERO)
 	var total := 0
 	var cleared := 0
@@ -537,20 +615,41 @@ func ledger() -> void:
 	elif cleared == game.catalog.size():
 		tally = "All contracts cleared       ·       %d / %d solutions found" % [discoveries, total]
 	label(tally, V(800, 859), 28, GOLD, FONT)
+	if discoveries:
+		_anchor(bottom_right)
+		label("Tap an earned print", V(1411, 859), 25, SKY, FONT)
+	_anchor(bottom_left)
+	_secondary(game.opening.TRAIN, "Training", "train")
+	if game.exhibit.x >= 0:
+		_anchor(Vector2.ZERO)
+		var mission = game.catalog[game.exhibit.x]
+		var rule = mission.endings[game.exhibit.y]
+		draw_rect(_screen, Color("05071adf"))
+		Plates.sheet(self, mission, rule, game.profile.dossier(mission.id, rule.id), true)
+		_secondary(Rect2(46, 39, 176, 68), "Back", "close_print", GOLD, true)
+		# Keep the next lead separate from the undiscovered prints.
+		for other in mission.endings:
+			if other.success and other.clue != "" and not game.record[mission.id].has(other.id):
+				_anchor(middle)
+				label("ANOTHER LEAD", V(800, 707), 25, ACCENT, FONT)
+				label(other.clue, V(800, 753), 34, PALE)
+				break
 
 
 func aim_buttons() -> void:
-	_anchor(bottom_right)
+	_anchor(Vector2.ZERO)
+	var trigger := fire_at()
+	var lens := lens_at()
 	var hold: bool = game.held == "fire"
 	var cycling: bool = game.cooldown > 0.
 	var empty: bool = game.rounds == 0
 	var tint := Color("a59183") if empty else Color("fff3ca")
 	if game.resisted > 0. or game.sight == "body":
 		tint = Color("ff8364")
-	var radius := 61. if hold else 66.
+	var radius := fire_radius() - (5. if hold else 0.)
 	var charge := clampf(1. - game.cooldown / maxf(.001, game.contract.recovery), 0., 1.)
-	socket(FIRE, radius, COPPER if cycling else tint, hold)
-	_pose(FIRE)
+	socket(trigger, radius, COPPER if cycling else tint, hold)
+	_pose(trigger)
 	_ring(radius - 10., Color("ab7b4b"), 1.5)
 	if cycling:
 		draw_arc(Vector2.ZERO, radius - 4., -PI * .5, TAU * charge - PI * .5, 66, ACCENT, 5.4, true)
@@ -569,18 +668,25 @@ func aim_buttons() -> void:
 		glow(Vector2.ZERO, 30., Color(1., .21, .08, .85 * charge))
 		dot("ff7753", 0, 0, 4.5)
 		dot(CREAM, -.7, -.8, 1.7)
+	if game.sight == "body":
+		for sign_x in [-1., 1.]:
+			var axis := V(sign_x * 18, 18)
+			draw_line(-axis, axis, INK, 9., true)
+			draw_line(-axis, axis, CREAM, 4., true)
 	_pose(Vector2.ZERO)
-	socket(SCOPE, 47., GOLD, game.held == "zoom")
-	label("%d×" % game.power, SCOPE + V(1., 9.), 32, CREAM)
-	var powers = game.LENS_STOPS
+	socket(lens, 47., GOLD, game.held == "zoom")
+	label("%d×" % game.power, lens + V(1., 9.), 32, CREAM)
+	var powers = game.lens_stops()
 	var stops: int = powers.size()
 	for i in stops:
-		var pos := SCOPE + Vector2.DOWN.rotated(((stops - 1) * .5 - i) * .38) * 34.
+		var pos := lens + Vector2.DOWN.rotated(((stops - 1) * .5 - i) * .38) * 34.
 		var active: bool = game.power == powers[i]
 		if active:
 			star(ACCENT, pos.x, pos.y, 6.)
 		else:
 			dot("958675", pos.x, pos.y, 2.25)
+	if can_steady():
+		ControlsPlate.steady(self, steady_at())
 	_anchor(top_right)
 	socket(PAUSE, 32., GOLD, game.held == "pause")
 	for x in [-7, 7]:
@@ -640,9 +746,12 @@ func _mission_plate() -> void:
 		var at := _timer_position(r)
 		dot("090d29f5", at.x, at.y, 37.)
 		circle(at, 35., Color("70627b"), 2.)
+		if remain <= 5.:
+			# Double rim when the countdown changes colour.
+			circle(at, 30., CREAM, 2.)
 		var ratio := clampf(remain / maxf(.01, deadline), 0., 1.)
 		draw_arc(at, 35., -PI * .5, TAU * ratio - PI * .5, 78, tint, 3., true)
-		label("%ds" % ceili(remain), at + V(0, 9.), 26, tint, FONT)
+		label("%ds" % ceili(remain), at + V(0, 9.), 29 if remain <= 5. else 26, PALE, FONT)
 	if game.can_skip():
 		var fill := Color("443054") if game.held == "skip" else Color("090d29d9")
 		plate(SKIP, 17., Color("e3c786bb"), fill)
@@ -673,13 +782,19 @@ func status() -> void:
 	var end: float = 51. + 30. * game.contract.rounds
 	_anchor(bottom_left)
 	var x := _screen.position.x
+	if game.options.left:
+		_anchor(bottom_right)
+		_pose(V(1600., 0.), 0., V(-1., 1.))
+		x = 1600. + bottom_right.x - _screen.end.x
 	var y := _screen.end.y - bottom_left.y
 	g("08091b00", "070918ee", [x, 738, end + 12, 773, end + 76, y, x, y])
-	for i in game.contract.rounds:
-		cartridge(55. + i * 30., 828., i < game.rounds)
 	l(Color(GOLD, .54), [40, 870, end - 16, 870], 1.4)
+	for i in game.contract.rounds:
+		var cartridge_x: float = 55. + i * 30.
+		cartridge(1600. - cartridge_x if game.options.left else cartridge_x, 828., i < game.rounds)
 	if game.resisted > 0.:
-		label("Cycling", top_right + V(1512, 715), 26, GOLD, FONT, true)
+		_anchor(Vector2.ZERO)
+		label("Cycling", fire_at() - V(0., fire_radius() + 32.), 26, GOLD, FONT, true)
 	_anchor(bottom_center)
 	if game.message_time > .0 and not game.message.is_empty():
 		var alpha := minf(game.message_time * 4., 1.)
@@ -713,6 +828,9 @@ func status() -> void:
 
 
 func pause_panel() -> void:
+	if game.options.opened:
+		ControlsPlate.sheet(self)
+		return
 	if game.zoom > 1.01:
 		reticle()
 	draw_rect(_screen, Color("05082252"))
@@ -775,11 +893,14 @@ func pause_panel() -> void:
 	if game.haptics.available:
 		_toggle(HAPTICS.get_center(), 250., "haptics", "Haptics", game.haptics.enabled)
 	_flash_setting(PAUSE_FLASHES.get_center())
+	ControlsPlate.button(self)
 	primary("Resume", "pause")
 
 
 func summary_panel(slide: Vector2) -> void:
 	shade(true, .84, _screen)
+	if not game.session.award.is_empty():
+		Plates.sheet(self, game.contract, game.session.outcome, game.session.award, false)
 	if not game.preview:
 		_secondary(Rect2(40, 35, 252, 73), "Contracts", "book", GOLD, true)
 	_band(slide)
@@ -801,6 +922,12 @@ func summary_panel(slide: Vector2) -> void:
 		"NEW SOLUTION" if game.discovered else "CLEARED" if outcome.success else "ATTEMPT FAILED"
 	)
 	_anchor(top_right)
+	if game.can_print():
+		var action := "Share" if OS.get_name() == "Android" else "Save card"
+		_secondary(game.SharePrint.BUTTON, action if game.print_state.is_empty() else game.print_state, "share")
+	if game.daily.active:
+		top_line = "DAILY CLEARED" if outcome.success else "DAILY FAILED"
+
 	plate(Rect2(1186, 25, 373, 108), 19., tone)
 	label(top_line, V(1373, 67), 28, tone, FONT)
 	var count: int = game.contract.solution_count()
@@ -809,6 +936,8 @@ func summary_panel(slide: Vector2) -> void:
 		if outcome.success
 		else game.contract.title
 	)
+	if game.daily.active and outcome.success:
+		stat = "%d / %d   ·   Best %.2f s" % [game.solutions.size(), count, game.daily.best(outcome.id)]
 	label(stat, V(1373, 108), 26, PALE, FONT)
 	_anchor(bottom_right + slide)
 	if not game.preview:
@@ -843,6 +972,8 @@ func _draw() -> void:
 		return
 	if not game.readying and not game.paused and game.result != "" and not game.impact.active:
 		modulate.a = smoothstep(.9, 1.24, game.finish)
+	if game.opening.overlay(self):
+		return
 	if game.ledger_open:
 		ledger()
 	elif game.readying:
@@ -885,4 +1016,4 @@ func _surveillance() -> void:
 	if game.zoom <= 1.8:
 		return
 	_anchor(top_right)
-	room_directory(game.stage, game.aim, DIRECTORY, game.held)
+	room_directory(game.stage, game.sight_point(), DIRECTORY, game.held)

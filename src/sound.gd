@@ -39,6 +39,7 @@ const CUES := {
 	"puncture": preload("res://audio/puncture.ogg"),
 	"rail": preload("res://audio/rail.ogg"),
 	"ring": preload("res://audio/ring.ogg"),
+	"watch_bell": preload("res://audio/watch_bell.ogg"),
 	"match": preload("res://audio/match.ogg"),
 	"breaker": preload("res://audio/breaker.ogg"),
 	"ready": preload("res://audio/ready.ogg"),
@@ -82,7 +83,7 @@ const RAIL_VOICE := RESULT_VOICE + 1
 const SHOT_VOICE := RAIL_VOICE + 1
 const SHOT_VOICES := 4
 const FIXED_PITCH := [
-	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring",
+	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring", "watch_bell",
 	"chime_a", "chime_b"
 ]
 const LEVELS := {
@@ -119,6 +120,8 @@ var _record_volume := 1.
 var _record_pan := 0.
 var _shelf := AudioEffectHighShelfFilter.new()
 var _breath: AudioStreamPlayer
+var _chest: StringName
+var _pulse_filter: AudioEffectLowPassFilter
 var _hum: AudioStreamPlayer
 var _neon := 1.
 var _glow := 1.
@@ -300,10 +303,24 @@ func radio(alive: bool, pan: float) -> void:
 	_record_pan = clampf(pan, -1., 1.)
 
 
-func focus(zoom: float) -> void:
+func focus(zoom: float, held := 0.) -> void:
 	# Equal changes per octave, driven by the moving lens, not the zoom button.
 	_distance = log(clampf(zoom, 1., 4.)) / log(4.)
 	_rate = lerpf(1., .62, clampf((zoom - 1.) / 3., 0., 1.))
+	# The scope recording already contains a two-part heartbeat at 83 and
+	# 112 Hz. Roll off the air above it without restarting that pulse.
+	if held > 0. and not _pulse_filter:
+		_chest = "Pulse %d" % get_instance_id()
+		var index := AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(index, _chest)
+		AudioServer.set_bus_send(index, _bus)
+		_pulse_filter = AudioEffectLowPassFilter.new()
+		_pulse_filter.db = AudioEffectFilter.FILTER_24DB
+		AudioServer.add_bus_effect(index, _pulse_filter)
+		_breath.bus = _chest
+	if _pulse_filter:
+		_pulse_filter.cutoff_hz = 20000. * pow(.011, held)
 
 
 func _listen(delta: float) -> void:
@@ -495,6 +512,10 @@ func reset() -> void:
 
 func _exit_tree() -> void:
 	_stop_tracks()
+	if _pulse_filter:
+		var index := AudioServer.get_bus_index(_chest)
+		if index > 0:
+			AudioServer.remove_bus(index)
 	var shop := AudioServer.get_bus_index(_shop)
 	if shop > 0:
 		AudioServer.remove_bus(shop)

@@ -249,7 +249,7 @@ func tokyo_notes(stage) -> void:
 	l("755263", [754, 177, 754, 566], 1.6)
 	left("The red case", 800, 219, 46, PALE)
 	left("01", 803, 303, 30, GOLD, FONT)
-	left("Follow the man in the red scarf.", 870, 303, 30, PALE, FONT)
+	left("Follow the scarf and the brass clasp.", 870, 303, 30, PALE, FONT)
 	left("02", 803, 376, 30, GOLD, FONT)
 	left("Aim at each greeting until the seal", 870, 376, 30, PALE, FONT)
 	left("appears. Missed one? He circles back.", 870, 414, 30, PALE, FONT)

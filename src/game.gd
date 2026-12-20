@@ -1,8 +1,12 @@
 extends Node2D
 ## Play shell. A mission supplies the set, the objectives and the rules.
 ## This script can play any stage with the runtime/stage.gd interface.
+const SharePrint = preload("res://src/ui/share_print.gd")
+var printing := false
+var print_state := ""
 const MAX_POWER := 4
 const LENS_STOPS := [1, 2, MAX_POWER]
+const Daily = preload("res://src/runtime/daily.gd")
 const Contract = preload("res://src/runtime/contract.gd")
 const RoundSession = preload("res://src/runtime/round.gd")
 const Photo = preload("res://src/runtime/photo.gd")
@@ -74,10 +78,14 @@ const FEEDBACK := {
 
 @export var catalog: Array[Contract]
 var contract: Contract
+var daily := Daily.new()
 var stage
 var session: RoundSession
 var controls := Controls.new()
+var opening := preload("res://src/perch/first_watch.gd").new()
+var options := preload("res://src/runtime/options.gd").new()
 var photo: Photo
+var benchmark
 var profile := preload("res://src/runtime/record.gd").new()
 # Load once with the game. A typed preload keeps the motor script
 # referenced at shutdown in Godot 4.6.1 bytecode exports.
@@ -94,9 +102,11 @@ var _rooms_left: Array[int] = []
 var record: Dictionary = {}
 var selection := 0
 var preview := false
+var exhibit := Vector2i(-1, -1)
 var ledger_open := false:
 	set(value):
 		ledger_open = value
+		exhibit = Vector2i(-1, -1)
 		book_age = 0.
 var book_age := 0.
 var page := 0
@@ -170,6 +180,8 @@ func _ready() -> void:
 	preview = contract != null
 	persistent = persistent and not preview
 	if persistent:
+		options.restore()
+		daily.restore()
 		muted = profile.restore(catalog, record)
 		impact.reduced = profile.reduced_flashes()
 		haptics.enabled = profile.haptics_enabled()
@@ -185,7 +197,7 @@ func _ready() -> void:
 					selection = i
 					completed = false
 					break
-		contract = catalog[selection]
+		contract = opening.PRACTICE if opening.initial(self) else catalog[selection]
 	load_contract(contract, not preview)
 	if completed:
 		ledger_open = true
@@ -231,7 +243,7 @@ func clamp_aim(at: Vector2) -> Vector2:
 	return at.clamp(field.position, field.end)
 
 
-func load_contract(definition: Contract, briefing := true) -> void:
+func load_contract(definition: Contract, briefing := true, stamp := "") -> void:
 	var issues := definition.validate()
 	if not issues.is_empty():
 		push_error("Invalid contract: " + ", ".join(issues))
@@ -241,7 +253,7 @@ func load_contract(definition: Contract, briefing := true) -> void:
 			photo.leave()
 		$World.remove_child(stage)
 		stage.queue_free()
-	contract = definition
+	contract = daily.deal(definition, stamp)
 	_fit_plate()
 	front.tokyo = contract.motif == "tokyo"
 	film.shader = { "city": NIGHT_GLASS, "tokyo": TOKYO_GLASS }.get(contract.motif, GLASS)
@@ -258,13 +270,21 @@ func load_contract(definition: Contract, briefing := true) -> void:
 	stage.impact.connect(_land)
 	impact.bind(stage)
 	stage.cue.connect(_cue)
-	if not record.has(contract.id):
-		record[contract.id] = {}
-	solutions = record[contract.id]
+	if daily.active:
+		solutions = daily.history(contract)
+		daily.atmosphere(stage, contract.motif)
+	elif contract.motif == "practice":
+		solutions = {}
+	else:
+		if not record.has(contract.id):
+			record[contract.id] = {}
+		solutions = record[contract.id]
 	reset(briefing)
 
 
 func reset(briefing := false) -> void:
+	print_state = ""
+	options.reset()
 	haptics.cancel()
 	if paused:
 		pause(false)
@@ -311,11 +331,14 @@ func reset(briefing := false) -> void:
 	film.set_shader_parameter("wet", _rain_strength)
 	sound.set_rooftop(contract.motif == "watch", contract.motif == "city", contract.motif == "tokyo")
 	film.set_shader_parameter("optic_scale", 1.20 if contract.motif in ["city","tokyo"] else 1.)
-	if contract.motif == "city":
+	if daily.active:
+		daily.prepare(stage, contract.motif)
+	elif contract.motif == "city":
 		stage.reserve(_rooms_left, profile.last_room)
 	elif contract.motif == "tokyo":
 		stage.previous = profile.last_trip
 	stage.start()
+	opening.reset(self)
 	if not briefing:
 		_begin_attempt()
 	_process(0.)
@@ -327,6 +350,8 @@ func _save_progress() -> void:
 
 
 func _begin_attempt() -> void:
+	if daily.active:
+		return
 	if contract.motif == "tokyo":
 		profile.last_trip = stage.case.trip.roster
 		_save_progress()
@@ -337,6 +362,8 @@ func _begin_attempt() -> void:
 
 func start() -> void:
 	if not readying or ledger_open:
+		return
+	if opening.before_start(self):
 		return
 	readying = false
 	_begin_attempt()
@@ -375,10 +402,15 @@ func _land(at: Vector2, kind: String) -> void:
 
 
 func _outcome(rule) -> void:
+	print_state = ""
 	if rule.success:
 		discovered = not solutions.has(rule.id)
 		solutions[rule.id] = true
-		_save_progress()
+		if daily.active:
+			daily.complete(session, persistent)
+		elif contract != opening.PRACTICE:
+			profile.award(session)
+			_save_progress()
 		# A rope may settle the puzzle several steps after its bullet.
 		# Do not give a later miss credit for the landing.
 		if contract.decisive_fact.is_empty() and not session.shots.is_empty():
@@ -465,8 +497,10 @@ func _process(delta: float) -> void:
 		return
 	# Advance the clock in bounded steps. Render and move the optics only once.
 	if contract.motif == "tokyo":
-		stage.case.aim = aim
+		stage.case.aim = sight_point()
 		stage.case.magnification = zoom
+	if contract == opening.PRACTICE and zoom > 1.65 and stage.inspected == INF:
+		stage.inspected = stage.clock
 	var frame := minf(delta, .12)
 	impact.advance(frame)
 	var dt := frame
@@ -479,8 +513,11 @@ func _process(delta: float) -> void:
 		return
 	if readying:
 		brief_time += dt
-		stage.offset += dt
-		stage.idle(dt, stage.offset)
+		# A daily train must arrive at the same instant however long
+		# the briefing was open. Hold its timetable until Begin.
+		if not daily.active:
+			stage.offset += dt
+			stage.idle(dt, stage.offset)
 	elif not result.is_empty():
 		finish += dt
 		if discovered and finish >= .59 and finish - dt < .59:
@@ -503,7 +540,10 @@ func _process(delta: float) -> void:
 			stage.advance(dt)
 	else:
 		# The scope buys a moment for a precise shot at a moving object.
+		options.advance(frame, zoom)
 		dt *= lerpf(1., .62, clampf((zoom - 1.) / 3., 0., 1.))
+		if daily.flags & Daily.FAST:
+			dt *= 2.
 		var remaining := dt
 		var before := cooldown
 		while remaining > 0. and not session.outcome:
@@ -516,7 +556,7 @@ func _process(delta: float) -> void:
 		if before > .33 and cooldown <= .33 and rounds > 0 and not session.outcome:
 			sound.play("bolt")
 		var arrows := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-		if not arrows.is_zero_approx():
+		if not benchmark and not arrows.is_zero_approx():
 			drag_aim(arrows * frame * 451.)
 	time += dt
 	if cycle_age < contract.recovery:
@@ -557,7 +597,7 @@ func _move_lens(frame: float) -> void:
 		zoom = power
 		_lens_velocity = 0.
 	else:
-		zoom = clampf(power * exp(error), 1., MAX_POWER)
+		zoom = clampf(power * exp(error), 1., lens_stops().back())
 
 
 func _centre() -> Vector2:
@@ -589,6 +629,14 @@ func tap_aim(pixel: Vector2) -> void:
 	_pan_duration = .10 + .12 * smoothstep(0., 700., _pan.length() * zoom)
 
 
+# One point drives the optical axis, inspection, focus pull and trigger.
+# Leave the base aim untouched so turning the lens down never adds drift.
+func sight_point() -> Vector2:
+	if not options.sway or benchmark:
+		return aim
+	return clamp_aim(aim + options.offset(zoom))
+
+
 func refresh(frame := 0.) -> void:
 	if photo:
 		photo.compose()
@@ -599,11 +647,14 @@ func refresh(frame := 0.) -> void:
 	var recoil := Vector2(sin(shake * 7.) * 2.5, 10.) * shake * shake
 	$World.position = view_mid - _centre() * $World.scale + recoil
 	stage.present(drift)
-	sight = stage.sight(aim) if _can_inspect and not readying and result == "" else ""
-	sound.focus(zoom)
+	if daily.flags & Daily.FOG:
+		daily.drift(stage.clock + stage.offset)
+	var point := sight_point()
+	sight = stage.sight(point) if _can_inspect and not readying and result == "" else ""
+	sound.focus(zoom, options.strength if result.is_empty() else 0.)
 	if _depth_plate:
 		var visible_area: Rect2 = $World.transform.affine_inverse() * Rect2(Vector2.ZERO, view_size)
-		_depth_plate.adjust(film, aim, zoom, frame, visible_area)
+		_depth_plate.adjust(film, point, zoom, frame, visible_area)
 	if contract.motif == "tokyo":
 		sound.neon(stage.district.blade)
 		var source := screen(stage.kitchen.turntable.SOURCE)
@@ -621,7 +672,7 @@ func refresh(frame := 0.) -> void:
 		"flash", 0. if impact.reduced or _impact_flash else smoothstep(.72, 1., shake)
 	)
 	impact.paint(film, screen(impact.point))
-	film.set_shader_parameter("centre", screen(aim))
+	film.set_shader_parameter("centre", screen(point))
 	film.set_shader_parameter("clock", time)
 	hud.queue_redraw()
 
@@ -634,10 +685,14 @@ func unproject(pixel: Vector2) -> Vector2:
 	return clamp_aim($World.transform.affine_inverse() * pixel)
 
 
+func lens_stops() -> Array:
+	return Daily.SHORT_LENS if daily.flags & Daily.SHORT else LENS_STOPS
+
+
 func change_power(dir := 1) -> void:
 	if paused or result != "" or readying:
 		return
-	var powers := LENS_STOPS
+	var powers := lens_stops()
 	var stop := powers.find(power)
 	power = powers[(stop + 1) % powers.size()] if dir > 0 else powers[maxi(stop - 1, 0)]
 	sound.play("scope")
@@ -653,6 +708,7 @@ func pause(value: bool) -> void:
 	if value == paused:
 		return
 	paused = value
+	options.opened = false
 	pending_action = ""
 	if value:
 		haptics.cancel()
@@ -674,17 +730,27 @@ func _release_tree() -> void:
 
 
 func _exit_tree() -> void:
+	options.leave()
 	haptics.cancel()
 	_release_tree()
 
 
 func _back() -> void:
+	if opening.back(self):
+		return
+	if benchmark:
+		benchmark.close()
+		return
 	if photo:
 		photo.leave()
+	elif ledger_open and exhibit.x >= 0:
+		command("close_print")
 	elif ledger_open:
 		ledger_open = false
 		controls.clear()
 		hud.queue_redraw()
+	elif options.opened:
+		command("controls")
 	elif pending_action != "":
 		pending_action = ""
 		controls.clear()
@@ -701,9 +767,13 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN]:
 		haptics.focused = true
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		options.finger = -1
 		haptics.focused = false
 		haptics.cancel()
 		controls.clear()
+		if benchmark:
+			benchmark.interrupt()
+			return
 		pending_action = ""
 		pause(true)
 		hud.queue_redraw()
@@ -742,6 +812,16 @@ func exposure() -> float:
 	return clampf(stage.exposure_fraction(), 0., 1.) if _danger else 0.
 
 
+func open_daily(date: String) -> void:
+	if not ledger_open or not readying or preview:
+		return
+	var index := Daily.index_for(catalog, date)
+	if index >= 0:
+		selection = index
+		load_contract(catalog[index], true, date)
+		sound.play("click")
+
+
 func pick(index: int) -> void:
 	if preview or not readying or index < 0 or index >= catalog.size():
 		return
@@ -750,10 +830,67 @@ func pick(index: int) -> void:
 	sound.play("click")
 
 
+func can_print() -> bool:
+	return won() and not preview and not session.award.is_empty() and not daily.active
+
+
+func _print_result() -> void:
+	if not can_print() or printing or finish < RESULTS_AT:
+		return
+	var receipt := session
+	var card := SharePrint.new()
+	card.heading = contract.title
+	card.city = contract.motif
+	card.solution = session.outcome.title
+	card.grade = session.award.grade
+	# Bounded, per-ending storage. A quick replay cannot replace a
+	# different card while another application reads it.
+	var filename := "Al-Layl-%s-%s-%s.png" % [contract.id, result, card.grade]
+	var mobile := OS.get_name() == "Android"
+	var folder := "user://" if mobile else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	if not persistent:
+		folder = "user://"
+		filename = "test-%d-%s" % [OS.get_process_id(), filename]
+	var path := folder.path_join(filename)
+	printing = true
+	var status := await card.render_file(self, path)
+	printing = false
+	if session != receipt:
+		return
+	print_state = "Try again"
+	if status == OK:
+		if mobile:
+			if SharePrint.chooser(path):
+				print_state = ""
+		else:
+			print_state = "Saved"
+			if persistent:
+				OS.shell_show_in_file_manager(path, true)
+	hud.queue_redraw()
+
+
 func command(cmd: String) -> void:
+	if cmd == "share":
+		_print_result()
+		return
 	if photo:
 		return
 	if paused:
+		if cmd == "controls" and pending_action.is_empty():
+			options.opened = not options.opened
+			controls.clear()
+			sound.play("click")
+			hud.queue_redraw()
+			return
+		if options.opened:
+			if cmd == "pause":
+				command("controls")
+			elif cmd.begins_with("set_"):
+				var key := cmd.get_slice("_", 1)
+				if options.choose(key, cmd.get_slice("_", 2) == "1", persistent):
+					sound.play("click")
+					refresh()
+			return
 		if cmd == "photo" and pending_action.is_empty():
 			photo = Photo.new(self)
 			return
@@ -767,16 +904,36 @@ func command(cmd: String) -> void:
 			pause(false)
 		elif cmd not in ["pause", "mute", "flashes", "haptics"]:
 			return
+	if opening.command(self, cmd):
+		return
 	if cmd.begins_with("suite_") and contract.motif == "city" and not readying and result == "":
 		var i := int(cmd.get_slice("_", 1))
 		if i >= 0 and i < stage.rooms.size():
 			tap_aim(screen(stage.center(i)))
 			refresh()
 		return
+	if ledger_open and (exhibit.x >= 0 or cmd.begins_with("print_")):
+		if exhibit.x >= 0:
+			exhibit = Vector2i(-1, -1)
+		else:
+			var index := int(cmd.get_slice("_", 1))
+			var n := int(cmd.get_slice("_", 2))
+			if index < 0 or index >= catalog.size() or n < 0 or n >= catalog[index].endings.size():
+				return
+			var mission = catalog[index]
+			if not record.get(mission.id, {}).has(mission.endings[n].id):
+				return
+			exhibit = Vector2i(index, n)
+		controls.clear()
+		sound.play("cloth")
+		hud.queue_redraw()
+		return
 	if cmd.begins_with("pick_") and ledger_open:
 		pick(int(cmd.get_slice("_", 1)))
 		return
 	match cmd:
+		"daily":
+			open_daily(Time.get_date_string_from_system(true))
 		"book":
 			if preview:
 				return
@@ -813,7 +970,7 @@ func command(cmd: String) -> void:
 		"zoom":
 			change_power()
 		"fire":
-			fire(aim)
+			fire(sight_point())
 		"mute":
 			muted = not muted
 			sound.mute(muted)
@@ -840,5 +997,8 @@ func command(cmd: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if benchmark:
+		benchmark.handle(event)
+		return
 	if session:
 		controls.handle(event)

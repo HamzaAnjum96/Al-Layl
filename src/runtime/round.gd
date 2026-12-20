@@ -12,6 +12,8 @@ var cooldown := 0.0
 var outcome: Rule
 var hint: Rule
 var shots: Array[Dictionary] = []
+var seen_by_watch := false
+var award: Dictionary = {}
 var _grace := 0.0
 
 
@@ -24,6 +26,8 @@ func flag(key: String, value: bool = true) -> void:
 	if outcome or facts.get(key, false) == value:
 		return
 	facts[key] = value
+	if key == "in.beam" and value:
+		seen_by_watch = true
 	changed.emit(key, value)
 
 

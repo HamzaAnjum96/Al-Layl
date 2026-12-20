@@ -28,6 +28,10 @@ A second report can extend cover or change an escape destination. Keep the elaps
 
 Play the hit and any dropped prop before presenting failure. Lock further shots as soon as the outcome is known. Test a moving limb, a partially obscured actor and a fully covered actor at normal and maximum magnification. Characters stay on one depth plane as long as any part is visible. They can enter a different plane only after a complete exit.
 
+## Landmarks
+
+A fictional landmark can closely resemble a real one. Give it its own design. Exact copies of real buildings are out of scope.
+
 ## Light and exits
 
 Build one `src/lighting/light_map.gd` per stage. Clear it at presentation, stamp each working lamp with `pool()` or `cone()`, then call `publish()` once. Bind the same texture to the materials and share the map with Effects. Use stage coordinates for both the stamps and the receivers so zooming cannot slide the light across a costume. Check that shadows, light catches on rain and the corresponding puddle streak vanish when a fixture breaks.
@@ -61,11 +65,26 @@ Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path wi
 ## Campaign and timing
 
 - Each success rule has a stable ID. Saved progress is keyed by contract and rule. Give success rules distinct titles and a **Clue** that hints at the route. Put a specific route before a broader one that would also match it.
+- For a campaign solution, add its shot allowance in `src/runtime/record.gd` under `PAR` and its artwork key in `src/ui/solution_plates.gd` under `ORDER`. Columns in `src/ui/plates/solutions.svg` map to contracts and rows to their solution keys. Each print occupies 160 × 200 drawing units at twice that size on import. Widen the sheet and its viewBox when adding columns. The order of discovery never changes which print is unlocked.
+- Run `godot --headless --script tests/dossiers.gd` to verify grading, save migration, print privacy and touch controls. Run the same script with a 780×360 display and GLES to capture the book, a stamped win and the enlarged prints.
 - The dial, wheel and pinch gestures share the same stops across all missions at 1×, 2× and 4×. Paused photo mode allows continuous framing over the same range. See [Five Thousand Windows](NEW_YORK.md) for room geometry, gesture timings and picking priority.
 - **Motif** selects a drawing for the book and briefing. The shipped options are `letter`, `watch`, `city` and `tokyo`. The watch motif also selects the rooftop wind mix. The Tokyo motif uses neon lighting and the rail ambience. The book paginates after four missions.
 - **Decisive Fact** can name a fact that becomes true on a route-clearing shot before the mission ends. For example, The Crossing uses `clear`. The impact panel plays only on a shot that changes this fact, while the courier must still reach cover to win. For immediate wins or delayed load impacts leave the field blank. The 0.36-second effect runs alongside the game and never changes the rule clock.
 - **Skip To** is an optional time in seconds. **Skip Label** names the button. Use it for a quiet period with no essential player input. The simulation runs every intermediate step with incidental sounds suppressed. The button disappears after a shot.
 - A stage can expose a nonmutating `sight(point)` for the reticle, `quiet_deadline()` for a shorter escape clock or `exposure_fraction()` for a danger meter. For physical effects already in motion, set `pending` until they settle. Firing stops at the contract deadline and resolution can wait up to 1.5 seconds for a committed shot.
+
+## Daily variants
+
+`src/runtime/daily.gd` selects by UTC day and contract ID. The regular catalog and rule resources stay unchanged. Each row below contributes three days to the repeating twelve-day calendar. The days interleave in campaign order. Hotel room pairs and Tokyo journeys advance separately from the modifiers.
+
+| Contract | Modifier pairs | Available solution IDs |
+| --- | --- | --- |
+| The Last Ferry | Fog + one round, 2× limit + double speed, fog + 2× limit | One round keeps only `paper`. Both other days keep `paper`, `spill` and `trapped`. |
+| The Crossing | Double speed + 2× limit, fog + 2× limit, double speed + fog | Every pair keeps `safe`, `watch` and `ghost`. |
+| Five Thousand Windows | Fog + 2× limit, one round + double speed, fog + double speed | One round keeps only `smoke`. Both other days keep `phone`, `match` and `smoke`. |
+| Neon Rain | Moonless + fog, moonless + 2× limit, fog + 2× limit | Every pair keeps `lead`, `middle` and `tail`. |
+
+Run `godot --headless --script tests/daily.gd` to play all 32 available solutions across the rotation. It also checks room and route stability on retry, photo and scope limits, pause, timing and isolated best-time saves. A daily round uses the date on its briefing through the last shot.
 
 ## Rules
 

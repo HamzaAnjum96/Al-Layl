@@ -25,6 +25,7 @@ const HOME := [
 	Vector2(1064, 557),
 	Vector2(1388, 557)
 ]
+var daily_pair := -1
 var roster := Vector3i(-1, 0, 0)
 var pair := PackedInt32Array()
 var waypoints := PackedVector2Array()
@@ -80,7 +81,7 @@ func plan(previous: Vector3i) -> void:
 			):
 				continue
 			choices.append(Vector2i(a, b))
-	var chosen := choices.pick_random() as Vector2i
+	var chosen: Vector2i = choices[daily_pair] if daily_pair >= 0 else choices.pick_random()
 	roster = Vector3i(0 if previous.x != 0 else 1, chosen.x, chosen.y)
 	pair = PackedInt32Array([chosen.x, chosen.y])
 	waypoints.clear()

@@ -68,7 +68,7 @@ func tick(dt: float) -> void:
 func _frame(from: Vector2, to: Vector2, ratio: float) -> void:
 	# Zoom around the midpoint of the fingers, even while they translate.
 	var pivot: Vector2 = centre + (from - game.view_mid) / (scale * game._cover)
-	scale = clampf(scale * ratio, 1., game.MAX_POWER)
+	scale = clampf(scale * ratio, 1., game.lens_stops().back())
 	centre = pivot - (to - game.view_mid) / (scale * game._cover)
 	if tip > 0.:
 		tip = 0.

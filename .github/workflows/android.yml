@@ -124,7 +124,7 @@ jobs:
       - name: Check character motion, prop contacts and Tokyo routes
         run: |
           set -euo pipefail
-          for test in room_motion motion_rates prop_contacts tokyo_street tokyo_routes; do
+          for test in room_motion motion_rates prop_contacts tokyo_street tokyo_routes daily dossiers; do
             timeout 120s godot --headless --script "tests/$test.gd" 2>&1 | tee "$RUNNER_TEMP/$test.log"
             if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/$test.log"; then exit 1; fi
           done
@@ -140,6 +140,19 @@ jobs:
               godot --audio-driver Dummy --rendering-method gl_compatibility \
               --resolution "$size" --script tests/tokyo.gd 2>&1 | tee "$RUNNER_TEMP/tokyo.log"
             if grep -E 'SCRIPT ERROR:|^ERROR:|Parse Error:' "$RUNNER_TEMP/tokyo.log"; then exit 1; fi
+          done
+      - name: Play the opening, change grip and print a result
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          MESA_GLES_VERSION_OVERRIDE: '3.0'
+        run: |
+          set -euo pipefail
+          for test in first_watch options share; do
+            log="$RUNNER_TEMP/$test.log"
+            timeout 180s xvfb-run -a -s "-screen 0 780x360x24" \
+              godot --audio-driver Dummy --rendering-method gl_compatibility --rendering-driver opengl3_es \
+              --resolution 780x360 --script "tests/$test.gd" 2>&1 | tee "$log"
+            if grep -E 'SCRIPT ERROR:|^ERROR:|SHADER ERROR:|Parse Error:' "$log"; then exit 1; fi
           done
       - name: Restore the existing test identity
         uses: actions/cache/restore@v5
@@ -164,6 +177,7 @@ jobs:
           keytool -exportcert -keystore "$keyfile" -storepass android -alias androiddebugkey | sha256sum | grep -F "$CERT"
           sed -i "/^keystore\/debug_user/i keystore/debug=\"$HOME/.android/al-layl-debug.keystore\"" export_presets.cfg
           sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
+          sed -i "/^config\/name=/a config/build_number=$GITHUB_RUN_NUMBER" project.godot
           set -o pipefail
           # Keep verbose signing output private. When the editor reports a
           # resource still in use, include its path in the failure report.
@@ -205,7 +219,7 @@ jobs:
           with ZipFile('build/Al-Layl.apk') as apk:
               assert apk.testzip() is None
               assert {n.split('/')[1] for n in apk.namelist() if n.startswith('lib/')} == {'arm64-v8a'}
-              for script in ('game', 'cast', 'sound', 'runtime/haptics', 'air/breeze'):
+              for script in ('game', 'cast', 'sound', 'runtime/haptics', 'runtime/benchmark', 'air/breeze'):
                   assert apk.getinfo(f'assets/src/{script}.gdc').file_size > 0
               for license in ('OFL', 'GODOT-LICENSE', 'GODOT-COPYRIGHT'):
                   name = f'art/{license}.txt'
@@ -227,6 +241,20 @@ jobs:
           set -o pipefail
           timeout 45s godot --headless --main-pack "$RUNNER_TEMP/game.zip" --quit-after 5 2>&1 | tee "$RUNNER_TEMP/boot.log"
           if grep -E 'SCRIPT ERROR:|^ERROR:|ObjectDB instances leaked' "$RUNNER_TEMP/boot.log"; then exit 1; fi
+      - name: Verify packaged benchmark with a synthetic clock
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/timing.log"
+          timeout 120s godot --headless --main-pack "$RUNNER_TEMP/game.zip" \
+            --script "$PWD/tests/benchmark.gd" 2>&1 | tee "$log"
+          if grep -E 'SCRIPT ERROR:|^ERROR:|ObjectDB instances leaked' "$log"; then exit 1; fi
+          grep -q 'Frame timing checks: .* failed: 0' "$log"
+          python3 - "$log" <<'PY'
+          import json, os, sys
+          with open(sys.argv[1]) as log:
+              rows = [json.loads(line.split(" ", 1)[1]) for line in log if line.startswith("AlLaylBench ")]
+          assert len(rows) == 8 and all(row["build"] == os.environ["GITHUB_RUN_NUMBER"] for row in rows)
+          PY
       - uses: actions/upload-artifact@v7
         with:
           archive: false

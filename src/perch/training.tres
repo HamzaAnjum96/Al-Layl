@@ -1,0 +1,55 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
+[ext_resource type="PackedScene" path="res://src/perch/tower.tscn" id="3"]
+
+[sub_resource type="Resource" id="civilian"]
+script = ExtResource("2")
+id = "civilian"
+requires = PackedStringArray("shot.body")
+title = "The porter was hit"
+description = "Wait for him to clear the urn. A cross means hold fire."
+
+[sub_resource type="Resource" id="direct"]
+script = ExtResource("2")
+id = "direct"
+requires = PackedStringArray("direct")
+title = "A clean strike"
+description = "Can you ring the bell without hitting it?"
+success = true
+
+[sub_resource type="Resource" id="swing"]
+script = ExtResource("2")
+id = "swing"
+requires = PackedStringArray("swing")
+title = "The pendulum"
+description = "You swung the hammer. A direct hit works too."
+success = true
+
+[sub_resource type="Resource" id="spent"]
+script = ExtResource("2")
+id = "spent"
+requires = PackedStringArray("spent")
+title = "Out of rounds"
+description = "Take your time. Drag the sight to make small adjustments."
+
+[sub_resource type="Resource" id="timeout"]
+script = ExtResource("2")
+id = "timeout"
+requires = PackedStringArray("timeout")
+title = "The watch has changed"
+description = "Another watch begins when you’re ready."
+
+[resource]
+script = ExtResource("1")
+id = "training"
+title = "The Bell Tower"
+motif = "practice"
+objective = "Ring the bell"
+brief = "Ring the brass bell. Spare the porter."
+stage = ExtResource("3")
+deadline = 180.0
+rounds = 6
+recovery = 0.6
+endings = Array[ExtResource("2")]([SubResource("civilian"), SubResource("direct"), SubResource("swing"), SubResource("spent"), SubResource("timeout")])

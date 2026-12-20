@@ -1,6 +1,7 @@
 extends SceneTree
 ## Whole-window, touch-only check. Run with --resolution 780x360, 2340x1080,
 ## 640x360, 800x360 or 840x360. The display itself must fit the chosen size.
+## Pass -- --left-hand to repeat the whole suite with a large left trigger.
 var game
 var ui
 var checks := 0
@@ -59,7 +60,8 @@ func snap(id: String, edges := true) -> void:
 		await RenderingServer.frame_post_draw
 	var frame := root.get_texture().get_image()
 	check(frame.get_size() == pixels, "Render target fills window")
-	var path := "res://build/phone-%dx%d-%s.png" % [pixels.x, pixels.y, id]
+	var grip := "left-" if game.options.left else ""
+	var path := "res://build/phone-%dx%d-%s%s.png" % [pixels.x, pixels.y, grip, id]
 	check(frame.save_png(path) == OK, "Saved " + path)
 	if edges:
 		# A clear strip or constant letterbox at either edge is a regression.
@@ -97,7 +99,7 @@ func photo_check() -> void:
 			game.film.get_shader_parameter("scope") == 0. and not game.front.visible, "Clear view"
 		)
 		# The gameplay trigger closes a photograph without firing.
-		tap(ui.transform * (ui.bottom_right + ui.FIRE))
+		tap(ui.transform * ui.fire_at())
 		check(game.paused and game.photo == null and game.rounds == rounds, "Return to pause")
 	tap(ui.transform * (ui.top_right + ui.PAUSE))
 	check(
@@ -107,11 +109,11 @@ func photo_check() -> void:
 
 func shoot(at: Vector2) -> void:
 	tap(game.screen(at))
-	tap(ui.transform * (ui.bottom_right + ui.FIRE))
+	tap(ui.transform * ui.fire_at())
 
 
 func scope() -> void:
-	tap(ui.transform * (ui.bottom_right + ui.SCOPE))
+	tap(ui.transform * ui.lens_at())
 
 
 func finish(id: String) -> void:
@@ -127,6 +129,9 @@ func main() -> void:
 	game.persistent = false
 	root.add_child(game)
 	game.set_process(false)
+	if "--left-hand" in OS.get_cmdline_user_args():
+		game.options.left = true
+		game.options.large = true
 	ui = game.hud
 	pixels = root.size
 	var expected := Vector2(pixels) * 900. / pixels.y
@@ -170,7 +175,7 @@ func main() -> void:
 	for i in 2:
 		tap(ui.transform * (ui.bottom_center + ui.CONTINUE.get_center()))
 	check(not game.paused and game.zoom > 3.95, "Cancel and resume")
-	tap(ui.transform * (ui.bottom_right + ui.FIRE))
+	tap(ui.transform * ui.fire_at())
 	finish("paper")
 
 	enter(1)
@@ -201,7 +206,7 @@ func main() -> void:
 	await snap("suite", false)
 	photo_check()
 	tap(stage.target.mark.to_global(Vector2(0., -48.)))
-	tap(ui.transform * (ui.bottom_right + ui.FIRE))
+	tap(ui.transform * ui.fire_at())
 	finish("phone")
 	game.sound.mute(true)
 	game.queue_free()

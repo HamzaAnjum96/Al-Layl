@@ -4,11 +4,17 @@ Four fixed-camera 2D puzzles. Stop a letter leaving the quay, guide a courier pa
 
 ## Play
 
+On a fresh install, tap the opening case to practise at **The Bell Tower**, or choose **Skip training**. The porter's route, the urn and the suspended hammer respond to the same controls as the campaign. Replay from **Contracts → Training**. Practice has two solutions and never changes your campaign record.
+
 A decisive shot briefly turns the scene into black silhouettes on white, then monochrome with red accents. Choose **Reduce flashes** on the briefing or pause screen to disable the white frames and the full-screen muzzle flash. The setting carries across sessions. Tap the scene to dismiss the effect. The pause button still freezes it.
 
 On Android phones with a vibration motor, **Pause → Haptics** controls feedback. You feel a short recoil, two extra taps on contact and a longer pulse at the result. Pausing or switching away cancels the current pattern. The setting carries across sessions.
 
-Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the four illustrated missions and their clues, or use the arrows to switch briefings. Only **Begin** starts the clock. Each new solution earns a seal. There are twelve to discover.
+Choose **Pause → Controls** to move the trigger and lens to your left hand, enlarge the trigger, or switch from 60 fps to 30 fps to save battery. These settings are stored separately from your campaign progress.
+
+**Scope sway** is off by default. Turn it on for a gentle breathing motion at 2× and 4×. Hold **Steady** with your other thumb or hold **B** for up to three seconds. The ring drains while you hold, then fills as you recover. At full depletion the clock symbol lasts 2.4 seconds. The wide view stays still.
+
+Open `project.godot` in Godot 4.6.1 and press F5. Open **Contracts** to browse the four illustrated missions and their clues, or use the arrows to switch briefings. Choose **Begin** to read a short dispatch the first time you play each contract. Tap to dismiss it and start the clock. Replays go straight into play. Each new solution earns a seal. There are twelve to discover.
 
 | Contract | Objective |
 | --- | --- |
@@ -32,7 +38,19 @@ At 2× and 4× the lens follows the depth of the subject under the reticle. Movi
 
 A red cross warns of a protected person at the harbor or on the rooftops. In New York the reticle stays neutral. Use the case file, observe the guests and check the cigarette. Visible people can be hit, including the deckhands and passengers behind glass. A wrong shot shows the reaction before the failure screen. The harbor timer counts down to a quiet escape. Once the alarm sounds the carrier chooses a route and may leave sooner. The trigger ring shows recovery between shots. An early press during recovery cannot fire later.
 
-After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The book offers a clue for a missing solution once you’ve cleared that contract. The game saves solutions, preferences and Grey’s last room locally. Each replay puts him at a different window. On the next launch it opens the first uncleared contract, or the book if all four are clear. No account or network connection is needed.
+After a win, **Next** opens the following briefing. Replay any contract to discover other solutions. The game saves solutions, preferences and Grey’s last room locally. Each replay puts him at a different window. On the next launch it opens the first uncleared contract, or the book if all four are clear. No account or network connection is needed.
+
+### Prints and grades
+
+Tap an earned print in **Contracts** to see its illustration, your best grade, your fastest mission time and any feats you’ve earned on that route. A lead beneath the print hints at a remaining solution. Undiscovered prints stay blank. Earlier saves unlock their prints immediately. Replay those routes to record a time and grade.
+
+Each campaign win earns **S** for finishing within the route’s shot allowance, **A** for one extra shot or **B** for two or more extra shots. Broken seal and Smoke break allow one shot each. Each Neon Rain ending allows three. The other routes allow two. Grade and fastest time are saved independently, so experimenting on a replay can never lower your best grade. The Crossing awards *Nobody noticed* only if the courier never entered either beam.
+
+### Daily contracts
+
+Open **Contracts → Daily** for a challenge that changes at midnight UTC. The date and both modifiers appear above the briefing. Everyone gets the same hotel rooms or Tokyo route that day, even after a retry. The 2× limit applies to photos too. Double speed changes the action and mission clock together, while the menus and scope controls stay at normal speed.
+
+Daily solutions and best times are saved on the device in `user://layl_daily.cfg`. The twelve campaign seals, room rotation and Tokyo history are separate. Choose any of the four regular contract cards to return to campaign play.
 
 ### Listen for the music
 
@@ -50,12 +68,24 @@ All four contracts place their clues and starting marks within 1600×900. A wide
 
 ## Test
 
+### Measure frame times on a phone
+
+Open **Contracts**, hold the **Contracts** heading for two seconds, then release. Choose **Run test**. Keep the game in front. Pause or Android Back cancels the run and discards partial results. The test uses temporary progress and returns to the book with the original campaign or daily briefing selected.
+
+The camera runs each scene at 1× and 4×. At 1× it shoots a lantern on the quay, the western searchlight, a hotel transformer and the Tokyo power line. At 4× it follows the sedan lights and deckhand, the watchman, a row of suites and the ramen counter. Check whether the glass stays distinct from its glow and whether the deckhand stays in front of the headlight haze.
+
+Each view skips 36 warm-up frames and measures 300 consecutive frame intervals in milliseconds. The simulation advances one 60 Hz step per draw to keep the work identical across displays. The results include the median, the 95th percentile and the mean of the three slowest frames. The clock includes display pacing and the selected frame limit. Choose **Run again** to compare under the same conditions. The last column shows the largest percentage change among the three measurements for each view. Amber flags changes above 5%. Screenshot the card to keep it. Android also writes one JSON line per completed view to logcat under `AlLaylBench`.
+
+### Automated checks
+
 ```sh
 mkdir -p build
 godot --headless --import
 godot --headless --script tests/check.gd
+godot --headless --script tests/benchmark.gd
 godot --headless --script tests/aftershot.gd
 godot --headless --script tests/room_motion.gd
+godot --headless --script tests/daily.gd
 godot --headless --script tests/motion_rates.gd
 godot --headless --script tests/prop_contacts.gd
 godot --headless --script tests/tokyo_street.gd
@@ -66,6 +96,9 @@ godot --resolution 1600x900 --script tests/new_york.gd
 godot --resolution 780x360 --script tests/squint.gd
 godot --headless --script tests/tokyo_routes.gd
 godot --resolution 780x360 --script tests/tokyo.gd
+godot --resolution 780x360 --script tests/options.gd
+godot --resolution 1024x768 --script tests/options.gd
+godot --resolution 780x360 --script tests/phone.gd -- --left-hand
 godot --resolution 1600x900 --script tests/tokyo.gd
 godot --resolution 1600x900 --script tests/marlowe_print.gd
 godot --resolution 1600x900 --script tests/marlowe_relief.gd
@@ -79,6 +112,8 @@ The simulation suite checks rules, targeting, reset and props. It also measures 
 
 The motion tests compare the same hands, heads and carried objects at 30, 60 and 120 simulation steps per second. The room test follows the sash and telephone and probes the visible edges of handheld objects. The contact test checks when a case, newspaper and cup meet the ground or counter. Regenerate these three sounds with `python3 -m tools.prop_foley` and reimport in Godot.
 
+The controls test plays all twelve solutions with scope sway enabled. It uses the large left trigger at 30 Hz and the standard right trigger at 60 Hz, with a simulated display cutout. It checks the touch targets, pause, recovery and saved preferences. Frame caps are limits, and device frame times depend on hardware.
+
 The exit review tracks the full cast before camera zoom and saves `build/lanes-1x.png` and `build/lanes-4x.png`. The green line marks the original foot line and the gold line marks the first pose’s height. A separate fixture checks that a full exit permits a new plane, while a crouch, an occlusion or a change in zoom keeps the previous plane.
 
 The squint test renders the first three contracts across the full 780×360 display. It checks local grayscale contrast around the letter, ropes, guards and other targets. Inspect `build/squint-*.png` alongside `build/ink-*.png` from the touch run. The contrast checks are a regression aid. Device timing and readability still need a handheld review.
@@ -86,6 +121,10 @@ The squint test renders the first three contracts across the full 780×360 displ
 The phone suite simulates an asymmetric cutout and gesture bar, checks the outer edges for letterboxing, exercises touch and zoom and wins the first three contracts. The Tokyo suite checks identification, all three shot orders, the escape timer and street interactions, including shots through broken glass. The Marlowe print test measures pier flames, wall highlights and desk-lamp colour. See [camera review](NEW_YORK.md#camera-review) for repeatable motion captures.
 
 For rendered tests on a headless Linux runner, prefix the Godot command with `env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 2400x1080x24"`. All suites disable writes to player progress.
+
+## Result prints
+
+On a standard campaign win, **Share** opens the Android chooser with a 1200 × 900 PNG. The print uses the city art, contract name, solution title and grade. It leaves out the route description, player data and device information. The app grants read access only to the selected image. On desktop, **Save card** writes a copy to Pictures.
 
 ## Android
 
