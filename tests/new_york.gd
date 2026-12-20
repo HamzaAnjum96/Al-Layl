@@ -341,6 +341,50 @@ func _check_taxi_tyres(s, taxi, focus: Vector2) -> void:
 	)
 
 
+func check_radiator(taxi) -> void:
+	var vapor = taxi.radiator
+	var at := Vector2(226., -31.)
+	check(not vapor.visible and vapor.born < 0., "No steam from an intact cab")
+	check(game.fire(taxi.transform * at) == "steam", "The bare radiator bars can rupture")
+	run_for(.54)
+	var born: float = vapor.born
+	var initial: Vector3 = vapor._cloud.get_shader_parameter("air")
+	check(vapor.visible and initial.x > .5, "Steam rises from the grille")
+	check(vapor._jets.size() > 5, "Droplets leave the grille under pressure")
+	game.pause(true)
+	run_for(.75)
+	check(
+		game.paused and vapor._cloud.get_shader_parameter("air") == initial,
+		"Pause freezes the radiator and wind"
+	)
+	game.pause(false)
+	run_for(.6)
+	check(game.fire(taxi.transform * taxi.LENSES[1]) == "headlight", "Hit a lamp through steam")
+	run_for(.86)
+	var lights: Vector4 = vapor._cloud.get_shader_parameter("lamps")
+	check(lights.x == 1. and lights.y == 0., "The surviving beam lights the same mist")
+	check(game.fire(taxi.transform * at) == "metal", "The radiator cannot rupture twice")
+	run_for(.9)
+	check(vapor.born == born, "A repeat strike leaves the first pressure loss in flight")
+	check(
+		game.fire(taxi.transform * Vector2(taxi.WHEELS[1], taxi.AXLE)) == "wheel",
+		"The tyre can still take a hit"
+	)
+	run_for(.6)
+	check(
+		(vapor.transform * vapor.tip).distance_to(at) < .01,
+		"The nozzle follows the bonnet as the suspension drops"
+	)
+	check(absf((taxi.transform * vapor.transform).get_rotation()) < .001, "The spray stays level")
+	run_for(3.6)
+	check(not vapor.visible, "A cold grille stops drawing vapour")
+	game.reset()
+	check(vapor.born < 0. and vapor._jets.is_empty(), "Replay clears droplets and pressure")
+	check(game.fire(taxi.transform * Vector2(202., -53.)) == "metal", "Bonnet shields the engine")
+	check(vapor.born < 0., "A hit beside the radiator leaves the core intact")
+	game.reset()
+
+
 func check_street(s) -> void:
 	# The trestle's lamp is close to the player, so its drop must be tracked
 	# in world space. The shot severs the chain before the lamp can break.
@@ -433,6 +477,7 @@ func check_street(s) -> void:
 	check(taxi.lamp and taxi.topper and is_zero_approx(taxi.rotation), "Taxi restored on replay")
 	check(paving._chips.is_empty(), "Replay clears chips on the road")
 	await _check_taxi_tyres(s, taxi, focus)
+	check_radiator(taxi)
 	inspect_at(Vector2(929, 770))
 	await snap("nyc-street")
 	tap(game.screen(s.street.ground(s.street.STEAM)))

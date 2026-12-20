@@ -75,6 +75,7 @@ func _ready() -> void:
 		add_child(layer)
 	street.place_sidewalk(sidewalk, service)
 	sidewalk.landed.connect(cue.emit)
+	street._cab.vented.connect(cue.emit)
 	yard = Vector2(1414., 574.)
 	street.viaduct.add_child(pigeons)
 	pigeons.setup(PERCH, 6, 1.28, -1.)
