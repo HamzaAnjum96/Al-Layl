@@ -203,6 +203,7 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		fill.set_shader_parameter("source", light)
 		fill.set_shader_parameter("arch", gate_power * open)
 		fill.set_shader_parameter("stance", actor.position)
+		fill.set_shader_parameter("sleeve", actor.rig.sleeve_span(actor.transform))
 		fill.set_shader_parameter("cabin", 1. - light.w if _crowd.board > 0. else 0.)
 		fill.set_shader_parameter("beam_a", _lenses[0])
 		fill.set_shader_parameter("beam_b", _lenses[1])

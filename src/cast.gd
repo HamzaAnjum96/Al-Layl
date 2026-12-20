@@ -33,7 +33,9 @@ const PIVOTS := [
 
 var hand := Vector2.ZERO
 var wrist := Vector2.ZERO
+var elbow_at := Vector2.ZERO
 var exchange_reach := Vector2.ZERO
+var exchange_phase := -1.
 ## Progress of the hand toward a concealed pocket. Zero for an empty hand.
 var sash := 0.
 var _role := -1
@@ -163,6 +165,8 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 	_stance.sample(role,action,t,progress,1.74*index,span,slope)
 	if action in ["offer","receive"]:
 		_stance.hands[1] += exchange_reach
+		if exchange_phase >= 0.:
+			_stance.inspect_letter(action, exchange_phase)
 	if sash > 0.:
 		_stance.hands[1] = _stance.hands[1].lerp(_stance.hip + Vector2(14.,-6.),sash)
 		_stance.palms[1] = lerp_angle(_stance.palms[1],.61,sash)
@@ -220,6 +224,9 @@ func _assemble(dt:float,velocity_x:float) -> void:
 func _mount(id:int, joint:Transform2D, dim:=false, style:=-1, front:=false) -> void:
 	var rect:Rect2 = REGIONS[id]
 	_part[_count] = Rect2(rect.position-PIVOTS[id],rect.size)
+	# Only the near wrist wears the watch. Reuse the vacant collar slot.
+	if id == SLEEVE and _role == 1 and dim:
+		rect.position = Vector2(68.,46.)
 	if front:
 		match id:
 			HEAD: rect = FACE
@@ -287,6 +294,13 @@ func _hinge(a:Vector2,b:Vector2,radius:float,side:float) -> Vector2:
 	var bend := radius*radius-d.length_squared()*.25
 	bend = sqrt(.5*(bend+sqrt(bend*bend+324.)))
 	return (a+b)*.5+d.normalized().orthogonal()*side*bend
+
+# The sleeve shades the torso on the same line as the visible bones.
+func sleeve_span(placement: Transform2D) -> Vector4:
+	var a := placement * elbow_at
+	var b := placement * wrist
+	return Vector4(a.x,a.y,b.x,b.y)
+
 
 func _leg(i:int) -> void:
 	var lateral := float(i*2-1)
@@ -356,6 +370,8 @@ func _arm(i:int,shoulder:Vector2) -> void:
 	var elbow := _hinge(shoulder,socket,34.7,bend)
 	if _stance.dropped>0.:
 		elbow = elbow.lerp((shoulder+socket)*.5+Vector2.UP*4.,_stance.dropped)
+	if i == 1:
+		elbow_at = elbow * Vector2(_facing,1.)
 	_span(UPPER,shoulder,elbow,34.,i==0)
 	_mount(HAND,Transform2D(direction,socket),i==0,_stance.hand_shape if i else _stance.rear_shape)
 	_span(SLEEVE,elbow,socket,33.,i==0)

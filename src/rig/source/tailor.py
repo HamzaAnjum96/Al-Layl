@@ -92,6 +92,22 @@ for i,(c,s,h,e) in enumerate(dyes):
             (sun,'M0 -12L7 -20L15 -11L7 -16L3 -12L7 -3Z'),
             (navy,'M3 -12L7 -17L12 -11L7 -6Z'),
             (h,'M5 -12L7 -16L10 -11L7 -9Z')])
+    if co:
+        # The shoulder harness repeats the pierced diamond of the cuffs.
+        garment += [('08485b','M-17 -55L-8 -58L-6 -47L-10 -33Z'),
+                    ('39a4a6','M-17 -55L-9 -57L-14 -53L-11 -40Z'),
+                    (sun,'M-13 -50L-9 -55L-5 -50L-9 -45Z'),
+                    (navy,'M-11 -50L-9 -53L-7 -50L-9 -47Z'),
+                    (brass,'M-13 -15L-10 -12L-7 -16L-4 -13L-1 -16L-4 -10L-7 -13L-10 -9Z')]
+    if bu:
+        # Grosgrain lapels, a turned pocket edge and a three-point square.
+        garment += [('463959','M-10 -63L-13 -58L-11 -55L-17 -54ZM-14 -51L-9 -53L2 -24Z'),
+                    (navy,'M-18 -43L-6 -45L-5 -42L-17 -40Z'),
+                    ('971539','M-17 -43L-16 -49L-13 -47L-11 -51L-9 -46L-7 -49L-6 -44Z'),
+                    ('ff4037','M-16 -48L-12 -47L-13 -43L-17 -43ZM-11 -50L-8 -45L-12 -44Z'),
+                    (brass,'M-17 -42L-6 -44L-6 -43Z'),
+                    ('644762','M-13 -9L-5 -11V-9L-13 -7Z'),
+                    ('b56f40','M-10 -8Q-4 -3 3 -15Q-2 -2 -10 -8Z')]
     place(28,76,*garment)
 
     # Heads in silhouette. The courier wears a folded turban with its free end
@@ -161,6 +177,16 @@ for i,(c,s,h,e) in enumerate(dyes):
     if co:
         upper.extend([(s,'M-10 -4L-2 -9L9 -5L-3 -5L-8 7Z'),
                       (e,'M-10 -4L-3 -9L9 -5L-3 -7Z')])
+        upper += [(navy,'M-9 -2L8 -2L9 5L-9 5Z'),
+                  (brass,'M-9 -2H8V0H-9ZM-9 4H8V5H-9Z'),
+                  (sun,'M-4 1L-1 -2L2 1L-1 4Z'),
+                  (navy,'M-2 1L-1 0L0 1L-1 2Z'),
+                  (h,'M-3 8L2 13L4 25L-3 17Z')]
+    if bu:
+        upper += [('c99585','M-8 -4L-3 -7L-7 -1L-6 15Z'),
+                  ('ccafaa','M-6 7L-3 24L-8 30L-5 21Z'),
+                  ('d89478','M-7 30L7 24L-1 29L4 30L-3 32Z'),
+                  ('6b5067','M-7 32L-3 30L-6 35Z')]
     place(126,11,*upper)
     sleeve = [(ink if staff else col,'M-8 -1Q0 -6 8 0L6 31L-6 34L-8 13L-6 10Z'),
               (navy if staff else shade,'M-8 -1L-1 -3L-5 2L2 2L-4 6L-1 32L-6 34L-8 13L-6 10Z')]
@@ -176,6 +202,18 @@ for i,(c,s,h,e) in enumerate(dyes):
             sleeve.extend([(brass,'M-7 20L7 18L7 21L-7 23ZM-7 33L7 31L7 34L-7 35Z'),
                            (sun,'M-7 20L7 18L7 19ZM-3 27L1 23L5 26L1 30Z'),
                            (s,'M-1 27L1 25L3 26L1 28Z')])
+    if bu:
+        # The buyer has no collar. The spare slot below the profile
+        # holds his far sleeve, without duplicating the wristwatch.
+        place(80,55,*sleeve)
+        # Indigo silk cuff with an octagonal watch catching the market lantern.
+        sleeve += [('e1bdb1','M-7 3L2 8L-3 9L-5 23L-7 26ZM6 13L6 24L2 26Z'),
+                   ('cf9374','M-6 9L3 12L-6 11Z'),
+                   (navy,'M-7 26L7 24L7 30L-7 32Z'),
+                   (brass,'M-4 26L0 23L4 25L4 29L0 32L-4 30Z'),
+                   (sun,'M-4 26L0 23L4 25L0 25L-3 27L-4 30Z'),
+                   (navy,'M-2.5 27L0 25L2.5 26L2.5 29L0 30L-2.5 29Z'),
+                   (pearl,'M-1 26L0 28L2 27L0 29Z')]
     place(152,9,*sleeve)
 
     # Trousers, boots and sole.
@@ -187,6 +225,16 @@ for i,(c,s,h,e) in enumerate(dyes):
     place(213,9,(pants if bu else ink,'M-7 1Q-6 -9 6 -4L5 24L9 48L-7 50L-5 40Z' if bu else 'M-7 -3Q-1 -10 6 -5Q6 14 4 27L4 49L-5 49L-4 36Z'),
           (seam if bu else navy,'M-7 1L-4 -2L-3 35L1 47L-6 48Z'),
           (pants if bu else seam,'M-5 -2L5 -2L5 2L-5 2Z' if bu else 'M-8 0L7 -3L7 6L-8 8Z'))
+    if bu:
+        # The soft break in the trouser falls over the shoe's heel.
+        place(183,11,('997f9d','M-10 -4L-5 -2L-3 24L-5 44L-8 48Z'),
+              ('e2b9af','M-4 0L6 35L-2 24L3 39L-6 43Z'),
+              ('d2b7bb','M-6 45L6 40L1 44L-7 47Z'))
+        place(213,9,('cea09b','M-6 1L2 -3L6 1L-1 3L6 9L-5 5Z'),
+              ('9885a5','M-6 2L-1 7L-3 23L-5 39Z'),
+              ('b28487','M-4 37L5 32L-1 37L6 39L-4 40Z'),
+              ('997490','M-6 45L5 42L-4 46L7 47L-6 49Z'),
+              (pearl,'M4 11L5 24L3 33L1 17Z'))
     # A raised heel, a slender toe and a narrow reflection along the sole.
     place(176,81,(ink,'M-6 -5L4 -7L9 -2L21 2L23 5L7 6L0 4L-1 6L-6 6Z'),
           (navy,'M-4 -4L4 -6L7 -2L16 2L2 0Z'),
@@ -207,7 +255,11 @@ for i,(c,s,h,e) in enumerate(dyes):
               (sun,'M-49 49L-36 44L-40 47L-49 50ZM-30 41L-19 35L-25 40Z'),
               (h,'M11 -9Q26 32 23 58L14 42Z'),
               (brass,'M9 48L23 52L23 55L9 51Z'),
-              (c,'M0 32L7 14L-1 57L-9 57Z'))
+              (c,'M0 32L7 14L-1 57L-9 57Z'),
+              (navy,'M-35 40L-19 30L-14 35L-35 45Z'),
+              (brass,'M-35 40L-16 28L-15 29L-35 41ZM-35 44L-16 33L-14 35L-35 46Z'),
+              (sun,'M-26 37L-24 32L-20 34L-22 39ZM-33 41L-31 36L-27 38L-29 43Z'),
+              (navy,'M-24 36L-23 34L-22 35L-23 37ZM-31 40L-30 38L-29 39L-30 41Z'))
     elif bu:
         place(286,15,(s,'M-13 -10L11 -8L19 29L6 24L3 11L-4 23L-28 30Z'),
               (c,'M-13 -7L6 -10Q1 15 -31 29L-22 15Z'),

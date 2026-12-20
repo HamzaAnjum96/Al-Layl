@@ -80,6 +80,7 @@ func run() -> void:
 	port.present(Vector2.ZERO)
 	var cool: Color = port.crowd.post.paper_tint
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
+	check_exchange(port)
 	check_seal(port)
 	check_wake(port)
 	check_tear(port)
@@ -460,3 +461,34 @@ func check_riding_light(port) -> void:
 	expect(cues.is_empty(), "Shattered glass cannot play the intact splash later")
 	port.cue.disconnect(collect)
 	expect(not lamp.lit() and lamp.broken>=0., "Airborne break kills the flame immediately")
+
+
+func check_exchange(port) -> void:
+	var people = port.crowd
+	var giver = people._sender.rig
+	var buyer = people._receiver.rig
+	var shirt = buyer.material
+	var echo = port.get_node("Bounce")._wet._figures[1].material
+	for hz in [30, 60, 120]:
+		port.start()
+		var dt: float = 1. / hz
+		var shared := 0
+		for frame in 3 * hz:
+			var t: float = 5.5 + frame * dt
+			people.update_scene(dt, t, false, port.car)
+			if people.post._holders.size() == 2:
+				shared += 1
+				var spare: Vector2 = buyer._stance.hands[0]
+				var wrist: Vector2 = buyer.wrist * Vector2(-1.,1.)
+				expect(spare.distance_to(wrist) < 15., "Buyer braces the presenting wrist")
+				expect(people.target(people.letter) == people.actors.size(), "Hands leave the seal clear")
+			if frame == hz * 2:
+				port.present(Vector2(-.28,.16))
+				var arm: Vector4 = shirt.get_shader_parameter("sleeve")
+				expect(arm == echo.get_shader_parameter("sleeve"), "Arm shade matches in water")
+				expect(arm == buyer.sleeve_span(people._receiver.transform), "Arm shade follows buyer")
+		expect(shared > hz / 3, "Shared grip at %d Hz" % hz)
+		expect(giver._stance.hand_shape == giver.Motion.OPEN, "Free fingers after transfer")
+		expect(people.post._holders == [people._receiver], "Buyer takes the envelope")
+		port.start()
+		expect(buyer.exchange_phase < 0. and giver.exchange_phase < 0., "Replay clears the lift")

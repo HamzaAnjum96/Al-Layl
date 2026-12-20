@@ -6,6 +6,7 @@ render_mode unshaded;
 #include "res://src/actors/cover.gdshaderinc"
 uniform vec4 source = vec4(0.0, 1.0, 0.5, 1.0);
 uniform vec2 stance;
+uniform vec4 sleeve;
 uniform bool silhouette = false;
 uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform float cabin = 0.;
@@ -101,6 +102,25 @@ void fragment() {
 		vec3 halogen = vec3(1.,.8,.52);
 		dye += base * halogen * beam * (.38 + 1.1*near);
 		dye += halogen * beam * edge * (.2 + .45*cloth);
+	}
+	// The near forearm casts a short penumbra onto the chest and coat.
+	// Sleeve, hand and scarf keep their own rim. Limit the receiver to
+	// the body panels in the wardrobe atlas, including frontal turns.
+	if (TEXTURE_PIXEL_SIZE.x < .001) {
+		float panel = UV.x * 512.;
+		bool torso = panel < 56. || (panel >= 226. && panel < 368.) || panel >= 424.;
+		if (torso) {
+			vec2 line = sleeve.zw-sleeve.xy;
+			vec2 local = stage-sleeve.xy+vec2(4.5*side,-5.);
+			float along_arm = clamp(dot(local,line)/max(1.,dot(line,line)),0.,1.);
+			vec2 delta = local-line*along_arm;
+			float cover = 1.-smoothstep(48.,231.,dot(delta,delta));
+			dye *= mix(vec3(1.),vec3(.49,.54,.76),cover*(.34+.66*strength));
+		}
+		// Keep the folds of the pearl jacket visible in the hot spill.
+		float shoulder = max(dye.r,max(dye.g,dye.b));
+		float extra = max(0.,shoulder-.82);
+		dye *= (.82 + extra/(1.+4.6*extra))/max(.82,shoulder);
 	}
 	COLOR.rgb = dye * mix(vec3(.39,.43,.68),vec3(1.),source.w);
 	// A dashboard edge and a cooler strip of headcloth remain legible

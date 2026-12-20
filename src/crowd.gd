@@ -158,6 +158,8 @@ func reset() -> void:
 	_handoff_offset = Vector3.ZERO
 	_drawn = 0.
 	_sender.rig.sash = 1.
+	_sender.rig.exchange_phase = -1.
+	_receiver.rig.exchange_phase = -1.
 	_sender.rig.exchange_reach = Vector2.ZERO
 	_receiver.rig.exchange_reach = Vector2.ZERO
 	interrupted = false
@@ -234,6 +236,8 @@ func _quiet() -> void:
 		# takes it back. Both palms follow the same vertical travel.
 		var inspect := smoothstep(.39,.56,u) - smoothstep(.64,.79,u)
 		var lift := 3.2*tug - 1.8*touch + 10. * inspect
+		_sender.rig.exchange_phase = u
+		_receiver.rig.exchange_phase = u
 		_sender.rig.exchange_reach = V(4.5*tug,-lift-pitch)
 		_receiver.rig.exchange_reach = V(-4.5*tug,-lift+pitch)
 		_sender.position = _sender.mark
@@ -344,6 +348,8 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 		# The page pivots edge-on at the sash, then opens to full width.
 		# Its visible width and hit test use exactly the same transform.
 		post.scale.x = maxf(.01,_drawn)
+	_sender.rig.exchange_phase = -1.
+	_receiver.rig.exchange_phase = -1.
 	_sender.rig.exchange_reach = Vector2.ZERO
 	_receiver.rig.exchange_reach = Vector2.ZERO
 	if panic < 0.:

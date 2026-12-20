@@ -420,3 +420,43 @@ func _stride(action:String,cycle:float,span:float,slope:float) -> void:
 		hands[1] = Vector2((65. if running else 50.)+1.6*swing,-109.+(hip.y+96.)*.52)
 		palms[1] = -.13
 		hand_shape = PINCH
+
+
+# The hand carrying the paper stays on its solved edge. Stage the lift in
+# the spine and the spare arm, with a short delay between look and touch.
+func inspect_letter(action: String, phase: float) -> void:
+	var attention := smoothstep(.23,.46,phase) - smoothstep(.63,.80,phase)
+	var transfer := smoothstep(.36,.53,phase) - smoothstep(.67,.85,phase)
+	var release := smoothstep(.66,.86,phase) - smoothstep(.88,1.,phase)
+	if action == "receive":
+		# The buyer steps his weight over the forward ankle and looks
+		# down the length of the envelope before steadying the wrist.
+		nod += .23*attention - .096*release
+		lean += .087*transfer - .057*release
+		hip += Vector2(4.,2.)*transfer - Vector2(5.,1.)*release
+		var check := smoothstep(.32,.52,phase)-smoothstep(.70,.91,phase)
+		var cradle := hands[1] - Vector2(17.,-10.)
+		hands[0] = hands[0].lerp(cradle,check)
+		hands[0].y += 9.*sin(PI*check)
+		palms[0] = lerpf(.12,-.65,check) + .43*sin(PI*check)
+		if check > .37: rear_shape = PALM
+		if phase < .455: hand_shape = PALM
+		palms[1] -= .29*(1.-smoothstep(.31,.49,phase))
+		# The tails take a beat longer to settle than the shoulders.
+		trim += .13*(smoothstep(.42,.59,phase)-smoothstep(.71,.93,phase))
+	else:
+		# The courier glances up at the buyer while he checks the seal,
+		# holds the wrist still, then spreads his empty fingers and draws
+		# them back. Neither foot leaves the plane.
+		nod -= .23*attention
+		lean -= .065*attention + .12*release
+		hip -= Vector2(4.,-1.)*attention + Vector2(6.,1.)*release
+		hands[0] += Vector2(-4.,10.)*transfer + Vector2(-11.,17.)*release
+		palms[0] += .72*release
+		if phase > .69:
+			hand_shape = OPEN if phase < .93 else RELAX
+			palms[1] -= .46*release
+			hands[1] += Vector2(-5.,-8.)*release
+		var tail := smoothstep(.70,.91,phase)-smoothstep(.92,1.,phase)
+		trim -= .10*tail
+		flutter += .73*tail
