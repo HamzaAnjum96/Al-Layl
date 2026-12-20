@@ -35,6 +35,10 @@ func configure(index: int, tint: Color) -> void:
 	add_child(_sheet)
 
 
+func line_light(relay: Vector3) -> void:
+	_cloth.set_shader_parameter("line_light", relay)
+
+
 func present(t: float, room: Control, flash: float, sweep: float) -> void:
 	lit = room.lit
 	_time = room._now

@@ -1019,7 +1019,7 @@ func _shelves() -> void:
 		box(spill, 77, y + 16, 31, .69)
 
 
-func handset(lifted: bool, elapsed: float) -> void:
+func handset(lifted: bool, elapsed: float, powered: bool) -> void:
 	if _off_hook != lifted:
 		_off_hook = lifted
 		queue_redraw()
@@ -1030,9 +1030,15 @@ func handset(lifted: bool, elapsed: float) -> void:
 	if not lifted and t >= 0. and t < 1.58:
 		pulse = smoothstep(0., .12, t) * (1. - smoothstep(1.28, 1.58, t))
 	_rattle = pulse * sin(t * TAU * 7.8125)
-	# The filament in the switchboard eye has thermal inertia. Let it
-	# warm up and coast between strokes, independently of the clappers.
-	var heat := pulse * (.72 + .28 * sin(t * 14.7))
+	# The line relay stays on through the walk to the telephone. A hot
+	# filament averages the rapid clapper strokes into two soft swells,
+	# then holds a smaller pool on the desk until the handset comes up.
+	# Calls that never connect time out even if the guest takes cover.
+	var heat := 0.
+	if powered and not lifted and t >= 0. and t < 4.36:
+		var pilot := smoothstep(0., .18, t) * (1. - smoothstep(3.65, 4.36, t))
+		var swell := .5 - .5 * cos(t * TAU / .74)
+		heat = pilot * (.42 + pulse * (.26 + .32 * swell))
 	if phone and heat != _bell_light:
 		_bell_light = heat
 		_light.set_shader_parameter("ringing", Vector3(phone.at.x, phone.at.y, heat))

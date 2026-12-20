@@ -1494,6 +1494,25 @@ func check_four_calls() -> void:
 		room.present(.31, .31, true, 0., 0., view)
 		var lamp: Vector3 = desk.material.get_shader_parameter("ringing")
 		check(lamp.z > .5 and absf(desk.phone.handle.x.y) > .012, "Line lamp and bells %s" % index)
+		var source: Vector2 = desk.phone.at + desk.offset
+		var rim: Vector3 = room._mask.get_shader_parameter("line_light")
+		check(
+			Vector2(rim.x, rim.y).is_equal_approx(source) and is_equal_approx(rim.z, lamp.z)
+			and room.drape._cloth.get_shader_parameter("line_light") == rim,
+			"Bell reaches the moving sleeve, sill and velvet %s" % index
+		)
+		room.present(.31, .31, true, 0., 0., -view)
+		var reframed: Vector3 = room._mask.get_shader_parameter("line_light")
+		check(
+			Vector2(reframed.x, reframed.y).is_equal_approx(desk.offset + desk.phone.at)
+			and rim.z == reframed.z and rim.x != reframed.x,
+			"Frozen line follows the furniture through a pan %s" % index
+		)
+		room.present(2.36, 2.36, true, 0., 0., view)
+		check(
+			desk._rattle == 0. and desk._bell_light > .2 and desk._bell_light < lamp.z,
+			"Silent pilot remains during the walk to the desk %s" % index
+		)
 		room.present(5.2, 5.2, true, 0., 0., view)
 		var frame: Transform2D = room._cast_layer.transform * actor.transform * actor._reflect
 		var receiver: Transform2D = actor._receiver_pose()
@@ -1523,3 +1542,19 @@ func check_four_calls() -> void:
 			"Blackout returns the receiver and keeps the match route %s" % index
 		)
 		room.free()
+
+		var cut := Stage.Room.new()
+		root.add_child(cut)
+		cut.furnish(index, "suite", "target")
+		cut.draw_out(0., "phone")
+		cut.present(.44, .44, true, 0., 0., view)
+		check(cut.interior._bell_light > .8, "Peak before mains cut %s" % index)
+		cut.blackout(.44)
+		cut.present(.44, .44, false, 0., 0., view)
+		check(
+			cut.interior.material.get_shader_parameter("ringing").z == 0.
+			and cut._mask.get_shader_parameter("line_light").z == 0.
+			and cut.drape._cloth.get_shader_parameter("line_light").z == 0.,
+			"Power cut extinguishes all line lighting on the same tick %s" % index
+		)
+		cut.free()
