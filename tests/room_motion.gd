@@ -133,6 +133,50 @@ func test_call(interrupt: String) -> void:
 	room.free()
 
 
+func test_receiver_shot(index: int) -> void:
+	# The mouthpiece is beyond the jaw. Aim at the exposed end, then at
+	# the turning brass as it falls, in each suite and in the study.
+	var room := Room.new()
+	root.add_child(room)
+	var study := index == 0
+	room.furnish(index, "" if study else "suite", "guest" if study else "target")
+	var actor = room.guest if study else room.mark
+	if not study:
+		room.draw_out(0., "phone")
+	var view := Vector2(.52, -.37)
+	room.present(5., 5., true, 0., 0., view)
+	var offset: Vector2 = room._cast_layer.position
+	var held := receiver(actor)
+	var tip := Vector2(10., 4.)
+	var point := held * tip + offset
+	check(room.is_visible_at(actor, held.origin + offset), "Fingers cover the handle")
+	check(room._contact(actor, point) == "receiver", "Exposed speaking cup %d" % index)
+	check(room.strike(point) == "metal" and not room._dead, "Only metal hit %d" % index)
+	room.react(5., true)
+	room.present(5., 5., true, 0., 0., view)
+	check(not actor.on_call() and room.interior._off_hook, "Release without hanging up")
+	check(held.is_equal_approx(receiver(actor)), "Fall starts at the last visible grip")
+	room.present(5.1, 5.1, true, 0., 0., view)
+	var falling := receiver(actor)
+	check(room._contact(actor, point) != "receiver", "No ghost at the original grip")
+	check(room.strike(falling * tip + offset) == "metal", "Falling receiver can be struck")
+	room.present(5.1, 5.1, true, 0., 0., view)
+	check(actor._fallen_at == 5. and falling.is_equal_approx(receiver(actor)),
+		"Refire and pause leave the fall on its original clock")
+	room.present(5.7, 5.7, true, 0., 0., view)
+	check(receiver(actor).origin.y > room.SIZE.y, "Dropped receiver clears sill")
+	room.present(7., 7., true, 0., 0., view)
+	check(room.interior._off_hook, "No replacement receiver after the guest leaves")
+	if study:
+		room.present(29., 29., true, 0., 0., view)
+		check(not actor.on_call() and actor._action != "phone", "No empty-handed call")
+	else:
+		room.advance(23.)
+		room.present(28., 28., true, 0., 0., view)
+		check(actor.visible and actor._action == "smoke", "Next smoke break is available")
+	room.free()
+
+
 func test_clerk() -> void:
 	# Address 15 can also house the smoker. Only the office has the typewriter.
 	var room := Room.new()
@@ -245,6 +289,8 @@ func run() -> void:
 	test_handset()
 	for event in ["exit", "study", "hit", "power"]:
 		test_call(event)
+	for index in [0, 3, 8, 12, 15]:
+		test_receiver_shot(index)
 	test_clerk()
 	test_grip("match", 5.)
 	test_grip("smoke", 8.)

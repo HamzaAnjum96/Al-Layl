@@ -475,6 +475,10 @@ func strike(point: Vector2) -> String:
 		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
+	elif target == "receiver" or tenant == "receiver":
+		var caller = mark if target == "receiver" else guest
+		caller.drop_receiver(point - _cast_layer.position)
+		kind = "metal"
 	elif not tenant.is_empty():
 		kind = tenant
 		guest.strike_accessory(kind)
