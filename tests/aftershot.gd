@@ -102,7 +102,8 @@ func run() -> void:
 	await check_aircraft_mix(game.stage)
 	await check_warning_lamps(game.stage)
 	game.queue_free()
-	await process_frame
+	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
+	await create_timer(.55).timeout
 	print("Aftershot checks: ", checks, " failed: ", failed)
 	quit(int(failed > 0))
 
