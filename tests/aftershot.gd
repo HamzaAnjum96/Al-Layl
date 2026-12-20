@@ -99,6 +99,7 @@ func run() -> void:
 			check(windows.reported == -INF and not windows.visible, "Clear shutter history")
 		check("hounds" not in calls, "Silent on restart")
 	check_tokyo()
+	await check_aircraft_mix(game.stage)
 	await check_warning_lamps(game.stage)
 	game.queue_free()
 	await process_frame
@@ -149,7 +150,8 @@ func check_tokyo() -> void:
 	check(s.stray.startled == INF and s.stray.visible, "Stray on the vending machine")
 	check(
 		s.stray.get_parent() == s
-		and s.stray.get_index() == s.spatter.awning.get_index() + 1
+		and s.chain.get_index() == s.spatter.awning.get_index() + 1
+		and s.stray.get_index() == s.chain.get_index() + 1
 		and s.stray.get_index() < s.cast[s.BACK[1]].get_index(),
 		"Stray sits on the machines, behind the people on the pavement"
 	)
@@ -605,3 +607,51 @@ func check_airliner(s) -> void:
 	for i in 200:
 		peak = maxf(peak, air._beat(i * .007, Air.STROBE, .035))
 	check(peak > .95, "Strobes flash at full strength")
+
+
+func check_aircraft_mix(s) -> void:
+	var mix = game.sound
+	mix.mute(false)
+	mix.unseal()
+	mix._process(.5)
+	var view: Transform2D = s.rail._bay.airliner.global_transform
+	check(mix.JET.loop and mix.JET.get_length() > 10., "Seamless aircraft bed")
+	mix.aircraft(14., view, true)
+	check(mix._jet_gain.is_empty() or mix._jet_gain[0] == 0., "Arrival still behind the stairs")
+	mix.aircraft(16., view, true)
+	var entering: float = mix._jet_gain[0]
+	s.offset = 39. - s.clock
+	game.refresh()
+	mix._process(.05)
+	var jet = mix._jets[0]
+	var sky: float = jet.volume_db
+	check(jet.playing and mix._jet_gain[0] > entering and entering > 0., "Arrival swells in open sky")
+	check(jet.bus == mix._weather and sky < mix._rain.volume_db - 5., "Aircraft beneath rain")
+	var now: Vector2 = view * s.rail._bay.airliner.flights(39.)[0].nose
+	var heard: Vector2 = view * s.rail._bay.airliner.flights(39. - mix.JET_LAG)[0].nose
+	var mid := root.get_visible_rect().get_center()
+	check(
+		heard.x > now.x and is_equal_approx(jet.global_position.x, lerpf(mid.x, heard.x, .55)),
+		"Sound trails the passing aircraft"
+	)
+	for cue in ["chime_a", "chime_b", "thunder"]:
+		mix.play(cue)
+		mix._process(.05)
+		check(jet.volume_db <= sky - 10., "Aircraft ducks under " + cue)
+		mix._process(7.)
+		check(is_equal_approx(jet.volume_db, sky), "Roar returns after " + cue)
+	mix.aircraft(54., view, true)
+	check(mix._jets[1].playing and jet.playing, "Two services overlap")
+	# Positional voices are submitted on the next physics frame.
+	await physics_frame
+	await physics_frame
+	mix.pause_scene(true)
+	check(jet.stream_paused and mix._jets[1].stream_paused, "Pause holds both engines")
+	mix.pause_scene(false)
+	mix.aircraft(54., view, false)
+	check(not jet.playing and not mix._jets[1].playing, "Immediate silence before a delayed result cue")
+	mix.aircraft(54., view, true)
+	mix.play("win")
+	mix.aircraft(54., view, true)
+	check(not jet.playing and not mix._jets[1].playing, "No service starts after a result")
+	game.reset()

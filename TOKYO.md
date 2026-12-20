@@ -124,3 +124,10 @@ This freezes the clock, moves the train past the corner in both directions and c
 - Watch the singer through the left pane of the karaoke lounge. Her free hand rises on the longer note. The microphone follows the other hand, with its own grille and a grip covered by her fingers. A direct hit sends it spinning. A hit on the singer lets it fall. The upright microphone on the empty stage remains a separate prop.
 - Either corner of the case can take a hit. The hand lifts with the handle, then the shoulder absorbs the swing. Repeated impacts add to the same movement. After the case lands, a corner strike tips it on the opposite foot and moves it across the ground. Chipped lacquer moves with the case in both the main view and its reflection.
 - Run `godot --headless --script tests/tokyo_street.gd` for grip, hit order, rebound and replay checks. The route and the time allowed for the chase stay the same.
+
+## Rain from the bay to the pavement
+
+- Lightning over the bay reaches the crossing on the same frame. The reflection follows the position of the storm cell and breaks over ripples. The railway deck and covered curb stay in shadow. **Reduce flashes** gives the street the same soft rise and fall as the clouds.
+- At 2×, follow a train in either direction. A darker wet patch makes the brief bright spray visible where large drops strike the roof.
+- Look beside the vending machines for the copper rain chain. Water runs between seven cups and splashes at the foot of the chain. A single cup can be knocked loose. A second strike keeps the original arc intact.
+- Each aircraft has a delayed engine sound. Listen in headphones as the low rumble follows the aircraft across the bay and falls back under a station call or thunder. The sound shares the pause state of the stage.

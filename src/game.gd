@@ -659,6 +659,7 @@ func refresh(frame := 0.) -> void:
 		_depth_plate.adjust(film, point, zoom, frame, visible_area)
 	if contract.motif == "tokyo":
 		sound.neon(stage.district.blade)
+		sound.aircraft(stage.clock + stage.offset, stage.rail._bay.airliner.global_transform, result.is_empty())
 		var source := screen(stage.kitchen.turntable.SOURCE)
 		sound.radio(stage.kitchen.turntable.alive, clampf(source.x / view_mid.x - 1., -1., 1.))
 	elif _wireless:
