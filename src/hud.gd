@@ -213,10 +213,11 @@ func can_steady() -> bool:
 
 
 func play_button(at: Vector2) -> String:
-	if at.distance_to(fire_at()) < fire_radius() + 14.:
-		return "fire"
+	# A tap in the narrow overlap between touch margins must never fire.
 	if at.distance_to(lens_at()) < 70.:
 		return "zoom"
+	if at.distance_to(fire_at()) < fire_radius() + 14.:
+		return "fire"
 	if can_steady() and at.distance_to(steady_at()) < 74.:
 		return "steady"
 	return "aim"

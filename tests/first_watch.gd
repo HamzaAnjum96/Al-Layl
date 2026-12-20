@@ -129,5 +129,7 @@ func main() -> void:
 	DirAccess.remove_absolute(path)
 	for i in 6:
 		await process_frame
+	# Give the dummy audio mixer a chance to retire the last environment.
+	await create_timer(.45).timeout
 	print("First watch checks: %d failed: %d" % [checks, failed])
 	quit(int(failed > 0))
