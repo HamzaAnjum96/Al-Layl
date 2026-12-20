@@ -207,6 +207,7 @@ func _hand_over() -> void:
 func _quiet() -> void:
 	if escaped and not _receiver.visible: return
 	for actor in actors:
+		if actor == _watch: actor.rig.staff_foot = staff.position
 		if actor != _sender and actor != _receiver: actor.patrol()
 	if clock < exchange_time:
 		var u := clock / exchange_time

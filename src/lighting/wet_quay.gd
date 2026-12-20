@@ -95,6 +95,7 @@ func reflect(clock: float, arch: float, lights: Array[Vector4]) -> void:
 		fill.set_shader_parameter("source", lights[i])
 		fill.set_shader_parameter("stance", actor.position)
 		fill.set_shader_parameter("sleeve", actor.rig.sleeve_span(actor.transform))
+		fill.set_shader_parameter("tie", actor.rig.tie_span(actor.transform))
 		fill.set_shader_parameter("arch", arch)
 		layer.queue_redraw()
 	_foreground.queue_redraw()

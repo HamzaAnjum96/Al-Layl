@@ -18,19 +18,21 @@ const CHEST := Rect2(312,0,56,96)
 const WRAP := Rect2(368,50,54,35)
 const COAT := Rect2(424,0,86,92)
 const ROW := 96.
-enum {BODY, HEAD, COLLAR, UPPER, SLEEVE, THIGH, SHIN, SHOE, SKIRT, HAND}
+enum {BODY, HEAD, COLLAR, UPPER, SLEEVE, THIGH, SHIN, SHOE, SKIRT, HAND, TIE}
 # Source rectangle (in drawing units), then pivot in atlas space.
 const REGIONS := [
 	Rect2(0,0,56,96),Rect2(56,0,48,50),Rect2(56,50,54,35),
 	Rect2(112,0,27,54),Rect2(140,0,25,49),
 	Rect2(166,0,34,68),Rect2(201,0,25,64),Rect2(166,70,38,23),
-	Rect2(226,0,86,92),Rect2(120,60,30,25)]
+	Rect2(226,0,86,92),Rect2(120,60,30,25),Rect2(56,85,54,11)]
 const PIVOTS := [
 	Vector2(28,76),Vector2(80,37),Vector2(83,66),
 	Vector2(126,11),Vector2(152,9),
 	Vector2(183,11),Vector2(213,9),Vector2(176,81),
-	Vector2(286,15),Vector2(128,73)]
+	Vector2(286,15),Vector2(128,73),Vector2(106,90)]
 
+var staff_foot := Vector2.INF
+var _tie := -1
 var hand := Vector2.ZERO
 var wrist := Vector2.ZERO
 var elbow_at := Vector2.ZERO
@@ -91,10 +93,10 @@ var _light := PackedColorArray()
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_bone.resize(16)
-	_origin.resize(16)
-	_part.resize(16)
-	_dye.resize(16)
+	_bone.resize(17)
+	_origin.resize(17)
+	_part.resize(17)
+	_dye.resize(17)
 	_trail.resize(LINKS+1)
 	_cloth_ink.resize((ROWS+1)*2)
 	_offset.resize(ROWS+1)
@@ -144,7 +146,7 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 			"disarm": _blend_time = .072
 			"startle","down","board": _blend_time = .15
 			"sprint","run": _blend_time = .214
-			"offer","receive","look","idle": _blend_time = .29
+			"offer","receive","look","station","idle": _blend_time = .29
 			_: _blend_time = Motion.FADE
 	_action = action
 	_last_t = t
@@ -163,6 +165,14 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 	_impulse = 0.
 	_clearance = 0.
 	_stance.sample(role,action,t,progress,1.74*index,span,slope)
+	if role == "guard" and action == "station" and staff_foot.is_finite():
+		# The planted foot of the spear is fixed before the second hand
+		# closes. Recover its line in actor coordinates even on a return patrol.
+		var base := (staff_foot-ground)/ground_scale * Vector2(_facing,1.)
+		var grip := _stance.hands[1]
+		var target := grip.x+(base.x-grip.x)*34./maxf(1.,base.y-grip.y)
+		var lock := smoothstep(.13,.22,progress)-smoothstep(.54,.59,progress)
+		_stance.hands[0].x = lerpf(_stance.hands[0].x,target,lock)
 	if action in ["offer","receive"]:
 		_stance.hands[1] += exchange_reach
 		if exchange_phase >= 0.:
@@ -184,13 +194,14 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 			var advance := (ground.x-_launch_x)*_facing/ground_scale.x
 			for i in 2:
 				_stance.soles[i].x -= advance*(1.-u)
-		if action in ["walk","carry","run","sprint","duck","startle","idle","look","wait"]:
+		if action in ["walk","carry","run","sprint","duck","startle","idle","look","station","wait"]:
 			_clearance = 5.*sin(PI*u)
 	_assemble(dt,velocity_x)
 	queue_redraw()
 
 func _assemble(dt:float,velocity_x:float) -> void:
 	_count = 0
+	_tie = -1
 	var side := 1. - _turn
 	var pivot_step := sin(_pivot*PI)
 	_hip = _stance.hip * Vector2(side,1.) + Vector2.DOWN * (4.2*pivot_step)
@@ -219,7 +230,40 @@ func _assemble(dt:float,velocity_x:float) -> void:
 	_mount(HEAD,Transform2D(tilt,neck),false,-1,head_on)
 	if _role!=1:
 		_mount(COLLAR,Transform2D(_stance.lean*side,body*Vector2(0,-63)),false,-1,square)
+	if _role>=2:
+		_waist_tie(body,velocity_x)
 	_arm(1,body*Vector2(_stance.spread,-54))
+
+
+# A weighted waist knot follows each patrol. Wind bends the free end to
+# screen left. As the wearer turns, it drops vertically through the pivot.
+func _waist_tie(body:Transform2D,velocity_x:float) -> void:
+	var knot := body*Vector2(-11.*absf(_yaw),-11.)
+	var pressure := Breeze.pulse(_last_t-.21,_ground.x)
+	var pulse := sin(_last_t*5.+_role*1.2)
+	var drag := clampf(velocity_x/235.,-1.,1.)
+	var rest := 1.-.85*_stance.dropped-.52*_stance.kneel
+	var swing := (.62*_yaw+.46*pressure+.42*drag+.083*pulse)*rest
+	# The loose end folds flat on the paving when the wearer falls.
+	# Pull it clear of the knee on a collapse from cover.
+	var land := smoothstep(-44.,-16.,knot.y)
+	swing = lerpf(swing,1.64*_facing,land)
+	# Shear keeps the fold readable all the way through the pivot.
+	var local := Transform2D(-PI*.5+swing*_facing,knot)
+	local.x *= .43+.52*rest
+	local.y *= _facing
+	local.y.x += _facing*.14*sin(_last_t*6.2+_role)*(1.-land)
+	_tie = _count
+	_mount(TIE,local)
+
+
+func tie_span(placement:Transform2D) -> Vector4:
+	if _tie < 0: return Vector4.ZERO
+	placement.x *= _facing
+	var knot := placement*_bone[_tie]
+	var tip := knot*Vector2(-44.,-2.)
+	return Vector4(knot.origin.x,knot.origin.y,tip.x,tip.y)
+
 
 func _mount(id:int, joint:Transform2D, dim:=false, style:=-1, front:=false) -> void:
 	var rect:Rect2 = REGIONS[id]

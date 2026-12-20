@@ -87,7 +87,7 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 	tuck = 0.
 	dropped = 0.
 	staff_lift = 0.
-	if action in ["idle","look","wait","offer","receive"]:
+	if action in ["idle","look","station","wait","offer","receive"]:
 		hip += Vector2(1.7*shift,.54*air)
 		lean += .023*shift+.009*sin(breath-.49)
 		nod += .029*sin(breath-.71)
@@ -102,6 +102,8 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			lean += .041
 			nod += .048+.062*glance
 	match action:
+		"station":
+			_at_post(role,p,air)
 		"look":
 			nod -= .24*u
 			lean -= .08*u
@@ -189,6 +191,17 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			palms[1] = lerpf(1.24,-.73,u)
 			hand_shape = OPEN
 			rear_shape = OPEN
+			if role == "porter":
+				# Bring the forearm across his head and twist away on the back foot.
+				hands[1] += Vector2(-31.,-17.)*recoil
+				palms[1] -= 1.37*recoil
+				hands[0] += Vector2(16.,27.)*plant
+				nod += .30*plant
+				lean += .16*plant
+			elif role == "sailor":
+				hands[0] += Vector2(96.,-45.)*u
+				palms[0] -= 2.2*u
+				nod += .26*plant
 			if action=="protect":
 				# Catch the seal against the ribs. The empty hand opens,
 				# the thumb and index finger keep the near edge pinched.
@@ -279,6 +292,50 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			hands[1] += Vector2((.18+lift-step)*.5*span,-staff_lift)
 		palms[1] = -.19
 		hand_shape = GRIP
+
+# A patrol stop is a one-way beat. The three jobs read differently at street
+# size. Start and end at ease so a report can interrupt any part of the arc.
+func _at_post(role:String, p:float, air:float) -> void:
+	if role == "guard":
+		# Plant the butt before drawing up the grip. The lower hand joins
+		# only after the pole settles, then lets go before the upper slides.
+		var raise := smoothstep(.03,.17,p)-smoothstep(.64,.77,p)
+		var brace := smoothstep(.075,.22,p)-smoothstep(.54,.63,p)
+		var scan := smoothstep(.105,.23,p)-smoothstep(.42,.60,p)
+		hip += Vector2(3.,2.)*brace
+		lean += .13*scan - .038*raise
+		nod += .23*scan - .16*raise
+		trim -= .07*scan
+		hands[1] = Vector2(46.,-104.)+Vector2(1.,-40.+air)*raise
+		palms[1] = -.19-.12*raise
+		hand_shape = GRIP
+		hands[0] = hands[0].lerp(hands[1]+Vector2(-4.,34.),brace)
+		hands[0].y += 12.*sin(PI*brace)
+		palms[0] = .15-.16*brace+.47*sin(PI*brace)
+		if brace > .85: rear_shape = GRIP
+		elif brace > .1: rear_shape = PALM
+		return
+	var reach := smoothstep(.09,.43,p)-smoothstep(.63,.95,p)
+	var brace := smoothstep(.18,.50,p)-smoothstep(.67,.95,p)
+	var glance := smoothstep(.07,.36,p)-smoothstep(.56,.81,p)
+	var follow := smoothstep(.40,.64,p)-smoothstep(.73,.97,p)
+	var porter := role=="porter"
+	var sweep := sin(PI*reach)
+	hip += Vector2(-5. if porter else 4.,3.)*brace
+	lean += (.16 if porter else .22)*brace - .07*sweep
+	nod += (-.18 if porter else -.36)*glance + .18*follow
+	trim -= .11*follow
+	# The porter sweeps the edge of his wrap, while the sailor cups a
+	# call to the boat. Both sockets follow the head through the dip.
+	var neck := hip+Vector2(3.,-68.).rotated(lean)
+	var touch := Vector2(19.-9.*follow,-21.) if porter else Vector2(16.,-7.)
+	hands[1] = hands[1].lerp(neck+touch.rotated(nod),reach)
+	hands[1].x += 25.*sweep
+	palms[1] = lerpf(palms[1],-2.16 if porter else -1.63,reach)
+	if reach > .18: hand_shape = PALM if porter else OPEN
+	hands[0] += Vector2(-21.,13.)*brace
+	palms[0] += 1.48*brace
+
 
 func _fall_from_cover(p:float) -> void:
 	# Already on one knee. The far palm stays planted as the elbow

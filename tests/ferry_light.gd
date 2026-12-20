@@ -87,6 +87,7 @@ func run() -> void:
 	check_brass(port)
 	check_riding_light(port)
 	check_watch(port)
+	check_patrol(port)
 	check_citrus(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
@@ -259,6 +260,54 @@ func check_watch(port) -> void:
 	for i in 8:
 		port.advance(1. / 60.)
 	expect(guard.action == "startle" and staff.released, "A distant report retains the normal flinch")
+
+
+func check_patrol(port) -> void:
+	var crowd = port.crowd
+	var guard = crowd._watch
+	var staff = crowd.staff
+	var wet = port.get_node("Bounce")._wet
+	for rate in [30, 60, 120]:
+		var dt: float = 1. / rate
+		port.start()
+		var paired := 0
+		var gap := 0.
+		var foot := Vector2.ZERO
+		var planted := true
+		var porter := false
+		var sailor := false
+		for f in int(4.1 * rate):
+			crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+			for i in [3, 4]:
+				var rig = crowd.actors[i].rig
+				if rig._action != "station": continue
+				var neck: Transform2D = rig._bone[rig._coat + 2]
+				var palm: Vector2 = rig.hand * Vector2(rig._facing, 1.)
+				if i == 3:
+					porter = porter or palm.distance_to(neck * Vector2(13.,-21.)) < 4.
+				else:
+					sailor = sailor or palm.distance_to(neck * Vector2(16.,-7.)) < 1.
+			if guard.action == "station" and crowd.clock > 3.5:
+				if paired == 0: foot = staff.position
+				var palm: Vector2 = guard.rig._bone[1] * Vector2(14.,0.)
+				var at: Vector2 = guard.transform * (palm * Vector2(guard.heading,1.))
+				var off: Vector2 = staff.transform.affine_inverse() * at
+				paired += 1
+				gap = maxf(gap, absf(off.x))
+				planted = planted and staff.position.is_equal_approx(foot)
+		expect(porter and sailor, "Porter shades his brow and sailor calls at %d Hz" % rate)
+		expect(paired > rate / 2 and gap < .01 and planted, "Both grips share one planted staff")
+		port.present(Vector2.ZERO)
+		for i in [2, 3, 4]:
+			var actor = crowd.actors[i]
+			var band: Vector4 = actor.rig.tie_span(actor.transform)
+			var knot := Vector2(band.x,band.y)
+			var tip := Vector2(band.z,band.w)
+			expect(actor.hit(knot.lerp(tip,.50)), "Loose sash stays in the hit mask")
+			expect(band == actor.rig.material.get_shader_parameter("tie")
+				and band == wet._figures[i].material.get_shader_parameter("tie"),
+				"The reflected sash shades the same fold")
+	port.start()
 
 
 func check_citrus(port) -> void:

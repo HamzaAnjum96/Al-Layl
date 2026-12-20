@@ -7,6 +7,7 @@ render_mode unshaded;
 uniform vec4 source = vec4(0.0, 1.0, 0.5, 1.0);
 uniform vec2 stance;
 uniform vec4 sleeve;
+uniform vec4 tie;
 uniform bool silhouette = false;
 uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform float cabin = 0.;
@@ -116,6 +117,16 @@ void fragment() {
 			vec2 delta = local-line*along_arm;
 			float cover = 1.-smoothstep(48.,231.,dot(delta,delta));
 			dye *= mix(vec3(1.),vec3(.49,.54,.76),cover*(.34+.66*strength));
+			// Light grazes the raised knot. The free end shadows the
+			// fold underneath it, then softens away from the belt.
+			if (tie.x != 0.) {
+				vec2 drop = tie.zw-tie.xy;
+				vec2 rel = stage-tie.xy+vec2(3.*side,-3.8);
+				float u = clamp(dot(rel,drop)/max(1.,dot(drop,drop)),0.,1.);
+				vec2 d = rel-drop*u;
+				float occlusion = 1.-smoothstep(8.,48.+62.*u,dot(d,d));
+				dye *= 1.-vec3(.54,.5,.27)*occlusion*(1.-.85*u);
+			}
 		}
 		// Keep the folds of the pearl jacket visible in the hot spill.
 		float shoulder = max(dye.r,max(dye.g,dye.b));

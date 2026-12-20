@@ -153,7 +153,7 @@ func advance(to: Vector2, target_speed: float, motion: String) -> bool:
 func patrol() -> void:
 	if _rest > 0.:
 		_rest -= _dt
-		pose("look",sin(PI*clampf(_rest/dwell,0.,1.)))
+		pose("station",1.-clampf(_rest/dwell,0.,1.))
 	elif advance(spawn if _returning else mark,pace,"walk"):
 		_returning = not _returning
 		_rest = dwell
