@@ -310,6 +310,8 @@ func target(at: Vector2) -> int:
 
 func spear_at(at: Vector2) -> bool:
 	if not staff.visible or not staff.hit(at): return false
+	if not staff.released and _watch:
+		_watch.disarmed = true
 	spear_hit = true
 	staff.strike(at)
 	return true

@@ -82,6 +82,7 @@ func run() -> void:
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
 	check_seal(port)
 	check_brass(port)
+	check_watch(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed != 0))
@@ -192,3 +193,64 @@ func check_brass(port) -> void:
 	expect(port.shoot(old + Vector2(0., -5.)) == "metal", "Loose brass uses the metal impact")
 	port.advance(.1)
 	expect(market.at.y < old.y - 8., "A second live shot lifts the same piece")
+
+
+func check_watch(port) -> void:
+	var crowd = port.crowd
+	var guard = crowd._watch
+	var staff = crowd.staff
+	var held: Vector2
+	for rate in [30, 60, 120]:
+		var dt: float = 1. / rate
+		port.start()
+		for i in int(rate * .6):
+			port.advance(dt)
+		held = staff.transform * Vector2(0., -172.)
+		var origin: Vector2 = guard.position
+		expect(port.shoot(held) == "metal", "Disarm the moving sentry through the stage picker")
+		for i in int(rate * .1):
+			port.advance(dt)
+		expect(guard.action == "disarm" and guard.disarmed, "Direct strike opens the hand immediately")
+		expect(guard.rig._stance.hand_shape == guard.rig.Motion.OPEN, "No grip on empty air")
+		expect(guard.hand_point().y < origin.y - 115., "Wrist comes up before he runs")
+		var blade: Vector2 = staff.transform * staff.TIP
+		expect(blade.x < held.x - 60. and staff.position.y < staff.floor_y - 7.,
+				"Blade swings away from the guard and the ferrule lifts")
+		expect(not staff.hit(held) and staff.hit(blade), "Moving steel has no stale hit region")
+		crowd.alarm(Vector2.ZERO)
+		for i in int(rate * .5):
+			port.advance(dt)
+		expect(guard.action == "run" and guard.position.x < origin.x, "Disarm flows into the exit run")
+		expect(is_equal_approx(staff.position.y,staff.floor_y), "Fallen staff stays in its lane")
+		var butt: Vector2 = staff.position
+		expect(crowd.spear_at(staff.transform * Vector2(0., -32.)), "Follow-up strikes the fallen pole")
+		for i in int(rate * .2):
+			port.advance(dt)
+		expect(staff.position.x < butt.x - 7. and staff.position.y < butt.y - 9.,
+				"Second impact kicks the staff away from the struck end")
+		for i in rate:
+			port.advance(dt)
+		var raised: float = guard.rig._stance.lean
+		var foothold: Vector2 = guard.rig.sole(1)
+		var resting: Vector2 = staff.position
+		expect(guard.action == "duck" and guard.position.y == origin.y, "Lookout keeps his depth")
+		crowd.alarm(Vector2(120., 140.))
+		expect(guard._duck_again < 0., "Distant report leaves the lookout watching")
+		crowd.alarm(guard.position + Vector2.UP * 72.)
+		for i in int(rate * .2):
+			port.advance(dt)
+		expect(guard.rig._stance.lean > raised + .06, "Nearby shot lowers his head again")
+		expect(guard.rig.sole(1).distance_to(foothold) < .01, "Front boot holds while ducking")
+		for i in rate:
+			if i == int(rate * .4):
+				crowd.alarm(guard.position)
+			port.advance(dt)
+		expect(absf(guard.rig._stance.lean - raised) < .05, "A second report cannot restart the dip")
+		expect(staff.position.is_equal_approx(resting), "Reports do not relaunch steel")
+		expect(guard.reaction > 3. - .01, "Refiring cannot rewind the escape")
+	port.start()
+	expect(not guard.disarmed and not staff.released, "Restart restores the grip")
+	port.shoot(Vector2(960., 420.))
+	for i in 8:
+		port.advance(1. / 60.)
+	expect(guard.action == "startle" and staff.released, "A distant report retains the normal flinch")

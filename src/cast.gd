@@ -139,6 +139,7 @@ func pose(role:String, action:String, t:float, progress:float, facing:int,
 			_fade_started = t - minf(1./30.,dt)
 		_launch_x = _ground.x
 		match action:
+			"disarm": _blend_time = .072
 			"startle","down","board": _blend_time = .15
 			"sprint","run": _blend_time = .214
 			"offer","receive","look","idle": _blend_time = .29

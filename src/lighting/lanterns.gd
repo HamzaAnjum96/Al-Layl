@@ -65,6 +65,8 @@ func setup(crowd, wharf, sedan, rain := false) -> void:
 				load_item.get_node("Body"),
 				V(104., 67.) if load_item.kind == "cargo" else V(55., 35.)
 			)
+	if crowd.staff:
+		_receiver(crowd.staff, V(7., 222.))
 	for actor in crowd.actors:
 		var fill := ShaderMaterial.new()
 		fill.shader = Bounce
