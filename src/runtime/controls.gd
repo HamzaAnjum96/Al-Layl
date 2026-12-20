@@ -1,6 +1,7 @@
 extends RefCounted
 ## A dedicated finger owns the drag. A different finger may operate the
 ## trigger or scope without moving the aim point on release.
+const MIN_SPAN := 44.
 var game
 var finger := -1
 var down := Vector2.ZERO
@@ -116,18 +117,35 @@ func handle(event: InputEvent) -> void:
 
 
 func _pinch() -> void:
-	var distance := pointer.distance_to(second)
+	# Keep both measurements on the same floor. Once the fingertips meet,
+	# one more motion sample must not spend another zoom stop.
+	var distance := maxf(MIN_SPAN, pointer.distance_to(second))
+	var limit: int = game.lens_stops().back()
 	var dir := 1 if distance > span * 1.34 else -1 if distance < span * .74 else 0
-	if (dir == 1 and game.power < game.lens_stops().back()) or (dir == -1 and game.power > 1):
+	if (dir == 1 and game.power < limit) or (dir == -1 and game.power > 1):
 		game.change_power(dir)
-		span = maxf(44., distance)
+		span = distance
+	# Reverse from the actual end of a pinch, even past the lens limit.
+	elif game.power == limit:
+		span = maxf(span, distance)
+	elif game.power == 1:
+		span = minf(span, distance)
 
 
 func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 	if other != -1:
-		# Neither release may turn into an aim tap, trigger or menu command.
+		# Continue from the thumb still on the glass. Neither release may
+		# turn into an aim tap, trigger or menu command.
 		if not event.pressed and id in [finger, other]:
-			clear()
+			if event.canceled:
+				clear()
+				return
+			if id == finger:
+				finger = other
+				pointer = second
+			other = -1
+			down = pointer
+			moved = true
 		return
 	if event.pressed:
 		if not Rect2(Vector2.ZERO, game.view_size).has_point(pixel):
@@ -147,12 +165,15 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 				if button == "aim" and id >= 0 and finger >= 0:
 					other = id
 					second = pixel
-					span = maxf(44., pointer.distance_to(pixel))
+					span = maxf(MIN_SPAN, pointer.distance_to(pixel))
 					if game.power == 1:
 						game.tap_aim((pointer + second) * .5)
 						game.refresh()
 					return
 				if button == "fire":
+					# A shot commits the sight now. Releasing the aim thumb
+					# after recoil must not retarget it at the resting thumb.
+					moved = true
 					game.fire(game.sight_point())
 				if button == "zoom":
 					game.change_power()

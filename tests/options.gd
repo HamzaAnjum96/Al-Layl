@@ -14,10 +14,13 @@ func advance(seconds: float) -> void:
 
 
 func press_support(down: bool) -> void:
-	var event := InputEventScreenTouch.new()
-	event.index = 1
-	event.position = root.get_final_transform() * (ui.transform * ui.steady_at())
-	event.pressed = down
+	touch(ui.transform * ui.steady_at(), down, 1)
+
+
+func drag_contact(point: Vector2, index: int) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = root.get_final_transform() * point
 	root.push_input(event)
 
 
@@ -27,6 +30,60 @@ func dial() -> void:
 
 func trigger() -> void:
 	tap(ui.transform * ui.fire_at())
+
+
+func pinch_and_drag() -> void:
+	game.load_contract(game.catalog[0], false)
+	var middle: Vector2 = game.view_mid
+	var start := middle - Vector2(90, 0)
+	var end := middle + Vector2(90, 0)
+	var fire: Vector2 = ui.transform * ui.fire_at()
+	for lifted in [0, 1]:
+		game.reset()
+		var rounds: int = game.rounds
+		touch(start, true)
+		touch(end, true, 1)
+		drag_contact(start + Vector2(260, 0), 1)
+		drag_contact(start + Vector2(380, 0), 1)
+		check(game.power == 4, "Pinch moves through both stops")
+		advance(.74)
+		# Continue spreading past maximum power, then reverse a third.
+		drag_contact(start + Vector2(540, 0), 1)
+		drag_contact(start + Vector2(350, 0), 1)
+		check(game.power == 2, "Reverse from the actual maximum spread")
+		var target: Vector2 = game.aim
+		touch(fire, false, lifted)
+		var remaining := start if lifted == 1 else start + Vector2(350, 0)
+		var travel := Vector2(-39, 32)
+		drag_contact(remaining + travel, 1 - lifted)
+		var actual: Vector2 = game.screen(game.aim) - game.screen(target)
+		check(actual.distance_to(travel) < .01, "Continue panning with thumb %d" % (1 - lifted))
+		touch(fire, false, 1 - lifted)
+		check(game.rounds == rounds and game.controls.finger == -1, "Neither release can shoot")
+		check(game.screen(game.aim).distance_to(game.screen(target) + travel) < .01,
+			"The last release cannot turn into a tap")
+	game.reset()
+	dial()
+	dial()
+	advance(.74)
+	touch(start, true)
+	touch(end, true, 1)
+	drag_contact(start + Vector2(24, 0), 1)
+	drag_contact(start + Vector2(25, 0), 1)
+	check(game.power == 2, "No second zoom step from jitter at contact")
+	touch(start, false, 0, true)
+	drag_contact(middle, 1)
+	touch(middle, false, 1)
+	check(game.controls.finger == -1 and game.controls.other == -1, "Cancel drops both contacts")
+	advance(.74)
+	var before: Vector2 = game.aim
+	var shot: Vector2 = game.sight_point()
+	touch(end, true)
+	touch(fire, true, 1)
+	touch(fire, false, 1)
+	touch(end, false)
+	check(game.last_impact == shot and game.aim == before, "Two-thumb shot consumes the pending tap")
+	game.reset()
 
 
 func aim_and_fire(at: Vector2) -> void:
@@ -236,6 +293,7 @@ func main() -> void:
 		game.options.saver = hz == 30
 		game.options.apply_limit()
 		check(Engine.max_fps == hz, "Apply frame limit")
+		pinch_and_drag()
 		ferry()
 		crossing()
 		suites()
