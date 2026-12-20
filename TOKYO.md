@@ -28,7 +28,7 @@ Try a run in which the first associate waits upstairs while the courier meets th
 
 The two outside diners turn toward their bowls. The clerk sits square to the counter, with his right arm free to raise the cup. Their hips stay on the seats and their soles rest on the floor or the brass rungs. The first report sets one clock for the counter. Each diner takes cover on a different beat. The near forearm changes drawing order as it clears the shoulder. A second shot leaves the cover motion running. Keep the seat, rung and service lip aligned with [the counter](missions/tokyo/yatai.gd) when changing the furniture.
 
-The cook moves the ladle from the stockpot to the service bowl. At 3.4 s the ladle should pour over the bowl at x = 1124. The clerk lifts a tea cup around 2.1 s. Exposed ceramic breaks on a hit and a hand in front of the cup takes a body hit. The clerk returns the cup to the bar before shielding his ear. Breaking it frees that hand immediately.
+The cook moves the ladle from the stockpot to the service bowl. At 3.4 s the ladle should pour over the bowl at x = 1124. The steel ladle can spin free while the cook pours. Its turn follows where it was struck and the bar masks it as it drops. A shattered serving bowl leaves its former outline clear. The clerk lifts a tea cup around 2.1 s. Exposed ceramic breaks on a hit and a hand in front of the cup takes a body hit. The clerk returns the cup to the bar before shielding his ear. Breaking it frees that hand immediately.
 
 Watch the tips of the chopsticks as the diners lift a bite. The lacquer can break separately from the hand. If the bowl is still intact the sticks rest across the rim during cover. Break the rim and the pair drops onto the bar. The reflection uses the same pose.
 

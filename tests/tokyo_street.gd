@@ -53,6 +53,8 @@ func run() -> void:
 	_release()
 	_set_down()
 	_service()
+	_ladle()
+	_counter_reach()
 	_tea()
 	_noren()
 	_steam()
@@ -661,6 +663,71 @@ func _service() -> void:
 	var rim: Vector2 = cook._bones[Cel.UTENSIL] * Vector2(-8., 31.)
 	expect(absf(rim.x - 1124.) < 8. and rim.y < 694., "Ladle tips above the bowl")
 	expect(cook._pour > .9 and cook.pick(rim) == "metal", "Exposed ladle during service")
+
+
+func _ladle() -> void:
+	game.reset()
+	var kitchen = stage.kitchen
+	var cook = stage.cast[Cel.CHEF]
+	var bowl := Vector2(1124, 696)
+	expect(kitchen.obscures_cook(bowl), "The serving bowl masks the apron")
+	expect(kitchen.obscures_cook(Vector2(1082, 684)), "The bright pot rim is solid")
+	expect(not kitchen.obscures_cook(Vector2(1115, 701)), "Clear of the tapered foot")
+	expect(kitchen.strike(bowl) == "pot" and not kitchen.obscures_cook(bowl),
+			"Broken bowl cannot shield the cook")
+	game.reset()
+	wait_until(3.4)
+	var held: Transform2D = cook._bones[Cel.UTENSIL]
+	var at := held * Vector2(-8., 31.)
+	shoot(at, "metal")
+	game.refresh()
+	expect(stage.case.hits[Cel.CHEF] == INF and cook._pour == 0., "Knock out the ladle mid-pour")
+	expect(cook._bones[Cel.UTENSIL].is_equal_approx(held), "Fall starts in the moving hand")
+	wait_until(stage.clock + .11)
+	var loose: Transform2D = cook._bones[Cel.UTENSIL]
+	expect(absf(held.get_rotation() - loose.get_rotation()) > .8, "Bowl takes a spin")
+	game.pause(true)
+	game._process(.3)
+	expect(cook._bones[Cel.UTENSIL] == loose, "Pause freezes the released steel")
+	game.pause(false)
+	var release: float = cook._release
+	wait_until(stage.clock + .85)
+	shoot(Vector2(380, 838), "water")
+	expect(cook._release == release and cook.pick(at) == "", "No second release or floating hit")
+	game.reset()
+	expect(cook._release == INF, "Service restored")
+
+
+func _counter_reach() -> void:
+	# Exercise the full cover arc from a rest, a lift and a bite. The
+	# illustrated upper arm used to collapse to six world units.
+	for i in 3:
+		var actor = stage.cast[7 + i]
+		var timing: Vector2 = stage.REACTION[i]
+		var shortest := INF
+		var longest := 0.
+		var step := 0.
+		for start in [.12, 1.26, 1.83, 3.41, 4.65, 5.58]:
+			actor.reset()
+			actor.interrupted_at = start
+			var previous := PackedVector2Array()
+			for k in 64:
+				var age := k / 60.
+				var duck := clampf((age - timing.x) / timing.y, 0., 1.)
+				actor.pose(start + age, stage.DINERS[i], -1. if i == 2 else 1., 0., 0.,
+						-duck, -1., Color.WHITE)
+				for slot in [Cel.ARM, Cel.SLEEVE, Cel.BACK_ARM, Cel.BACK_SLEEVE]:
+					var span: float = actor._bones[slot].y.length() * 30.
+					shortest = minf(shortest, span)
+					longest = maxf(longest, span)
+				var wrist: Vector2 = actor._bones[Cel.GLOVE].origin
+				var fingers: Vector2 = actor._bones[Cel.GLOVE] * Vector2(0, -13)
+				if k > 0:
+					step = maxf(step, maxf(previous[0].distance_to(wrist), previous[1].distance_to(fingers)))
+				previous = PackedVector2Array([wrist, fingers])
+		expect(shortest > 12. and longest < 27., "Maintain arm volume at seat %d" % i)
+		expect(step < 3.6, "Smooth path from meal to cover at seat %d" % i)
+	game.reset()
 
 
 func _tea() -> void:

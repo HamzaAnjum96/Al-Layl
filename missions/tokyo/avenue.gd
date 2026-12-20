@@ -177,11 +177,7 @@ func shoot(at: Vector2) -> String:
 	# Clear umbrellas never shield another pedestrian. A closed door edge
 	# clips the ink and its pick at the same position.
 	for id in [14, 11, 12, 13, 0, 6, 5, 4, 3, 2, 1, 9, 8, 7, 10]:
-		if id == 10 and (
-			kitchen.noren.covers(at)
-			or kitchen.POT.has_point(at)
-			or Rect2(1114, 692, 21, 12).has_point(at)
-		):
+		if id == 10 and kitchen.obscures_cook(at):
 			continue
 		var hit := cast[id].pick(at)
 		if hit.is_empty():
@@ -209,6 +205,8 @@ func shoot(at: Vector2) -> String:
 				kind = "glass"
 		elif kind == "cloth":
 			cast[prop].puncture(at, clock)
+		elif kind == "metal" and prop == 10:
+			cast[prop].dislodge_ladle(at)
 		elif kind == "metal":
 			cast[prop].dent(at, clock)
 	else:

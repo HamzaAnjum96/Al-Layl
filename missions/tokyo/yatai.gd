@@ -300,6 +300,27 @@ func _seat_hit(offset: Vector2) -> String:
 	return ""
 
 
+# The visible pot lip extends above the burner. The serving bowl loses
+# its cover as soon as it breaks. Use these contours for both depth and hits.
+func _stockpot(at: Vector2) -> bool:
+	return (Rect2(1068, 684, 28, 3).has_point(at)
+		or Rect2(1070, 682, 24, 2).has_point(at)
+		or Rect2(1070, 687, 24, 14).has_point(at)
+		or Rect2(1066, 691, 32, 2).has_point(at)
+		or Rect2(1069, 701, 27, 3).has_point(at))
+
+
+func _porcelain(x: int, at: Vector2) -> bool:
+	if x in _fractured or at.y < 692. or at.y >= 704.:
+		return false
+	var half := 10.5 - 5.5 * smoothstep(695., 702., at.y)
+	return absf(at.x - x) < half
+
+
+func obscures_cook(at: Vector2) -> bool:
+	return at.y >= 703. or noren.covers(at) or _stockpot(at) or _porcelain(BOWLS[1], at)
+
+
 func _wares(at: Vector2) -> String:
 	for i in DOWNLIGHTS.size():
 		if absf(at.y - 591.) < 6. and absf(at.x - DOWNLIGHTS[i]) <= 43.:
@@ -314,7 +335,7 @@ func _wares(at: Vector2) -> String:
 		if not material_hit.is_empty():
 			_topple[i] = minf(_topple[i], _time)
 			return material_hit
-	if POT.has_point(at):
+	if _stockpot(at):
 		if _burner == INF:
 			_burner = _time
 			_runoff.show()
@@ -323,7 +344,7 @@ func _wares(at: Vector2) -> String:
 			broth.emit(at)
 		return "metal"
 	for x in BOWLS:
-		if not x in _fractured and Rect2(x - 10, 692, 21, 12).has_point(at):
+		if _porcelain(x, at):
 			_fractured.append(x)
 			if x == BOWLS.front():
 				_spilled.x = _time
