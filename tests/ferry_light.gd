@@ -81,6 +81,7 @@ func run() -> void:
 	var cool: Color = port.crowd.post.paper_tint
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
 	check_seal(port)
+	check_tear(port)
 	check_brass(port)
 	check_watch(port)
 	check_citrus(port)
@@ -262,11 +263,15 @@ func check_citrus(port) -> void:
 	var basket = port.tackle.get_node("Oranges")
 	var fruit = basket.spill
 	var cues := []
+	var reports := []
+	port.cue.connect(func(sound: String, _at: Vector2):
+		if sound in ["wicker", "orange"]: reports.append(sound))
 	port.tackle.spilled.connect(func(at: Vector2): cues.append(at))
 	var rest := Vector2.ZERO
 	for rate in [30,60,120]:
 		port.start()
 		cues.clear()
+		reports.clear()
 		var dt: float = 1./rate
 		rig.simulate(.5,.5)
 		var rim: Vector2 = basket.at + Vector2(-38.,-21.).rotated(basket.angle)*basket.scale
@@ -299,6 +304,7 @@ func check_citrus(port) -> void:
 		if rate == 30: rest = fruit.point(4)
 		expect(rest.distance_to(fruit.point(4)) < .03, "Same resting mark at 30, 60 and 120 Hz")
 		expect(port.shoot(rest) == "fruit" and not fruit.strike(rest), "Popped fruit stays gone")
+		expect(reports == ["wicker","orange"], "Only the first direct hit breaks the wicker")
 		expect(cues.size() == 1, "One spill cue regardless of hits on loose fruit")
 	port.start()
 	cues.clear()
@@ -309,3 +315,56 @@ func check_citrus(port) -> void:
 	for step in 64: port.advance(1./30.)
 	expect(fruit.visible and cues.size() == 1 and port.crowd.interrupted,
 			"Rope release still spills on impact and trips the courier")
+
+
+func check_tear(port) -> void:
+	var people = port.crowd
+	var post = people.post
+	var scraps = people.torn
+	var flight: Array = []
+	for hz in [30,60,120]:
+		var dt: float = 1. / hz
+		port.start()
+		people.update_scene(dt, 6.3, false, port.car)
+		people.update_scene(dt, 6.5, false, port.car)
+		var offered: float = post.position.y
+		for i in hz:
+			people.update_scene(dt, 6.5 + (i+1)*dt, false, port.car)
+		expect(post.position.y < offered - 8., "The buyer lifts the handoff into the light")
+		expect(post._holders.size() == 2, "Both hands support the raised page")
+		for hand in post._holders:
+			var local: Vector2 = post.transform.affine_inverse() * hand.hand_point()
+			expect(absf(absf(local.x) - 20.) < 2. and absf(local.y) < .2,
+				"Both grips track the pitched fold")
+		var held: Transform2D = post.transform
+		expect(port.shoot(post.position) == "paper", "Exposed seal between the two grips")
+		expect(not post.visible and not post.hit(post.position) and post._holders.is_empty(),
+			"No hidden target after the split")
+		expect(scraps.visible and scraps._hands.size() == 2, "Retain the two physical pinches")
+		for matrix in scraps._pivot:
+			expect(matrix.is_equal_approx(held), "Rebuild the page at the exact shot pose")
+		var t0: float = scraps.age
+		port.present(Vector2.ZERO)
+		port.present(Vector2(.51,.31))
+		expect(scraps.age == t0, "Framing preserves the torn folds")
+		for n in hz / 5:
+			people.update_scene(dt, 7.5 + (n+1)*dt, false, port.car)
+		if hz == 30: flight = scraps._pivot.duplicate()
+		for i in scraps._pivot.size():
+			expect(flight[i].is_equal_approx(scraps._pivot[i]), "Flight is independent of frame rate")
+		for n in hz * 2:
+			scraps.advance(dt)
+		var wax: Vector2 = scraps._pivot[scraps.WAX].origin
+		expect(absf(wax.y - scraps.deck + 5.) < .001, "Wax comes to rest on the original lane")
+		port.start()
+		expect(not scraps.visible and scraps._hands.is_empty(), "Retry clears the torn paper")
+	# A shot at the grounded page must inherit its visible pitch.
+	people.update_scene(.01, 7.1, false, port.car)
+	people.alarm(Vector2.ZERO)
+	people.spill(people._owner.position)
+	for n in 45: people.update_scene(1./60., 7.1 + (n+1)/60., false, port.car)
+	var flat: Transform2D = post.transform
+	expect(post.wet and post._splash > 0. and post._splash < .39, "Wet landing starts a single ripple")
+	expect(port.shoot(post.position) == "paper" and scraps._hands.is_empty(), "Loose hit has no hand")
+	expect(scraps._pivot[scraps.WAX].is_equal_approx(flat), "Grounded wax keeps the low angle")
+	port.start()

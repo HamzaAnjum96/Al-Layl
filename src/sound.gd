@@ -40,6 +40,9 @@ const CUES := {
 	"pigeons": preload("res://audio/pigeons.ogg"),
 	"ladder": preload("res://audio/ladder.ogg"),
 	"puncture": preload("res://audio/puncture.ogg"),
+	"radiator": preload("res://audio/radiator.ogg"),
+	"wicker": preload("res://audio/wicker.ogg"),
+	"orange": preload("res://audio/orange.ogg"),
 	"rail": preload("res://audio/rail.ogg"),
 	"ring": preload("res://audio/ring.ogg"),
 	"watch_bell": preload("res://audio/watch_bell.ogg"),
@@ -85,9 +88,11 @@ const RAIL_VOICE := RESULT_VOICE + 1
 # Keep overlapping initial cracks and their tails away from the impact pool.
 const SHOT_VOICE := RAIL_VOICE + 1
 const SHOT_VOICES := 4
+# The radiator vents over several shots. Impacts cannot steal its tail.
+const RADIATOR_VOICE := SHOT_VOICE + SHOT_VOICES
 const FIXED_PITCH := [
 	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring", "watch_bell",
-	"chime_a", "chime_b"
+	"chime_a", "chime_b", "radiator"
 ]
 const LEVELS := {
 	"hounds": -1.5,
@@ -97,6 +102,9 @@ const LEVELS := {
 	"chime_b": -6.,
 	"thunder": -1.,
 	"puncture": 2.,
+	"radiator": -1.,
+	"wicker": 1.,
+	"orange": 1.5,
 	"rail": 2.,
 	"ring": 1.,
 	"match": 3.,
@@ -196,7 +204,7 @@ func _ready() -> void:
 	_breath = _bed(BREATH)
 	_load_reports(HARBOR)
 	# Frequent footsteps must never replace a shot tail or a result cue.
-	for i in SHOT_VOICE + SHOT_VOICES:
+	for i in RADIATOR_VOICE + 1:
 		_effects.append(_voice(_bus))
 	set_process(false)
 
@@ -418,6 +426,15 @@ func _process(delta: float) -> void:
 	_fade = move_toward(_fade, 1., delta * 2.8)
 	_entry = move_toward(_entry, 1., delta * 2.3)
 	_resolve = move_toward(_resolve, 1. if _ended else 0., delta * 4.7)
+	if _ended:
+		# Preserve the impact if it ended the round, then retire the long
+		# pressure wash beneath the result phrase.
+		var vent := _effects[RADIATOR_VOICE]
+		if vent.playing:
+			vent.volume_db -= delta * 63.
+			if vent.volume_db < -36.:
+				vent.stop()
+				vent.stream = null
 	_duck = move_toward(_duck, 0., delta * 1.23)
 	var run := _pursuit and not _ended
 	if run and not _drums.playing:
@@ -463,7 +480,10 @@ func _process(delta: float) -> void:
 func play(cue: String, pan := 0.) -> void:
 	if not _unlocked or not CUES.has(cue):
 		return
-	if _ended and cue in ["hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea"]:
+	if _ended and cue in [
+		"hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea",
+		"radiator", "wicker", "orange", "spill"
+	]:
 		return
 	if cue == "shot":
 		_duck = 1.
@@ -488,6 +508,8 @@ func play(cue: String, pan := 0.) -> void:
 		voice = RESULT_VOICE
 	elif cue == "rail":
 		voice = RAIL_VOICE
+	elif cue == "radiator":
+		voice = RADIATOR_VOICE
 	elif cue == "step" or cue == "puddle":
 		if _ended:
 			return

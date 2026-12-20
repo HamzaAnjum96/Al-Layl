@@ -98,6 +98,7 @@ func run() -> void:
 		else:
 			check(windows.reported == -INF and not windows.visible, "Clear shutter history")
 		check("hounds" not in calls, "Silent on restart")
+	await check_material_mix()
 	check_tokyo()
 	await check_aircraft_mix(game.stage)
 	await check_warning_lamps(game.stage)
@@ -132,6 +133,64 @@ func check_train(s) -> void:
 			check(s.gutters.spray.get_index() < s.street.get_index(), "Train covers runoff")
 			return
 	check(false, "Expected an occupied track")
+
+
+func _voices(key: String) -> int:
+	var sample: AudioStream = game.sound.CUES[key]
+	return game.sound._effects.filter(func(p): return p.stream == sample).size()
+
+
+func check_material_mix() -> void:
+	var mix = game.sound
+	mix.mute(false)
+	mix.unseal()
+	game.load_contract(game.catalog[0], false)
+	var basket = game.stage.tackle.get_node("Oranges")
+	check(game.fire(basket.at) == "fruit", "Break the hanging basket")
+	check(_voices("wicker") == 1 and _voices("wood") == 0, "One wicker break without a wood hit")
+	tick(25)
+	check(_voices("spill") == 1 and _voices("wood") == 0, "Only fruit bounces at ground contact")
+	check(game.fire(basket.spill.point(8)) == "fruit", "Hit a single loose orange")
+	check(_voices("orange") == 1 and _voices("wicker") == 1, "An orange cannot break the basket again")
+	game.load_contract(game.catalog[2], false)
+	var taxi = game.stage.street._cab
+	var grille: Vector2 = taxi.transform * Vector2(226., -31.)
+	check(game.fire(grille) == "steam", "Breach the radiator")
+	check(
+		_voices("radiator") == 1 and _voices("metal") == 0 and _voices("puncture") == 0,
+		"Only the radiator foley plays on a fresh breach"
+	)
+	await physics_frame
+	await physics_frame
+	var vent = mix._effects[mix.RADIATOR_VOICE]
+	game.pause(true)
+	check(vent.stream_paused, "Pause holds the steam hiss")
+	game.pause(false)
+	check(vent.playing and not vent.stream_paused, "Resume the original pressure loss")
+	tick(20)
+	check(game.fire(grille) == "metal" and _voices("metal") == 1, "Repeat hit only scores the grille")
+	tick(20)
+	var rear: Vector2 = taxi.transform * Vector2(taxi.WHEELS[0], taxi.AXLE)
+	check(game.fire(rear) == "wheel" and _voices("puncture") == 1, "Tyre still gets its own pop")
+	for i in mix.VOICES:
+		mix.play("glass")
+	check(vent.playing and _voices("radiator") == 1, "Debris cannot steal the pressure tail")
+	mix.play("lose")
+	var initial: float = vent.volume_db
+	mix._process(.2)
+	check(vent.playing and vent.volume_db < initial, "An early result fades the pressure tail")
+	mix._process(.6)
+	mix.play("radiator")
+	check(not vent.playing and vent.stream == null, "Result retires the hiss and blocks a relaunch")
+	game.reset()
+	check(game.fire(grille) == "steam" and vent.playing, "Replay restores the radiator cue")
+	game.reset()
+	check(not vent.playing and vent.stream == null, "Retry clears pressure immediately")
+	check(
+		game.fire(game.stage.street.ground(game.stage.street.STEAM)) == "steam"
+		and _voices("metal") == 1 and _voices("radiator") == 0,
+		"Street grate keeps its independent metal impact"
+	)
 
 
 func check_tokyo() -> void:

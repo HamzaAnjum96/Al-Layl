@@ -92,6 +92,7 @@ var profile := preload("res://src/runtime/record.gd").new()
 var haptics = load("res://src/runtime/haptics.gd").new()
 var impact := preload("res://src/runtime/impact.gd").new()
 var _landing := Vector2.INF
+var _contact_cue := ""
 var _depth_plate
 var _wireless
 var _impact_flash := false
@@ -269,7 +270,7 @@ func load_contract(definition: Contract, briefing := true, stamp := "") -> void:
 	stage.fact.connect(_on_fact)
 	stage.impact.connect(_land)
 	impact.bind(stage)
-	stage.cue.connect(_cue)
+	stage.cue.connect(_stage_cue)
 	if daily.active:
 		solutions = daily.history(contract)
 		daily.atmosphere(stage, contract.motif)
@@ -385,6 +386,17 @@ func _on_fact(key: String, value: bool) -> void:
 			sound.play("ready")
 
 
+# A prop can supply a complete impact sound while retaining the mission's
+# usual hit type and debris. Alerts and other simultaneous cues are additive.
+func _stage_cue(kind: String, at: Vector2) -> void:
+	# Only the radiator signals a puncture. Tyres return a wheel hit below.
+	if kind == "puncture" and contract.motif == "city":
+		kind = "radiator"
+	if kind in ["radiator", "wicker", "orange", "vent"]:
+		_contact_cue = kind
+	_cue(kind, at)
+
+
 func _cue(kind: String, at: Vector2) -> void:
 	if _seeking:
 		return
@@ -394,6 +406,9 @@ func _cue(kind: String, at: Vector2) -> void:
 func _land(at: Vector2, kind: String) -> void:
 	_landing = at
 	stage.burst(at, kind)
+	if kind == "fruit":
+		# The rig emits a spatial spill cue with the bouncing fruit.
+		return
 	var cue: String = {"crate":"crate", "lamp":"glass", "water":"water"}.get(kind, "wood")
 	_cue(cue, at)
 	if kind == "crate":
@@ -450,6 +465,7 @@ func fire(at: Vector2) -> String:
 	sound.play("shot")
 	var key := contract.decisive_fact
 	var previously_clear: bool = not key.is_empty() and session.facts.get(key, false)
+	_contact_cue = ""
 	var kind: String = stage.shoot(at)
 	haptics.play(haptics.SHOT if kind == "air" else haptics.HIT)
 	last_impact = at
@@ -464,11 +480,11 @@ func fire(at: Vector2) -> String:
 			_cue("glass" if contract.motif == "city" else "metal", at)
 	elif kind == "tyre" or (kind == "wheel" and contract.motif == "city"):
 		_cue("puncture", at)
-	else:
-		_cue("wood" if surface == "fruit" else surface, at)
+	elif _contact_cue.is_empty():
+		_cue(surface, at)
 	stage.burst(at, "lamp" if kind == "lamp" else surface)
 	sound.chase(true)
-	message = FEEDBACK.get(kind, "")
+	message = "Orange hit" if _contact_cue == "orange" else FEEDBACK.get(kind, "")
 	message_time = 1.15
 	session.advance(0., stage.pending)
 	if (
