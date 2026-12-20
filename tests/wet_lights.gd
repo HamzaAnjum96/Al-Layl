@@ -197,6 +197,52 @@ func cast_on_slate() -> void:
 	stage.free()
 
 
+# The two ways of disabling a watchlight have different optical results.
+# A released lamp keeps throwing light until it swings past each surface.
+func released_lamp() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	for step in 191:
+		stage.advance(1. / 60.)
+	var west = stage.left
+	var rain = stage.get_node("Rain")
+	var lit := await frame()
+	var watched: float = stage.exposure_fraction()
+	var spread: float = stage._secondary
+	var pool: float = rain._pools[0].w
+	var roof := Rect2i(320, 484, 295, 251)
+	expect(west.locked and watched > 0. and pool > .8, "Start in west beam")
+	expect(stage.shoot(west.operator_at) == "operator", "Release west lamp")
+	var impact := await frame()
+	expect(not west.locked and west.off, "Unmanned light cannot report the runner")
+	expect(changes(lit, impact, roof) == 0, "No blackout under a still-lit shaft")
+	expect(stage._secondary == spread and rain._pools[0].w == pool, "Hold shadow and reflection")
+	for step in 6:
+		stage.advance(1. / 60.)
+	await frame()
+	var ray: float = stage.runner.rig.material.get_shader_parameter("incidence")
+	expect(stage.exposure_fraction() < watched, "Exposure drops before the beam clears")
+	expect(rain._pools[0].w == 0. and ray > .6, "Beam clears the roof before the shoulders")
+	for step in 20:
+		stage.advance(1. / 60.)
+	await frame()
+	expect(stage._secondary == 0. and west.emission().r > .1, "Short shaft stays on tower")
+	for lamp in stage.lamps:
+		for tilt in [-350., 0., 350.]:
+			stage.start()
+			lamp.aim = tilt
+			lamp._refresh_art()
+			var rod: Vector2 = lamp.position + lamp._handle() * .965 * lamp._guard.scale
+			var rim: Vector2 = lamp.position + lamp._housing.transform * Vector2(0, -42)
+			var glass: Vector2 = lamp.position + lamp._housing.transform * Vector2(0, -28)
+			expect(stage.shoot(rod) == "metal" and not lamp.off, "Exposed moving lever")
+			expect(stage.shoot(rim) == "metal" and not lamp.off, "The brass rim is solid")
+			expect(stage.sight(glass) == "lens" and stage.shoot(glass) == "lamp", "Tilted glass")
+			expect(lamp.floor_power() == 0., "Broken lens cuts the pool immediately")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -337,6 +383,7 @@ func run() -> void:
 	await headlamps()
 	await crossing()
 	await cast_on_slate()
+	await released_lamp()
 	await marlowe()
 	await roof()
 	await train()

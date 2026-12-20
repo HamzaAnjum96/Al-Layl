@@ -118,10 +118,8 @@ func present(drift: Vector2) -> void:
 		light_map.pool(lamp.position, Vector2(179., 143.), color, .69)
 		# A released yoke leaves a shrinking patch on its own masonry.
 		# The operator falling instantly releases the courier below.
-		var end := Vector2(lamp.position.x + lamp.aim, lamp.deck)
-		var slump: float = lamp.slump()
-		end.y = lerpf(end.y, lamp.position.y + 139., slump)
-		light_map.cone(lamp.position, end, lerpf(lamp.BEAM_RADIUS, 48., slump), color)
+		var end: Vector2 = lamp.position + Vector2(lamp.aim, lamp.beam_length())
+		light_map.cone(lamp.position, end, lamp.beam_width(), color)
 	light_map.publish()
 	super(drift)
 
