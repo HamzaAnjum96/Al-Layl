@@ -55,6 +55,7 @@ func run() -> void:
 	_chopsticks()
 	_singer()
 	_reports()
+	_salute()
 	_turn()
 	_release()
 	_set_down()
@@ -657,6 +658,45 @@ func _reports() -> void:
 			expect(net.shield(actor) == 1., "Hold witness in cover until the end")
 	game.reset()
 	expect(net.shield(id) == 0., "Reset clears room reactions")
+
+
+func _salute() -> void:
+	# Sample the exchange at different phases, including a large step
+	# straight into the second bow. The case and seal never jump hands.
+	game.reset()
+	var courier = stage.cast[0]
+	for id in range(1, 7):
+		var partner = stage.cast[id]
+		var point: Vector2 = stage.case.trip.HOME[id - 1]
+		var reach := 0.
+		var handle := 0.
+		var heads := PackedVector2Array()
+		var soles := PackedVector2Array()
+		var shadows := true
+		for age in [.72, 1.26, 1.81 + .026 * id, 2.48]:
+			for actor in [courier, partner]:
+				actor.reset()
+				var foot := point if actor == partner else point - Vector2(courier.Route.MEETING_GAP, 0.)
+				var side := -1. if actor == partner else 1.
+				actor.pose(11. + age, foot, side, 0., 0., 1., -1., Color.WHITE, age)
+				var forearm: Vector4 = actor.material.get_shader_parameter("sleeve")
+				shadows = shadows and Vector2(forearm.z, forearm.w) == actor._bones[Cel.GLOVE].origin
+				# Only the courier can step outside onto the wet street.
+				if actor == courier:
+					shadows = shadows and actor.mirror.material.get_shader_parameter("sleeve") == forearm
+			heads.append(Vector2(courier._bones[Cel.PROFILE].origin.y, partner._bones[Cel.PROFILE].origin.y))
+			soles.append(Vector2(courier._bones[Cel.BOOT].origin.x, partner._bones[Cel.BOOT].origin.x))
+			var index: Vector2 = courier._bones[Cel.BACK_SLEEVE] * Vector2(0, 42)
+			reach = maxf(reach, index.distance_to(partner._bones[Cel.FINGERS].origin))
+			var grip: Vector2 = courier._bones[Cel.PROP] * Vector2(0, -22)
+			handle = maxf(handle, grip.distance_to(courier._bones[Cel.GLOVE].origin))
+		expect(heads[1].x > heads[2].x + 2.5 and heads[2].y > heads[1].y + 2.5,
+				"Courier bows before contact %d answers" % id)
+		expect(soles[0] == soles[1] and soles[1] == soles[2] and soles[2] == soles[3],
+				"Two planted stances throughout greeting %d" % id)
+		expect(reach < 3.5 and handle < .01, "Case and seal keep contact %d" % id)
+		expect(shadows, "Live wrist shadow follows the pose and reflection %d" % id)
+	game.reset()
 
 
 func _turn() -> void:

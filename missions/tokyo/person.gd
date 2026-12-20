@@ -48,6 +48,10 @@ var _holes := PackedVector2Array()
 var _knocks := PackedVector4Array()
 var _tug := Vector4.ZERO
 var _turn := -INF
+var _visit := -INF
+var _bow := 0.
+var _check := 0.
+var _settle := 0.
 var _previous: Array[Transform2D] = []
 var _facing := 0.
 var _rest := 0.
@@ -113,6 +117,7 @@ func reset() -> void:
 	_knocks.clear()
 	_tug = Vector4.ZERO
 	_turn = -INF
+	_visit = -INF
 	_previous.clear()
 	_facing = 0.
 	_heel_time.fill(-INF)
@@ -364,6 +369,14 @@ func _fold(slot: int, point: Vector2) -> Vector2:
 		# The trailing edge picks up the gust a fraction later than the
 		# leading one. Keep both edges coincident at the knot.
 		wave -= point.y * .034
+		# A fold travels from the knot, with a longer delay at the tip.
+		# Both ends flutter past the shoulder as the courier bows.
+		if style == Cel.COURIER and _gesture > 0.:
+			var age := _clock - _visit - .33 * u
+			var pull := smoothstep(.2, .56, age) - smoothstep(.56, 1.15, age)
+			var release := smoothstep(1., 1.38, age) - smoothstep(1.38, 1.97, age)
+			point.y -= u * _gesture * (11. * pull + 14. * release)
+			point.x -= u * _gesture * (6. * pull + 9. * release)
 		point.y += u * (sin(wave) * (5.6 + _wind) + sin(1.64 * wave) * 1.94 - _wind * 4.)
 		point.x -= u * u * (_wind * 4. + 2.5 * sin(wave - 1.8))
 		point.y = lerpf(point.y, point.y * .25 + 9. * u, _rest)
@@ -407,6 +420,10 @@ func _mesh() -> void:
 		layer.material.set_shader_parameter("lamps", _light)
 		layer.material.set_shader_parameter("clock", _clock)
 		layer.material.set_shader_parameter("pavement", _feet.y)
+		if style <= Cel.PILOT:
+			var elbow := _bones[Cel.SLEEVE].origin
+			var wrist := _bones[Cel.GLOVE].origin
+			layer.material.set_shader_parameter("sleeve", Vector4(elbow.x, elbow.y, wrist.x, wrist.y))
 		if _seated():
 			var neck := _bones[Cel.PROFILE] * V(0., -9.)
 			var elbow := _bones[Cel.SLEEVE].origin
@@ -585,6 +602,11 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var height := (54. if office else (48. if worker else 51.))
 	height -= (19. if office else (14. if worker else 15.)) * bow
 	height -= 4. * lean
+	# After the elbows land, the shoulders absorb the remaining
+	# weight and lift a little. The original alarm owns this motion.
+	var sink := smoothstep(.53, .94, alarm) * (1. - smoothstep(.56, 1.08, age)) * (1. - fall)
+	if not scarf:
+		height -= (3. if worker else 2.2) * sink
 	height += (4.5 if worker else 2.4) * peek
 	height -= (4. if worker else 5.) * hunch
 	height += 3.7 * startle + 5. * recoil - .8 * breath - fall * 5.
@@ -594,6 +616,8 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	roll -= (.13 if office else .072) * meal
 	roll += (.09 if office else -.1) * brace * (1. - fall)
 	roll -= .087 * recoil_lean
+	if not scarf:
+		roll += (.081 if office else -.073) * sink
 	# Rotate the yoke with the spine. The coat gathers at the belt
 	# instead of collapsing into a horizontal strip during a deep bow.
 	var fold := smoothstep(.10, .84, alarm) * (1. - fall)
@@ -608,7 +632,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		var silk := Transform2D(.11 * fold, Vector2.ZERO)
 		silk.origin = axis * knot - silk * knot
 		_bones[Cel.SILK] = root * silk
-		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch + .47 * lean
+		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch + .47 * lean - .33 * sink
 	var tuck := smoothstep(.03, .78, alarm)
 	var neck := axis * V(1., -34.) + V(1., 2. * meal + 7. * tuck + 3. * fall)
 	neck.x += -2. * tuck + 1.3 * meal if office else 3.6 - 1.3 * tuck
@@ -852,6 +876,20 @@ func pose(
 	_gesture = maxf(0., gesture) * (1. - fall)
 	var courier := style == Cel.COURIER
 	var root := Transform2D(V(face, 0), Vector2.DOWN, at).scaled_local(Vector2.ONE * _size)
+	# A single greeting has three beats. Both glance at the seal, then
+	# the courier acknowledges it and his contact answers a beat later.
+	# Use the scheduled arrival so even a slow draw enters mid-gesture.
+	# On alarm keep the cue through the release of the hands.
+	if style <= Cel.FAN:
+		if turn_age > 0.:
+			_visit = t - turn_age
+		elif _gesture == 0.:
+			_visit = -INF
+		var age := t - _visit
+		_check = _gesture * (smoothstep(.15, .58, age) - smoothstep(.64, 1.07, age))
+		var beat := age - (.92 if courier else 1.46 + .026 * style)
+		_bow = _gesture * (smoothstep(0., .29, beat) - smoothstep(.39, .83, beat))
+		_settle = _gesture * (smoothstep(.42, .71, age) - smoothstep(.76, 1.18, age))
 	if _seated():
 		_counter(root, clampf(-gesture, 0., 1.), fall, recoil)
 		_mesh()
@@ -892,6 +930,11 @@ func pose(
 		# Follow the hands below the service lip. The cook is masked by
 		# the actual bar, independent of the seated customers.
 		hip.y += 45. * smoothstep(.12, 1., duck)
+	# Bend over the loaded knee with both soles planted. The free
+	# shoulder counterbalances the weight of the case.
+	if style <= Cel.FAN:
+		hip += V(2.4, 1.6) * _gesture + V(-2.3, 3.6) * _bow
+		hip.y += 1.8 * _settle
 	hip = hip.lerp(V(8, -12), knees)
 	# Absorb the change in height on the stair flights in the hips.
 	# Load the higher foot earlier to avoid reaching down a whole step
@@ -955,6 +998,7 @@ func pose(
 		# His weight goes over the front foot before his hand opens.
 		lean += .207 * smoothstep(.0, .79, _gesture) + .044 * pace
 		lean += .023 * sin(step * TAU - .52) * pace
+	lean += .198 * _bow - .044 * _settle
 	lean = lerpf(lean, 1.46, rest)
 	var axis := Transform2D(lean, hip + V(0, -13).rotated(lean))
 	_bones[Cel.COAT] = root * axis
@@ -971,6 +1015,7 @@ func pose(
 			nod += (.19 - .32 * _song().y) * (1. - pace) * (1. - _gesture) * (1. - duck)
 	elif style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
+	nod += .174 * _check + .093 * _bow
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
 	var cloth := root * axis * Transform2D(-.22 * run, V(-6, -33))
 	# The silk gathers as the courier turns, then unrolls downwind.
@@ -1136,6 +1181,7 @@ func _arms(
 			# settles before the free hand finishes the exchange.
 			var carry := V(-8. + 12. * gait * pace, -60. + .69 * bob - 7. * run)
 			var offer := V(33. + .7 * sin(_clock * 2.), -86. + 1.25 * sin(_clock * 2.4))
+			offer += V(-3.8, 3.8) * _bow + V(2., 2.6) * _settle
 			var lift := smoothstep(.0, .86, _gesture)
 			grip = carry.lerp(offer, lift) + V(6., 7.) * sin(PI * lift)
 		elif near and bind and style >= Cel.LADY:
@@ -1181,7 +1227,7 @@ func _arms(
 
 func _seal_height() -> float:
 	# Both hands settle and dip together below the hanging lamps.
-	return -72. + 1.36 * sin(_clock * 2.4)
+	return -72. + 1.36 * sin(_clock * 2.4) + 3.25 * _settle
 
 
 func _greeting(near: bool) -> Vector2:
@@ -1225,7 +1271,9 @@ func _prop(
 	var u := maxf(0., _clock - _release)
 	if style == Cel.COURIER:
 		var swing := -.112 * gait * pace + .029 * sin(_clock * 2.3)
-		swing += .104 * sin(PI * _gesture)
+		# The hand brakes first. The case swings through the stop, checks
+		# back once on its handle and settles under the palm.
+		swing += .173 * sin(PI * _gesture) - .173 * _settle + .048 * _bow
 		swing += _tug.z
 		var tx := root * Transform2D(swing, grip + V(0, 19.36).rotated(swing))
 		tx = tx.scaled_local(Vector2(.88, .88))

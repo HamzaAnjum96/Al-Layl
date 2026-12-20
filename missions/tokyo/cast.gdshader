@@ -5,6 +5,8 @@ render_mode unshaded;
 uniform vec4 lamps = vec4(1.);
 // Posed head and near elbow of a seated diner, in street coordinates.
 uniform vec4 huddle;
+// Elbow and wrist of the arm between the camera and the coat.
+uniform vec4 sleeve;
 uniform float pavement;
 uniform float covered;
 // Underside rim of a held canopy, tip to tip, in figure space. Clear vinyl
@@ -57,6 +59,17 @@ void fragment() {
 	float rim = (.121+.16*wet+.088*energy) * (.47+.53*height);
 	cloth += bounce * edge * rim * (.65+.35*light_wrap);
 	cloth += key * (luminance*.062+.006) * height;
+	if (sleeve.x > 0. && (part == 10. || part == 8.)) {
+		// The bent forearm casts a moving penumbra across the lapel
+		// and skirt. Drop it away from the active bay's key light.
+		vec2 offset = vec2((.5-lamps.a)*7., 3.2);
+		vec2 local = at - sleeve.xy - offset;
+		vec2 span = sleeve.zw - sleeve.xy;
+		float reach = clamp(dot(local,span)/max(1.,dot(span,span)),0.,1.);
+		vec2 gap = local - reach*span;
+		float shade = 1. - smoothstep(5.,97.,dot(gap,gap));
+		cloth *= vec3(1.) - vec3(.51,.46,.27)*shade*(.44+.56*energy);
+	}
 	if (huddle.x > 0. && part == 10.) {
 		// The lamps above the pass cut a warm rim around each yoke.
 		// Break that rim under the chin, then roll the vest into a
@@ -70,6 +83,13 @@ void fragment() {
 		cloth *= 1.-vec3(.47,.49,.29)*shade;
 		float gold = smoothstep(47.,68.,pavement-at.y)*edge*(1.-shade);
 		cloth += vec3(1.,.52,.24)*gold*energy*.31;
+	}
+	if (part == 11. && huddle.x > 0.) {
+		// Warm pass light on hair and cap, interrupted as forearms rise.
+		vec2 covered_side = at - huddle.zw;
+		float open = smoothstep(11.,27.,length(covered_side));
+		float crown = smoothstep(3.,11.,huddle.y-at.y);
+		cloth += vec3(.29,.13,.045)*energy*crown*open*(.32+.68*edge);
 	}
 	if (part == 11. && luminance < .12) {
 		cloth = mix(COLOR.rgb*.79,cloth,.45);
@@ -90,6 +110,12 @@ void fragment() {
 			cloth = COLOR.rgb*(.55+.16*energy+.16*exposed+.14*key);
 			float bevel = smoothstep(.31,.42,stripe) * (1.-smoothstep(.42,.45,stripe));
 			cloth += shine * (.016+.21*bevel)*COLOR.r*exposed;
+			// The front plane and recessed side turn past the lantern
+			// together. Keep the brass rail sharp at the join.
+			float raking = smoothstep(.51,.96,abs(axis.y)*3.2+.23*energy);
+			float brushed = smoothstep(16.,20.,surface.x);
+			cloth += shine*brushed*raking*energy*vec3(.29,.18,.12);
+			cloth += shine*(1.-brushed)*raking*luminance*.24;
 			// Crumpled lacquer reveals a crescent of brass. Shade in
 			// case space so the rim respects glass, cover and reflections.
 			for (int i = 0; i < punctures; i++) {
