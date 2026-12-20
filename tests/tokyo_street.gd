@@ -783,6 +783,9 @@ func _tea() -> void:
 			var rim: Vector2 = diner._bones[Cel.UTENSIL] * Vector2(-7, -9)
 			var lip: Vector2 = diner._bones[Cel.PROFILE] * Vector2(11, -7)
 			expect(rim.distance_to(lip) < .1, "Cup rim follows the nod at the top of the sip")
+			for id in [Cel.GUEST, Cel.PILOT]:
+				var wrist: Vector2 = stage.cast[id]._bones[Cel.BACK_SLEEVE] * Vector2(0, 30)
+				expect(wrist.y > 688., "Leave a clear silhouette for the sip")
 		shoot(Vector2(380, 838), "water")
 		var worst := 0.
 		var gap := 0.

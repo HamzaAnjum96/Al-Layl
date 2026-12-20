@@ -245,7 +245,7 @@ func _draw_bite(layer: Node2D) -> void:
 func _tea_steam() -> void:
 	var cup := _bones[Cel.UTENSIL]
 	var top := cup * V(1., -10.)
-	var fade := .24 * smoothstep(.18, 1.1, _light.r)
+	var fade := .34 * smoothstep(.18, 1.1, _light.r)
 	var a := top
 	for i in range(1, 12):
 		var u := i / 11.
@@ -471,7 +471,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var neck := axis * V(1., -34.) + V(1., 2. * meal + 7. * tuck + 3. * fall)
 	neck.x += -2. * tuck + 1.3 * meal if office else 3.6 - 1.3 * tuck
 	var nod := .048 * sin(phase * .79) + .48 * fall - .16 * glance
-	nod += (.05 - .15 * tilt if office else .16) * meal
+	nod += (.03 - .22 * tilt if office else .16) * meal
 	nod += (-.27 if office else .49) * tuck
 	nod += (.17 if office else -.26) * peek
 	_bones[Cel.PROFILE] = root * Transform2D(nod, neck)
@@ -483,7 +483,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		cup += V(5., -3.) * sin(meal * PI)
 		# The leading rim should meet the profile, not bury the cup
 		# in the silhouette. Let the sip follow the chin through a nod.
-		var angle := -.47 * tilt * meal
+		var angle := -.48 * tilt * meal
 		var lip := _bones[Cel.PROFILE] * V(11., -7.)
 		var contact := root.affine_inverse() * lip - V(-7., -9.).rotated(angle)
 		cup = cup.lerp(contact, smoothstep(.5, 1., meal))
@@ -518,11 +518,11 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		# Roll the sticks flat onto the lip when startled. The arm
 		# withdraws below the cheek instead of saluting with the sticks.
 		var release := maxf(fall, smoothstep(.06, .65, alarm))
-		# Pause to stir with the wrist and let the workman rest his sticks
-		# across the bowl during the long beat between mouthfuls.
-		var rest := 0.
-		if worker:
-			rest = smoothstep(3., 3.86, beat) - smoothstep(6.35, 7.5, beat)
+		# Let each pair settle across its own bowl. Even a raised fist
+		# holding still competed with the cup at phone resolution.
+		var lift_at := 6.35 if worker else 7.78
+		var stir_at := 7.5 if worker else 8.19
+		var rest := smoothstep(3., 3.86, beat) - smoothstep(lift_at, stir_at, beat)
 		var stir := sin(table_time * (2.9 if worker else 3.7)) * (1. - meal)
 		tip += V(stir * 2.3, 1.4 * stir)
 		var slant := lerpf(lerpf(.67 + .13 * stir, 1.35, meal), 1.49, maxf(release,rest))
@@ -545,8 +545,12 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		if spill_age >= 0. or _utensil_broken < INF:
 			_noodle = 0.
 		grip = stick * V(0., -17.)
+		if not worker:
+			# When the sticks lie flat, rest the hand beside the bowl.
+			# Leave the porcelain exposed between wrist and broth.
+			grip = grip.lerp(V(33., -82.), rest)
 		elbow = V(bowl.x + 12. - 6. * meal, -75. - 8. * meal)
-		elbow = elbow.lerp(V(22., -68.), rest)
+		elbow = elbow.lerp(V(22. if worker else 26., -68.), rest)
 		elbow = elbow.lerp(V(23., -62.), smoothstep(.01, .87, maxf(fall, alarm)))
 		grip = grip.lerp(V(40. if worker else 47., -81.), release)
 	elbow = elbow.lerp(V(39., -79.), fall)

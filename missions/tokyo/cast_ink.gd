@@ -399,15 +399,15 @@ func _tableware() -> void:
 			_line("b42b28", top, top.lerp(point,.2), 1.15)
 		return
 	if id == CLERK:
-		# Dark foot against the white collar, a single broad cobalt
-		# stripe and pale rolled lip. The rim contact stays at (-7,-9).
-		_cut("110d25", [-9,-11, 9,-11, 8,0, 6,5, -6,5, -8,0], 1.5)
-		_cut("fff1c3", [-8,-9, 8,-9, 7,-1, 5,3, -5,3, -7,-1], 1.5, "d59080")
-		_p("142249", [-8,-7, 8,-7, 7,-3, -7,-3])
-		_p("344578", [-8,-7, -1,-7, -5,-4, -7,-4])
-		_p("fff8d1", [-8,-10, 8,-10, 8,-8, -7,-8])
-		_p("fff0bb", [-7,-3, 4,-3, 0,1, -6,0])
-		_p("854950", [-5,3, 5,3, 4,4, -4,4])
+		# Deep indigo yunomi. Keep the light rolled lip and unglazed
+		# foot separate from the shirt cuff at street scale.
+		_cut("090920", [-10,-11, 10,-11, 9,-1, 6,5, -6,5, -9,0], 2.)
+		_cut("2a3458", [-9,-9, 9,-9, 8,-1, 5,3, -5,3, -8,0], 1.4, "10102a")
+		_p("fff1bb", [-9,-10, 9,-10, 9,-7, -9,-7])
+		_p("df8458", [-8,-8, 8,-8, 7,-7, -8,-7])
+		_p("7484ac", [-8,-7, -5,-7, -6,-2, -4,1, -7,0])
+		_p("fdd092", [-3,-4, 0,-7, 3,-4, 0,-1])
+		_p("d58154", [-5,3, 5,3, 4,4, -4,4])
 	elif id == CHEF:
 		# Steel ladle with a dark wooden grip. Local tip is at (0, 33).
 		_cut("2a1129", [-2,-11, 2,-11, 1.4,31, -1.4,31], 1.)
