@@ -780,6 +780,13 @@ func check_bay_life(s) -> void:
 		storm.present(t, false)
 		peak = maxf(peak, storm.sheet)
 		street = maxf(street, storm.flash)
+	# The wet road reflects the light where it is: the sheet's cell between
+	# strikes, the bolt's cell during one.
+	storm.present(Storm.sheet_time(0) + .11, false)
+	var cell: bool = storm.centre().is_equal_approx(storm.position + Storm.sheet_cell(0))
+	storm.present(Storm.strike_time(1) + .02, false)
+	cell = cell and storm.centre().is_equal_approx(storm.position + Storm.origin(1))
+	check(cell, "The road reflects the sheet's cell between strikes and the bolt's during one")
 	storm.present(Storm.sheet_time(0) + .11, true)
 	check(
 		peak > .3 and peak <= 1. and street <= .6 and storm.sheet == 0.,
