@@ -710,11 +710,63 @@ func train() -> void:
 	stage.free()
 
 
+# Only the attached panels share a seam. A travelling tear stays on its
+# own clock even if a second panel is released during the fall.
+func merchant_silk() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var fringe = stage.valance
+	var silk = fringe.strips[5]
+	var adjacent = fringe.strips[4]
+	var original: Vector2 = silk.center[3]
+	stage.runner.position = original + Vector2(0., 110.)
+	expect(stage.shoot(original) == "body" and silk.cut < 0., "Courier shields the silk")
+	for hz in [30, 60, 120]:
+		stage.start()
+		expect(silk.cut < 0. and silk.center[3] == original, "Rehang silk on retry")
+		for i in hz / 2:
+			stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		var seam: Vector2 = silk.center[0]
+		var tip: Vector2 = silk.center[7]
+		var mark: Vector2 = silk.center[3]
+		expect(mark != original and seam.x == 112., "Gust bends the hem below the rail")
+		expect(stage.shoot(mark) == "rope" and adjacent.cut < 0., "Only the struck panel drops")
+		var origin: float = silk.cut
+		for i in hz / 2:
+			stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		var air: Vector2 = silk.center[3]
+		expect(air.y > tip.y and fringe.resolve_shot(mark) == "", "Open space below broken tie")
+		stage.present(Vector2.ONE)
+		expect(silk.center[3] == air, "Pause holds silk through camera drift")
+		expect(stage.shoot(air) == "rope" and silk.cut == origin, "Refire preserves flight")
+		expect(stage.shoot(adjacent.center[3]) == "rope", "Neighbour remains shootable")
+		for i in hz * 2:
+			stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		expect(absf(silk.center[7].y - fringe.DECK) < 2., "Gather on the slate")
+		var landed: Vector2 = silk.center[7]
+		stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		expect(silk.center[7] == landed, "Wet cloth stays put")
+	stage.start()
+	var hem := Rect2i(127, 368, 33, 40)
+	isolate(stage, [fringe])
+	var lit := await frame()
+	stage.fanous.resolve_shot(stage.fanous.pose.origin)
+	var dark := await frame()
+	expect(loss(lit, dark, hem) > 140, "Lamp loss reaches the merchant's thread")
+	stage.free()
+
+
 func run() -> void:
 	seed(97)
 	await ferry()
 	await headlamps()
 	await crossing()
+	await merchant_silk()
 	await cast_on_slate()
 	await released_lamp()
 	await lamp_materials()

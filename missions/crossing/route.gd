@@ -34,6 +34,7 @@ var reduced := false
 
 const Wireless := preload("res://src/props/wireless.gd")
 var receiver := Wireless.new()
+var valance := preload("res://missions/crossing/art/valance.gd").new()
 var fanous := preload("res://missions/crossing/art/fanous.gd").new()
 var cover := preload("res://missions/crossing/art/brass_cover.gd").new()
 @onready var pennant := preload("res://src/actors/pennant.gd").new()
@@ -48,6 +49,8 @@ func _ready() -> void:
 	move_child(receiver, $West.get_index())
 	# Behind the operators. The courier and every jar stay in front,
 	# including when the standard falls across the beam.
+	add_child(valance)
+	move_child(valance, receiver.get_index())
 	add_child(fanous)
 	move_child(fanous, $West.get_index())
 	add_child(pennant)
@@ -58,6 +61,7 @@ func _ready() -> void:
 	pennant.material.shader = Surface
 	pennant.material.set_shader_parameter("size", Vector2(1600., 900.))
 	_receivers.append(pennant.material)
+	valance.material = pennant.material
 	yard = Vector2(245., 434.)
 	fx.light_map = light_map
 	_receivers.append(runner.rig.material)
