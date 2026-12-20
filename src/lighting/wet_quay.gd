@@ -269,7 +269,9 @@ func _mirror(actor, canvas: Node2D) -> void:
 	# Include the seal with its carrier, including the fall, retrieval
 	# and clipping at the arch. The contact line stays on that lane.
 	var post = _crowd.post
-	if post.visible and actor.role == _crowd.carrier:
+	if _crowd.torn.visible and actor.role == _crowd.carrier:
+		_crowd.torn.paint_pieces(canvas, _plane(_crowd.torn.deck), true)
+	elif post.visible and actor.role == _crowd.carrier:
 		canvas.draw_set_transform_matrix(_plane(actor.position.y) * post.transform)
 		# A face-up page hides its own image in the film of water.
 		canvas.draw_texture_rect(post.SEAL,Rect2(-23.,-14.,46.,29.),false,

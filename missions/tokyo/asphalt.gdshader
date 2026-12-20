@@ -2,6 +2,8 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform sampler2D grit : repeat_enable, filter_linear;
 uniform float seconds;
+uniform float flash;
+uniform float cell_x;
 uniform sampler2D silhouettes : filter_linear, repeat_disable;
 uniform vec4 mirror_bounds;
 uniform int step_count;
@@ -53,8 +55,8 @@ vec2 wave(vec3 origin, vec2 p, float fold, float glint) {
 	float arc = strip(crest,3.,2.7) + .52*strip(crest+12.,2.4,2.);
 	float trough = strip(crest+6.,3.8,3.);
 	float fade = (1.-smoothstep(.065,1.05,age))*(.28+.91*glint);
-	float flash = strip(crest,7.,6.)*(1.-smoothstep(.0,.14,age));
-	return vec2((arc-trough)*sign(delta.x),.65*arc-.12*trough+flash)*fade;
+	float spark = strip(crest,7.,6.)*(1.-smoothstep(.0,.14,age));
+	return vec2((arc-trough)*sign(delta.x),.65*arc-.12*trough+spark)*fade;
 }
 
 // The heel compresses the water before the small droplets fall back.
@@ -239,8 +241,8 @@ vec2 drops(vec2 p, float grain, float distant) {
 	float return_wave = strip(delta+.056,.021,feather);
 	float fade = (1.-smoothstep(.175,.62,age))*(.18+.82*seed.y);
 	float broken = clamp(.4+2.24*d.y+.56*(grain-.5),.0,1.);
-	float flash = strip(radius,.052,.043)*(1.-smoothstep(.06,.24,age));
-	return vec2((arc-.68*return_wave)*broken,flash)*fade;
+	float catch_light = strip(radius,.052,.043)*(1.-smoothstep(.06,.24,age));
+	return vec2((arc-.68*return_wave)*broken,catch_light)*fade;
 }
 
 // Break the reflected shop light at each stool. The two vacant seats use
@@ -323,6 +325,24 @@ void fragment() {
 	lamps += rail_return(p,x,fold,ridge);
 	vec3 reflected = lamps*(.061+.063*wet + chop*(.94-.06*depth));
 	vec3 road = floor_ink+reflected*(1.-.49*paint.x);
+	// A patch of bright cloud reflected on the open crossing. The deck
+	// screens the far lane and the house shelters the curb. Use the same
+	// normals as the passing carriage, before feet, grates and cast shadows.
+	if (flash > .001 && y > 739.) {
+		float open = smoothstep(739.,822.,y);
+		float shelter = smoothstep(480.,580.,p.x);
+		open *= mix(1.,.34*smoothstep(785.,886.,y),shelter);
+		float reach = mix(46.,148.,depth);
+		float along = x-cell_x+fold*(9.+25.*depth);
+		float core = pool(along,reach);
+		float sky = .16+.36*pool(along,331.)+.72*core;
+		float gloss = .18+.55*chop+.28*ridge+.17*wet+.32*line+.31*rain.x;
+		// Broken silver streaks inside the image of the strike. Neither
+		// the rain nor the reflection has an independent flash clock.
+		float glints = pool(along,12.+34.*depth)*(.16*wet+.7*streak+.3*line);
+		vec3 blue = vec3(.39,.62,1.)*(sky*gloss) + vec3(.78,.86,1.)*glints;
+		road += blue * (.68 * flash * open) * (1.-.51*paint.x) / (1. + 1.6*reflected);
+	}
 	if (y<790.) {
 		float paving = smoothstep(122.,134.,abs(p.x-436.));
 		float join = mod(p.x+.21*y,94.)-47.;

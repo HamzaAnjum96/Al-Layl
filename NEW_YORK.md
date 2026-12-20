@@ -58,6 +58,8 @@ The [avenue](missions/new_york/street_avenue.gd) separates the river rail, walkw
 
 Both cab tyres can lose pressure. The front and rear have separate hit tests, air bursts and compression. A second shot on the same flat hits metal. The headlamps, tail lamp, roof sign, windows and body also react. Cut the hotel power and the amber reflection disappears from the front wing while the independent river lantern still lights the roof.
 
+A shot between the headlights above the plate punctures the [radiator](missions/new_york/taxi_radiator.gd). Each lamp lights the escaping steam independently. Flatten a tyre during the spray and watch the new drops leave the lowered grille while the old ones finish their arcs. Repeated hits cannot restore pressure.
+
 At the [entrance](missions/new_york/hotel.gd), the door's brass posts and glass take different hits. A hit jams the revolving door in place. The crack stays on the struck pane. On the upper floors, aim for the hanging gold cords in 403 and 205. Cutting a cord lifts the blind and leaves the glass behind it intact. Pause freezes the movement. Retry closes both blinds and repairs all the glass.
 
 [Projection](missions/new_york/projection.gd) uses a constant scale across the front. The sills stay level and the 18 playable windows stay the same size from the river corner to the alley. Only the receding side uses perspective foreshortening. Both walls share the same corner. The [hotel shader](missions/new_york/hotel.gdshader) applies the same matrices to the cached geometry and interpolates masonry coordinates with perspective correction. The projection also sets the horizontal depth gradients used in [the common lens shader](missions/new_york/depth.gdshaderinc). A point moves by the camera drift times (7, 2) times its depth.
@@ -93,6 +95,8 @@ The porter's suitcase pivots at the pavement as he lifts it. The reader lowers h
 The [sash](missions/new_york/sash.gd) carries a cached [fracture mesh](missions/new_york/fracture.gd) for each hit. The chips and fine edges change colour with the room light, but their positions stay fixed on the moving pane. At 4× the cigarette gives two separate cues. Watch the ember brighten at Grey's mouth and the exhaled smoke slip past the narrower thread rising from his hand. A match casts a moving pool over his cuffs and shirt during the outage.
 
 The authored cutouts, shaders and synthetic audio are original. Run `python3 -m tools.synth_city` from the project root with NumPy, SciPy and FFmpeg to regenerate the city sounds. Preserve the loop setting on the city bed.
+
+For a 1× check, ring the phone and find the small amber pool at the desk. At 4×, follow the receiver out of the cradle and watch the cable bow between it and the base. Trip the building feed during the call. The lamp and brass highlights should cool as the guest lowers the receiver.
 
 ## Keeping light and impact marks in place
 

@@ -60,11 +60,16 @@ func setup(crowd, wharf, sedan, rain := false) -> void:
 	for jar in wharf.jars:
 		_receiver(jar, V(29., 94.))
 	for load_item in wharf.loads:
+		if load_item.spill:
+			load_item.spill.wet = rain
+			_receiver(load_item.spill, V(10., 10.))
 		if load_item.kind != "lamp":
 			_receiver(
 				load_item.get_node("Body"),
 				V(104., 67.) if load_item.kind == "cargo" else V(55., 35.)
 			)
+	if crowd.staff:
+		_receiver(crowd.staff, V(7., 222.))
 	for actor in crowd.actors:
 		var fill := ShaderMaterial.new()
 		fill.shader = Bounce

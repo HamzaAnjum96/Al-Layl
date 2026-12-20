@@ -60,6 +60,7 @@ func contacts(steps: PackedVector4Array) -> void:
 
 
 func reset() -> void:
+	surface.set_shader_parameter("flash", 0.)
 	surface.set_shader_parameter("step_count", 0)
 	_last = DRY
 	_marks.clear()
@@ -89,6 +90,11 @@ func _draw() -> void:
 # Gather damage after each layer has advanced. The viaduct owns both
 # headlights and the five paper lanterns down the lane.
 func sources(rail, gallery, pole, district, kitchen) -> void:
+	var storm = rail._bay.storm
+	surface.set_shader_parameter("flash", storm.flash)
+	if storm.flash > .001:
+		var origin: Vector2 = storm.centre()
+		surface.set_shader_parameter("cell_x", origin.x)
 	lantern = pole.power
 	ramen = kitchen.ramen
 	blade = district.blade

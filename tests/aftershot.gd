@@ -98,11 +98,14 @@ func run() -> void:
 		else:
 			check(windows.reported == -INF and not windows.visible, "Clear shutter history")
 		check("hounds" not in calls, "Silent on restart")
+	await check_material_mix()
 	check_tokyo()
+	await check_aircraft_mix(game.stage)
 	await check_warning_lamps(game.stage)
 	check_bay_life(game.stage)
 	game.queue_free()
-	await process_frame
+	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
+	await create_timer(.55).timeout
 	print("Aftershot checks: ", checks, " failed: ", failed)
 	quit(int(failed > 0))
 
@@ -133,6 +136,64 @@ func check_train(s) -> void:
 	check(false, "Expected an occupied track")
 
 
+func _voices(key: String) -> int:
+	var sample: AudioStream = game.sound.CUES[key]
+	return game.sound._effects.filter(func(p): return p.stream == sample).size()
+
+
+func check_material_mix() -> void:
+	var mix = game.sound
+	mix.mute(false)
+	mix.unseal()
+	game.load_contract(game.catalog[0], false)
+	var basket = game.stage.tackle.get_node("Oranges")
+	check(game.fire(basket.at) == "fruit", "Break the hanging basket")
+	check(_voices("wicker") == 1 and _voices("wood") == 0, "One wicker break without a wood hit")
+	tick(25)
+	check(_voices("spill") == 1 and _voices("wood") == 0, "Only fruit bounces at ground contact")
+	check(game.fire(basket.spill.point(8)) == "fruit", "Hit a single loose orange")
+	check(_voices("orange") == 1 and _voices("wicker") == 1, "An orange cannot break the basket again")
+	game.load_contract(game.catalog[2], false)
+	var taxi = game.stage.street._cab
+	var grille: Vector2 = taxi.transform * Vector2(226., -31.)
+	check(game.fire(grille) == "steam", "Breach the radiator")
+	check(
+		_voices("radiator") == 1 and _voices("metal") == 0 and _voices("puncture") == 0,
+		"Only the radiator foley plays on a fresh breach"
+	)
+	await physics_frame
+	await physics_frame
+	var vent = mix._effects[mix.RADIATOR_VOICE]
+	game.pause(true)
+	check(vent.stream_paused, "Pause holds the steam hiss")
+	game.pause(false)
+	check(vent.playing and not vent.stream_paused, "Resume the original pressure loss")
+	tick(20)
+	check(game.fire(grille) == "metal" and _voices("metal") == 1, "Repeat hit only scores the grille")
+	tick(20)
+	var rear: Vector2 = taxi.transform * Vector2(taxi.WHEELS[0], taxi.AXLE)
+	check(game.fire(rear) == "wheel" and _voices("puncture") == 1, "Tyre still gets its own pop")
+	for i in mix.VOICES:
+		mix.play("glass")
+	check(vent.playing and _voices("radiator") == 1, "Debris cannot steal the pressure tail")
+	mix.play("lose")
+	var initial: float = vent.volume_db
+	mix._process(.2)
+	check(vent.playing and vent.volume_db < initial, "An early result fades the pressure tail")
+	mix._process(.6)
+	mix.play("radiator")
+	check(not vent.playing and vent.stream == null, "Result retires the hiss and blocks a relaunch")
+	game.reset()
+	check(game.fire(grille) == "steam" and vent.playing, "Replay restores the radiator cue")
+	game.reset()
+	check(not vent.playing and vent.stream == null, "Retry clears pressure immediately")
+	check(
+		game.fire(game.stage.street.ground(game.stage.street.STEAM)) == "steam"
+		and _voices("metal") == 1 and _voices("radiator") == 0,
+		"Street grate keeps its independent metal impact"
+	)
+
+
 func check_tokyo() -> void:
 	# Neon Rain: crows on the catenary truss, a stray on the vending machines
 	# and a dog behind the inn answer the first report once.
@@ -150,7 +211,8 @@ func check_tokyo() -> void:
 	check(s.stray.startled == INF and s.stray.visible, "Stray on the vending machine")
 	check(
 		s.stray.get_parent() == s
-		and s.stray.get_index() == s.spatter.awning.get_index() + 1
+		and s.chain.get_index() == s.spatter.awning.get_index() + 1
+		and s.stray.get_index() == s.chain.get_index() + 1
 		and s.stray.get_index() < s.cast[s.BACK[1]].get_index(),
 		"Stray sits on the machines, behind the people on the pavement"
 	)
@@ -174,12 +236,24 @@ func check_tokyo() -> void:
 		"Stray leaves the lid at the end of the right machine"
 	)
 	check_stray_shapes(s.stray)
+	# No render between these samples. Focus asks for the new silhouette
+	# during stage presentation, before the next canvas redraw.
+	var perch: Rect2 = s.crows.bounds()
+	check(perch.has_area() and not s.crows.silhouette().is_empty(), "Flock ready before first draw")
 	var first: float = s.clock + s.offset
 	var kind: String = game.fire(Vector2(300., 120.))
 	check(kind == "air" and game.result.is_empty(), "Live shot into the sky, Tokyo")
 	check(game.fire(Vector2(300., 120.)) == "", "A blocked trigger cannot startle Tokyo twice")
 	tick(8)
 	check(s.crows.launched == first and s.crows.visible, "Crows lift off the truss")
+	var flying: Array = s.crows.silhouette()
+	var sky: Rect2 = s.crows.bounds()
+	check(flying.size() == 2 and sky.end.y < perch.position.y, "Focus follows takeoff on this frame")
+	if flying.size() == 2:
+		var box := Rect2(flying[1][0], Vector2.ZERO)
+		for vertex in flying[1]:
+			box = box.expand(vertex)
+		check(box == sky, "Lens and flock share a pose")
 	check(s.stray.startled == first and s.stray.visible, "Stray bolts along the machines")
 	check(calls.count("crows") == 1, "One caw")
 	game.pause(true)
@@ -195,6 +269,7 @@ func check_tokyo() -> void:
 	tick(103)
 	check(calls.count("hounds") == 1 and calls.count("crows") == 1, "No retrigger, Tokyo")
 	check(not s.crows.visible and s.crows.departed, "Crows gone")
+	check(s.crows.silhouette().is_empty() and not s.crows.bounds().has_area(), "Flock clears focus")
 	check(not s.stray.visible and s.stray.gone, "Stray gone")
 	game.reset()
 	calls.clear()
@@ -392,6 +467,54 @@ func check_rain_contact(s) -> void:
 	for spot in sp.DRIPS:
 		landed += int(spot.x > -300. and spot.x < 480.)
 	check(landed == sp.DRIPS.size(), "Every drip falls across the arcade mouth")
+	check_wet_edges(sp, s.rail._shops)
+
+
+func check_wet_edges(sp, shops) -> void:
+	var samples = sp.Layer.new()
+	var flash: float = sp._flash
+	sp._flash = 1.
+	sp._glints(samples, sp._front)
+	sp._flash = flash
+	var valid: bool = not samples._xy.is_empty()
+	for v in samples._xy:
+		valid = valid and v.is_finite()
+	check(valid, "A lightning glint clipped by the karaoke sign keeps the rain batch finite")
+	samples.free()
+
+	# At this age only the beads remain. A moving roof shifts the whole
+	# bead by slip * age, its trail by the slip at the start of the stroke.
+	var still = sp.Layer.new()
+	var moving = sp.Layer.new()
+	var age := .11
+	sp._crown(still, Vector2.ZERO, age, 1., Color.WHITE, 0., 2, .31)
+	sp._crown(moving, Vector2.ZERO, age, 1., Color.WHITE, -64., 2, .31)
+	check(
+		still._xy.size() >= 6 and moving._xy.size() >= 6
+		and is_equal_approx(still._xy[4].x - moving._xy[4].x, 64. * age)
+		and is_equal_approx(still._xy[1].x - moving._xy[1].x, 64. * (age - .018)),
+		"Carriage slip affects rain beads and trails exactly once"
+	)
+	still.free()
+	moving.free()
+
+	# Isolate a single drip above the arcade's second lamp, just as it
+	# releases. Break the lamp without moving the train or the clock.
+	var stamp: float = sp._t
+	var spot: Vector3 = sp.DRIPS[7]
+	var view := Rect2(spot.x - 8., sp.DECK - 5., 16., 30.)
+	sp._t = (1.62 - spot.z) * spot.y + .001
+	var lit = sp.Layer.new()
+	var dim = sp.Layer.new()
+	sp._drips(lit, view, 2)
+	shops._broken[1] = true
+	sp._drips(dim, view, 2)
+	shops._broken.erase(1)
+	sp._t = stamp
+	check(lit._xy.size() == 13, "One six-vertex trail and one bead remain at release")
+	check(lit._xy == dim._xy and lit._tints != dim._tints, "Drip light follows a broken arcade lamp")
+	lit.free()
+	dim.free()
 
 
 func _spatter(sp, s, t: float) -> Array:
@@ -662,3 +785,51 @@ func check_bay_life(s) -> void:
 		peak > .3 and peak <= 1. and street <= .6 and storm.sheet == 0.,
 		"Sheets light the cloud, reach the street faintly and stay off with reduced flashes"
 	)
+
+
+func check_aircraft_mix(s) -> void:
+	var mix = game.sound
+	mix.mute(false)
+	mix.unseal()
+	mix._process(.5)
+	var view: Transform2D = s.rail._bay.airliner.global_transform
+	check(mix.JET.loop and mix.JET.get_length() > 10., "Seamless aircraft bed")
+	mix.aircraft(14., view, true)
+	check(mix._jet_gain.is_empty() or mix._jet_gain[0] == 0., "Arrival still behind the stairs")
+	mix.aircraft(16., view, true)
+	var entering: float = mix._jet_gain[0]
+	s.offset = 39. - s.clock
+	game.refresh()
+	mix._process(.05)
+	var jet = mix._jets[0]
+	var sky: float = jet.volume_db
+	check(jet.playing and mix._jet_gain[0] > entering and entering > 0., "Arrival swells in open sky")
+	check(jet.bus == mix._weather and sky < mix._rain.volume_db - 5., "Aircraft beneath rain")
+	var now: Vector2 = view * s.rail._bay.airliner.flights(39.)[0].nose
+	var heard: Vector2 = view * s.rail._bay.airliner.flights(39. - mix.JET_LAG)[0].nose
+	var mid := root.get_visible_rect().get_center()
+	check(
+		heard.x > now.x and is_equal_approx(jet.global_position.x, lerpf(mid.x, heard.x, .55)),
+		"Sound trails the passing aircraft"
+	)
+	for cue in ["chime_a", "chime_b", "thunder"]:
+		mix.play(cue)
+		mix._process(.05)
+		check(jet.volume_db <= sky - 10., "Aircraft ducks under " + cue)
+		mix._process(7.)
+		check(is_equal_approx(jet.volume_db, sky), "Roar returns after " + cue)
+	mix.aircraft(54., view, true)
+	check(mix._jets[1].playing and jet.playing, "Two services overlap")
+	# Positional voices are submitted on the next physics frame.
+	await physics_frame
+	await physics_frame
+	mix.pause_scene(true)
+	check(jet.stream_paused and mix._jets[1].stream_paused, "Pause holds both engines")
+	mix.pause_scene(false)
+	mix.aircraft(54., view, false)
+	check(not jet.playing and not mix._jets[1].playing, "Immediate silence before a delayed result cue")
+	mix.aircraft(54., view, true)
+	mix.play("win")
+	mix.aircraft(54., view, true)
+	check(not jet.playing and not mix._jets[1].playing, "No service starts after a result")
+	game.reset()

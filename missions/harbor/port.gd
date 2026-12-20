@@ -29,6 +29,7 @@ func _ready() -> void:
 	add_child(lights)
 	move_child(lights, $Rigging.get_index())
 	crowd.vehicle = car
+	crowd.post.wet = rain
 	lights.setup(crowd, tackle, car, rain)
 	super()
 	tackle.landed.connect(_landed)
@@ -104,7 +105,10 @@ func sight(at: Vector2) -> String:
 
 
 func shoot(at: Vector2) -> String:
+	var intact: bool = not tackle.get_node("Oranges").smashed
 	var kind := super(at)
+	if kind == "fruit":
+		cue.emit("wicker" if intact else "orange", at)
 	if not _alarm:
 		_alarm = true
 		cue.emit("alert", Vector2(1050., 590.))
@@ -122,7 +126,12 @@ func advance(dt: float) -> void:
 
 
 func burst(at: Vector2, kind: String) -> void:
-	fx.burst(at, kind)
+	# The full folds and seal have their own motion. Add only a few
+	# small scraps from the point of impact, on the same plane.
+	if kind == "paper" and crowd.torn.visible:
+		fx.burst(at, "newsprint", crowd.torn.deck)
+	else:
+		fx.burst(at, kind)
 
 
 func idle(dt: float, at: float) -> void:

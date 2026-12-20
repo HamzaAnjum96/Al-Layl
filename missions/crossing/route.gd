@@ -34,6 +34,7 @@ var reduced := false
 
 const Wireless := preload("res://src/props/wireless.gd")
 var receiver := Wireless.new()
+var fanous := preload("res://missions/crossing/art/fanous.gd").new()
 var cover := preload("res://missions/crossing/art/brass_cover.gd").new()
 @onready var pennant := preload("res://src/actors/pennant.gd").new()
 var lens := preload("res://src/runtime/shore_focus.gd").new()
@@ -47,6 +48,8 @@ func _ready() -> void:
 	move_child(receiver, $West.get_index())
 	# Behind the operators. The courier and every jar stay in front,
 	# including when the standard falls across the beam.
+	add_child(fanous)
+	move_child(fanous, $West.get_index())
 	add_child(pennant)
 	move_child(pennant, $West.get_index())
 	# The pennant's vertices are in stage space. Use the painted hems
@@ -120,6 +123,7 @@ func start() -> void:
 func present(drift: Vector2) -> void:
 	# One update per displayed frame, independent of simulation substeps.
 	light_map.clear()
+	light_map.pool(fanous.pose.origin, Vector2(204.,283.), Field.FLAME, fanous.energy)
 	light_map.pool($Arch.position - Vector2(0, 86), Vector2(222., 287.), Field.FLAME, .48)
 	for lamp in lamps:
 		lamp.strikes.reduced = reduced
@@ -279,6 +283,7 @@ func idle(dt: float, t: float) -> void:
 
 func aftermath(dt: float, t: float) -> void:
 	cover.simulate(dt, t)
+	fanous.simulate(dt, t)
 	fx.update_scene(dt, t)
 	for lamp in lamps:
 		if lamp.off:

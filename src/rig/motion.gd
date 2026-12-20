@@ -151,6 +151,26 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 			hands[1].y -= 42.*u*(1.-u)
 			palms[1] = -.1+.16*u
 			hand_shape = PINCH
+		"disarm":
+			# The shaft kicks clear of the palm. Draw back the wrist,
+			# shield the temple, then load the back leg to spring away.
+			var shock := smoothstep(.01,.36,p)
+			var shield := smoothstep(.20,.75,p)
+			var gather := smoothstep(.56,1.,p)
+			var plant := smoothstep(.09,.70,p)
+			var recoil := sin(PI*smoothstep(.0,.86,p))
+			hip += Vector2(-10.*plant+5.*gather,5.*plant+9.*gather)
+			lean += -.31*recoil+.25*gather
+			nod += -.16*shock+.74*shield-.34*gather
+			soles[0] += Vector2(-20.*plant,-9.*sin(PI*plant))
+			trim += .18*shock-.26*gather
+			hands[1] = Vector2(48,-106).lerp(Vector2(43,-146),shock)
+			hands[1] = hands[1].lerp(Vector2(9,-173),shield).lerp(Vector2(53,-140),gather)
+			palms[1] = -.19-1.27*shock-.54*shield+1.12*gather
+			hands[0] = hands[0].lerp(Vector2(-61,-85),plant)
+			palms[0] = .15+1.55*plant
+			hand_shape = OPEN
+			rear_shape = OPEN
 		"startle","protect":
 			# The chin recoils first. Sink on the planted leg and catch
 			# the weight on a short back step, then gather to push off.

@@ -34,6 +34,8 @@ var _noodle := 0.
 var _scarf_lift := 0.
 var _utensil_broken := INF
 var _lifted := false
+var _mic_hit := false
+var _mic_contact := INF
 var _pour := 0.
 var _hold: Array[Transform2D] = []
 var _release := INF
@@ -41,7 +43,10 @@ var _momentum := 0.
 var _speed := 0.
 var _spin := 4.7
 var _holes := PackedVector2Array()
-var _impact := -INF
+# Store the local lever and the time of each dent. A second impulse
+# rides the residual swing rather than resetting the wrist to rest.
+var _knocks := PackedVector4Array()
+var _tug := Vector4.ZERO
 var _turn := -INF
 var _previous: Array[Transform2D] = []
 var _facing := 0.
@@ -98,12 +103,15 @@ func reset() -> void:
 	_noodle = 0.
 	_utensil_broken = INF
 	_lifted = false
+	_mic_hit = false
+	_mic_contact = INF
 	_holes.clear()
 	_spin = 4.7
-	if style >= Cel.LADY:
+	if style >= Cel.LADY or style == Cel.COURIER:
 		for layer in [self, mirror]:
 			layer.material.set_shader_parameter("punctures", 0)
-	_impact = -INF
+	_knocks.clear()
+	_tug = Vector4.ZERO
 	_turn = -INF
 	_previous.clear()
 	_facing = 0.
@@ -129,6 +137,8 @@ func _seated() -> bool:
 
 
 func detach(t: float) -> void:
+	if style == Cel.SINGER:
+		drop_mic(t, false)
 	if _release == INF and (style == Cel.COURIER or style >= Cel.LADY):
 		_release = t
 		_released = _bones[Cel.PROP]
@@ -139,6 +149,59 @@ func detach(t: float) -> void:
 		_momentum = _speed
 		_floor = _feet.y
 		_sign = signf(_bones[Cel.COAT].x.x)
+
+
+func drop_mic(t: float, direct: bool) -> void:
+	if style != Cel.SINGER or _release < INF:
+		return
+	_release = t
+	_mic_hit = direct
+	_released = _bones[Cel.UTENSIL]
+	_floor = _feet.y
+	_sign = _facing
+	# Solve the floor crossing once. Do not follow the singer into cover.
+	var up := 64. if direct else 6.
+	var height := maxf(.1, _floor - _released.origin.y - 3.5)
+	_mic_contact = (up + sqrt(up * up + 1680. * height)) / 840.
+	_lifted = true
+
+
+func _microphone() -> void:
+	if _release == INF:
+		var grasp := _bones[Cel.BACK_SLEEVE] * V(0, 35)
+		var mouth := _bones[Cel.PROFILE] * V(9, -5)
+		# Point the grille at the singer. Roll it down at the end of a phrase.
+		var tilt := (mouth - grasp).angle() + PI * .5
+		var song := _song()
+		var strength := song.y * (1. - _gesture) * (1. - _rest)
+		var angle := lerp_angle(-.24 * _facing, tilt, .81 * strength)
+		_bones[Cel.UTENSIL] = Transform2D(angle, grasp).scaled_local(V(_size, _size))
+		return
+	var age := maxf(0., _clock - _release)
+	var air := minf(age, _mic_contact)
+	var roll := smoothstep(_mic_contact, _mic_contact + .43, age)
+	var bounce := clampf((age - _mic_contact) / .24, 0., 1.)
+	var kick := 96. if _mic_hit else 37.
+	var up := 64. if _mic_hit else 6.
+	var p := _released.origin + V(_sign * (air * kick + roll * 10.), (420. * air - up) * air)
+	p.y -= 6. * sin(PI * bounce)
+	var target := _sign * (TAU + PI * .5) if _mic_hit else -_sign * PI * .5
+	var spin := lerpf(_released.get_rotation(), target, air / _mic_contact)
+	spin += .26 * _sign * sin(PI * bounce)
+	p.y = minf(p.y, _floor - _size * (5. + 14. * absf(cos(spin))))
+	_bones[Cel.UTENSIL] = Transform2D(spin, p).scaled_local(V(_size, _size))
+	if _lifted and age >= _mic_contact:
+		_lifted = false
+		prop_contact.emit("metal", p)
+
+
+# Breath, two sung notes, a sustained note and a rest. Lead with the
+# sternum, then open the free hand on the sustained note.
+func _song() -> Vector2:
+	var beat := fposmod(_clock + .48, 5.4)
+	var note := smoothstep(.21, .8, beat) - smoothstep(1.62, 2.11, beat)
+	var high := smoothstep(1.91, 2.65, beat) - smoothstep(3.86, 4.91, beat)
+	return V(high, maxf(note, high))
 
 
 func puncture(at: Vector2, t: float) -> void:
@@ -174,10 +237,37 @@ func dislodge_ladle(at: Vector2) -> void:
 
 
 func dent(at: Vector2, t: float) -> void:
-	if style == Cel.COURIER:
-		_holes.append(_bones[Cel.PROP].affine_inverse() * at)
-		_impact = t
-		queue_redraw()
+	if style != Cel.COURIER or _holes.size() >= 5:
+		return
+	var local := _bones[Cel.PROP].affine_inverse() * at
+	_holes.append(local)
+	var lever := clampf(local.x / 21., -1., 1.)
+	var strength := .4 + .6 * smoothstep(-18., 11., local.y)
+	_knocks.append(Vector4(t, lever, strength, float(t - _release >= .53)))
+	var dents := _holes.duplicate()
+	dents.resize(5)
+	for layer in [self, mirror]:
+		layer.material.set_shader_parameter("tears", dents)
+		layer.material.set_shader_parameter("punctures", _holes.size())
+	queue_redraw()
+
+
+func _case_recoil() -> Vector4:
+	var pull := Vector4.ZERO
+	for strike in _knocks:
+		var age := _clock - strike.x
+		if age < 0. or age >= .94:
+			continue
+		var torque := strike.y * strike.z
+		var weight := sin(PI * smoothstep(.0, .34, age))
+		var check := sin(PI * smoothstep(.075, .49, age))
+		# A corner rises first, then he pulls the handle to his chest.
+		# The shoulder catches up after the elbow and rocks back.
+		pull.x += (15. * torque - 4.) * weight
+		pull.y -= (8. + 10. * strike.z) * weight - 3. * check
+		pull.z -= (1.12 * torque + .11) * sin(17. * age) * exp(-4.9 * age) * (1. - smoothstep(.67, .94, age))
+		pull.w += (.08 * torque - .139) * check
+	return pull
 
 
 func pick(at: Vector2) -> String:
@@ -298,7 +388,9 @@ func _mesh() -> void:
 		else:
 			posed.append_array(_bones[slot] * mesh)
 	_bound = Rect2(_feet - Vector2(98, 165), Vector2(202, 189))
-	if _release < INF:
+	if style == Cel.SINGER and _release < INF:
+		_bound = _bound.merge(Rect2(_bones[Cel.UTENSIL].origin - V(16, 16), V(32, 32)))
+	elif _release < INF:
 		_bound = _bound.merge(Rect2(_bones[Cel.PROP].origin - Vector2(100, 100), Vector2(200, 200)))
 	var curb := minf(hide_below, _feet.y) if _rest > .1 else hide_below
 	if _bound.position.x < hide_left or _bound.end.x > hide_right or _bound.end.y > curb:
@@ -433,6 +525,7 @@ func brace_at(point: Vector2, when: float) -> void:
 func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> void:
 	var office := style == Cel.CLERK
 	var worker := style == Cel.PILOT
+	var scarf := style == Cel.GUEST
 	var phase := _clock * (1.84 + .19 * (style % 3)) + style * 2.6
 	var breath := sin(phase) * (1. - fall)
 	var cover := smoothstep(.02, .91, alarm)
@@ -480,8 +573,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	shift += (6. if office else 5.) * recoil_lean
 	# A small weight transfer over the working elbow, then settle.
 	shift += (3. if worker else -2.) * sin(PI * cover) * (1. - fall)
+	# The guest folds over the far arm and grips the edge of the seat. The
+	# shoulders settle after the hand catches the leather. During the peek,
+	# the weight rolls back to the elbow without sliding the hand.
+	var lean := smoothstep(.30, 1., alarm) * (1. - fall) * (1. - .78 * peek) if scarf else 0.
+	shift += 10. * lean
 	var height := (54. if office else (48. if worker else 51.))
 	height -= (19. if office else (14. if worker else 15.)) * bow
+	height -= 4. * lean
 	height += (4.5 if worker else 2.4) * peek
 	height -= (4. if worker else 5.) * hunch
 	height += 3.7 * startle + 5. * recoil - .8 * breath - fall * 5.
@@ -496,13 +595,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	_bones[Cel.COAT] = root * axis
 	if style == Cel.GUEST:
 		_bones[Cel.SILK] = _bones[Cel.COAT]
-		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch
+		_scarf_lift = sin(PI * smoothstep(.12, 1., alarm)) + .48 * hunch + .47 * lean
 	var tuck := smoothstep(.03, .78, alarm)
 	var neck := axis * V(1., -34.) + V(1., 2. * meal + 7. * tuck + 3. * fall)
 	neck.x += -2. * tuck + 1.3 * meal if office else 3.6 - 1.3 * tuck
 	var nod := .048 * sin(phase * .79) + .48 * fall - .16 * glance
 	nod += (.03 - .22 * tilt if office else .16) * meal
 	nod += (-.27 if office else .49) * tuck
+	nod += .22 * lean
 	nod += (.17 if office else -.26) * peek + .15 * recoil_lean
 	neck.y += hunch * 1.25
 	_bones[Cel.PROFILE] = root * Transform2D(nod, neck)
@@ -592,8 +692,8 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		grip = grip.lerp(V(24., -82.), fall)
 	_counter_arm(Cel.BACK_ARM, root, axis * V(14. if not office else 18., -26.), elbow, grip)
 
-	# Three separate reactions. One arm unhooks from a thigh, a palm
-	# cups the near ear, and a flat cap gets caught by its crown.
+	# The guest braces on the stool, the clerk cups the near ear,
+	# and the worker catches his cap by the crown.
 	var reach := smoothstep(.0, .97 if office else 1., alarm)
 	var lift := sin(PI * reach)
 	var shoulder := axis * V(-18. if office else -9., -26.)
@@ -609,31 +709,35 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		grip = V(6., -53.).lerp(crown, reach)
 		grip += V(-10., -5.) * lift
 	else:
-		elbow = V(-13., -62.).lerp(V(-14., -73.), reach)
-		var nape := neck + V(-12., -7.).rotated(nod)
-		grip = V(8., -56. + .48 * breath).lerp(nape, reach)
-		grip += V(-14., -5.) * lift
+		# The fingers fan over the near seam as the wrist finds the seat.
+		# Carry the elbow forward with the shoulders, leaving the palm
+		# planted when the guest lifts her head or the footrest rings.
+		var plant := smoothstep(.0, .78, alarm)
+		elbow = V(-13., -62.).lerp(V(-13., -77.), plant)
+		grip = V(8., -56. + .48 * breath).lerp(V(-16., -53.), plant)
+		grip += V(1., -3.) * sin(PI * plant)
 	elbow += V(-4., -6.) * lift
 	elbow = elbow.lerp(V(-6., -61.), fall)
 	grip.x -= sin(fall * PI) * 21.
 	grip = grip.lerp(V(-16., -34.), fall)
 	_counter_arm(Cel.ARM, root, shoulder, elbow, grip)
-	var knuckles := (grip - elbow).angle() + PI * .5
-	if office:
-		knuckles = lerp_angle(-1.91, knuckles, maxf(reach, fall))
-	# The wrist bends independently to cup the back of the head.
-	if not office:
-		# Curve the palm over the raised knee, keeping it clear of the
-		# coat until the first stage of the lift.
-		knuckles = lerp_angle(2.04, knuckles, maxf(reach, fall))
-	var palm := .49 if office else nod + (.76 if worker else .17)
-	knuckles = lerp_angle(knuckles, palm, reach * (1. - fall))
+	# Turn the knuckles as the fingers close. For the low brace the
+	# glove curls straight over the piping, independent of body lean.
+	var forearm := (grip - elbow).angle() + PI * .5
+	var knuckles: float
+	if scarf:
+		var wrap := lerp_angle(2.04, PI - .16, smoothstep(0., .78, alarm))
+		knuckles = lerp_angle(wrap, forearm, fall)
+	else:
+		knuckles = lerp_angle(-1.91 if office else 2.04, forearm, maxf(reach, fall))
+		var palm := .49 if office else nod + .51
+		knuckles = lerp_angle(knuckles, palm, reach * (1. - fall))
 	_bones[Cel.GLOVE] = root * Transform2D(knuckles, grip)
 	# Open the fingers on approach and lay them along the crown.
 	# Keep their geometry on the same live mesh as the sleeve.
 	var spread := (.37 + .63 * smoothstep(.09, .65, reach)) * (1. - .35 * fall)
 	_bones[Cel.FINGERS] = _bones[Cel.GLOVE].translated_local(V(0., -4.)).scaled_local(
-			V(.84 + .17 * lift, spread))
+			V(.84 + .17 * lift, spread) * (1. + .17 * reach if worker else 1.))
 
 
 # Carry the last pose around the planted foot. The gaze leads the ribcage,
@@ -822,11 +926,15 @@ func pose(
 		var serve := smoothstep(1.22, 2.87, beat) - smoothstep(3.75, 5.21, beat)
 		lean += (-.21 + .28 * serve) * (1. - duck)
 	if style == Cel.SINGER:
-		lean += .065 * sin(phi) * (1. - pace) * (1. - _gesture)
+		var song := _song()
+		var solo := (1. - pace) * (1. - _gesture) * (1. - duck) * (1. - fall)
+		lean += (.076 * song.y - .19 * song.x + .029 * sin(phi)) * solo
 	if style >= Cel.BUYER and style <= Cel.FAN:
 		# Turn the shoulder toward the courier before showing the seal.
 		lean += .185 * _gesture + .052 * sin(PI * _gesture)
 	if courier:
+		_tug = _case_recoil() if _release == INF and not _knocks.is_empty() else Vector4.ZERO
+		lean += _tug.w
 		# His weight goes over the front foot before his hand opens.
 		lean += .207 * smoothstep(.0, .79, _gesture) + .044 * pace
 		lean += .023 * sin(step * TAU - .52) * pace
@@ -842,6 +950,8 @@ func pose(
 		nod += .121 * sin(_gesture * PI) - .06 * pace
 	elif style >= Cel.BUYER and style <= Cel.FAN:
 		nod += .155 * sin(PI * _gesture) - .085 * _gesture
+		if style == Cel.SINGER:
+			nod += (.19 - .32 * _song().y) * (1. - pace) * (1. - _gesture) * (1. - duck)
 	elif style == Cel.CHEF:
 		nod += .12 + .13 * sin(t * 2. + style)
 	_bones[Cel.PROFILE] = root * axis * Transform2D(nod - .23 * run - .18 * recoil, V(0, -34))
@@ -872,7 +982,9 @@ func pose(
 			layer.material.set_shader_parameter("covered", _covered)
 			layer.material.set_shader_parameter("vinyl", style != Cel.LADY)
 	_pivot()
-	if _release < INF:
+	if style == Cel.SINGER:
+		_microphone()
+	elif _release < INF:
 		_let_go()
 	if style >= Cel.BUYER and style <= Cel.FAN:
 		# The seal turns out of the palm. Attach it after pivoting so
@@ -1023,6 +1135,8 @@ func _arms(
 			grip = grip.lerp(_greeting(near), 1. - pace)
 		var guard := V(23. + 13. * arm, -64.)
 		grip = grip.lerp(guard, duck)
+		if near and bind and style == Cel.COURIER:
+			grip += V(_tug.x, _tug.y)
 		grip = grip.lerp(V(41. + 17. * arm, -6. - 3. * arm), knees)
 		var elbow := _bend(joint, grip, -1., 28.9)
 		if near and bind and style == Cel.COURIER:
@@ -1057,7 +1171,13 @@ func _greeting(near: bool) -> Vector2:
 	var wave := sin(2.1 * _clock + style)
 	if not near:
 		if style == Cel.SINGER:
-			return V(25., -116. + wave * 3.).lerp(V(22., -76.), _gesture)
+			var song := _song()
+			var voice := V(21., -94.).lerp(V(33. - 7. * song.x, -117. + 2. * wave), song.y)
+			if _release < INF:
+				var age := _clock - _release
+				voice = voice.lerp(V(8., -89.), smoothstep(.03, .31, age))
+				voice += V(-8., -9.) * sin(PI * smoothstep(0., .24, age))
+			return voice.lerp(V(22., -76.), _gesture)
 		if style == Cel.HOSTESS:
 			return V(11., -86. + wave * 1.3)
 		if style == Cel.BUYER:
@@ -1072,6 +1192,9 @@ func _greeting(near: bool) -> Vector2:
 	]
 	var reach := smoothstep(.32, .92, sin(.84 * _clock + style * 2.3))
 	hand = hand.lerp(target[style], reach)
+	if style == Cel.SINGER:
+		var high := _song().x
+		hand = V(9., -83.).lerp(V(26., -103.), high) + V(7., 5.) * sin(PI * high)
 	hand += V(1.2 * wave, 2. * wave)
 	var offer := V(Route.MEETING_GAP - Route.SEAL_X, _seal_height()) / _size - PINCH.rotated(SHOW_SEAL)
 	return hand.lerp(offer, _gesture) + V(-4., -13.) * sin(PI * _gesture)
@@ -1086,9 +1209,7 @@ func _prop(
 	if style == Cel.COURIER:
 		var swing := -.112 * gait * pace + .029 * sin(_clock * 2.3)
 		swing += .104 * sin(PI * _gesture)
-		if _impact > -INF:
-			var age := _clock - _impact
-			swing += .31 * sin(27. * age) * exp(-6. * age)
+		swing += _tug.z
 		var tx := root * Transform2D(swing, grip + V(0, 19.36).rotated(swing))
 		tx = tx.scaled_local(Vector2(.88, .88))
 		if _release < INF:
@@ -1123,6 +1244,15 @@ func _dropped_case(u: float) -> Transform2D:
 	var decay := exp(-8.8 * bounce)
 	var initial := atan2(_released.x.y, absf(_released.x.x))
 	var tilt := (initial + .49 * smoothstep(0., hit, u)) * cos(24. * bounce) * decay
+	# A later corner strike rocks the grounded case on its opposite
+	# foot. Keep the original flight and one-shot landing cue intact.
+	var skid := 0.
+	for strike in _knocks:
+		var age := u + _release - strike.x
+		if strike.w == 0. or age < 0.:
+			continue
+		tilt -= strike.y * .39 * sin(20. * age) * exp(-7. * age)
+		skid += strike.y * 7. * smoothstep(.0, .23, age)
 	var down := size * cos(tilt)
 	var side := width * sin(tilt)
 	var corner := maxf(16. * down + maxf(22. * side, -23. * side),
@@ -1135,7 +1265,7 @@ func _dropped_case(u: float) -> Transform2D:
 	tx.x = tx.x.normalized() * size
 	tx = tx.rotated_local(tilt - initial)
 	tx.x *= width / size
-	tx.origin = V(_released.origin.x + slide, drop)
+	tx.origin = V(_released.origin.x + slide + _sign * skid, drop)
 	if _lifted and (drop + corner >= _floor - .001 or u >= hit):
 		_lifted = false
 		prop_contact.emit("prop_case", V(tx.origin.x, _floor))
@@ -1213,10 +1343,6 @@ func _draw() -> void:
 			draw_line(start, end, Color("af4522", radius), 1.6, true)
 			draw_line(start, end, Color(shine, radius), .78, true)
 	if style == Cel.COURIER and case_at.x >= hide_left and case_at.x <= hide_right:
-		for scar in _holes:
-			var at := _bones[Cel.PROP] * scar
-			dot("ffbc6c", at.x, at.y, 2.)
-			dot("200f20", at.x - .14, at.y + .22, 1.58)
 		var glint := smoothstep(.76, 1., sin(_clock * 2.42))
 		var exposure := maxf(_light.r, _light.g)
 		glow(case_at, 32., Color("ff3423", .21 * exposure), .72)

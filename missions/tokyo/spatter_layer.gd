@@ -74,9 +74,13 @@ func seg(a: Vector2, b: Vector2, width: float, tint: Color) -> void:
 func bead(at: Vector2, r: float, tint: Color) -> void:
 	if tint.a <= .002:
 		return
+	patch(at, Vector2.ONE * (r + .5), tint)
+
+
+# Stretch the same soft hexagon along the metal where a drop flattens.
+func patch(at: Vector2, reach: Vector2, tint: Color) -> void:
 	var base := _xy.size()
 	var clear := Color(tint, 0.)
-	var reach := r + .5
 	_xy.resize(base + 7)
 	_tints.resize(base + 7)
 	_xy[base] = at

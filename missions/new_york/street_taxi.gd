@@ -1,6 +1,7 @@
 extends "res://src/batch/plane.gd"
 ## The near wheels sit inside the wing cut-outs. Paint, broken glass and
 ## both headlamps follow the sprung body while the tyres stay on the road.
+signal vented(kind: String, at: Vector2)
 const P := preload("res://missions/new_york/projection.gd")
 # Both axles share the depth of the outer lane at the tyre line. Keep the cab a
 # rigid plane, including its headlight pools and independently sprung tyres.
@@ -16,6 +17,9 @@ const REAR_LAMP := Vector2(3., -30.)
 const WHEELS := [47., 184.]
 const DROP := 6.5
 const LENSES := [Vector2(210., -42.), Vector2(235., -44.)]
+# Visible bars inside the chrome surround, above the registration plate.
+const GRILLE := [Vector2(218, -48), Vector2(223, -53), Vector2(229, -51),
+	Vector2(237, -26), Vector2(220, -23)]
 const PLATE := Rect2(101., -94., 29., 12.)
 # The base of the car stays horizontal when a tyre deflates. Paint the
 # light on the ground in that frame so it can't tip up with the bonnet.
@@ -39,6 +43,7 @@ var _mirror := Polygon2D.new()
 var _pool := ShaderMaterial.new()
 var _compression := Vector2.ZERO
 var _emitter := Node2D.new()
+var radiator := preload("res://missions/new_york/taxi_radiator.gd").new()
 var _clock := 0.
 
 
@@ -70,6 +75,7 @@ func _ready() -> void:
 	_update_lenses()
 	_emitter.draw.connect(_exhaust)
 	add_child(_emitter)
+	add_child(radiator)
 
 
 func reset() -> void:
@@ -80,6 +86,7 @@ func reset() -> void:
 	_compression = Vector2.ZERO
 	_struck = Vector2(-1., -1.)
 	_holes.clear()
+	radiator.reset()
 	_under.queue_redraw()
 	queue_redraw()
 	_update_lenses()
@@ -146,6 +153,8 @@ func tick(
 		Color(.48 + .33 * marquee + .16 * float(river_lamp), .62 + .32 * marquee, 1.)
 		. lightened(.19 * light)
 	)
+	if radiator.born >= 0.:
+		radiator.advance(t, _mirror.transform, lenses(), _weather, PARKED.x + radiator.breach.x)
 	_glint.queue_redraw()
 	_emitter.queue_redraw()
 
@@ -261,6 +270,10 @@ func strike(at: Vector2, t: float) -> String:
 	if _coach_at(q):
 		_holes.append(q)
 		queue_redraw()
+		if radiator.born < 0. and Geometry2D.is_point_in_polygon(q, GRILLE):
+			radiator.start(q, t)
+			vented.emit("puncture", at)
+			return "steam"
 		return "glass" if q.y < -57. else "metal"
 	return ""
 

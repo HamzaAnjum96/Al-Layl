@@ -31,6 +31,8 @@ var _pose := Transform2D.IDENTITY
 var _points := PackedVector2Array()
 var _colors := PackedColorArray()
 var _triangles := PackedInt32Array()
+var _dirty := true
+var _bounds := Rect2()
 
 
 func setup(perch: Vector2, count: int, size: float, direction: float) -> void:
@@ -54,7 +56,7 @@ func reset() -> void:
 	_age = 0.
 	_perched = 0.
 	show()
-	queue_redraw()
+	_invalidate()
 
 
 func startle(time: float) -> void:
@@ -71,7 +73,7 @@ func present(time: float) -> void:
 		var frame := floorf(time * 12.) / 12.
 		if frame != _perched:
 			_perched = frame
-			queue_redraw()
+			_invalidate()
 		return
 	var age := maxf(0., time - launched)
 	if age == _age:
@@ -81,33 +83,50 @@ func present(time: float) -> void:
 		departed = true
 		hide()
 	else:
-		queue_redraw()
+		_invalidate()
 
 
-# The flock as last drawn, for a depth plate: [indices, points] in this
-# node's space. Empty once every bird has left the shot.
-func silhouette() -> Array:
-	if departed or not visible or _points.is_empty():
-		return []
-	return [_triangles, _points]
+func _invalidate() -> void:
+	_dirty = true
+	queue_redraw()
 
 
-# The box around the flock as last drawn, in this node's space.
-func bounds() -> Rect2:
-	if _points.is_empty():
-		return Rect2()
-	var box := Rect2(_points[0], Vector2.ZERO)
-	for v in _points:
-		box = box.expand(v)
-	return box
-
-
-func _draw() -> void:
+# Focus is sampled before Godot runs _draw. Build the current pose once,
+# whichever of the colour and depth passes gets there first.
+func _prepare() -> void:
+	if not _dirty:
+		return
+	_dirty = false
+	_bounds = Rect2()
 	_points.clear()
 	_colors.clear()
 	_triangles.clear()
 	for i in _count:
 		_bird(i)
+
+
+# [indices, points] in local coordinates, empty once the last bird leaves.
+func silhouette() -> Array:
+	if departed or not visible:
+		return []
+	_prepare()
+	return [] if _points.is_empty() else [_triangles, _points]
+
+
+# Only scan vertices if the lens needs bounds for this pose.
+func bounds() -> Rect2:
+	if departed or not visible:
+		return Rect2()
+	_prepare()
+	if not _bounds.has_area() and not _points.is_empty():
+		_bounds = Rect2(_points[0], Vector2.ZERO)
+		for v in _points:
+			_bounds = _bounds.expand(v)
+	return _bounds
+
+
+func _draw() -> void:
+	_prepare()
 	if not _points.is_empty():
 		RenderingServer.canvas_item_add_triangle_array(
 			get_canvas_item(), _triangles, _points, _colors

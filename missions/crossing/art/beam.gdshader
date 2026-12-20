@@ -11,6 +11,7 @@ uniform float radius;
 uniform float alert;
 uniform float pulse;
 uniform float slump;
+uniform float search;
 varying vec2 point;
 void vertex() {
 	point = VERTEX;
@@ -48,6 +49,11 @@ void fragment() {
 	vec3 white = mix(vec3(1., 1., .84), vec3(1., .62, .23), alert);
 	vec3 light = mix(straw, white, min(.08 + .56*core + 1.7*direct + .33*(1.-t), 1.));
 	float density = ((shaft + direct)*scattering + haze) * (.77 + .23*pulse);
+	// An extra centre stop opens when the operator settles on a noise.
+	// The same moving spray remains visible through the brighter centre.
+	float central = search * (1. - smoothstep(.035,.48,edge)) * core;
+	density += central * (.18 + .16*low) * scattering;
+	light = mix(light,white,central*.62);
 	// The shaft dissolves into its elliptical pool rather than ending on
 	// a straight cut across the masonry. A dropped lamp never hits stone.
 	float end = focus.y + (1.-slump)*(9.*core-2.);

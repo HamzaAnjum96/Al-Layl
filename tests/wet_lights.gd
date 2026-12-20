@@ -282,6 +282,168 @@ func lamp_materials() -> void:
 	stage.free()
 
 
+# The watchman's hand leaves the lens, clears the turban, then closes
+# around the same lever. Check both mirrors through the actual shot path.
+func sentry_signal() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for lamp in stage.lamps:
+		for hz in [30,60,120]:
+			stage.start()
+			var guard = lamp._guard
+			var dt: float = 1. / hz
+			var step_count: int = roundi(hz * 1.2)
+			expect(stage.shoot(lamp.position) == "lamp", "Break lens before signal")
+			for step in step_count:
+				stage.advance(dt)
+			var palm: Vector2 = guard._hand
+			var finger: Vector2 = palm + Vector2(1,-10).rotated(guard._wrist)
+			var aim: Vector2 = lamp.position + finger * guard.scale
+			expect(finger.y < -60 and stage.sight(aim) == "operator", "Pick high signal fingers")
+			var age: float = lamp._break_age
+			expect(stage.shoot(lamp.position) == "metal", "Second impact meets broken housing")
+			expect(guard._hand == palm and lamp._break_age == age, "Do not rewind the wave")
+			var fastest := 0.
+			for step in 2*hz:
+				stage.advance(dt)
+				fastest = maxf(fastest, palm.distance_to(guard._hand)*hz)
+				palm = guard._hand
+			expect(fastest < 390., "Smooth wrist through signal and return at %s Hz" % hz)
+			expect(stage.sight(aim) == "", "No signal-shaped target in the sky")
+			expect(palm.is_equal_approx(lamp._handle()), "Settle at the broken instrument")
+			expect(lamp.floor_power() == 0. and not lamp.locked, "No relight when checking lever")
+			stage.start()
+			expect(lamp._break_age == 0. and guard._open == 0., "Replay cancels signal")
+			stage.shoot(lamp.position)
+			for step in step_count:
+				stage.advance(dt)
+			expect(stage.shoot(aim) == "operator", "Interrupt signal by hitting a fingertip")
+			for step in hz:
+				stage.advance(dt)
+			expect(lamp.fallen and stage.sight(aim) == "", "Fallen watchman stays down")
+	stage.free()
+
+
+# A lamp crash can replace the west jar as the first distraction. Keep
+# the contact, its reflection and the reporting guard on simulation time.
+func awning_lantern() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var lamp = stage.fanous
+	var glass: Vector2 = lamp.pose.origin
+	var rope := Vector2(258,382)
+	var rim := Vector2(244,473)
+	stage.runner.position = glass + Vector2(0,110)
+	expect(stage.shoot(glass) == "body" and not lamp.broken, "Courier shields the lantern")
+	stage.start()
+	stage.present(Vector2.ZERO)
+	var floor: float = stage.get_node("Rain").paving.get_shader_parameter("lantern").z
+	var face := Vector2(178,542)
+	var spill: float = stage.light_map.sample(face).r
+	expect(stage.shoot(glass) == "glass", "Glass breaks apart from frame")
+	stage.present(Vector2.ZERO)
+	var dark: float = stage.get_node("Rain").paving.get_shader_parameter("lantern").z
+	expect(floor > .7 and dark == 0., "Wet echo goes dark on impact")
+	expect(spill > stage.light_map.sample(face).r + .1, "Remove spill on the courier")
+	expect(not lamp.cut and stage.left.diverted == 0., "Glass alone does not drop the lamp")
+	stage.start()
+	expect(stage.shoot(rim) == "metal", "Strike the brass lip")
+	for step in 40:
+		stage.advance(1./60.)
+	var swing: Transform2D = lamp.pose
+	stage.present(Vector2.ZERO)
+	stage.present(Vector2.ZERO)
+	expect(lamp.pose == swing and swing.origin.x > 290., "Hold the swinging lamp")
+	expect(stage.shoot(glass) == "air", "No pane remains at the old position")
+	expect(stage.shoot(swing.origin) == "glass", "Hit a tilted moving pane")
+	for hz in [30,60,120]:
+		stage.start()
+		expect(not lamp.cut and not lamp.broken and lamp.pose.origin == glass, "Relight on replay")
+		var dt: float = 1./hz
+		for step in roundi(hz*2.5):
+			stage.advance(dt)
+		expect(stage.shoot(rope) == "rope", "Cut the hanging line")
+		for step in roundi(hz*.4):
+			stage.advance(dt)
+		expect(lamp.cut and not lamp.landed and stage.left.diverted == 0., "Silent in flight")
+		for step in roundi(hz*.4):
+			stage.advance(dt)
+		expect(lamp.landed and lamp.broken and stage.left.diverted > 3., "West hears the crash")
+		expect(stage.right.diverted == 0., "No alert at the distant tower")
+		for step in roundi(hz*2.85):
+			stage.advance(dt)
+		expect(stage.left.diverted < 1., "No retrigger on bounce")
+		expect(is_equal_approx(lamp.pose.origin.y+lamp._low_edge(), lamp.DECK), "Rest on slate")
+		expect(stage.shoot(Vector2(826,642)) == "pot", "Distract east after dropping the light")
+		for step in 4*hz:
+			stage.advance(dt)
+		expect(stage._safe and not stage.left.off and not stage.right.off, "Both towers survive")
+	stage.free()
+
+
+# A diversion turns a working light. A broken lens calls for help.
+# Follow the hand all the way back, including when another noise occurs.
+func sentry_turn() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for x in [225., 826., 1348.]:
+		var lamp = stage.left if x < 500. else stage.right
+		var guard = lamp._guard
+		for hz in [30, 120]:
+			stage.start()
+			var dt: float = 1. / hz
+			var source := Vector2(x, 681.)
+			stage._divert(source)
+			var previous: Vector2 = guard._hand
+			var fastest := 0.
+			var short_arm := INF
+			var steering := true
+			var tip: Vector2
+			for n in range(1, roundi(hz * 2.5) + 1):
+				stage.advance(dt)
+				var hold := Geometry2D.get_closest_point_to_segment(
+					guard._grip, Vector2(-22.,5.), lamp._handle())
+				steering = steering and hold.distance_to(guard._grip) < .01
+				fastest = maxf(fastest, previous.distance_to(guard._hand) * hz)
+				short_arm = minf(short_arm, guard._shoulder.distance_to(guard._elbow))
+				short_arm = minf(short_arm, guard._hand.distance_to(guard._elbow))
+				previous = guard._hand
+				if n == hz:
+					tip = lamp.position + guard.scale * (
+						guard._hand + Vector2(2,-14).rotated(guard._wrist))
+					expect(stage.sight(tip) == "operator", "Exposed pointing index is hittable")
+					expect((tip.x - lamp.operator_at.x) * (x - lamp.operator_at.x) > 0.,
+						"Point toward the source from either post")
+					expect(lamp._search > .9 and absf(lamp.position.x+lamp.aim-x) < 13.,
+						"The live beam has settled on the actual noise")
+					var age: float = lamp._call_age
+					stage._divert(source)
+					expect(lamp._call_age == age, "Do not rewind the arm on a second crash")
+			expect(steering and guard._hand.is_equal_approx(lamp._handle()), "Hold and regrip")
+			expect(fastest < 500. and short_arm > 15., "Keep arm volume and a smooth wrist")
+			expect(stage.sight(tip) != "operator", "Clear the pointing fingertip after returning")
+	stage.start()
+	var west = stage.left
+	stage._divert(Vector2(225., 681.))
+	for n in 60:
+		stage.advance(1./60.)
+	var lit := await frame()
+	var edge: float = west.reach(Vector2(327.,681.))
+	west._search = 0.
+	west._refresh_art()
+	var dim := await frame()
+	expect(loss(lit, dim, Rect2i(250,395,203,210)) > 500, "Hot inner shaft over the crash")
+	expect(loss(lit, dim, Rect2i(140,673,174,50)) > 40, "Light reaches the wet slate")
+	expect(west.reach(Vector2(327.,681.)) == edge, "Opening the shutter keeps detection fixed")
+	var hand: Vector2 = west._guard._hand
+	expect(stage.shoot(west.position) == "lamp" and west._guard._hand == hand,
+		"No wrist snap on interruption")
+	stage.start()
+	expect(west._search == 0. and west._guard._indicate == 0., "Clear the search on retry")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -490,6 +652,9 @@ func run() -> void:
 	await cast_on_slate()
 	await released_lamp()
 	await lamp_materials()
+	sentry_signal()
+	await sentry_turn()
+	awning_lantern()
 	await marlowe()
 	await roof()
 	await brass_cover()

@@ -13,7 +13,9 @@ static var _envelope: BitMap
 var _shadow := 0.
 var _initial_pitch := 0.
 var _duration := .52
+var _splash := INF
 var pitch := 0.
+var wet := false
 var paper_tint := Color.WHITE
 
 func _ready() -> void:
@@ -48,6 +50,7 @@ func _ink(mask: BitMap, at: Vector2, rect: Rect2) -> bool:
 
 func reset() -> void:
 	_shadow = 0.
+	_splash = INF
 	_pitch(0.)
 	_grips.clear()
 	_holders.clear()
@@ -69,6 +72,7 @@ func release(floor_point: Vector2) -> void:
 	_duration = .52 * sqrt(clampf((_to.y - _from.y) / 96., .065, 1.))
 
 func fall(age: float) -> void:
+	_splash = age - _duration
 	var t := clampf(age / _duration,0.,1.)
 	var drift := sin(PI*t) * (_duration / .52)
 	position = _from.lerp(_to,t*t)
@@ -80,6 +84,7 @@ func fall(age: float) -> void:
 	_pitch(lerpf(_initial_pitch,1.,turn))
 
 func lift(edge: Vector2, angle: float, progress: float) -> void:
+	_splash = INF
 	position = edge
 	rotation = lerpf(-.09,angle,progress) + .19*sin(PI*progress)
 	_pitch(1.-smoothstep(0.,.53,progress))
@@ -116,6 +121,15 @@ func _draw() -> void:
 		# Tight contact along the near edge and a softer occlusion beyond.
 		glow(Vector2(1.,5.),37.,Color(.04,.02,.13,.68*_shadow),.28)
 		p(Color(.09,.05,.20,.64*_shadow),[-21,7,22,3,27,7,-17,13])
+		if _splash >= 0. and _splash < .39 and wet:
+			# A shallow broken ring runs away from the touching edge.
+			var t := _splash / .39
+			draw_set_transform_matrix(transform.affine_inverse() * Transform2D(
+				Vector2.RIGHT, Vector2.DOWN * .28, _to + V(-4.,6.)))
+			var tint := Color(paper_tint, .61 * (1. - t))
+			var radius := 14. + 35. * sqrt(t)
+			draw_arc(Vector2.ZERO,radius,.31,2.91,22,tint,2.4,true)
+			draw_arc(Vector2.ZERO,radius,-3.21,-2.4,9,tint,1.7,true)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 	# Preview without writing transient hand offsets into the authored scene.
 	if Engine.is_editor_hint():
@@ -124,6 +138,19 @@ func _draw() -> void:
 				draw_set_transform(transform.affine_inverse()*actor.hand_point(19.),-.11*actor.facing)
 				break
 	draw_texture_rect(SEAL,Rect2(-23.,-14.,46.,29.),false,paper_tint)
+	# As the sheet turns, the lit facet of the gold impression moves
+	# against the dark red rim. Keep the dark wax readable in moonlight.
+	var roll := smoothstep(-.13,.13,rotation)
+	var key := smoothstep(.77,1.,paper_tint.r)
+	var point := V(-2.81 + 5.25 * roll,-4.4 + .6 * cos(TAU * roll))
+	glass_glint(point, 3.7 + 4.7 * sin(PI * roll), Color(1.,.92,.67,.22 + .6 * key))
+	var rim := Color(1.,.97,.74,.44 + key * .46)
+	draw_arc(Vector2.ZERO,4.94,-2.42 + 1.15 * roll,-1.96 + 1.15 * roll,8,rim,.81,true)
 	for local in _grips:
+		# A sliver of occlusion where the padded thumb presses the fold.
+		var shade := local
+		shade.origin.y += 1.24
+		draw_set_transform_matrix(shade)
+		draw_texture_rect(GRIP, Rect2(-9.,-7.,16.,10.), false, Color(.57,.16,.13,.32))
 		draw_set_transform_matrix(local)
 		draw_texture_rect(GRIP,Rect2(-9.,-7.,16.,10.),false)

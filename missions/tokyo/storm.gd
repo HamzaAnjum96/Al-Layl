@@ -146,6 +146,10 @@ func present(t: float, reduced: bool) -> void:
 	queue_redraw()
 
 
+func centre() -> Vector2:
+	return position + origin(_k)
+
+
 func _draw() -> void:
 	if sheet > .002:
 		_draw_sheet()

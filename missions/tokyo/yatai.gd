@@ -8,7 +8,11 @@ const FIXTURES := preload("res://missions/tokyo/district_goods.gd")
 const WET := preload("res://missions/tokyo/yatai.gdshader")
 const INK := "0b0a20"
 const BLADE := Rect2(854, 578, 46, 126)
-const FAN := Vector2(1267, 663)
+const FAN := Vector2(1236, 659)
+const PANEL := Rect2(1254, 641, 32, 39)
+const Fracture = preload("res://missions/new_york/fracture.gd")
+var _panel_crack: Fracture
+var _panel_gone := false
 const POTS := [1359, 1537]
 const POT := Rect2(1068, 686, 28, 19)
 const DOWNLIGHTS := [1018, 1138, 1258]
@@ -62,6 +66,7 @@ class Board:
 
 func _ready() -> void:
 	_light.shader = WET
+	_light.set_shader_parameter("fan_at", FAN)
 	_bar.shader = WET
 	_bar.set_shader_parameter("outside", true)
 	material = _light
@@ -165,7 +170,9 @@ func reset() -> void:
 	_runoff.hide()
 	_fractured.clear()
 	_spilled = Vector2(INF, INF)
-	if not _chipped.is_empty():
+	if not _chipped.is_empty() or _panel_crack != null or _panel_gone:
+		_panel_crack = null
+		_panel_gone = false
 		_chipped.clear()
 		queue_redraw()
 	_scars.clear()
@@ -399,6 +406,22 @@ func _surfaces(at: Vector2) -> String:
 	if at.distance_to(FAN) < 13.:
 		_cut = minf(_cut, _time)
 		return "metal"
+	# Block the bottle shelf only while the frosted panel is in place.
+	if not _panel_gone and PANEL.has_point(at):
+		if _panel_crack == null:
+			_panel_crack = Fracture.new(at, 4)
+			for i in _panel_crack._vertices.size():
+				var delta := (_panel_crack._vertices[i] - at) / Fracture.ASPECT
+				_panel_crack._vertices[i] = (at + delta).clamp(PANEL.position, PANEL.end)
+		else:
+			_panel_gone = true
+			_panel_crack = null
+		queue_redraw()
+		return "glass"
+	if absf(at.x - FAN.x) <= 17. and absf(at.y - FAN.y) <= 17.:
+		_scars.append(at)
+		front.queue_redraw()
+		return "metal"
 	if BIKE.has_point(at):
 		for x in [-32, 32]:
 			if x not in _wheels and at.distance_to(V(912 + x, 744)) < 23.:
@@ -495,13 +518,17 @@ func _paint_plane() -> void:
 			box("7a211f", u + 2.3 + j * .31, top, .81, 2.66)
 			l("962526", [u + 1.5, top + 1, u + 4, top + 2.6], .46)
 		box("ac2822", x + 1.5, y + h - 3.9, 2.5, 2.1)
-	# The polished vent and guard behind a moving four-leaf fan.
-	box("612b23", 1251, 646, 32, 33)
-	g("77312b", "e09751", [1253, 648, 1282, 648, 1282, 678, 1253, 678])
-	dot("401d29", 1267, 663, 13.)
-	dot("221425", 1267, 663, 11.7)
+	# Mount the extractor between guests. The panel screens the busy
+	# bottles behind the last guest, letting a dark cap read in profile.
+	var x0 := FAN.x
+	var y0 := FAN.y
+	box("612b23", x0-17, y0-17, 34, 34)
+	g("77312b", "e09751", [x0-15,y0-15, x0+15,y0-15, x0+15,y0+15, x0-15,y0+15])
+	dot("401d29", x0, y0, 13.)
+	dot("221425", x0, y0, 11.7)
 	for i in 10:
-		box("fbaf6354", 1255, 651 + i * 2.4, 24, 1)
+		box("fbaf6354", x0-12, y0-12 + i * 2.4, 24, 1)
+	_glazed_panel()
 	# Glazed far cabinet.
 	g("93221b", "ffbb47", [1287, 625, 1327, 622, 1327, 699, 1287, 702])
 	for i in 5:
@@ -555,6 +582,32 @@ func _paint_plane() -> void:
 		var x := 962. + 57. * i
 		glow(V(x, 608), 53, "ffa43877", .81)
 	box("090c21", 910, 752, 650, 13)
+
+
+func _glazed_panel() -> void:
+	var a := PANEL.position
+	var b := PANEL.end
+	_panel_edge(a, b)
+	if _panel_gone:
+		p("fff0b5", [a.x,b.y, a.x,b.y-7, a.x+2,b.y-3, a.x+6,b.y-5, a.x+8,b.y])
+		p("f6d6a2", [b.x-7,a.y, b.x,a.y, b.x,a.y+9, b.x-3,a.y+2, b.x-4,a.y+4])
+		return
+	g("b03d27f5", "ffb451f7", [a.x,a.y, b.x,a.y, b.x,b.y, a.x,b.y])
+	for j in 7:
+		var x := a.x + 2. + 4.5 * j
+		box("ffde8752", x, a.y, .65, PANEL.size.y)
+	p("ffefa032", [a.x,a.y+19, a.x+14,a.y, a.x+22,a.y, a.x,a.y+28])
+	p("ffe08748", [a.x,a.y+31, a.x+24,a.y, a.x+26,a.y, a.x,a.y+33])
+	if _panel_crack != null:
+		_flush()
+		_panel_crack.paint(get_canvas_item(), 1., .23)
+
+
+func _panel_edge(a: Vector2, b: Vector2) -> void:
+	box("4b1825", a.x-1.8, a.y-2., 1.8, PANEL.size.y+2.)
+	box("dc8c42", a.x-.7, a.y, .7, PANEL.size.y)
+	box("50162a", a.x-1., a.y-2., PANEL.size.x+2., 2.)
+	box("6f2522", a.x-1., b.y, PANEL.size.x+2., 1.4)
 
 
 func _shelf(x: float, y: float, w: float) -> void:

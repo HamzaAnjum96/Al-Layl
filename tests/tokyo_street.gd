@@ -45,14 +45,19 @@ func run() -> void:
 	_train()
 	_collector()
 	_lighting()
+	_weather()
 	_counter()
 	_diners()
 	_counter_reflex()
+	_low_brace()
+	_frosted_glass()
 	_chopsticks()
+	_singer()
 	_reports()
 	_turn()
 	_release()
 	_set_down()
+	_case_strikes()
 	_service()
 	_ladle()
 	_counter_reach()
@@ -931,3 +936,185 @@ func _steam() -> void:
 	expect(c.seconds_left() > .8 and game.result == "", "Final runner still in the room")
 	shoot(stage.cast[a].center(), "body")
 	expect(game.won(), "Blocked exit buys enough time for the last round")
+
+
+func _singer() -> void:
+	game.reset()
+	var actor = stage.cast[Cel.SINGER]
+	wait_until(2.54)
+	var mic: Transform2D = actor._bones[Cel.UTENSIL]
+	var grip: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0, 35)
+	expect(grip.distance_to(mic.origin) < .01, "Microphone stays in the palm on a high note")
+	expect(actor.pick(grip) == "body", "The hand covers the microphone barrel")
+	var grille := mic * Vector2(0, -14)
+	var when: float = stage.clock
+	shoot(grille, "metal")
+	game.refresh()
+	expect(stage.case.hits[Cel.SINGER] == INF, "A hit on just the microphone spares the singer")
+	expect(mic.is_equal_approx(actor._bones[Cel.UTENSIL]), "Release begins in the grip")
+	var landing: float = when + actor._mic_contact
+	wait_until(when + .19)
+	var airborne: Transform2D = actor._bones[Cel.UTENSIL]
+	expect(airborne.origin.distance_to(grip) > 15., "Microphone spins clear of the raised hand")
+	expect(actor.pick(airborne * Vector2(0, -14)) == "metal", "Grille has its own moving pick")
+	wait_until(landing + .09)
+	var rebound: Vector2 = actor._bones[Cel.UTENSIL].origin
+	wait_until(landing + .6)
+	var down: Transform2D = actor._bones[Cel.UTENSIL]
+	expect(down.origin.y > rebound.y + 4. and absf(down.y.y) < .01, "Short bounce then a horizontal rest")
+	expect(not actor._lifted, "The landing cue is consumed")
+	shoot(down * Vector2(0, -14), "metal")
+	wait_until(landing + .88)
+	expect(down.is_equal_approx(actor._bones[Cel.UTENSIL]), "Repeat shot cannot replay the mic drop")
+	game.reset()
+	wait_until(.94)
+	expect(actor._release == INF, "New set restores the microphone")
+	shoot(actor.center(), "body")
+	expect(stage.case.hits[Cel.SINGER] < INF and not actor._mic_hit, "A body hit lets go without the kick")
+
+
+func _case_strikes() -> void:
+	game.reset()
+	var actor = stage.cast[Cel.COURIER]
+	wait_until(.86)
+	var tx: Transform2D = actor._bones[Cel.PROP]
+	shoot(tx * Vector2(17, 7), "metal")
+	game.refresh()
+	expect(stage.case.hits[0] == INF and actor._holes.size() == 1, "Dent without a body hit")
+	expect(tx.is_equal_approx(actor._bones[Cel.PROP]), "A corner hit begins at the existing grip")
+	wait_until(.97)
+	expect(actor._tug.y < -5. and actor._tug.z < -.3, "Right corner kicks first and pulls the wrist")
+	for layer in [actor, actor.mirror]:
+		expect(layer.material.get_shader_parameter("punctures") == 1, "Both views carry the dent")
+	game.reset()
+	var foot := Vector2(393, 758)
+	for side in [-1., 1.]:
+		actor.reset()
+		actor.pose(0., foot, side, 0., 0., 0., -1., Color.WHITE)
+		actor.dent(actor._bones[Cel.PROP] * Vector2(-21, 9), 0.)
+		actor.pose(.09, foot, side, 0., 0., 0., -1., Color.WHITE)
+		expect(actor._tug.z > .47, "The opposite side lifts on a left corner strike")
+		var prior: Transform2D = actor._bones[Cel.PROP]
+		actor.dent(prior * Vector2(15, 5), .09)
+		actor.pose(.09, foot, side, 0., 0., 0., -1., Color.WHITE)
+		expect(prior.is_equal_approx(actor._bones[Cel.PROP]), "Second dent preserves the swing in progress")
+		var slip := 0.
+		for step in 55:
+			actor.pose(.09 + step / 60., foot, side, 0., 0., 0., -1., Color.WHITE)
+			var handle: Vector2 = actor._bones[Cel.PROP] * Vector2(0, -22)
+			slip = maxf(slip, handle.distance_to(actor._bones[Cel.GLOVE].origin))
+		expect(slip < .01 and absf(actor._tug.z) < .01, "Handle stays in the palm through recovery")
+		actor.detach(1.)
+		var down: Transform2D = actor._dropped_case(1.)
+		actor._bones[Cel.PROP] = down
+		actor.dent(down * Vector2(19, -6), 2.)
+		var kicked: Transform2D = actor._dropped_case(1.07)
+		expect(absf(kicked.x.y) > .1, "A resting corner can be kicked up independently")
+		var lowest := -INF
+		for v in actor._cel.source[Cel.PROP]:
+			lowest = maxf(lowest, (kicked * v).y)
+		expect(absf(foot.y - lowest) < .02, "Rock on the opposite foot without breaking the road")
+	actor.reset()
+	expect(actor._knocks.is_empty() and actor.material.get_shader_parameter("punctures") == 0,
+		"No damage or impulse on the next route")
+
+
+func _weather() -> void:
+	game.reset()
+	var old_offset: float = stage.offset
+	var quiet: bool = stage.reduced
+	stage.offset = 0.
+	stage.clock = 23.
+	stage.reduced = false
+	stage.present(Vector2.ZERO)
+	var road: ShaderMaterial = stage.street.surface
+	expect(road.get_shader_parameter("flash") > .99, "The sky and crossing share the first pulse")
+	expect(absf(road.get_shader_parameter("cell_x") - 252.) < 1., "Light follows the first cell")
+	stage.reduced = true
+	stage.present(Vector2.ZERO)
+	expect(road.get_shader_parameter("flash") == 0., "Reduced flashes skip the abrupt onset")
+	stage.clock += .35
+	stage.present(Vector2.ZERO)
+	var dim: float = road.get_shader_parameter("flash")
+	expect(dim > .19 and dim < .21, "The crossing receives the slower dim glow")
+	stage.offset = old_offset
+	stage.reduced = quiet
+	game.reset()
+	stage.offset = 3.4
+	wait_until(1.)
+	var chain = stage.chain
+	var origin: Vector2 = chain.cup(3)
+	shoot(origin, "metal")
+	var lost: float = chain._lost[3]
+	expect(chain.cup(3).distance_to(origin) < .1, "Cup comes loose from the exact hanging point")
+	wait_until(1.25)
+	var moving: Vector2 = chain.cup(3)
+	expect(moving.x > origin.x + 10. and moving.y > origin.y + 15., "Knocked cup tumbles clear")
+	expect(chain.strike(moving) == "metal" and chain._lost[3] == lost, "Airborne hit preserves the trajectory")
+	expect(chain.strike(origin).is_empty(), "No invisible cup left on the chain")
+	expect(chain._lost[2] == INF and chain._lost[4] == INF, "Adjacent cups stay threaded")
+	wait_until(2.)
+	var rest: Vector2 = chain.cup(3)
+	expect(absf(rest.y - 771.) < .01, "Detached cup rests on the paving")
+	shoot(rest, "metal")
+	wait_until(2.9)
+	expect(chain.cup(3).is_equal_approx(rest), "Second shot leaves the cup on the ground")
+	stage.offset = old_offset
+	game.reset()
+	expect(chain._lost[3] == INF and chain.cup(3).y == origin.y, "Replay restores the rain chain")
+
+
+func _low_brace() -> void:
+	game.reset()
+	wait_until(2.1)
+	shoot(Vector2(380, 838), "water")
+	var guest = stage.cast[Cel.GUEST]
+	var worker = stage.cast[Cel.PILOT]
+	var anchor := Vector2(1008., 725.)
+	var high := 0.
+	var low := 0.
+	var gap := 0.
+	for n in 232:
+		game._process(1./60.)
+		if n == 72:
+			shoot(Vector2(1092, 746), "metal")
+		if n < 35:
+			continue
+		var hand: Vector2 = guest._bones[Cel.GLOVE].origin
+		var wrist: Vector2 = worker._bones[Cel.GLOVE].origin
+		high = maxf(high, wrist.distance_to(worker._bones[Cel.PROFILE] * Vector2(-14., -10.)))
+		low = maxf(low, hand.distance_to(anchor))
+		gap = maxf(gap, hand.distance_to(guest._bones[Cel.SLEEVE] * Vector2(0., 30.)))
+	expect(low < .6, "Palm stays over the stool welt through a flinch and peek")
+	expect(high < .1, "Opposite glove follows the cap through a second report")
+	expect(gap < .01, "The sleeve meets the planted palm")
+	expect(guest.pick(guest._bones[Cel.GLOVE] * Vector2(0., -3.)) == "body",
+			"The hand curling over the seat can still take a hit")
+
+
+func _frosted_glass() -> void:
+	game.reset()
+	var kitchen = stage.kitchen
+	var point := Vector2(1261, 655)
+	wait_until(.5)
+	shoot(point, "glass")
+	expect(kitchen._panel_crack != null and not kitchen._panel_gone, "First hit chips the glass")
+	if kitchen._panel_crack:
+		var bounded := true
+		for v in kitchen._panel_crack._vertices:
+			if not kitchen.PANEL.grow(.001).has_point(v):
+				bounded = false
+		expect(bounded, "Frosted glass splinters stop at the frame")
+	expect(kitchen._chipped.is_empty(), "Glass protects the bottle behind it")
+	wait_until(1.25)
+	shoot(point, "glass")
+	expect(kitchen._panel_gone and kitchen._panel_crack == null, "Second shot clears the panel")
+	wait_until(2.)
+	shoot(point, "glass")
+	expect(kitchen._chipped.size() == 1, "Exposed shelf takes the next hit")
+	wait_until(2.75)
+	shoot(kitchen.FAN, "metal")
+	expect(kitchen._cut < INF, "The visible fan still spins down")
+	game.reset()
+	expect(not kitchen._panel_gone and kitchen._panel_crack == null and kitchen._cut == INF,
+			"Replay restores the vent and the panel")

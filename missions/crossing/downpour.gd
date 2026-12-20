@@ -10,6 +10,7 @@ var _image := ShaderMaterial.new()
 var _stone := Node2D.new()
 var _mirror := Node2D.new()
 var _cover_echo: ShaderMaterial
+var _lantern_echo: ShaderMaterial
 var _glaze: Array[Node2D] = []
 var _pot_shadows := Node2D.new()
 var _profiles: Array[PackedVector2Array] = []
@@ -74,6 +75,12 @@ func reflect_props(pots: Array, light: Texture2D) -> void:
 	metal.material.set_shader_parameter("compression", .32)
 	metal.material.set_shader_parameter("lean", -.05)
 	_stone.add_child(metal)
+	_lantern_echo = _image.duplicate()
+	_lantern_echo.set_shader_parameter("floor_y",stage.fanous.DECK)
+	_lantern_echo.set_shader_parameter("compression",.28)
+	_lantern_echo.set_shader_parameter("lean",-.05)
+	stage.fanous.echo.material = _lantern_echo
+	_stone.add_child(stage.fanous.echo)
 	_sync()
 
 
@@ -86,6 +93,7 @@ func _sync() -> void:
 	var view := Vector3(global_position.x, global_position.y, 1. / global_transform.y.length())
 	_image.set_shader_parameter("view", view)
 	if _cover_echo:
+		_lantern_echo.set_shader_parameter("view", view)
 		_cover_echo.set_shader_parameter("view", view)
 	for echo in _glaze:
 		echo.material.set_shader_parameter("view", view)
@@ -286,6 +294,9 @@ func render_world(clock: float, drift: Vector2) -> void:
 			echo.queue_redraw()
 		echo.material.set_shader_parameter("seconds", clock)
 	_cover_echo.set_shader_parameter("seconds", clock)
+	_lantern_echo.set_shader_parameter("seconds",clock)
+	var lamp = stage.fanous
+	paving.set_shader_parameter("lantern", Vector3(lamp.pose.origin.x, lamp.pose.origin.y, lamp.energy))
 	_pot_shadows.queue_redraw()
 	paving.set_shader_parameter("heel", _heel)
 	paving.set_shader_parameter("toe", _toe)

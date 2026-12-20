@@ -47,6 +47,8 @@ var _returning := false
 var _flee_to := Vector2.ZERO
 var _has_cover := false
 var _low_fall := false
+var disarmed := false
+var _duck_again := -1.
 
 func _ready() -> void:
 	spawn = position
@@ -82,6 +84,8 @@ func reset() -> void:
 	_returning = false
 	_has_cover = false
 	_low_fall = false
+	disarmed = false
+	_duck_again = -1.
 	speed = 0.
 	reaction = -1.
 	visible = true
@@ -158,7 +162,14 @@ func hear(at: Vector2, left: Vector2, right: Vector2) -> void:
 	# One alarm owns the entire escape, including the reaction delay.
 	# A new danger may change the exit without restarting the flinch.
 	var first := reaction < 0.
-	if not first and (job == "watch" or reaction < reflex + .28):
+	if not first and job == "watch":
+		# Only a close report interrupts a lookout already peering up.
+		# Never restart the run or turn a kneeling figure in place.
+		if _has_cover and reaction > reflex + 1.4 and _duck_again < 0.:
+			if at.distance_to(position + Vector2.UP * 75.) < 174.:
+				_duck_again = 0.
+		return
+	if not first and reaction < reflex + .28:
 		return
 	danger = at
 	# Test the whole silhouette. Firing at the sky directly above a
@@ -173,20 +184,25 @@ func hear(at: Vector2, left: Vector2, right: Vector2) -> void:
 		_flee_to = left if at.x >= position.x else right
 
 func flee() -> void:
-	if not visible or reaction < reflex: return
-	var age := reaction-reflex
+	var delay := 0. if disarmed else reflex
+	if not visible or reaction < delay: return
+	var age := reaction-delay
 	if age < .28:
 		if _has_cover:
 			pose("duck",1.,int(signf(danger.x-position.x)))
 		else:
 			speed = 0.
-			pose("startle",age/.28)
+			pose("disarm" if disarmed else "startle",age/.28)
 		return
 	if job == "watch":
 		if not _has_cover:
 			_has_cover = advance(shelter,sprint,"run")
 		else:
 			var rise := .25*smoothstep(1.,1.6,age)
+			if _duck_again >= 0.:
+				_duck_again += _dt
+				rise *= 1. - smoothstep(0.,.16,_duck_again) + smoothstep(.46,1.,_duck_again)
+				if _duck_again >= 1.: _duck_again = -1.
 			pose("duck",1.-rise,int(signf(danger.x-position.x)))
 	elif advance(_flee_to,sprint,"run"):
 		hide()

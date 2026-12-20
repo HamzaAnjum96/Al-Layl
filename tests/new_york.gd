@@ -341,6 +341,50 @@ func _check_taxi_tyres(s, taxi, focus: Vector2) -> void:
 	)
 
 
+func check_radiator(taxi) -> void:
+	var vapor = taxi.radiator
+	var at := Vector2(226., -31.)
+	check(not vapor.visible and vapor.born < 0., "No steam from an intact cab")
+	check(game.fire(taxi.transform * at) == "steam", "The bare radiator bars can rupture")
+	run_for(.54)
+	var born: float = vapor.born
+	var initial: Vector3 = vapor._cloud.get_shader_parameter("air")
+	check(vapor.visible and initial.x > .5, "Steam rises from the grille")
+	check(vapor._jets.size() > 5, "Droplets leave the grille under pressure")
+	game.pause(true)
+	run_for(.75)
+	check(
+		game.paused and vapor._cloud.get_shader_parameter("air") == initial,
+		"Pause freezes the radiator and wind"
+	)
+	game.pause(false)
+	run_for(.6)
+	check(game.fire(taxi.transform * taxi.LENSES[1]) == "headlight", "Hit a lamp through steam")
+	run_for(.86)
+	var lights: Vector4 = vapor._cloud.get_shader_parameter("lamps")
+	check(lights.x == 1. and lights.y == 0., "The surviving beam lights the same mist")
+	check(game.fire(taxi.transform * at) == "metal", "The radiator cannot rupture twice")
+	run_for(.9)
+	check(vapor.born == born, "A repeat strike leaves the first pressure loss in flight")
+	check(
+		game.fire(taxi.transform * Vector2(taxi.WHEELS[1], taxi.AXLE)) == "wheel",
+		"The tyre can still take a hit"
+	)
+	run_for(.6)
+	check(
+		(vapor.transform * vapor.tip).distance_to(at) < .01,
+		"The nozzle follows the bonnet as the suspension drops"
+	)
+	check(absf((taxi.transform * vapor.transform).get_rotation()) < .001, "The spray stays level")
+	run_for(3.6)
+	check(not vapor.visible, "A cold grille stops drawing vapour")
+	game.reset()
+	check(vapor.born < 0. and vapor._jets.is_empty(), "Replay clears droplets and pressure")
+	check(game.fire(taxi.transform * Vector2(202., -53.)) == "metal", "Bonnet shields the engine")
+	check(vapor.born < 0., "A hit beside the radiator leaves the core intact")
+	game.reset()
+
+
 func check_street(s) -> void:
 	# The trestle's lamp is close to the player, so its drop must be tracked
 	# in world space. The shot severs the chain before the lamp can break.
@@ -433,6 +477,7 @@ func check_street(s) -> void:
 	check(taxi.lamp and taxi.topper and is_zero_approx(taxi.rotation), "Taxi restored on replay")
 	check(paving._chips.is_empty(), "Replay clears chips on the road")
 	await _check_taxi_tyres(s, taxi, focus)
+	check_radiator(taxi)
 	inspect_at(Vector2(929, 770))
 	await snap("nyc-street")
 	tap(game.screen(s.street.ground(s.street.STEAM)))
@@ -1001,6 +1046,7 @@ func main() -> void:
 		"Only the front elevation contains rooms"
 	)
 	check(s.suites.get_child_count() == P.COUNT, "Only front rooms have actors")
+	check_four_calls()
 	var t = s.target
 	var cues: Array[String] = []
 	s.cue.connect(func(id, _at): cues.append(id))
@@ -1397,3 +1443,83 @@ func check_sidewalk_motion(s) -> void:
 	walk.present(49.25, true, 0.)
 	check(last.distance_to(lady.anchor) < 13., "Walk back into frame without sprinting")
 	walk.reset()
+	check_newsprint(walk)
+
+
+func check_newsprint(walk) -> void:
+	var reader = walk.people[walk.Cuts.READER]
+	var first = walk.inserts[0]
+	var last = walk.inserts[1]
+	walk.scare(reader.anchor)
+	walk.present(1., true, 0.)
+	check(reader.released < 1. and not first.visible, "A startled reader drops an intact edition")
+	walk.reset()
+	walk.present(.75, true, 0.)
+	var at: Vector2 = walk.prop(walk.Cuts.READER)
+	check(walk.strike(at) == "paper", "The folded edition takes the first hit")
+	walk.present(1.23, true, 0.)
+	var gap: float = first.center.distance_to(last.center)
+	check(gap > 42. and last.center.y < at.y, "A gust separates the two loose inserts")
+	check(walk.strike(last.center) == "paper", "Falling type takes another hit")
+	var vertices: PackedVector2Array = last.mesh.duplicate()
+	walk.present(1.23, false, .9)
+	check(last.mesh == vertices and last.born == .75, "Refire and flash preserve the paper's arc")
+	walk.present(2.12, true, 0.)
+	check(
+		first.center.y > reader.ground - 3. and last.center.y < reader.ground - 10.,
+		"The two inserts catch on the wet paving at different times"
+	)
+	walk.present(3., true, 0.)
+	vertices = last.mesh.duplicate()
+	walk.present(5., true, 0.)
+	var floor_ok := true
+	for vertex in last.mesh:
+		floor_ok = floor_ok and vertex.y <= reader.ground and vertex.y >= reader.ground - 5.
+	check(vertices == last.mesh and floor_ok, "Wet type stays pressed to the paving")
+	check(walk.strike(last.center) == "paper", "The fallen paper remains shootable")
+	walk.reset()
+	check(not first.visible and not last.hit(last.center), "Replay clears ink and its silhouette")
+
+
+func check_four_calls() -> void:
+	const Stage = preload("res://missions/new_york/marlowe.gd")
+	for index in Stage.REGISTER:
+		var room := Stage.Room.new()
+		root.add_child(room)
+		room.furnish(index, "suite", "target")
+		room.draw_out(0., "phone")
+		var actor = room.mark
+		var desk = room.interior
+		var view := Vector2(.64, -.42)
+		room.present(.31, .31, true, 0., 0., view)
+		var lamp: Vector3 = desk.material.get_shader_parameter("ringing")
+		check(lamp.z > .5 and absf(desk.phone.handle.x.y) > .012, "Line lamp and bells %s" % index)
+		room.present(5.2, 5.2, true, 0., 0., view)
+		var frame: Transform2D = room._cast_layer.transform * actor.transform * actor._reflect
+		var receiver: Transform2D = actor._receiver_pose()
+		var lead: PackedVector2Array = actor._lead(receiver)
+		check(
+			(frame * lead[0]).distance_to(frame * receiver * Vector2(9., 4.)) < .001
+			and (frame * lead[-1]).distance_to(desk.offset + Vector2(86., 62.)) < .001,
+			"Cord stays on the handset and desk at separate depths %s" % index
+		)
+		check(
+			actor.telephone_power and desk._bell_light == 0. and desk._off_hook,
+			"Only the lifted receiver remains during the call %s" % index
+		)
+		var point := frame * receiver * Vector2(10., 4.)
+		check(room._contact(actor, point) == "receiver", "Speaking cup clears the jaw %s" % index)
+		room.present(5.2, 5.2, true, 0., 0., view)
+		check(actor._lead(actor._receiver_pose()) == lead, "Pause holds the complete coil %s" % index)
+		room.blackout(5.2)
+		room.present(5.2, 5.2, false, 0., 0., view)
+		check(
+			not actor.telephone_power and actor._receiver_pose().is_equal_approx(receiver),
+			"Brass loses warm light before the hand leaves the ear %s" % index
+		)
+		room.present(5.46, 5.46, false, 0., 0., view)
+		check(
+			not desk._off_hook and room.route == "match" and desk._bell_light == 0.,
+			"Blackout returns the receiver and keeps the match route %s" % index
+		)
+		room.free()

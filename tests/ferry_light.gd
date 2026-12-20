@@ -81,7 +81,10 @@ func run() -> void:
 	var cool: Color = port.crowd.post.paper_tint
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
 	check_seal(port)
+	check_tear(port)
 	check_brass(port)
+	check_watch(port)
+	check_citrus(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed != 0))
@@ -192,3 +195,176 @@ func check_brass(port) -> void:
 	expect(port.shoot(old + Vector2(0., -5.)) == "metal", "Loose brass uses the metal impact")
 	port.advance(.1)
 	expect(market.at.y < old.y - 8., "A second live shot lifts the same piece")
+
+
+func check_watch(port) -> void:
+	var crowd = port.crowd
+	var guard = crowd._watch
+	var staff = crowd.staff
+	var held: Vector2
+	for rate in [30, 60, 120]:
+		var dt: float = 1. / rate
+		port.start()
+		for i in int(rate * .6):
+			port.advance(dt)
+		held = staff.transform * Vector2(0., -172.)
+		var origin: Vector2 = guard.position
+		expect(port.shoot(held) == "metal", "Disarm the moving sentry through the stage picker")
+		for i in int(rate * .1):
+			port.advance(dt)
+		expect(guard.action == "disarm" and guard.disarmed, "Direct strike opens the hand immediately")
+		expect(guard.rig._stance.hand_shape == guard.rig.Motion.OPEN, "No grip on empty air")
+		expect(guard.hand_point().y < origin.y - 115., "Wrist comes up before he runs")
+		var blade: Vector2 = staff.transform * staff.TIP
+		expect(blade.x < held.x - 60. and staff.position.y < staff.floor_y - 7.,
+				"Blade swings away from the guard and the ferrule lifts")
+		expect(not staff.hit(held) and staff.hit(blade), "Moving steel has no stale hit region")
+		crowd.alarm(Vector2.ZERO)
+		for i in int(rate * .5):
+			port.advance(dt)
+		expect(guard.action == "run" and guard.position.x < origin.x, "Disarm flows into the exit run")
+		expect(is_equal_approx(staff.position.y,staff.floor_y), "Fallen staff stays in its lane")
+		var butt: Vector2 = staff.position
+		expect(crowd.spear_at(staff.transform * Vector2(0., -32.)), "Follow-up strikes the fallen pole")
+		for i in int(rate * .2):
+			port.advance(dt)
+		expect(staff.position.x < butt.x - 7. and staff.position.y < butt.y - 9.,
+				"Second impact kicks the staff away from the struck end")
+		for i in rate:
+			port.advance(dt)
+		var raised: float = guard.rig._stance.lean
+		var foothold: Vector2 = guard.rig.sole(1)
+		var resting: Vector2 = staff.position
+		expect(guard.action == "duck" and guard.position.y == origin.y, "Lookout keeps his depth")
+		crowd.alarm(Vector2(120., 140.))
+		expect(guard._duck_again < 0., "Distant report leaves the lookout watching")
+		crowd.alarm(guard.position + Vector2.UP * 72.)
+		for i in int(rate * .2):
+			port.advance(dt)
+		expect(guard.rig._stance.lean > raised + .06, "Nearby shot lowers his head again")
+		expect(guard.rig.sole(1).distance_to(foothold) < .01, "Front boot holds while ducking")
+		for i in rate:
+			if i == int(rate * .4):
+				crowd.alarm(guard.position)
+			port.advance(dt)
+		expect(absf(guard.rig._stance.lean - raised) < .05, "A second report cannot restart the dip")
+		expect(staff.position.is_equal_approx(resting), "Reports do not relaunch steel")
+		expect(guard.reaction > 3. - .01, "Refiring cannot rewind the escape")
+	port.start()
+	expect(not guard.disarmed and not staff.released, "Restart restores the grip")
+	port.shoot(Vector2(960., 420.))
+	for i in 8:
+		port.advance(1. / 60.)
+	expect(guard.action == "startle" and staff.released, "A distant report retains the normal flinch")
+
+
+func check_citrus(port) -> void:
+	var rig = port.get_node("Rigging")
+	var basket = port.tackle.get_node("Oranges")
+	var fruit = basket.spill
+	var cues := []
+	var reports := []
+	port.cue.connect(func(sound: String, _at: Vector2):
+		if sound in ["wicker", "orange"]: reports.append(sound))
+	port.tackle.spilled.connect(func(at: Vector2): cues.append(at))
+	var rest := Vector2.ZERO
+	for rate in [30,60,120]:
+		port.start()
+		cues.clear()
+		reports.clear()
+		var dt: float = 1./rate
+		rig.simulate(.5,.5)
+		var rim: Vector2 = basket.at + Vector2(-38.,-21.).rotated(basket.angle)*basket.scale
+		expect(port.shoot(basket.at) == "fruit", "Split the wicker in midair")
+		expect(fruit.visible and fruit.point(4).distance_to(rim) < .01, "Fruit inherits the swinging rim")
+		expect(fruit.wet and fruit.material.get_shader_parameter("light_field") != null,
+				"Loose oranges receive wet contact and the live lamp map")
+		var previous: Vector2 = rim
+		var jump := 0.
+		var penetration := 0.
+		for frame in rate*2:
+			rig.simulate(dt,.5+(frame+1)*dt)
+			var next: Vector2 = fruit.point(4)
+			jump = maxf(jump,next.distance_to(previous)/dt)
+			previous = next
+			for i in fruit.PACK.size():
+				var bottom: float = fruit.point(i).y + fruit.PACK[i].z*basket.scale.x
+				penetration = maxf(penetration,bottom-fruit._lane[i])
+			if frame == rate/2:
+				expect(cues.is_empty(), "The mission waits for the basket to reach the floor")
+				expect(fruit.point(8).x-next.x > 144., "Opposite edges of the basket fan apart")
+				var picked: Vector2 = fruit.point(8)
+				expect(rig.resolve_shot(picked) == "fruit", "Pick a single moving orange")
+				expect(not fruit.strike(picked), "No second hit on missing fruit")
+		# Falling from the hook builds nearly 1,000 points/s at impact.
+		# Bound the whole path by the speed just before the first bounce.
+		var peak: Vector2 = fruit._launch[4] + Vector2.DOWN * fruit.GRAVITY * fruit._flight[4]
+		expect(jump <= peak.length() + .01 and penetration < .01,
+				"No teleport or sinking on the first or later contacts")
+		if rate == 30: rest = fruit.point(4)
+		expect(rest.distance_to(fruit.point(4)) < .03, "Same resting mark at 30, 60 and 120 Hz")
+		expect(port.shoot(rest) == "fruit" and not fruit.strike(rest), "Popped fruit stays gone")
+		expect(reports == ["wicker","orange"], "Only the first direct hit breaks the wicker")
+		expect(cues.size() == 1, "One spill cue regardless of hits on loose fruit")
+	port.start()
+	cues.clear()
+	expect(not fruit.visible and not fruit.strike(rest), "Retry clears the fruit picker")
+	expect(port.shoot(Vector2(916.,221.)) == "rope", "Cut the sling instead of breaking the bowl")
+	for step in 12: port.advance(1./30.)
+	expect(not fruit.visible, "Intact load keeps its oranges on the way down")
+	for step in 64: port.advance(1./30.)
+	expect(fruit.visible and cues.size() == 1 and port.crowd.interrupted,
+			"Rope release still spills on impact and trips the courier")
+
+
+func check_tear(port) -> void:
+	var people = port.crowd
+	var post = people.post
+	var scraps = people.torn
+	var flight: Array = []
+	for hz in [30,60,120]:
+		var dt: float = 1. / hz
+		port.start()
+		people.update_scene(dt, 6.3, false, port.car)
+		people.update_scene(dt, 6.5, false, port.car)
+		var offered: float = post.position.y
+		for i in hz:
+			people.update_scene(dt, 6.5 + (i+1)*dt, false, port.car)
+		expect(post.position.y < offered - 8., "The buyer lifts the handoff into the light")
+		expect(post._holders.size() == 2, "Both hands support the raised page")
+		for hand in post._holders:
+			var local: Vector2 = post.transform.affine_inverse() * hand.hand_point()
+			expect(absf(absf(local.x) - 20.) < 2. and absf(local.y) < .2,
+				"Both grips track the pitched fold")
+		var held: Transform2D = post.transform
+		expect(port.shoot(post.position) == "paper", "Exposed seal between the two grips")
+		expect(not post.visible and not post.hit(post.position) and post._holders.is_empty(),
+			"No hidden target after the split")
+		expect(scraps.visible and scraps._hands.size() == 2, "Retain the two physical pinches")
+		for matrix in scraps._pivot:
+			expect(matrix.is_equal_approx(held), "Rebuild the page at the exact shot pose")
+		var t0: float = scraps.age
+		port.present(Vector2.ZERO)
+		port.present(Vector2(.51,.31))
+		expect(scraps.age == t0, "Framing preserves the torn folds")
+		for n in hz / 5:
+			people.update_scene(dt, 7.5 + (n+1)*dt, false, port.car)
+		if hz == 30: flight = scraps._pivot.duplicate()
+		for i in scraps._pivot.size():
+			expect(flight[i].is_equal_approx(scraps._pivot[i]), "Flight is independent of frame rate")
+		for n in hz * 2:
+			scraps.advance(dt)
+		var wax: Vector2 = scraps._pivot[scraps.WAX].origin
+		expect(absf(wax.y - scraps.deck + 5.) < .001, "Wax comes to rest on the original lane")
+		port.start()
+		expect(not scraps.visible and scraps._hands.is_empty(), "Retry clears the torn paper")
+	# A shot at the grounded page must inherit its visible pitch.
+	people.update_scene(.01, 7.1, false, port.car)
+	people.alarm(Vector2.ZERO)
+	people.spill(people._owner.position)
+	for n in 45: people.update_scene(1./60., 7.1 + (n+1)/60., false, port.car)
+	var flat: Transform2D = post.transform
+	expect(post.wet and post._splash > 0. and post._splash < .39, "Wet landing starts a single ripple")
+	expect(port.shoot(post.position) == "paper" and scraps._hands.is_empty(), "Loose hit has no hand")
+	expect(scraps._pivot[scraps.WAX].is_equal_approx(flat), "Grounded wax keeps the low angle")
+	port.start()

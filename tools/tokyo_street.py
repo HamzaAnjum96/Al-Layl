@@ -1,7 +1,7 @@
 """Rebuild the mechanical Tokyo cues with python3 -m tools.tokyo_street.
 
 Pass cue names to rebuild only those, for example
-python3 -m tools.tokyo_street crows chimes thunder.
+python3 -m tools.tokyo_street crows chimes thunder jet.
 """
 import sys
 import numpy as np
@@ -142,7 +142,37 @@ def thunder():
     save("tokyo_thunder", echo(roll, .3, 2.2), -17., -33.)
 
 
+def jet():
+    """A distant pair of turbofans. The game supplies the flyby envelope."""
+    # Independent seed so rebuilding other street effects first makes no
+    # difference to the loop or the phase offset of the second service.
+    rng = np.random.default_rng(4219)
+    t = clock(13.5)
+
+    def band(low, high):
+        filt = signal.butter(3, (low, high), btype="bandpass", fs=RATE, output="sos")
+        wave = signal.sosfilt(filt, rng.normal(size=len(t)))
+        return wave / wave.std()
+
+    scene = blank(13.5)
+    # Airflow carries the low rumble. A narrow band of fan noise and two
+    # slightly detuned shaft harmonics keep it audible on small speakers.
+    add(scene, 0, band(70, 182) * (1 + .11 * np.sin(t * 2.18)), .62)
+    for shaft, pan in ((86.2, -.23), (87.6, .23)):
+        wander = .009 * np.sin(1.43*t + shaft) + .004 * band(1, 5)
+        phase = TAU * np.cumsum(shaft * (1 + wander)) / RATE
+        fan = .19 * np.sin(3*phase) + .10 * np.sin(5*phase)
+        core = band(157, 410) + .46 * band(405, 660) + fan
+        add(scene, 0, core * (.85 + .12 * band(2, 9)), .47, pan)
+    # Dull, oblique returns from the far shore. Low-pass before closing
+    # the loop to leave the platform horns above the engine noise.
+    add(scene, .163, scene[:, ::-1].copy(), .18)
+    soft = signal.sosfilt(signal.butter(5, 685, fs=RATE, output="sos"), scene, axis=0)
+    save("tokyo_jet", soft, -19., -36., wrap=1.5)
+
+
 if __name__ == "__main__":
-    cues = {"vent": pipe, "broth": broth, "crows": crows, "chimes": chimes, "thunder": thunder}
+    cues = {"vent": pipe, "broth": broth, "crows": crows, "chimes": chimes, "thunder": thunder,
+            "jet": jet}
     for key in sys.argv[1:] or ["vent", "broth"]:
         cues[key]()

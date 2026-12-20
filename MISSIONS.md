@@ -44,12 +44,16 @@ Keep each NPC on one plane until the whole silhouette, including loose cloth, le
 - Move a lamp in `Rigging/Wharf` to move its halo, pool, nearby insects and light on the cast. Set **Projection** on a window to position the lattice pattern on the pavement. In play, break one pane and check that the other pattern stays lit.
 - Adjust **Per Lamp** on `Fireflies` to control swarm size. **Banks** places small independent groups over the water. Rain removes those groups and reduces the number at each lamp. Keep the center of the exchange clear of bright points.
 - In the harbor, the stage’s **Rain** switch also enables [reflections](src/lighting/wet_quay.gd). Instance `src/sky/rain.tscn` at the stage root as **Rain**. On that node, **Intensity** sets the streak brightness, scope droplets and rain mix. Tune **Wind**, **Speed** and **Drops** separately. Position the wet edge along the paving and check the heel splashes at both ends. Adjust **Storm** on the Harbor node to change the cloud bank. The sky and arch are painted into a 1024 × 128 strip. The current costumes, pottery, car and lights supply the moving parts. If you change the shape of the quay, adjust the painted masses in `_paint()` and the front and rear boundaries in [puddles.gdshader](src/lighting/puddles.gdshader) together.
+- On the ferry quay, compare a direct hit to cutting the basket loose. The nine oranges inherit the position and velocity at the instant the wicker opens. A second shot can split an orange on its own. Check both the scattered weave and the lamp fragments in world coordinates after landing.
+- At the Crossing, the lantern under the western awning has three separate responses. Brass swings, broken glass puts out the light, and a cut cord drops the lantern. The crash can pull the western beam away from the runner. Check the timing of the middle jar against the runner at different frame rates.
 - When a ferry lantern breaks, its pierced brass hood inherits the swing and lands on the wet quay. Test a chain cut and a direct hit separately. A shot through the open eyelet passes through, and another strike to the spinning rim relaunches it.
 - Check the exchange at 1× and 4× in grayscale. The brightest small shape between the hands should be the envelope. Use the `shade`, `light` and `gold` settings on each [distant plane](src/sky/harbor.tscn) to quiet competing highlights. Leave the interactive objects in the foreground legible.
 - Break each lamp in turn and pause after the first impact. Check the air, clothing, reflections and shadows against the same frame on resume. Rain and surface motion follow the stage clock.
 - Move the **Gate** marker with the arch and set **Jamb Offset** on People to the horizontal distance from the marker to the inside edge of the right pillar. A single plane clips the carrier, letter and hit region when they pass behind that edge. Check at 1× and 4×.
 - Set **Door Offset** on People in sedan-local units. Place the car in front of the cast and keep the near door shut. The carrier boards on the far side. A courtesy lamp comes on behind the glass while the suspension takes the weight. Hit a wheel during boarding and check the reverse movement. Check the trailing bumper clears the frame after scaling the car.
 - Sample the supplied mission clock for animation and shader parameters. The game pauses the world subtree, but the pause menu still receives input. A shader using global `TIME` would keep moving behind the menu.
+
+At the Ferry, track the seal as the two hands raise the letter into the light. A direct hit separates the paper and wax. The wet quay follows the same fragments. Aim at a sleeve to check that a near miss still catches a visible person.
 
 ## Rooftop escort
 
@@ -62,6 +66,8 @@ Each watchtower has two independently targetable parts. The lens is at the root.
 - **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it. A precision variant knocks the brass lid off the middle urn while leaving the clay intact. Strike the moving or landed lid again to draw the guard nearest its new position.
 
 Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path with different briefing lengths so every player gets the same opening sweep.
+
+Watch the operator after a diversion. The free arm points toward the crash while the steering hand keeps hold of the lamp. When checking a new jar position, follow the beam and its reflection until the operator grips the lamp with both hands again.
 
 ## Campaign and timing
 

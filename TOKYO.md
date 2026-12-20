@@ -66,6 +66,8 @@ The quiet wait across glass takes a cue from *Lost in Translation*. The passing 
 - Rain, room shadows and glass highlights follow the local lighting. A passing train sends a glint through the facade. Use the valves, hanging lantern and street reflections to check that pause, replay and reduced flashes agree. Rebuild the steam release and broth sounds with `python3 -m tools.tokyo_street`.
 - The first report also reaches the street. Three crows lift off the catenary truss above the tracks and call once. [The stray](missions/tokyo/stray.gd) on the left vending machine runs along both machine tops and leaps out past the edge of the widest phone view, so it never vanishes in sight. It sits in profile with its tail hanging over the lit glass, takes its edge light from the paper lantern, the sky and the cabinet (each dims when shot out) and gallops on jointed legs. While it waits it lifts its head to watch every train go over the viaduct. About every 23 seconds it shakes the rain off its head with its ears pinned back, and the drops fly off its face and crown, lit by the lantern and the sky, and fall in front of the machine. A dog answers from a yard behind the inn about a second later. A second shot restarts none of them and pause holds the delayed sound.
 
+Watch the three guests when a second shot follows the first. The left guest grips the stool, the middle guest lowers a cup and the worker on the right covers a cap. Look for the glove against the dark peak. Above it, two shots crack and then clear the frosted cabinet door. The exposed bottles can now take hits. A direct hit on the extractor stops the blades separately.
+
 ## Reviewing a frame
 
 All four missions use 1×, 2× and 4×. The dial returns directly to 1× after 4×. A wheel or outward pinch stops at the maximum. Pause and select **Photo mode** to review the whole image without the HUD, scope, weapon or contact pins. Drag to compose and pinch or scroll to change magnification continuously between 1× and 4×. The guide disappears when framing starts or after 2.6 seconds. Use the device screenshot shortcut. Tap or press Back to return to pause, then resume to restore the same shot.
@@ -121,3 +123,16 @@ godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1600
 ```
 
 This freezes the clock, moves the train past the corner in both directions and compares the road by itself. It also checks the handrail after a coach window breaks, isolates the stair light on a coat and its reflection, and measures what a road shot changes in the reflected cloth. Upstairs it checks the stage beam, lacquer, shattered glass and replay. For the final composite, use photo mode at 4× to inspect the stair foot and at 1× to check the direction of the moving glints.
+
+### The lounge and the red case
+
+- Watch the singer through the left pane of the karaoke lounge. Her free hand rises on the longer note. The microphone follows the other hand, with its own grille and a grip covered by her fingers. A direct hit sends it spinning. A hit on the singer lets it fall. The upright microphone on the empty stage remains a separate prop.
+- Either corner of the case can take a hit. The hand lifts with the handle, then the shoulder absorbs the swing. Repeated impacts add to the same movement. After the case lands, a corner strike tips it on the opposite foot and moves it across the ground. Chipped lacquer moves with the case in both the main view and its reflection.
+- Run `godot --headless --script tests/tokyo_street.gd` for grip, hit order, rebound and replay checks. The route and the time allowed for the chase stay the same.
+
+## Rain from the bay to the pavement
+
+- Lightning over the bay reaches the crossing on the same frame. The reflection follows the position of the storm cell and breaks over ripples. The railway deck and covered curb stay in shadow. **Reduce flashes** gives the street the same soft rise and fall as the clouds.
+- At 2×, follow a train in either direction. A darker wet patch makes the brief bright spray visible where large drops strike the roof.
+- Look beside the vending machines for the copper rain chain. Water runs between seven cups and splashes at the foot of the chain. A single cup can be knocked loose. A second strike keeps the original arc intact.
+- Each aircraft has a delayed engine sound. Listen in headphones as the low rumble follows the aircraft across the bay and falls back under a station call or thunder. The sound shares the pause state of the stage.

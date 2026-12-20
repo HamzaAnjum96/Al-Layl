@@ -8,6 +8,9 @@ const CITY := preload("res://audio/city.ogg")
 const PURSUIT := preload("res://audio/pursuit.ogg")
 const RAIN := preload("res://audio/rain.ogg")
 const TOKYO := preload("res://audio/tokyo.ogg")
+const JET := preload("res://audio/tokyo_jet.ogg")
+const Airliner = preload("res://missions/tokyo/airliner.gd")
+const JET_LAG := 1.65
 const RECORD := preload("res://audio/tokyo_record.ogg")
 const NEON := preload("res://audio/neon.ogg")
 const BREATH := preload("res://audio/breath.ogg")
@@ -37,6 +40,9 @@ const CUES := {
 	"pigeons": preload("res://audio/pigeons.ogg"),
 	"ladder": preload("res://audio/ladder.ogg"),
 	"puncture": preload("res://audio/puncture.ogg"),
+	"radiator": preload("res://audio/radiator.ogg"),
+	"wicker": preload("res://audio/wicker.ogg"),
+	"orange": preload("res://audio/orange.ogg"),
 	"rail": preload("res://audio/rail.ogg"),
 	"ring": preload("res://audio/ring.ogg"),
 	"watch_bell": preload("res://audio/watch_bell.ogg"),
@@ -82,9 +88,11 @@ const RAIL_VOICE := RESULT_VOICE + 1
 # Keep overlapping initial cracks and their tails away from the impact pool.
 const SHOT_VOICE := RAIL_VOICE + 1
 const SHOT_VOICES := 4
+# The radiator vents over several shots. Impacts cannot steal its tail.
+const RADIATOR_VOICE := SHOT_VOICE + SHOT_VOICES
 const FIXED_PITCH := [
 	"crossing", "win", "lose", "click", "scope", "fade", "ready", "seal", "detected", "rail", "ring", "watch_bell",
-	"chime_a", "chime_b"
+	"chime_a", "chime_b", "radiator"
 ]
 const LEVELS := {
 	"hounds": -1.5,
@@ -94,6 +102,9 @@ const LEVELS := {
 	"chime_b": -6.,
 	"thunder": -1.,
 	"puncture": 2.,
+	"radiator": -1.,
+	"wicker": 1.,
+	"orange": 1.5,
 	"rail": 2.,
 	"ring": 1.,
 	"match": 3.,
@@ -123,6 +134,9 @@ var _breath: AudioStreamPlayer
 var _chest: StringName
 var _pulse_filter: AudioEffectLowPassFilter
 var _hum: AudioStreamPlayer
+var _jets: Array[AudioStreamPlayer2D] = []
+var _jet_gain := PackedFloat32Array()
+var _jet_quiet := 0.
 var _neon := 1.
 var _glow := 1.
 var _focus := 0.
@@ -190,15 +204,19 @@ func _ready() -> void:
 	_breath = _bed(BREATH)
 	_load_reports(HARBOR)
 	# Frequent footsteps must never replace a shot tail or a result cue.
-	for i in SHOT_VOICE + SHOT_VOICES:
-		var player := AudioStreamPlayer2D.new()
-		player.attenuation = 0.
-		player.max_distance = 32768.
-		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
-		player.bus = _bus
-		_effects.append(player)
-		add_child(player)
+	for i in RADIATOR_VOICE + 1:
+		_effects.append(_voice(_bus))
 	set_process(false)
+
+
+func _voice(bus: StringName) -> AudioStreamPlayer2D:
+	var player := AudioStreamPlayer2D.new()
+	player.attenuation = 0.
+	player.max_distance = 32768.
+	player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	player.bus = bus
+	add_child(player)
+	return player
 
 
 # The two layers start on the same audio frame, even when the next
@@ -270,6 +288,7 @@ func set_rooftop(active: bool, city := false, tokyo := false) -> void:
 	_load_reports(track)
 	_hum.stop()
 	_hum.volume_db = -80.
+	_clear_sky()
 	if track == TOKYO and _started:
 		_hum.play()
 		_hum.stream_paused = _paused or _muted
@@ -300,6 +319,60 @@ func set_rain(enabled: bool, strength := 1.) -> void:
 
 func neon(level: float) -> void:
 	_neon = clampf(level, 0., 1.)
+
+
+# Use the stage timetable delayed by the travel of sound across the bay.
+# A late start, a replay or a slow scope move needs no delayed callbacks.
+func aircraft(t: float, to_screen: Transform2D, active: bool) -> void:
+	if not active or _ended or _location.stream != TOKYO:
+		_clear_sky()
+		return
+	if not _started or _muted or _paused:
+		return
+	var heard := t - JET_LAG
+	var centre := get_viewport().get_visible_rect().get_center()
+	_jet_gain.fill(0.)
+	for leg in Airliner.flights(heard):
+		var nose: Vector2 = leg.nose
+		var offset := (to_screen * nose - centre) / centre
+		var edge := maxf(absf(offset.x), absf(offset.y))
+		# Let a little sound reach past the frame and the stair tower.
+		var level := (1. - smoothstep(.72, 1.22, edge)) * (1. - smoothstep(478., 590., nose.x))
+		var service: int = leg.service
+		var plan: Array = Airliner.SERVICES[service]
+		var age := fposmod(heard - float(plan[4]), Airliner.PERIOD)
+		var duration: float = plan[0].distance_to(plan[1]) / plan[3]
+		level *= smoothstep(0., 7., minf(age, duration - age))
+		level *= float(leg.scale) * (.34 + .66 * exp(-pow((nose.x - 265.) / 172., 2.)))
+		if level < .001:
+			continue
+		if _jets.is_empty():
+			for i in Airliner.SERVICES.size():
+				var voice := _voice(_weather)
+				voice.stream = JET
+				_jets.append(voice)
+				_jet_gain.append(0.)
+		_jet_gain[service] = level
+		var jet := _jets[service]
+		var x := centre.x * (1. + .55 * clampf(offset.x, -1., 1.))
+		jet.global_position = jet.get_canvas_transform().affine_inverse() * Vector2(x, centre.y)
+		# The departure runs hotter. Each service drops gently in pitch as it passes.
+		var along: float = (nose.x - 265.) * leg.heading.x
+		jet.pitch_scale = (.98 if leg.arriving else 1.08) - .07 * smoothstep(-115., 115., along)
+		if not jet.playing:
+			jet.volume_db = -80.
+			jet.play(fposmod(age + service * 3.17, JET.get_length()))
+	for i in _jets.size():
+		if _jet_gain[i] == 0. and _jets[i].playing:
+			_jets[i].stop()
+
+
+func _clear_sky() -> void:
+	_jet_quiet = 0.
+	_jet_gain.fill(0.)
+	for jet in _jets:
+		if jet.playing:
+			jet.stop()
 
 
 func radio(alive: bool, pan: float) -> void:
@@ -353,6 +426,15 @@ func _process(delta: float) -> void:
 	_fade = move_toward(_fade, 1., delta * 2.8)
 	_entry = move_toward(_entry, 1., delta * 2.3)
 	_resolve = move_toward(_resolve, 1. if _ended else 0., delta * 4.7)
+	if _ended:
+		# Preserve the impact if it ended the round, then retire the long
+		# pressure wash beneath the result phrase.
+		var vent := _effects[RADIATOR_VOICE]
+		if vent.playing:
+			vent.volume_db -= delta * 63.
+			if vent.volume_db < -36.:
+				vent.stop()
+				vent.stream = null
 	_duck = move_toward(_duck, 0., delta * 1.23)
 	var run := _pursuit and not _ended
 	if run and not _drums.playing:
@@ -382,6 +464,13 @@ func _process(delta: float) -> void:
 	if _location.stream == TOKYO:
 		_glow = move_toward(_glow, _neon, delta * 6.)
 		_hum.volume_db = ambient + linear_to_db(maxf(_glow, .0001))
+		# Both engines together stay beneath the rain. Leave extra space for
+		# the entire platform phrase or thunder roll and ease back in.
+		_jet_quiet = maxf(0., _jet_quiet - delta)
+		var sky := ambient + _rain_level - 5.5 - 11. * smoothstep(0., .85, _jet_quiet)
+		for i in _jets.size():
+			if _jet_gain[i] > 0.:
+				_jets[i].volume_db = sky + linear_to_db(_jet_gain[i])
 	_location.volume_db = ambient - (4. if _wet else 1.)
 	if _wet:
 		_rain.volume_db = ambient + .6 + _rain_level
@@ -391,7 +480,10 @@ func _process(delta: float) -> void:
 func play(cue: String, pan := 0.) -> void:
 	if not _unlocked or not CUES.has(cue):
 		return
-	if _ended and cue in ["hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea"]:
+	if _ended and cue in [
+		"hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea",
+		"radiator", "wicker", "orange", "spill"
+	]:
 		return
 	if cue == "shot":
 		_duck = 1.
@@ -400,10 +492,13 @@ func play(cue: String, pan := 0.) -> void:
 	elif cue == "win" or cue == "lose":
 		_ended = true
 		_pursuit = false
+		_clear_sky()
 	if _muted or (_paused and cue != "click"):
 		return
 	var voice := _next
 	var sample: AudioStream = CUES[cue]
+	if cue in ["chime_a", "chime_b", "thunder"]:
+		_jet_quiet = maxf(_jet_quiet, sample.get_length() + .65)
 	if cue == "shot":
 		voice = SHOT_VOICE + _shot_voice
 		_shot_voice = (_shot_voice + 1) % SHOT_VOICES
@@ -413,6 +508,8 @@ func play(cue: String, pan := 0.) -> void:
 		voice = RESULT_VOICE
 	elif cue == "rail":
 		voice = RAIL_VOICE
+	elif cue == "radiator":
+		voice = RADIATOR_VOICE
 	elif cue == "step" or cue == "puddle":
 		if _ended:
 			return
@@ -465,6 +562,8 @@ func _hold() -> void:
 		return
 	for bed in [_music, _location, _drums, _rain, _hum]:
 		bed.stream_paused = _paused or _muted
+	for jet in _jets:
+		jet.stream_paused = _paused or _muted
 	if _focus > 0.:
 		_breath.stream_paused = _paused or _muted
 	for player in _effects:
@@ -476,6 +575,7 @@ func _hold() -> void:
 
 
 func _stop_tracks(keep_score := false) -> void:
+	_clear_sky()
 	for bed in [_music, _location, _drums, _rain, _hum, _breath]:
 		if keep_score and bed == _music:
 			continue

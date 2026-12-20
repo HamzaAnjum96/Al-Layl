@@ -9,6 +9,10 @@ func begin_round() -> void:
 func resolve_shot(at: Vector2) -> String:
 	var who: int = cast.target(at)
 	if who == cast.actors.size():
+		# Capture the illuminated folds and both thumb contacts before
+		# the report starts the carrier's reaction.
+		cast.torn.split(cast.post, at, cast._owner.position.y, cast.clock)
+		cast.post.hide()
 		cast.visible_letter = false
 		return "paper"
 	if who >= 0:

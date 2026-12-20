@@ -131,6 +131,7 @@ func run() -> void:
 	paint.set_shader_parameter("train", Vector2(-2100., 1.))
 	var empty := await frame()
 	expect(empty.get_size() == Vector2i(1600, 900), "Native camera size")
+	await reflected_storm(paint, empty)
 	for dir in [1., -1.]:
 		# Both directions carry the cab through the last 60 units in
 		# front of the stair tower. Cross the corner and leave again.
@@ -195,3 +196,26 @@ func run() -> void:
 	await rooms()
 	print("Tokyo lighting checks: ", checks, " failed: ", failed)
 	quit(int(failed > 0))
+
+
+func reflected_storm(paint: ShaderMaterial, empty: Image) -> void:
+	paint.set_shader_parameter("flash", 1.)
+	paint.set_shader_parameter("cell_x", 252.)
+	var peak := await frame()
+	var pool := Rect2i(125, 811, 303, 75)
+	expect(changes(empty, peak, pool) > 5000, "Lightning reaches the exposed crossing")
+	expect(changes(empty, peak, Rect2i(585, 766, 620, 15)) == 0, "Dry curb stays under cover")
+	expect(changes(empty, peak, Rect2i(290, 695, 130, 30)) == 0, "Deck shields the distant lane")
+	paint.set_shader_parameter("flash", .2)
+	var glow := await frame()
+	var bright := Color(0., 0., 0., 0.)
+	var soft := 0.
+	for x in range(182, 316, 2):
+		for y in range(821, 892, 2):
+			var base := empty.get_pixel(x, y)
+			bright += peak.get_pixel(x, y) - base
+			soft += glow.get_pixel(x, y).b - base.b
+	expect(bright.b > bright.r and bright.b > 10., "Wet highlights favour cool light")
+	expect(soft > 1. and soft < .5 * bright.b, "Reduced flash attenuates wet highlights")
+	paint.set_shader_parameter("flash", 0.)
+	expect(changes(empty, await frame(), pool) == 0, "Afterglow clears with the storm")

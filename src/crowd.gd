@@ -20,6 +20,7 @@ signal dropped(at: Vector2)
 @onready var gate: Marker2D = $Gate
 @onready var shadow: Node2D = $Shadows/Cast
 @onready var post := $Letter
+var torn := preload("res://missions/harbor/torn_letter.gd").new()
 @onready var staff := $Spear
 var actors: Array = []
 var phase := ""
@@ -118,6 +119,9 @@ func _ready() -> void:
 	shadow.draw.connect(_draw_shadows)
 	set_notify_transform(true)
 	_mask(post)
+	# Keep the torn paper on the contact plane, behind the same gate edge.
+	torn.material = post.material
+	add_child(torn)
 	for actor in get_children():
 		if not actor.has_method("begin_step"): continue
 		actors.append(actor)
@@ -156,6 +160,7 @@ func reset() -> void:
 	visible_letter = true
 	_mask_exit(false)
 	post.reset()
+	torn.reset()
 	post.scale = Vector2.ONE
 	post.show()
 	_owner = _sender
@@ -220,7 +225,10 @@ func _quiet() -> void:
 		var tug := smoothstep(.48,.65,u)-smoothstep(.65,.8,u)
 		var angle := _carry_angle()*lerpf(_sender.direction,_receiver.direction,_passing)
 		var pitch: float = 19.*sin(angle)*touch*_sender.direction
-		var lift := 3.2*tug - 1.8*touch
+		# The buyer tests the weight, lifts the seal into the light and
+		# takes it back. Both palms follow the same vertical travel.
+		var inspect := smoothstep(.39,.56,u) - smoothstep(.64,.79,u)
+		var lift := 3.2*tug - 1.8*touch + 10. * inspect
 		_sender.rig.exchange_reach = V(4.5*tug,-lift-pitch)
 		_receiver.rig.exchange_reach = V(-4.5*tug,-lift+pitch)
 		_sender.position = _sender.mark
@@ -310,6 +318,8 @@ func target(at: Vector2) -> int:
 
 func spear_at(at: Vector2) -> bool:
 	if not staff.visible or not staff.hit(at): return false
+	if not staff.released and _watch:
+		_watch.disarmed = true
 	spear_hit = true
 	staff.strike(at)
 	return true
@@ -359,6 +369,7 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 	_finish_step(dt)
 
 func _finish_step(dt: float) -> void:
+	torn.advance(dt)
 	if _watch:
 		if panic > _watch.reflex: staff.drop()
 		if not staff.released: staff.held_by(_watch)
