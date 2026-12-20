@@ -28,6 +28,7 @@ const SHEET_CELLS := [
 	Vector2(560., 42.), Vector2(300., 96.), Vector2(700., 38.),
 	Vector2(452., 58.), Vector2(222., 136.), Vector2(612., 118.),
 ]
+var _light: Array[ImageTexture] = []
 var flash := 0.
 var sheet := 0.
 var _k := -1
@@ -36,14 +37,14 @@ var _quiet := false
 var _n := -1
 var _sheet_age := INF
 var _bolt := 0.
-var _light: Array[ImageTexture] = []
 
 
 func _ready() -> void:
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = add
-	_light = cloud_lights()
+	# Upload both cloud profiles during scene setup, off the first strike.
+	cloud_light(0)
 
 
 static func strike_time(k: int) -> float:
@@ -66,7 +67,7 @@ static func origin(k: int) -> Vector2:
 	return CELLS[posmod(k, CELLS.size())]
 
 
-static func sheet_cell(n: int) -> Vector2:
+static func sheet_origin(n: int) -> Vector2:
 	return SHEET_CELLS[posmod(n * 5 + 2, SHEET_CELLS.size())]
 
 
@@ -103,24 +104,24 @@ static func sheet_level(t: float) -> float:
 	return SHEET_PEAK * minf(level, 1.25)
 
 
-# Light seen through cloud: a soft falloff broken up by billows. Baked into
-# two small textures while the scene loads, not at the first sheet.
-static func cloud_lights() -> Array[ImageTexture]:
-	var lights: Array[ImageTexture] = []
-	for noise_seed in [4127, 9343]:
-		var noise := FastNoiseLite.new()
-		noise.seed = noise_seed
-		noise.frequency = .05
-		noise.fractal_octaves = 4
-		var image := Image.create(128, 64, false, Image.FORMAT_RGBA8)
-		for y in 64:
-			for x in 128:
-				var r := Vector2((x - 63.5) / 64., (y - 31.5) / 32.).length()
-				var falloff := pow(1. - smoothstep(0., 1., r), 1.6)
-				var billow := clampf(.5 + .9 * noise.get_noise_2d(x, y * 1.6), 0., 1.)
-				image.set_pixel(x, y, Color(1., 1., 1., falloff * (.34 + .66 * billow * billow)))
-		lights.append(ImageTexture.create_from_image(image))
-	return lights
+# Light seen through cloud: a soft falloff broken up by billows. Baked once
+# into two small textures owned by this sky. Release them with the scene.
+func cloud_light(variant: int) -> ImageTexture:
+	if _light.is_empty():
+		for noise_seed in [4127, 9343]:
+			var noise := FastNoiseLite.new()
+			noise.seed = noise_seed
+			noise.frequency = .05
+			noise.fractal_octaves = 4
+			var image := Image.create(128, 64, false, Image.FORMAT_RGBA8)
+			for y in 64:
+				for x in 128:
+					var r := Vector2((x - 63.5) / 64., (y - 31.5) / 32.).length()
+					var falloff := pow(1. - smoothstep(0., 1., r), 1.6)
+					var billow := clampf(.5 + .9 * noise.get_noise_2d(x, y * 1.6), 0., 1.)
+					image.set_pixel(x, y, Color(1., 1., 1., falloff * (.34 + .66 * billow * billow)))
+			_light.append(ImageTexture.create_from_image(image))
+	return _light[variant % _light.size()]
 
 
 func present(t: float, reduced: bool) -> void:
@@ -151,12 +152,9 @@ func present(t: float, reduced: bool) -> void:
 	queue_redraw()
 
 
-# Where the storm's light comes from now: the bolt's cell, or the sheet's
-# while it is the brighter of the two.
 func centre() -> Vector2:
-	if _n >= 0 and .6 * sheet > _bolt:
-		return position + sheet_cell(_n)
-	return position + origin(_k)
+	# Reflect the active source, including the first sheet before any bolt.
+	return position + (sheet_origin(_n) if .6 * sheet > _bolt else origin(_k))
 
 
 func _draw() -> void:
@@ -189,10 +187,8 @@ func _draw() -> void:
 
 
 func _draw_sheet() -> void:
-	var at := sheet_cell(_n)
-	if _light.is_empty():
-		_light = cloud_lights()
-	var light := _light[_n % _light.size()]
+	var at := sheet_origin(_n)
+	var light := cloud_light(_n)
 	var size := V(430., 215.) * (1. + .12 * fposmod(_n * .37, 1.))
 	draw_texture_rect(light, Rect2(at - size * .5, size), false, Color(.72, .8, 1., sheet))
 	glow(at + V(0., 14.), 120., Color(.8, .86, 1., .4 * sheet), .55)

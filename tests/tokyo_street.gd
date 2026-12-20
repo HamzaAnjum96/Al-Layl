@@ -51,6 +51,7 @@ func run() -> void:
 	_counter_reflex()
 	_low_brace()
 	_frosted_glass()
+	_ramen_spill()
 	_chopsticks()
 	_singer()
 	_reports()
@@ -1118,3 +1119,37 @@ func _frosted_glass() -> void:
 	game.reset()
 	expect(not kitchen._panel_gone and kitchen._panel_crack == null and kitchen._cut == INF,
 			"Replay restores the vent and the panel")
+
+
+func _ramen_spill() -> void:
+	game.reset()
+	var kitchen = stage.kitchen
+	var red = kitchen._settings[0]
+	var blue = kitchen._settings[3]
+	wait_until(.24)
+	var impact := Vector2(1055., 696.)
+	shoot(impact, "pot")
+	wait_until(.4)
+	expect(red.visible and not blue.visible, "Broken rim leaves the other place settings alone")
+	expect(kitchen.has_crockery_debris(impact) and not kitchen.has_crockery_debris(Vector2(1359., 742.)),
+			"Only a broken bowl supplies its own burst")
+	var started: float = red.started
+	var age: float = red.age
+	var apex: Vector3 = red.flight(3, age)
+	expect(apex.y < 682., "A piece of the painted rim clears the bowl")
+	game.pause(true)
+	game._process(.2)
+	expect(red.age == age and red.flight(3, red.age) == apex, "Pause arrests porcelain in flight")
+	game.pause(false)
+	wait_until(1.1)
+	shoot(Vector2(1138., 591.), "lamp")
+	wait_until(1.3)
+	expect(red.started == started and red.age > 1., "Light change keeps the original spill time")
+	for i in red.PIECES.size():
+		var final: Vector3 = red.flight(i, red.SETTLED)
+		expect(absf(final.y - (red.LEDGE - 1.3)) < .01 and final == red.flight(i, 5.),
+				"Rebounded rim settles on the counter")
+		expect(absf(sin(final.z)) < .001, "Rim lands flat")
+	game.reset()
+	expect(red.started == INF and not red.visible and not kitchen.has_crockery_debris(impact),
+			"Fresh porcelain, no old splash")

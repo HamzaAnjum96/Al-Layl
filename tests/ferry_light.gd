@@ -81,6 +81,7 @@ func run() -> void:
 	var cool: Color = port.crowd.post.paper_tint
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
 	check_seal(port)
+	check_wake(port)
 	check_tear(port)
 	check_brass(port)
 	check_watch(port)
@@ -368,3 +369,47 @@ func check_tear(port) -> void:
 	expect(port.shoot(post.position) == "paper" and scraps._hands.is_empty(), "Loose hit has no hand")
 	expect(scraps._pivot[scraps.WAX].is_equal_approx(flat), "Grounded wax keeps the low angle")
 	port.start()
+
+
+func check_wake(port) -> void:
+	var people = port.crowd
+	var page = people.post
+	var wake = people.wake
+	for rate in [30,60,120]:
+		var dt: float = 1. / rate
+		for rain in [true,false]:
+			port.start()
+			page.wet = rain
+			people.update_scene(.01, 7.1, false, port.car)
+			var lane: float = people._owner.position.y
+			var moon: Transform2D = page.cast_pose(lane, Vector4(0.,0.,0.,1.))
+			var lamp: Transform2D = page.cast_pose(lane, Vector4(1.,.8,0.,1.))
+			expect(moon.origin.x > page.position.x and lamp.origin.x < page.position.x,
+					"Shift the airborne cast away from the dominant source")
+			people.alarm(Vector2.ZERO)
+			people.spill(people._owner.position)
+			for n in rate:
+				people.update_scene(dt,people.clock + dt,false,port.car)
+			var landing: Transform2D = page.transform
+			var shadow: Transform2D = page.cast_pose(lane, Vector4(1.,.8,0.,1.))
+			expect(landing.x.is_equal_approx(shadow.x) and landing.y.is_equal_approx(shadow.y),
+					"At rest the shadow follows the pitched edge")
+			expect(landing.origin.distance_to(shadow.origin) < 2.,"Tight contact at rest")
+			expect(wake.visible == rain and wake.contact == rain,"Only rain makes a wake")
+			if rain:
+				expect(wake.plane == landing,"Place the splash on the page footprint")
+			var first: float = wake.impact
+			people.alarm(page.position)
+			for n in rate:
+				people.update_scene(dt,people.clock + dt,false,port.car)
+			expect(not wake.contact and page.position.y < landing.origin.y-42.,"Grip lifts the page")
+			if rain:
+				expect(wake.visible and wake.plane == landing, "Peel leaves the contact on stone")
+				expect(absf(wake.impact - first - 1.) < .001,"A second report cannot repeat the impact")
+				expect(wake.peel > .20 and wake.peel < .3,"Drainage follows the lift")
+				for n in rate:
+					people.update_scene(dt,people.clock + dt,false,port.car)
+				expect(not wake.visible,"Wake expires as the carrier runs")
+			port.start()
+			expect(not wake.visible and wake.impact == INF and wake.peel == INF,"Restart clears the print")
+	page.wet = true

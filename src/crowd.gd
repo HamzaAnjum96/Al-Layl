@@ -20,6 +20,7 @@ signal dropped(at: Vector2)
 @onready var gate: Marker2D = $Gate
 @onready var shadow: Node2D = $Shadows/Cast
 @onready var post := $Letter
+var wake := preload("res://missions/harbor/paper_wake.gd").new()
 var torn := preload("res://missions/harbor/torn_letter.gd").new()
 @onready var staff := $Spear
 var actors: Array = []
@@ -122,6 +123,9 @@ func _ready() -> void:
 	# Keep the torn paper on the contact plane, behind the same gate edge.
 	torn.material = post.material
 	add_child(torn)
+	wake.material = post.material
+	add_child(wake)
+	move_child(wake, shadow.get_parent().get_index())
 	for actor in get_children():
 		if not actor.has_method("begin_step"): continue
 		actors.append(actor)
@@ -161,6 +165,7 @@ func reset() -> void:
 	_mask_exit(false)
 	post.reset()
 	torn.reset()
+	wake.reset()
 	post.scale = Vector2.ONE
 	post.show()
 	_owner = _sender
@@ -381,6 +386,7 @@ func _finish_step(dt: float) -> void:
 	if post.visible:
 		var grip := _passing if phase == "exchange" else (0. if _owner == _sender else 1.)
 		post.hands(_sender,_receiver,grip,_drop_age >= 0.)
+	wake.advance(dt, post)
 	for actor in actors:
 		actor.z_index = 2 if actor.position.y > _owner.position.y else 0
 	shadow.queue_redraw()
@@ -498,6 +504,8 @@ func _board_car(car, progress: float) -> void:
 ## opacity. This avoids building up dark patches at shoulders and knees.
 func _draw_shadows() -> void:
 	if projection.is_valid():
+		if post.visible and _owner.visible:
+			post.draw_cast(shadow, _owner.position.y, outdoors(_owner))
 		projection.call(shadow)
 		return
 	for actor in actors:

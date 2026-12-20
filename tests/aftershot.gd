@@ -670,6 +670,54 @@ func check_airliner(s) -> void:
 	check(peak > .95, "Strobes flash at full strength")
 
 
+func check_aircraft_mix(s) -> void:
+	var mix = game.sound
+	mix.mute(false)
+	mix.unseal()
+	mix._process(.5)
+	var view: Transform2D = s.rail._bay.airliner.global_transform
+	check(mix.JET.loop and mix.JET.get_length() > 10., "Seamless aircraft bed")
+	mix.aircraft(14., view, true)
+	check(mix._jet_gain.is_empty() or mix._jet_gain[0] == 0., "Arrival still behind the stairs")
+	mix.aircraft(16., view, true)
+	var entering: float = mix._jet_gain[0]
+	s.offset = 39. - s.clock
+	game.refresh()
+	mix._process(.05)
+	var jet = mix._jets[0]
+	var sky: float = jet.volume_db
+	check(jet.playing and mix._jet_gain[0] > entering and entering > 0., "Arrival swells in open sky")
+	check(jet.bus == mix._weather and sky < mix._rain.volume_db - 5., "Aircraft beneath rain")
+	var now: Vector2 = view * s.rail._bay.airliner.flights(39.)[0].nose
+	var heard: Vector2 = view * s.rail._bay.airliner.flights(39. - mix.JET_LAG)[0].nose
+	var mid := root.get_visible_rect().get_center()
+	check(
+		heard.x > now.x and is_equal_approx(jet.global_position.x, lerpf(mid.x, heard.x, .55)),
+		"Sound trails the passing aircraft"
+	)
+	for cue in ["chime_a", "chime_b", "thunder"]:
+		mix.play(cue)
+		mix._process(.05)
+		check(jet.volume_db <= sky - 10., "Aircraft ducks under " + cue)
+		mix._process(7.)
+		check(is_equal_approx(jet.volume_db, sky), "Roar returns after " + cue)
+	mix.aircraft(54., view, true)
+	check(mix._jets[1].playing and jet.playing, "Two services overlap")
+	# Positional voices are submitted on the next physics frame.
+	await physics_frame
+	await physics_frame
+	mix.pause_scene(true)
+	check(jet.stream_paused and mix._jets[1].stream_paused, "Pause holds both engines")
+	mix.pause_scene(false)
+	mix.aircraft(54., view, false)
+	check(not jet.playing and not mix._jets[1].playing, "Immediate silence before a delayed result cue")
+	mix.aircraft(54., view, true)
+	mix.play("win")
+	mix.aircraft(54., view, true)
+	check(not jet.playing and not mix._jets[1].playing, "No service starts after a result")
+	game.reset()
+
+
 # The expressway, the video screen, the neon, the steam, the glare and
 # the sheet lightning across the bay. All scenery, all on the stage clock.
 func check_bay_life(s) -> void:
@@ -789,63 +837,24 @@ func check_bay_life(s) -> void:
 		storm.present(t, false)
 		peak = maxf(peak, storm.sheet)
 		street = maxf(street, storm.flash)
-	# The wet road reflects the light where it is: the sheet's cell between
-	# strikes, the bolt's cell during one.
-	storm.present(Storm.sheet_time(0) + .11, false)
-	var cell: bool = storm.centre().is_equal_approx(storm.position + Storm.sheet_cell(0))
-	storm.present(Storm.strike_time(1) + .02, false)
-	cell = cell and storm.centre().is_equal_approx(storm.position + Storm.origin(1))
-	check(cell, "The road reflects the sheet's cell between strikes and the bolt's during one")
 	storm.present(Storm.sheet_time(0) + .11, true)
 	check(
 		peak > .3 and peak <= 1. and street <= .6 and storm.sheet == 0.,
 		"Sheets light the cloud, reach the street faintly and stay off with reduced flashes"
 	)
-
-
-func check_aircraft_mix(s) -> void:
-	var mix = game.sound
-	mix.mute(false)
-	mix.unseal()
-	mix._process(.5)
-	var view: Transform2D = s.rail._bay.airliner.global_transform
-	check(mix.JET.loop and mix.JET.get_length() > 10., "Seamless aircraft bed")
-	mix.aircraft(14., view, true)
-	check(mix._jet_gain.is_empty() or mix._jet_gain[0] == 0., "Arrival still behind the stairs")
-	mix.aircraft(16., view, true)
-	var entering: float = mix._jet_gain[0]
-	s.offset = 39. - s.clock
-	game.refresh()
-	mix._process(.05)
-	var jet = mix._jets[0]
-	var sky: float = jet.volume_db
-	check(jet.playing and mix._jet_gain[0] > entering and entering > 0., "Arrival swells in open sky")
-	check(jet.bus == mix._weather and sky < mix._rain.volume_db - 5., "Aircraft beneath rain")
-	var now: Vector2 = view * s.rail._bay.airliner.flights(39.)[0].nose
-	var heard: Vector2 = view * s.rail._bay.airliner.flights(39. - mix.JET_LAG)[0].nose
-	var mid := root.get_visible_rect().get_center()
-	check(
-		heard.x > now.x and is_equal_approx(jet.global_position.x, lerpf(mid.x, heard.x, .55)),
-		"Sound trails the passing aircraft"
-	)
-	for cue in ["chime_a", "chime_b", "thunder"]:
-		mix.play(cue)
-		mix._process(.05)
-		check(jet.volume_db <= sky - 10., "Aircraft ducks under " + cue)
-		mix._process(7.)
-		check(is_equal_approx(jet.volume_db, sky), "Roar returns after " + cue)
-	mix.aircraft(54., view, true)
-	check(mix._jets[1].playing and jet.playing, "Two services overlap")
-	# Positional voices are submitted on the next physics frame.
-	await physics_frame
-	await physics_frame
-	mix.pause_scene(true)
-	check(jet.stream_paused and mix._jets[1].stream_paused, "Pause holds both engines")
-	mix.pause_scene(false)
-	mix.aircraft(54., view, false)
-	check(not jet.playing and not mix._jets[1].playing, "Immediate silence before a delayed result cue")
-	mix.aircraft(54., view, true)
-	mix.play("win")
-	mix.aircraft(54., view, true)
-	check(not jet.playing and not mix._jets[1].playing, "No service starts after a result")
-	game.reset()
+	var aligned := true
+	for n in 12:
+		if not Storm.sheet_clear(n):
+			continue
+		var time: float = Storm.sheet_time(n) + .12
+		city.present(time, Vector2(.42, -.5), false)
+		s.street.sources(s.rail, s.gallery, s.pole, s.district, s.kitchen)
+		var expected: Vector2 = Storm.sheet_origin(n) + storm.position
+		var x: float = s.street.surface.get_shader_parameter("cell_x")
+		aligned = aligned and storm.centre().is_equal_approx(expected) and absf(x - expected.x) < .01
+	check(aligned, "Wet street follows the visible cloud through parallax, including before bolt one")
+	city.present(Storm.FIRST, Vector2.ZERO, false)
+	check(storm.centre() == Storm.origin(0), "Direct strikes still use the forked bolt position")
+	city.present(Storm.sheet_time(0) + .12, Vector2.ZERO, true)
+	s.street.sources(s.rail, s.gallery, s.pole, s.district, s.kitchen)
+	check(s.street.surface.get_shader_parameter("flash") == 0., "No sheet on pavement when reduced")

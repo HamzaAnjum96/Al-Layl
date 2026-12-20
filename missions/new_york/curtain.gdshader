@@ -5,6 +5,7 @@ uniform vec4 light : source_color;
 uniform vec4 scene; // tungsten, lightning, searchlight, flare
 uniform float seed;
 uniform float breadth;
+uniform vec3 line_light;
 uniform vec4 tears[5]; // normalised point, shot time, active
 uniform vec2 motion;
 varying vec2 st;
@@ -105,6 +106,11 @@ void fragment() {
 	col += scene.x*seam*vec3(.84,.32,.037)*(.27+.73*hem);
 	col += vec3(.25,.39,.73)*fold*(scene.y+.49*scene.z);
 	col += vec3(.57,.12,.026)*scene.w*fold*st.x;
+	if (line_light.z > .0) {
+		vec2 d = (st*vec2(108.,88.) - line_light.xy)*vec2(.022,.023);
+		float glow = max(.0,1.-dot(d,d));
+		col += line_light.z*glow*vec3(.86,.47,.14)*(.14+.52*fold+.47*hem);
+	}
 	col *= .51+.49*smoothstep(-.04,.29,st.y);
 
 	// Keep each opening transparent and shootable for the rest of the run.

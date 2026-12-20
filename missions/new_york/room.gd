@@ -443,7 +443,15 @@ func present(
 	if actor.visible:
 		anchor = actor.shadow_anchor() + _cast_layer.position
 	interior.depth(view, anchor)
-	interior.handset(guest.off_hook() or (mark != null and mark.off_hook()), _now - _bell)
+	var old_heat: float = interior._bell_light
+	interior.handset(guest.off_hook() or (mark != null and mark.off_hook()), _now - _bell, lit)
+	# The furniture plane moves with the lens. Its brass foot is the
+	# source for the moving sleeve, the velvet and the rain on the stop.
+	if interior._bell_light > 0. or old_heat > 0.:
+		var foot: Vector2 = interior.offset + interior.phone.at
+		var relay := Vector3(foot.x, foot.y, interior._bell_light)
+		_mask.set_shader_parameter("line_light", relay)
+		drape.line_light(relay)
 	# Carry the light from the striking hand to the cigarette. Use the
 	# same local coordinates for the wall bounce and the rain on the sash.
 	if ember and ember.visible:

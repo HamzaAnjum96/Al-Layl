@@ -168,6 +168,10 @@ func aftermath(dt: float, t: float) -> void:
 
 
 func burst(at: Vector2, kind: String) -> void:
+	# The spilled ramen, glaze and broken rims land on the serving board.
+	# Keep the generic earthenware burst for the outdoor planters.
+	if kind == "pot" and kitchen.has_crockery_debris(at):
+		return
 	var ground := maxf(766., at.y + 4.)
 	if at.y < 560. and at.x > 532.:
 		ground = 211. if at.y < 211. else (390. if at.y < 390. else 557.)

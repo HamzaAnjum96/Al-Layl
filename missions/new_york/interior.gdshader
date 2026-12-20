@@ -177,6 +177,21 @@ vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
 	return ink;
 }
 
+// The relay sits low against the foot. Trace the rocking grip back
+// onto the wall in its own plane. The soft penumbra keeps it distinct
+// from the solid handset even at street size.
+float receiver_shade(vec2 wall) {
+	// Model the broad filament as two pooled exposures. Its short
+	// afterglow attenuates bell vibration but tracks a dislodged grip.
+	float knock = smoothstep(1.6,4.5,abs(handset_pose.w+13.));
+	vec4 rocker = mix(vec4(1.,0.,0.,-13.),handset_pose,.36+.64*knock);
+	vec2 q = (wall+vec2(15.,3.))/2.25-rocker.zw;
+	vec2 handle = vec2(dot(q,rocker.xy), dot(q,vec2(-rocker.y,rocker.x)));
+	float cup = length((vec2(abs(handle.x),handle.y)-vec2(8.,3.))*vec2(.82,1.));
+	float bar = max(abs(handle.x)-7.,abs(handle.y-.58)-1.6);
+	return 1.-smoothstep(-1.7,2.25,min(cup-2.95,bar));
+}
+
 void fragment() {
 	vec2 pixel = fwidth(pane);
 	float detail = 1.-smoothstep(.46,1.16,max(pixel.x,pixel.y));
@@ -231,8 +246,23 @@ void fragment() {
 		float table = pool((p-vec2(-1.,1.5))*vec2(.047,.24));
 		vec2 delta = p-handset_pose.zw;
 		float edge = pool((delta-vec2(-8.,4.))*vec2(.18,.33));
-		vec3 ember = vec3(1.,.4,.082)*(.35*halo+.49*table+.52*edge);
-		paint += ringing.z*state.x*(ember+vec3(2.1,1.45,.76)*jewel);
+		// The plaster gets the broad return of the line light. Keep the
+		// brass prongs and black shell in silhouette against that return.
+		vec3 copper = vec3(1.,.45,.097);
+		vec3 ember = copper*(.26*halo+.66*table+.64*edge);
+		float heat = ringing.z * state.x;
+		if (shell) {
+			vec2 wall = p - .5*shift;
+			float shade = receiver_shade(wall);
+			float up = -wall.y;
+			float spread = max(0.,13.+up*.64);
+			float fan = 1.-smoothstep(spread,spread+10.,abs(wall.x+.39*up));
+			float sky = pool((wall+vec2(10.,24.))*vec2(.019,.018));
+			float incident = sky*(.33+.67*fan)*(1.-.75*cast_shadow(pane,ringing.xy+.5*shift,shift));
+			paint *= 1.-heat*shade*sky*.34;
+			ember += copper*incident*(1.-.89*shade)*mix(1.08,.75,detail);
+		}
+		paint += heat*(ember+vec3(2.1,1.45,.76)*jewel);
 	}
 	// Grey's hand also lights the back plaster during a power cut.
 	paint += state.w*vec3(1.,.39,.073)*pool((pane-flame)*vec2(.017,.018))*(.15+.72*bounce);

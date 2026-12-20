@@ -8,12 +8,50 @@ const PIVOT := Vector2(-22., 5.)
 const LIFE := 1.12
 enum { LEVER, RIM, GLASS, BASE }
 
+# Solve flight times in the watchtower's frame, once at fracture. A
+# later hit can slew the lamp but can never recall a flying piece.
+class Facet:
+	var shape: PackedVector2Array
+	var centre: Vector2
+	var velocity: Vector2
+	var fall: float
+	var bounce: float
+	var phase: float
+	var spin: float
+
+	func point(t: float) -> Vector2:
+		var flying := minf(t, fall)
+		var rise := clampf(t - fall, 0., bounce)
+		var p := centre + velocity * flying
+		p.y += .5 * GRAVITY * (flying * flying - rise * (bounce - rise))
+		p.x += .42 * velocity.x * rise
+		return p
+
+	func pose(t: float) -> Transform2D:
+		var end := fall + bounce
+		var settle := smoothstep(fall, end, t)
+		var turn := spin * minf(t, end)
+		var pitch := absf(cos(turn * 1.32 + phase * smoothstep(0., .24, t)))
+		var edge := lerpf(.16 + .84 * pitch, .23, settle)
+		# Choose the landing angle once. Crossing half a turn mid-bounce
+		# must not make the chip reverse its spin.
+		var landing := roundf(spin * end / TAU) * TAU
+		var motion := Transform2D(lerpf(turn, landing, settle), Vector2(1.,edge), 0., point(t))
+		var contact := smoothstep(fall - .08, fall, t)
+		if contact > 0.:
+			var bottom := 0.
+			for vertex in shape:
+				bottom = maxf(bottom, motion.basis_xform(vertex).y)
+			motion.origin.y += (1.7 - bottom) * contact
+		return motion
+
 class Strike:
 	var part: int
 	var at: Vector2
 	var local: Vector2
 	var arc: Vector2
 	var age := 0.
+	var facets: Array[Facet] = []
 
 var marks: Array[Strike] = []
 var reduced := false:
@@ -25,6 +63,7 @@ var reduced := false:
 
 func reset() -> void:
 	marks.clear()
+	get_parent().post_light.set_shader_parameter("coil", 0.)
 	queue_redraw()
 
 
@@ -41,6 +80,9 @@ func strike(at: Vector2, part: int) -> void:
 		var offset: Vector2 = lamp._guard.scale * at - PIVOT
 		hit.local.x = clampf(rod.dot(offset) / rod.length_squared(), .13, .96)
 		hit.arc = V(lamp.side * .8, .53).normalized()
+	elif part == GLASS:
+		_split(hit, lamp._housing.transform, -lamp.side)
+		lamp.post_light.set_shader_parameter("coil", 1.)
 	elif part == RIM:
 		var radial := at.normalized()
 		var tangent := radial.orthogonal()
@@ -56,9 +98,16 @@ func strike(at: Vector2, part: int) -> void:
 func advance(dt: float) -> void:
 	if marks.is_empty():
 		return
+	var moving := false
 	for hit in marks:
+		if hit.age >= LIFE:
+			continue
 		hit.age = minf(LIFE, hit.age + dt)
-	queue_redraw()
+		if hit.part == GLASS:
+			get_parent().post_light.set_shader_parameter("coil", _heat(hit.age))
+		moving = true
+	if moving:
+		queue_redraw()
 
 
 func _draw() -> void:
@@ -76,8 +125,6 @@ func _draw() -> void:
 			p("150e27", [-2,-5, 2,-2, 1,3, -1,5, -2,0])
 			p("ffc686", [2,-2, 3,1, 1,3, -1,5])
 			draw_set_transform(Vector2.ZERO)
-		if hit.age >= LIFE:
-			continue
 		if hit.part == GLASS:
 			_glass(hit)
 		elif hit.age < .51:
@@ -109,39 +156,134 @@ func _filings(hit: Strike) -> void:
 			glow(tip, 13., Color("ff6c15", .78 * power))
 
 
-# Solve the landing once in elapsed-time coordinates. A chip takes a short
-# first bounce. At rest it catches a thin blue edge on the coping stone.
+# Use a point just inside the mouth even for a glancing shot. The broad
+# pieces split across the middle. Their outer faces keep the lens curvature.
+func _split(hit: Strike, pose: Transform2D, mirror: int) -> void:
+	var centre := pose * hit.local.limit_length(25.)
+	var start := hit.local.angle() + .16
+	var a := start
+	for i in 11:
+		var b := start + (i + 1) * TAU / 11.
+		if i < 10:
+			b += .108 * sin(i * 2.52)
+		var left := pose * (Vector2.from_angle(a) * 31.)
+		var mid := pose * (Vector2.from_angle((a + b) * .5) * 31.7)
+		var right := pose * (Vector2.from_angle(b) * 31.)
+		var outer := (left + right) * .5
+		if outer.distance_to(centre) > 15.:
+			var cut := .32 + .17 * sin(3.72 * i)
+			var x := centre.lerp(left, cut)
+			var y := centre.lerp(right, cut)
+			_launch(hit, [centre, x, y], mirror)
+			_launch(hit, [x, left, mid, right, y], mirror)
+		else:
+			_launch(hit, [centre, left, mid, right], mirror)
+		a = b
+
+
+func _launch(hit: Strike, points: PackedVector2Array, mirror: int) -> void:
+	var chip := Facet.new()
+	var i := hit.facets.size()
+	for v in points:
+		chip.centre += v
+	chip.centre /= points.size()
+	for v in points:
+		chip.shape.append(v - chip.centre)
+	chip.phase = i * 4.51
+	chip.spin = (11. if i % 2 else -9.) + 3. * cos(i * 7.2)
+	var v := (chip.centre - hit.at).normalized() * (108. + 55. * sin(i * 8.47))
+	v.x -= mirror * (65. + 49. * sin(chip.phase))
+	v.y -= 72.
+	var speed := sqrt(v.y * v.y + 2. * GRAVITY * (LEDGE - chip.centre.y - 1.))
+	chip.fall = (speed - v.y) / GRAVITY
+	chip.bounce = .38 * speed / GRAVITY
+	# Land between the raised corner stones on either mirrored tower.
+	var duration := chip.fall + .42 * chip.bounce
+	var end_x := (chip.centre.x + v.x * duration) * mirror
+	if end_x > 23.:
+		end_x = 23. - .48 * (end_x - 23.)
+	v.x = (maxf(end_x, -120.) * mirror - chip.centre.x) / duration
+	chip.velocity = v
+	hit.facets.append(chip)
+
+
+func _heat(t: float) -> float:
+	return pow(1. - smoothstep(0., .82, t), 2.6)
+
+
+func _filament(t: float, heat: float) -> void:
+	var lens = get_parent()._housing
+	draw_set_transform(Vector2.ZERO, lens.rotation, lens.scale)
+	if heat > .001:
+		glow(V(0, 2), 111., Color("ff5620", heat * .86))
+		glow(V(0, 2), 53., Color("ff912e", heat * .9))
+		var tint := Color("fa4721").lerp(Color("ffed91"), heat)
+		var arc := PackedVector2Array([V(-14,11), V(-10,2), V(-6,-5), V(-2,1),
+				V(1,-6), V(6,1), V(9,-4), V(14,9)])
+		draw_polyline(arc, Color(tint, sqrt(heat)), 2.2, true)
+		glass_glint(V(1,-2), 102., Color(tint, heat * .57))
+	draw_set_transform(Vector2.ZERO)
+	# A short thread of steam rises as the rain reaches the hot wire.
+	var vapour := smoothstep(.09, .38, t) * (1. - smoothstep(.58, LIFE, t))
+	if vapour > 0.:
+		var previous := Vector2.ZERO
+		var start := Vector2.ZERO
+		var old := Color.TRANSPARENT
+		for i in 22:
+			var u := float(i) / 21.
+			var y := -u * (26. + 58. * t)
+			var x := u * (-19. * u + 7. * sin(.167 * y + t * 8.))
+			var tint := Color("b8c7ff").lerp(Color("ffbf65"), heat * (1. - u))
+			var bright := Color(tint, vapour * (1. - u) * .59)
+			var end := V(x,y)
+			var width := Vector2(1.3 + 3.5 * u, 0.)
+			var right := end + width
+			var left := end - width
+			if i:
+				var edge := Color(tint, 0.)
+				var segment := PackedColorArray([old, bright, edge, edge])
+				shade_shape(PackedVector2Array([previous,end,right,start]), segment)
+				shade_shape(PackedVector2Array([previous,end,left,previous * 2. - start]), segment)
+			start = right
+			previous = end
+			old = bright
+
+
 func _glass(hit: Strike) -> void:
 	var t := hit.age
-	var fading := 1. - smoothstep(.72, LIFE, t)
-	var mono := .77 if reduced else 1.
-	if not reduced and t < .14:
-		glow(hit.at, 33., Color("9bbfff", .46 * (1. - t / .14)))
-	for i in 14:
-		var u := i / 13.
-		var v := Vector2.UP.rotated((u - .5) * 4.39) * (147. + 72. * sin(i * 8.47))
-		# Orient the spray towards the long side of each parapet.
-		var mirror: int = -get_parent().side
-		v.x = (v.x - 38.) * mirror
-		var speed := sqrt(v.y * v.y + 2. * GRAVITY * (LEDGE - hit.at.y - 2.))
-		var fall := (speed - v.y) / GRAVITY
-		var bounce := .31 * speed / GRAVITY
-		# Stay on the coping between the two raised corner stones.
-		var end_x := hit.at.x * mirror + v.x * mirror * (fall + .46 * bounce)
-		if end_x > 27.:
-			end_x = 26. - .4 * (end_x - 27.)
-		v.x = (maxf(end_x, -120.) * mirror - hit.at.x) / (fall + .46 * bounce)
-		var rise := clampf(t - fall, 0., bounce)
-		var age := minf(t, fall)
-		var at := hit.at + V(v.x * (age + .46 * rise), age * (v.y + .5 * GRAVITY * age))
-		at.y -= .5 * GRAVITY * rise * (bounce - rise)
-		var settle := smoothstep(0., .09, t - fall - bounce)
-		var spin := i * 4.53 + (12. if i % 2 else -9.) * (age + rise)
-		var size := 1. + .45 * sin(i * 12.9)
-		var scale_y := 1. - .69 * settle
-		draw_set_transform(at, lerp_angle(spin, 0., settle), V(size, size * scale_y))
-		p(Color("181c49",fading), [-7,-3, 2,-4, 7,3, -1,4])
-		p(Color("7eaeed",fading), [-6,-3, 2,-3, 6,2, -1,3])
-		p(Color("e4faff",fading * mono), [-6,-3, 2,-3, 6,2, 1,-1])
-		p(Color("3c5394",fading), [-6,-3, 0,0, -1,3])
+	var heat := _heat(t)
+	_filament(t, heat)
+	for chip in hit.facets:
+		var motion := chip.pose(t)
+		var at := motion.origin
+		var height := LEDGE - at.y
+		if height < 20.:
+			var shadow := .88 * (1. - smoothstep(0., 20., height))
+			draw_set_transform(V(at.x + height * .22, LEDGE + .75), 0., V(.95, .19))
+			fill_shape(chip.shape, Color("090d31", shadow))
+		# During the last bounce the silvered face turns edge-on. Leave the
+		# shards on the coping until the round ends.
+		draw_set_transform_matrix(motion)
+		var glint := smoothstep(.68, 1., motion.y.length())
+		var reflected := heat * (1. - smoothstep(4., 56., at.length()))
+		var blue := Color("415590").lerp(Color("a3c4f9"), glint)
+		var cut := Color("abd4ff").lerp(Color("f1fbff"), glint)
+		fill_shape(chip.shape, blue.lerp(Color("ffaa4a"), reflected))
+		var a := chip.shape[1]
+		var b := chip.shape[2]
+		var c := chip.shape[0]
+		var shine := cut.lerp(Color("fff6b9"), reflected)
+		fill_shape(PackedVector2Array([a,b,b.lerp(c,.48)]), shine)
+		var dark := Color("161d51").lerp(Color("b54821"), reflected)
+		fill_shape(PackedVector2Array([c,a,c.lerp(b,.22)]), dark)
+		draw_line(a, b, shine, .52, true)
+		if chip.shape.size() > 3:
+			var band := PackedVector2Array()
+			for i in range(1,4):
+				band.append(c.lerp(chip.shape[i],.68))
+			draw_polyline(band, Color(shine,.63), .39, true)
 		draw_set_transform(Vector2.ZERO)
+		if not reduced and glint > .92 and t < .49:
+			glass_glint(at, 15., Color(shine, .73 * glint))
+	if not reduced and t < .14:
+		glow(hit.at, 43., Color("ffe393", .82 * (1. - t / .14)))

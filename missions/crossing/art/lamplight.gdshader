@@ -8,6 +8,7 @@ uniform vec2 origin;
 uniform vec3 view;
 uniform vec3 emission;
 uniform float pan;
+uniform float coil;
 varying vec2 lamp;
 
 void vertex() {
@@ -39,5 +40,9 @@ void fragment() {
 	warm += emission*spec*flare*.58;
 	shade *= 1.-.19*coping*flare*emission.r;
 	shade += warm*(.24+.76*smoothstep(.05,.22,value));
+	// Heat stays inside the reflector and across the wet sill. No beam
+	// or projected light remains on the courier's plane.
+	float residual = coil * (1.-smoothstep(12.,65.,length(lamp)));
+	shade += residual * vec3(1.,.32,.07) * (.075+.29*metal+.24*lit+.42*coping);
 	COLOR.rgb = mix(ink,shade,mask);
 }
