@@ -24,6 +24,8 @@ var front := Board.new()
 var turntable := preload("res://missions/tokyo/turntable.gd").new()
 var ramen := 1.
 var counter := Vector3.ONE
+const Porcelain = preload("res://missions/tokyo/porcelain.gd")
+var _settings: Array[Porcelain] = []
 var _fractured: Array[int] = []
 var _chipped := {}
 var _scars := PackedVector2Array()
@@ -82,6 +84,12 @@ func _ready() -> void:
 	front.add_child(noren)
 	front.add_child(_houseware)
 	front.add_child(_runoff)
+	for x in BOWLS:
+		var setting := Porcelain.new()
+		setting.material = _bar
+		setting.hide()
+		_settings.append(setting)
+		front.add_child(setting)
 	_leather.shader = WET
 	_leather.set_shader_parameter("outside", true)
 	_leather.set_shader_parameter("furniture", true)
@@ -169,6 +177,9 @@ func reset() -> void:
 	_burner = INF
 	_runoff.hide()
 	_fractured.clear()
+	for setting in _settings:
+		setting.started = INF
+		setting.hide()
 	_spilled = Vector2(INF, INF)
 	if not _chipped.is_empty() or _panel_crack != null or _panel_gone:
 		_panel_crack = null
@@ -203,6 +214,8 @@ func reset() -> void:
 
 func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_time = t
+	for setting in _settings:
+		setting.present(t)
 	var heat := 2. if reduced else t
 	_props.present(t, drift, reduced)
 	turntable.present(t, .25 * fixtures().y + .75 * counter.z)
@@ -354,6 +367,13 @@ func _porcelain(x: int, at: Vector2) -> bool:
 	return absf(at.x - x) < half
 
 
+func has_crockery_debris(at: Vector2) -> bool:
+	for x in _fractured:
+		if absf(at.x - x) <= 10.5 and at.y >= 692. and at.y < 704.:
+			return true
+	return false
+
+
 func obscures_cook(at: Vector2) -> bool:
 	return at.y >= 703. or noren.covers(at) or _stockpot(at) or _porcelain(BOWLS[1], at)
 
@@ -393,6 +413,8 @@ func _wares(at: Vector2) -> String:
 	for x in BOWLS:
 		if _porcelain(x, at):
 			_fractured.append(x)
+			var id := BOWLS.find(x)
+			_settings[id].crack(x, id >= 2, at.x, _time)
 			if x == BOWLS.front():
 				_spilled.x = _time
 			elif x == BOWLS.back():
@@ -786,10 +808,6 @@ func _utensils(a: Board) -> void:
 		a.dot("230e1e", 1079, 693, 2.)
 	for x in BOWLS:
 		if x in _fractured:
-			a.p("6d231f", [x - 14, 703, x + 14, 702, x + 3, 704, x - 5, 704])
-			a.p("faba6a", [x - 10, 702, x - 8, 697, x - 4, 702])
-			a.p("ffed9e", [x, 703, x + 3, 699, x + 12, 703])
-			a.l("cc8633", [x + 9, 701, x + 21, 702], .8)
 			continue
 		_bowl(a, x)
 
