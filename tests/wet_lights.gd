@@ -156,6 +156,47 @@ func crossing() -> void:
 	stage.free()
 
 
+# Suppress moonlight to measure only the watchlight's projection. Keep
+# the same pose and both boots when the lamp turns away.
+func cast_on_slate() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	for step in 179:
+		stage.advance(1. / 60.)
+	var shadow = stage.cast.get_parent()
+	isolate(stage, [stage.runner, shadow, stage.right])
+	stage.right.modulate.a = 0.
+	stage.runner.modulate.a = 0.
+	var at: Vector2 = stage.runner.position
+	var x := roundi(at.x)
+	var y := roundi(at.y)
+	var first: Vector2 = stage._throw
+	expect(first.x < 0., "West lamp projects away from its hinge")
+	shadow.material.set_shader_parameter("moon", 0.)
+	var near := await frame()
+	stage.left.aim = 158.
+	stage._relight()
+	shadow.material.set_shader_parameter("moon", 0.)
+	var clear := await frame()
+	expect(stage._secondary == 0., "Sweeping away releases the shadow on this frame")
+	expect(changes(near, clear, Rect2i(x - 226, y + 8, 131, 23)) > 90, "Shadow reaches past the boots")
+	expect(changes(near, clear, Rect2i(x - 280, y + 34, 410, 16)) == 0, "Clear of the cornice")
+	stage.runner.position.x = stage.right.position.x + 75.
+	stage.right.aim = 100.
+	stage._relight()
+	expect(stage._throw.x > absf(first.x), "A lower eastern ray casts farther to the right")
+	shadow.material.set_shader_parameter("moon", 0.)
+	var raked := await frame()
+	expect(stage.shoot(stage.right.position) == "lamp", "Strike east lens")
+	expect(stage._secondary == 0., "No watchlight projection after lens breaks")
+	shadow.material.set_shader_parameter("moon", 0.)
+	var out := await frame()
+	x = roundi(stage.runner.position.x)
+	expect(changes(raked, out, Rect2i(x + 155, y + 8, 195, 23)) > 90, "Raking shadow lost with lens")
+	stage.free()
+
+
 func marlowe() -> void:
 	stage = load("res://missions/new_york/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -295,6 +336,7 @@ func run() -> void:
 	await ferry()
 	await headlamps()
 	await crossing()
+	await cast_on_slate()
 	await marlowe()
 	await roof()
 	await train()

@@ -19,7 +19,7 @@ var _receivers: Array[ShaderMaterial] = []
 
 @onready var _penumbra: ShaderMaterial = $Shadows.material
 var _secondary := 0.
-var _away := 0.
+var _throw := Vector2.ZERO
 
 var _exposure := 0.
 var _caught := false
@@ -278,6 +278,15 @@ func _glaze() -> void:
 		lamp.illuminate(pot, origin, axis)
 
 
+# Compress the towers' vertical separation into the depth of the roof.
+# Keep the horizontal run continuous directly under a hinge. At grazing
+# angles it approaches the span of the lit stone instead of growing forever.
+static func _roof_throw(foot: Vector2, hinge: Vector2) -> Vector2:
+	var ray := foot - hinge
+	var rake := Vector2(ray.x, ray.y * .087).normalized()
+	return Vector2(2.24 * rake.x, .152)
+
+
 func _relight() -> void:
 	_glaze()
 	var at: Vector2 = runner.position
@@ -288,14 +297,14 @@ func _relight() -> void:
 	var beam := 0.
 	var side := 0.
 	_secondary = 0.
-	_away = 0.
+	_throw = Vector2.ZERO
 	for lamp in lamps:
 		var direct: float = lamp.reach(center)
 		var spread: float = .44 * direct + .56 * lamp.reach(at - Vector2(0., 28.))
 		var offset_x: float = lamp.position.x - at.x
 		if spread > _secondary:
 			_secondary = spread
-			_away = -offset_x * .0044
+			_throw = _roof_throw(at, lamp.position)
 		if direct > beam:
 			beam = direct
 			side = clampf(offset_x * .012, -1., 1.)
@@ -304,7 +313,7 @@ func _relight() -> void:
 	var threshold: float = at.x - $Arch.position.x
 	var door := smoothstep(-265., -61., threshold) * (1. - smoothstep(-41., right_jamb, threshold))
 	if door > 0.:
-		_away = lerpf(_away, -1.28, door / (door + _secondary))
+		_throw = _throw.lerp(Vector2(-1.28, .094), door / (door + _secondary))
 		_secondary = maxf(door, _secondary)
 	_penumbra.set_shader_parameter("spill", _secondary)
 	_penumbra.set_shader_parameter("moon", 1. - smoothstep(-205., -61., threshold))
@@ -332,7 +341,7 @@ func _shadow() -> void:
 	)
 	runner.rig.draw_shadow(cast, projection, Color.RED)
 	if _secondary > .001:
-		projection.y = Vector2(-_away, -.094) * height
+		projection.y = -_throw * height
 		runner.rig.draw_shadow(cast, projection, Color.GREEN)
 	for i in 2:
 		var foot: Vector2 = runner.rig.sole(i)

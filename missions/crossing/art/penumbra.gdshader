@@ -19,14 +19,24 @@ void fragment() {
 	// A restrained penumbra widens towards the head. Keep the planted
 	// heel nearly black and sharp so the lifted boot reads independently.
 	float distance_along = smoothstep(0., 29., depth);
-	vec2 d = SCREEN_PIXEL_SIZE * (.34 + (.19 + 1.29*distance_along)*magnification);
+	// The horizontal footprint spreads farther along the slate than
+	// across its foreshortened depth. Filter only this small group.
+	// Keep all taps inside the group's eight-pixel clear margin.
+	vec2 radius = .32 + (.15 + vec2(2.32, 1.07)*distance_along)*magnification;
+	vec2 d = SCREEN_PIXEL_SIZE * min(radius, vec2(7.5));
+	vec2 dx = vec2(d.x, 0.);
+	vec2 dy = vec2(0., d.y);
 	vec2 uv = SCREEN_UV;
-	vec3 mask = textureLod(silhouettes, uv, 0.).rgb * .40;
-	mask += .15 * (textureLod(silhouettes,uv+d,0.).rgb + textureLod(silhouettes,uv-d,0.).rgb +
+	vec3 mask = textureLod(silhouettes, uv, 0.).rgb * .25;
+	mask += .125 * (textureLod(silhouettes,uv+dx,0.).rgb +
+		textureLod(silhouettes,uv-dx,0.).rgb +
+		textureLod(silhouettes,uv+dy,0.).rgb +
+		textureLod(silhouettes,uv-dy,0.).rgb);
+	mask += .0625 * (textureLod(silhouettes,uv+d,0.).rgb + textureLod(silhouettes,uv-d,0.).rgb +
 		textureLod(silhouettes,uv+d*vec2(1.,-1.),0.).rgb + textureLod(silhouettes,uv+d*vec2(-1.,1.),0.).rgb);
 	mask = clamp(mask, vec3(0.), vec3(1.));
 	float key = mask.r * moon * mix(.63, .43, distance_along) * (1. - .68*spill);
-	float lamp = mask.g * spill * mix(.80, .58, distance_along);
+	float lamp = mask.g * spill * mix(.91, .62, distance_along);
 	float density = 1. - (1. - key) * (1. - lamp) * (1. - mask.b * .62);
 	vec3 color = mix(vec3(.067, .027, .145), vec3(.095, .068, .264), distance_along);
 	color += lamp * vec3(.045, .009, .019);
