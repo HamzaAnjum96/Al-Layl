@@ -97,6 +97,8 @@ var _return_at := -INF
 var _return_lift := 0.
 var _return_grip := Vector2.ZERO
 var _pickup := 0.
+var telephone_offset := Vector2.ZERO
+var telephone_power := true
 var _drag_at := -INF
 var _last_pose := -INF
 var _blend_time := .19
@@ -1265,7 +1267,7 @@ func present(
 	var down := action == "die"
 	var startle := action == "shock"
 	var phone := action == "phone"
-	var desk := V(33., 60.) if _study else V(77., 58.)
+	var desk := (V(33., 60.) if _study else V(77., 58.)) + telephone_offset
 	var returning := t - _return_at
 	var hanging_up := returning >= 0. and returning < RELEASE and not phone
 	_pickup = 0.
@@ -1470,9 +1472,16 @@ func present(
 		var cradle := (transform * _reflect).affine_inverse() * desk - GRIP
 		# Rotate around the ear so the speaking cup stays clear of the
 		# chin. Delay the final inward sweep until it clears the collar.
-		var ear := head * V(2.84, -5.56) - GRIP
-		wrist_l = cradle.lerp(ear, _pickup) + V(1.26, -3.2) * sin(PI * _pickup)
-		wrist_r = body * V(13. + 5. * beat, -8. - _pickup * (3. + 10. * beat))
+		var ear := head * V(2.84, -5.56) + V(1.18, 0.) - GRIP
+		# Lift the cups vertically over the prongs before turning in to
+		# listen. The free hand comes back to the lapel, clear of the cord.
+		var arc := sin(PI * _pickup)
+		var away := -2.7 if _study else 3.65
+		wrist_l = cradle.lerp(ear, _pickup) + V(away, -5.7) * arc
+		var tuck := smoothstep(0., .84, _pickup)
+		var ready := body * V(12. + 3. * beat, -7.3)
+		var lapel := body * V(3.25 + 2.8 * beat, -9. - 5. * beat)
+		wrist_r = ready.lerp(lapel, tuck)
 	elif action == "match":
 		var lift := smoothstep(.25, .49, u) * (1. - smoothstep(.72, 1., u))
 		var strike := smoothstep(.13, .22, u) * (1. - smoothstep(.22, .29, u))
@@ -2005,45 +2014,63 @@ func _receiver_pose() -> Transform2D:
 		var spin := 4.1 - 11. * _struck_end
 		return local * Transform2D(_fallen_from.get_rotation() + spin * dt, at)
 	var angle := _pickup * (.57 + _joint[HEAD].get_rotation())
+	# Lead with the earpiece. Both seated and fully held angles stay
+	# registered to the heel of the palm.
+	angle += .24 * sin(PI * _pickup)
 	var grip := _joint[L_HAND].origin + GRIP
 	local.origin = grip
 	return local.rotated_local(angle)
 
 
-func _telephone() -> void:
-	var handset := _receiver_pose()
-	var plug := (transform * _reflect).affine_inverse() * (V(42., 64.) if _study else V(86., 62.))
+func _lead(handset: Transform2D) -> PackedVector2Array:
+	var frame := transform * _reflect
+	var socket := (V(42., 64.) if _study else V(86., 62.)) + telephone_offset
+	var plug := frame.affine_inverse() * socket
 	var hand := handset * V(9., 4.)
-	var slack := 1. if is_finite(_fallen_at) else smoothstep(0., .4, _pickup)
-	var a := hand + V(4., 9. + 20. * _pickup) * slack
-	var b := plug + V(8., 12.) * slack
-	var coil := PackedVector2Array()
-	for i in 145:
-		var u := i / 144.
+	var fallen := is_finite(_fallen_at)
+	var slack := 1. if fallen else smoothstep(0., .4, _pickup)
+	var sign_x := -1. if _study else 1.
+	# The bight lags the initial lift and then settles under gravity. Use
+	# the same phase on a paused call, with a separate tug after a knock.
+	var age := maxf(0., (_progress - .08) * (10. if _study else 3.65))
+	if fallen:
+		age = maxf(0., _time - _fallen_at)
+	var sway := sin(age * 9.) * exp(-2.4 * age)
+	var drag := (6.8 * sway + .85 * sin(_time * 3.1)) * sign_x
+	var a := hand + V(4.6 * sign_x + drag, 10. + 17. * _pickup) * slack
+	var b := plug + V(8.8 * sign_x + .45 * drag, 14. - 2. * sway) * slack
+	var lead := PackedVector2Array()
+	for i in 81:
+		var u := i / 80.
 		var q := hand.bezier_interpolate(a, b, plug, u)
 		var tangent := hand.bezier_derivative(a, b, plug, u).normalized()
-		var angle_at := 16. * TAU * u
-		coil.append(
-			q + .56 * tangent.orthogonal() * sin(angle_at) + .28 * tangent * cos(angle_at)
-		)
-	# Thin brass and lacquer pick up the same light as the cuff. The
-	# rim goes cold when the room loses power, including during a toss.
-	var warm := smoothstep(.4, .76, _rim.r)
-	var metal := Color("7989b9").lerp(Color("e9a451"), warm)
-	var shine := Color("adc4f4").lerp(Color("ffdea3"), warm)
-	draw_polyline(coil, Color(DARK, slack), .54, true)
+		var wind := TAU * u * 11.
+		var knot := smoothstep(0., .09, u) * (1. - smoothstep(.9, 1., u))
+		lead.append(q + knot * (.44 * tangent.orthogonal() * sin(wind) + .22 * tangent * cos(wind)))
+	return lead
+
+
+func _telephone() -> void:
+	var handset := _receiver_pose()
+	var coil := _lead(handset)
+	var slack := 1. if is_finite(_fallen_at) else smoothstep(0., .4, _pickup)
+	var warm := float(telephone_power)
+	var metal := Color("6b82ac").lerp(Color("df913d"), warm)
+	var shine := Color("9dbce9").lerp(Color("fff2ba"), warm)
+	# A trace of copper under the black binding separates the wire from
+	# his sleeve. It has no solid silhouette or interaction of its own.
+	var braid := PackedColorArray()
+	braid.resize(coil.size())
+	for i in coil.size():
+		var u := float(i) / (coil.size() - 1)
+		var ridge := .5 + .5 * cos(11. * TAU * u)
+		var glint := maxf(0., sin(TAU * u + .74 * _time))
+		var light := .28 + ridge * .18 + glint * .16
+		braid[i] = Color(DARK.lerp(metal, light), slack)
+	draw_polyline(coil, Color(DARK, slack), 1.08, true)
+	draw_polyline_colors(coil, braid, .54, true)
 	draw_set_transform_matrix(_reflect * handset)
-	p(DARK, Phone.HANDLE)
-	p("48446b", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
-	l(metal, [-10, 1, -5, -1, 5, -1, 9, .68], .61)
-	for side in [-1., 1.]:
-		draw_set_transform_matrix(_reflect * handset.scaled_local(V(side, 1.)))
-		p(DARK, Phone.SPEAKER)
-		p(metal.darkened(.44), [5.86, .67, 9.43, .73, 10.84, 4., 5.57, 4.])
-		p("18142c", [6.53, 1.39, 9.43, 1., 10.53, 3.97, 6.99, 3.96])
-		l(metal, [5.83, .63, 9.53, .68, 10.01, 1.51], .5)
-		l(shine, [5.51, 4.03, 10.93, 4.03], .54)
-		l("523a53", [6.12, 5.32, 10.65, 5.32], .54)
+	Phone.paint(self, metal, shine)
 	if not is_finite(_fallen_at):
 		draw_set_transform_matrix(_reflect * handset)
 		p("14132b", KNUCKLES)

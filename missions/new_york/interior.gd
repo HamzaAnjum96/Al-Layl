@@ -64,6 +64,7 @@ const INK := Color("130b19")
 const DARK := Color("090a15")
 const BONE := Color("fff3be")
 const KEY := Color("f5b657")
+const PARALLAX := Vector2(4., 2.5)
 const PLACE := Vector2(91, 32)
 const BANK_SCALE := Vector2(.58, .53)
 const DROP_RADIUS := 3.8
@@ -89,6 +90,7 @@ var _broken := false
 var phone: Phone
 var _off_hook := false
 var _rattle := 0.
+var _bell_light := 0.
 var _nail := Vector2.INF
 var _fallen := false
 var _light := ShaderMaterial.new()
@@ -126,6 +128,8 @@ func configure(index: int, motif: String) -> void:
 
 func reset() -> void:
 	phone = null
+	_bell_light = 0.
+	_light.set_shader_parameter("ringing", Vector3.ZERO)
 	if _motif not in ["lamp", "bird"] and _set in [SUITE, STUDY, FAN]:
 		phone = Phone.new()
 		phone.at = V(33., 73.) if _set == STUDY else V(77., 71. if _set == SUITE else 73.)
@@ -366,7 +370,7 @@ func l(c: Variant, a: Array, w := 1.5) -> void:
 func depth(view: Vector2, anchor: Vector2) -> void:
 	# Move the whole render item, including locally scaled/rotated pieces.
 	# The shell quad overscans the opening, and its rays start on the glass.
-	position = view * Vector2(4., 2.5)
+	position = view * PARALLAX
 	_light.set_shader_parameter("view", Vector4(view.x, view.y, anchor.x, anchor.y))
 
 
@@ -1022,10 +1026,16 @@ func handset(lifted: bool, elapsed: float) -> void:
 	# Two alternating bells rock the receiver in its cradle. Let the last
 	# vibration settle before the guest picks it up. Use the room clock.
 	var t := elapsed - .125
-	var kick := 0.
+	var pulse := 0.
 	if not lifted and t >= 0. and t < 1.58:
-		kick = sin(t * TAU * 7.8125) * smoothstep(0., .12, t) * (1. - smoothstep(1.28, 1.58, t))
-	_rattle = kick
+		pulse = smoothstep(0., .12, t) * (1. - smoothstep(1.28, 1.58, t))
+	_rattle = pulse * sin(t * TAU * 7.8125)
+	# The filament in the switchboard eye has thermal inertia. Let it
+	# warm up and coast between strokes, independently of the clappers.
+	var heat := pulse * (.72 + .28 * sin(t * 14.7))
+	if phone and heat != _bell_light:
+		_bell_light = heat
+		_light.set_shader_parameter("ringing", Vector3(phone.at.x, phone.at.y, heat))
 
 
 func strike_phone(point: Vector2) -> bool:
@@ -1241,6 +1251,9 @@ func _pages(x: float, y: float) -> void:
 
 func _phone() -> void:
 	place(phone.at)
+	# The phone must keep its silhouette when incidental dressing recedes
+	# at 1x. Use the same material tag in all rooms, including the study.
+	_clue_ink = true
 	# The foot and the two cradle prongs stay behind the movable pieces.
 	p(INK, Phone.FOOT)
 	p(_shade, [-9, -1, -8, -4, -5, -8, -3, -8, -5, -4, -6, -1])
@@ -1257,15 +1270,7 @@ func _phone() -> void:
 			p(KEY, [x, -.65, x + 1., -1.76, x + 1.2, -.72])
 	if not _off_hook:
 		_hinge_at(Motion.HANDSET)
-		p(INK, Phone.HANDLE)
-		p("9f5729", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
-		box(_halo, -5, -1, 9, .48)
-		for side in [-1., 1.]:
-			var cup := pts(Phone.SPEAKER)
-			for i in cup.size():
-				cup[i].x *= side
-			fill_shape(cup, DARK)
-			box("b76e3b", 5.74 if side > 0. else -10.94, 4., 5.2, .6)
+		Phone.paint(self, Color("d19545"), Color("ffecae"))
 		_hinge_at(Motion.REST)
 	_hinge_at(Motion.DIAL)
 	dot(_shade, 0, 0, 4.)
@@ -1276,8 +1281,13 @@ func _phone() -> void:
 		var v := Vector2.from_angle(i * .54 + .92) * 2.68
 		dot(DARK, v.x, v.y, .51)
 	_hinge_at(Motion.REST)
+	# A recessed amber jewel in the foot, separate from the removable dial.
+	box(DARK, -7.97, -4.85, 3.8, 3.4)
+	box("bd6e3f", -7.56, -4.42, 2.96, 2.5)
+	box("673031", -7.1, -4.05, 2.05, 1.84)
 	l(INK, [9, -9, 12, -7, 12, -1, 15, -1], .85)
 	place(Vector2.ZERO)
+	_clue_ink = false
 
 
 func _typewriter(x: float, y: float) -> void:

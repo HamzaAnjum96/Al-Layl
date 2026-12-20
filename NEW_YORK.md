@@ -96,6 +96,8 @@ The [sash](missions/new_york/sash.gd) carries a cached [fracture mesh](missions/
 
 The authored cutouts, shaders and synthetic audio are original. Run `python3 -m tools.synth_city` from the project root with NumPy, SciPy and FFmpeg to regenerate the city sounds. Preserve the loop setting on the city bed.
 
+For a 1× check, ring the phone and find the small amber pool at the desk. At 4×, follow the receiver out of the cradle and watch the cable bow between it and the base. Trip the building feed during the call. The lamp and brass highlights should cool as the guest lowers the receiver.
+
 ## Keeping light and impact marks in place
 
 Build a projecting prop in wall coordinates and use the same visible triangles for aiming. Each triangle carries its depth at all three corners. On impact, interpolate the depth under the shot and subtract the current lens offset. The dent belongs to that piece of steel. It moves with the ladder through the bounce and follows the camera through a pan. The steel only needs fresh vertex lighting when it moves or a light changes.

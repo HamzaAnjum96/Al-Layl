@@ -416,6 +416,15 @@ func present(
 	# The pane is in front of the guest. Position the cast plane before
 	# solving the reaching hands so they stay under the rail at 4×.
 	_cast_layer.position = view * Vector2(3.6, 2.25)
+	# The plug and cradle lie on the furniture plane, slightly behind
+	# the guest. Resolve the offset before posing either reaching hand.
+	if interior.phone:
+		var delta := view * Interior.PARALLAX - _cast_layer.position
+		guest.telephone_offset = delta
+		guest.telephone_power = lit
+		if mark:
+			mark.telephone_offset = delta
+			mark.telephone_power = lit
 	if _dead:
 		_dead.present(
 			t,

@@ -1046,6 +1046,7 @@ func main() -> void:
 		"Only the front elevation contains rooms"
 	)
 	check(s.suites.get_child_count() == P.COUNT, "Only front rooms have actors")
+	check_four_calls()
 	var t = s.target
 	var cues: Array[String] = []
 	s.cue.connect(func(id, _at): cues.append(id))
@@ -1478,3 +1479,47 @@ func check_newsprint(walk) -> void:
 	check(walk.strike(last.center) == "paper", "The fallen paper remains shootable")
 	walk.reset()
 	check(not first.visible and not last.hit(last.center), "Replay clears ink and its silhouette")
+
+
+func check_four_calls() -> void:
+	const Stage = preload("res://missions/new_york/marlowe.gd")
+	for index in Stage.REGISTER:
+		var room := Stage.Room.new()
+		root.add_child(room)
+		room.furnish(index, "suite", "target")
+		room.draw_out(0., "phone")
+		var actor = room.mark
+		var desk = room.interior
+		var view := Vector2(.64, -.42)
+		room.present(.31, .31, true, 0., 0., view)
+		var lamp: Vector3 = desk.material.get_shader_parameter("ringing")
+		check(lamp.z > .5 and absf(desk.phone.handle.x.y) > .012, "Line lamp and bells %s" % index)
+		room.present(5.2, 5.2, true, 0., 0., view)
+		var frame: Transform2D = room._cast_layer.transform * actor.transform * actor._reflect
+		var receiver: Transform2D = actor._receiver_pose()
+		var lead: PackedVector2Array = actor._lead(receiver)
+		check(
+			(frame * lead[0]).distance_to(frame * receiver * Vector2(9., 4.)) < .001
+			and (frame * lead[-1]).distance_to(desk.offset + Vector2(86., 62.)) < .001,
+			"Cord stays on the handset and desk at separate depths %s" % index
+		)
+		check(
+			actor.telephone_power and desk._bell_light == 0. and desk._off_hook,
+			"Only the lifted receiver remains during the call %s" % index
+		)
+		var point := frame * receiver * Vector2(10., 4.)
+		check(room._contact(actor, point) == "receiver", "Speaking cup clears the jaw %s" % index)
+		room.present(5.2, 5.2, true, 0., 0., view)
+		check(actor._lead(actor._receiver_pose()) == lead, "Pause holds the complete coil %s" % index)
+		room.blackout(5.2)
+		room.present(5.2, 5.2, false, 0., 0., view)
+		check(
+			not actor.telephone_power and actor._receiver_pose().is_equal_approx(receiver),
+			"Brass loses warm light before the hand leaves the ear %s" % index
+		)
+		room.present(5.46, 5.46, false, 0., 0., view)
+		check(
+			not desk._off_hook and room.route == "match" and desk._bell_light == 0.,
+			"Blackout returns the receiver and keeps the match route %s" % index
+		)
+		room.free()

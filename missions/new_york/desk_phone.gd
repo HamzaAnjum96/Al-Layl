@@ -51,15 +51,17 @@ func present(t: float, rattle: float, lifted: bool, material: ShaderMaterial) ->
 		released = -INF
 		dt = INF
 	var height := 0.
-	var angle := -.05 * rattle
-	var dx := .35 * rattle
+	# Each clapper tips the opposite bell about the cradle. The brass
+	# hoop checks the lift, even at the strongest part of the ring.
+	var angle := -.135 * rattle
+	var dx := .58 * rattle
 	if dt >= 0. and dt < BOUNCE:
 		var hop := dt / .36 if dt < .36 else (dt - .36) / (BOUNCE - .36)
 		var spring := 4. * hop * (1. - hop) * _strength
 		height = spring * (12. if dt < .36 else 2.25)
 		angle += _side * spring * (-.48 if dt < .36 else .10)
 		dx += _side * sin(dt * TAU / BOUNCE) * 2. * _strength
-	var pose := Transform2D(angle, REST + Vector2(dx, -height - .55 * absf(rattle)))
+	var pose := Transform2D(angle, REST + Vector2(dx, -height - 1.28 * absf(rattle)))
 	if pose != handle:
 		handle = pose
 		material.set_shader_parameter("handset_pose", packed(pose))
@@ -75,3 +77,30 @@ func present(t: float, rattle: float, lifted: bool, material: ShaderMaterial) ->
 
 static func packed(pose: Transform2D) -> Vector4:
 	return Vector4(pose.x.x, pose.x.y, pose.origin.x, pose.origin.y)
+
+
+# A fluted Bakelite grip, ivory collars and a pair of cupped brass bells.
+# Draw identical silhouettes on the moving arm and on the cached desk.
+# All reflection cuts are polygons so the desk shader can turn them with
+# the receiver without sending another draw command for each edge.
+static func paint(ink: Ink, metal: Color, shine: Color) -> void:
+	var shade := Color("100c20")
+	ink.p(shade, HANDLE)
+	ink.p(metal.darkened(.18), [-10, 1, -5, -1, 5, -1, 10, 1, 5, .55, -5, .55])
+	ink.p(shine, [-7, .1, -5, -1, 5, -1, 7, .2, 4, -.08, -4, -.08])
+	for side in [-1., 1.]:
+		var points := ink.pts(SPEAKER)
+		for i in points.size():
+			points[i].x *= side
+		ink.fill_shape(points, shade)
+		var x: float = side
+		ink.p(metal, [5.9*x, .71, 9.92*x, .76, 11.33*x, 4.74, 5.23*x, 4.7])
+		ink.p(shade, [6.12*x, 1.22, 9.41*x, 1.47, 10.18*x, 3.9, 6.17*x, 3.61])
+		ink.p(
+			metal.darkened(.44), [6.18*x, 1.36, 7.74*x, 1.51, 7.62*x, 3.67, 6.18*x, 3.56]
+		)
+		ink.p(shine, [5.84*x, .88, 9.98*x, .77, 10.36*x, 1.67, 6.43*x, 1.81])
+		ink.p(shine, [5.33*x, 3.82, 10.93*x, 3.67, 11.25*x, 4.5, 5.17*x, 4.82])
+		ink.p(
+			metal.darkened(.47), [5.45*x, 5.24, 11.18*x, 5.02, 11.*x, 5.74, 5.7*x, 5.74]
+		)

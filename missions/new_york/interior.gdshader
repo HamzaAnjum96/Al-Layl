@@ -13,6 +13,7 @@ uniform vec4 view; // position in lens (xy), guest head in aperture space (zw)
 uniform float dado;
 uniform float wallpaper;
 uniform vec4 handset_pose = vec4(1., 0., 0., -13.);
+uniform vec3 ringing; // phone foot in furniture space, line lamp heat
 uniform vec4 dial_pose = vec4(1., 0., 0., -5.);
 varying float layer;
 
@@ -219,6 +220,20 @@ void fragment() {
 	vec3 paint = mix(dark,lit,light) + gleam*bounce*sheen*(1.-enamel);
 	paint += spill * (1.-enamel) * vec3(.24,.092,.02);
 	paint += enamel*vec3(.0,.75,.36)*gleam*(1.-state.x)*value;
+	// The incoming line lights a small eye in the base. It glances
+	// off both brass collars as they rock, spilling across the desk.
+	// Keep the halo on the furniture and behind the answering hand.
+	if (ringing.z > 0. && state.x > .0) {
+		vec2 p = pane - shift*.5 - ringing.xy;
+		vec2 eye = p + vec2(6.1,3.1);
+		float jewel = pool(eye*vec2(.38,.46));
+		float halo = pool(eye*vec2(.054,.064));
+		float table = pool((p-vec2(-1.,1.5))*vec2(.047,.24));
+		vec2 delta = p-handset_pose.zw;
+		float edge = pool((delta-vec2(-8.,4.))*vec2(.18,.33));
+		vec3 ember = vec3(1.,.4,.082)*(.35*halo+.49*table+.52*edge);
+		paint += ringing.z*state.x*(ember+vec3(2.1,1.45,.76)*jewel);
+	}
 	// Grey's hand also lights the back plaster during a power cut.
 	paint += state.w*vec3(1.,.39,.073)*pool((pane-flame)*vec2(.017,.018))*(.15+.72*bounce);
 	if (phase.y >= 0.) {
