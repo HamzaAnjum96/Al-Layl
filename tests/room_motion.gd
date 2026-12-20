@@ -177,6 +177,92 @@ func test_receiver_shot(index: int) -> void:
 	room.free()
 
 
+func test_desk_phone(index: int) -> void:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(index, "suite", "target")
+	var view := Vector2(.52, -.37)
+	room.present(.75, .75, true, 0., 0., view)
+	var phone = room.interior.phone
+	var desk: Vector2 = room.interior.offset + phone.at
+	var tip := Vector2(8., 2.)
+	var resting: Vector2 = desk + phone.handle * tip
+	check(room.strike(resting) == "metal", "Resting handset %d" % index)
+	room.react(.75, true)
+	check(not room._dead and room.route.is_empty() and not room.broken,
+		"Desk hit leaves lamp, bell and occupants alone")
+	room.present(.93, .93, true, 0., 0., view)
+	var flying: Transform2D = phone.handle
+	check(flying.origin.y < phone.REST.y - 10., "Handset springs off the hook")
+	check(room.strike(resting) == "glass", "No ghost on the empty hook")
+	check(room.strike(desk + flying * tip) == "metal", "Cup moving under parallax")
+	room.present(.93, .93, true, 0., 0., view)
+	check(phone.released == .75 and phone.handle == flying, "Pause and refire preserve the hop")
+	room.present(1.35, 1.35, true, 0., 0., view)
+	check(phone.handle.origin == phone.REST and not is_finite(phone.chipped),
+		"Hook catches handset and dial stays put")
+	check(room.strike(desk + phone.DIAL) == "metal", "Dial on the foot")
+	room.present(1.90, 1.90, true, 0., 0., view)
+	check(phone.wheel.origin.x > 9., "Dial knocked free")
+	room.draw_out(2., "phone")
+	room.present(2.27, 2.27, true, 0., 0., view)
+	check(room.interior._rattle != 0. and room.route == "phone", "Incoming call after damage")
+	check(room.strike(desk + phone.handle * tip) == "metal", "Rattling bell")
+	room.react(2.27, true)
+	room.present(7., 7., true, 0., 0., view)
+	check(room.mark.on_call() and room.interior._off_hook, "Handset still answers")
+	check(not room.interior.strike_phone(resting - room.interior.offset), "No spare handset")
+	room.present(10., 10., true, 0., 0., view)
+	check(not room.interior._off_hook and room.strike(resting) == "metal", "After hangup")
+	room.interior.reset()
+	phone = room.interior.phone
+	check(phone.handle.origin == phone.REST and phone.wheel.origin == phone.DIAL
+		and not is_finite(phone.chipped), "Replay restores the desk")
+	room.free()
+
+
+func test_desk_routes() -> void:
+	# Include real occluders, impulse reactions and the alley service equipment.
+	var stage = load("res://missions/new_york/stage.tscn").instantiate()
+	root.add_child(stage)
+	for index in stage.REGISTER:
+		for route in ["wait", "match", "phone"]:
+			stage.grey_room = index
+			stage.visitor_room = 8 if index != 8 else 3
+			stage.start()
+			var room: Room = stage.target
+			var phone = room.interior.phone
+			var bank = stage.service
+			var label := "Suite %d, %s" % [index, route]
+			check(not is_finite(phone.chipped) and not is_finite(phone.released), label + " reset")
+			for point in [Vector2(85., 60.), Vector2(77., 66.)]:
+				stage.advance(.75)
+				stage.present(Vector2.ZERO)
+				var at: Vector2 = room.interior.offset + point
+				check(stage.shoot(stage.room_point(index, at)) == "metal", label + " desk")
+			stage.advance(.75)
+			stage.present(Vector2.ZERO)
+			check(bank.connected and bank.powered and room.route.is_empty(), label + " no cue")
+			match route:
+				"phone":
+					check(stage.shoot(bank.transform * bank.BELL) == "phone", label + " wall")
+				"match":
+					check(stage.shoot(bank.transform * bank.box_at(1)) == "fuse", label + " feed")
+				"wait":
+					stage.advance(18.)
+					stage.present(Vector2.ZERO)
+			stage.advance(5.)
+			stage.present(Vector2.ZERO)
+			var aim: Vector2 = room.mark.transform * Vector2(0., -48.)
+			if route == "phone":
+				check(room.mark.on_call(), label + " answering despite the loose dial")
+				aim = receiver(room.mark).origin # Fingers over the grip take priority.
+			var shot: Vector2 = stage.room_point(index, aim + room._cast_layer.position)
+			check(room.route == route and stage.shoot(shot) == "mark",
+				label + " solution after the receiver and dial have both been hit")
+	stage.free()
+
+
 func test_clerk() -> void:
 	# Address 15 can also house the smoker. Only the office has the typewriter.
 	var room := Room.new()
@@ -291,6 +377,9 @@ func run() -> void:
 		test_call(event)
 	for index in [0, 3, 8, 12, 15]:
 		test_receiver_shot(index)
+		if index != 0:
+			test_desk_phone(index)
+	test_desk_routes()
 	test_clerk()
 	test_grip("match", 5.)
 	test_grip("smoke", 8.)

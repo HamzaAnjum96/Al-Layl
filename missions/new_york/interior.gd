@@ -30,7 +30,8 @@ enum {
 }
 enum { BANK, STANDARD, SHADE, DROP, ORB, SCREEN, DRESSING, SCONCE }
 # UV.y 0–1 belongs to glow sprites. Higher tags identify articulated ink.
-enum Motion { REST, BIRD = 2, PRINT, STEM, TAIL, HANDSET }
+enum Motion { REST, BIRD = 2, PRINT, STEM, TAIL, HANDSET, DIAL }
+const Phone := preload("res://missions/new_york/desk_phone.gd")
 const LIGHT = preload("res://missions/new_york/interior.gdshader")
 # Tungsten, candle and occasional reflected blue from the street sign.
 const COLORS := [
@@ -85,6 +86,7 @@ var _shade := INK
 var _halo := BONE
 var _panel := INK
 var _broken := false
+var phone: Phone
 var _off_hook := false
 var _rattle := 0.
 var _nail := Vector2.INF
@@ -123,7 +125,14 @@ func configure(index: int, motif: String) -> void:
 
 
 func reset() -> void:
+	phone = null
+	if _motif not in ["lamp", "bird"] and _set in [SUITE, STUDY, FAN]:
+		phone = Phone.new()
+		phone.at = V(33., 73.) if _set == STUDY else V(77., 71. if _set == SUITE else 73.)
+		_light.set_shader_parameter("handset_pose", Phone.packed(phone.handle))
+		_light.set_shader_parameter("dial_pose", Phone.packed(phone.wheel))
 	_off_hook = false
+	_rattle = 0.
 	_broken = false
 	_nail = Vector2.INF
 	_fallen = false
@@ -289,6 +298,8 @@ func present(
 	t: float, power: bool, lamp: bool, flash: float, sweep: float, flare: float, intensity := 1.
 ) -> void:
 	_elapsed = t
+	if phone:
+		phone.present(t, _rattle, _off_hook, _light)
 	if _broken != (not lamp):
 		_broken = not lamp
 		queue_redraw()
@@ -827,11 +838,11 @@ func _set_dressing() -> void:
 			_desk(0, 78, 48)
 			_books(32, 78, 3)
 			_correspondence()
-			_phone(77, 71)
+			_phone()
 			_desk(69, 71, 39)
 		STUDY:
 			_desk(0, 73, 45)
-			_phone(33, 73)
+			_phone()
 			_files(76, 45)
 			_pages(92, 42)
 			_books(29, 84, 3)
@@ -913,7 +924,7 @@ func _set_dressing() -> void:
 		FAN:
 			_fan(17)
 			_desk(66, 73, 42)
-			_phone(77, 73)
+			_phone()
 		SALON:
 			_sofa()
 			_palm(14, 73, .68)
@@ -1014,9 +1025,18 @@ func handset(lifted: bool, elapsed: float) -> void:
 	var kick := 0.
 	if not lifted and t >= 0. and t < 1.58:
 		kick = sin(t * TAU * 7.8125) * smoothstep(0., .12, t) * (1. - smoothstep(1.28, 1.58, t))
-	if kick != _rattle:
-		_rattle = kick
-		_light.set_shader_parameter("rattle", kick)
+	_rattle = kick
+
+
+func strike_phone(point: Vector2) -> bool:
+	if not phone:
+		return false
+	var whole := not is_finite(phone.chipped)
+	if not phone.hit(self, point, _off_hook, _elapsed):
+		return false
+	if whole and is_finite(phone.chipped):
+		queue_redraw()
+	return true
 
 
 # A lacquered folding screen with the Marlowe's stepped skyline and rays.
@@ -1219,30 +1239,43 @@ func _pages(x: float, y: float) -> void:
 	place(Vector2.ZERO)
 
 
-func _phone(x: float, y: float) -> void:
-	place(V(x, y))
-	p(INK, [-10, 0, -9, -4, -6, -7, -5, -10, 4, -10, 7, -6, 10, 0])
+func _phone() -> void:
+	place(phone.at)
+	# The foot and the two cradle prongs stay behind the movable pieces.
+	p(INK, Phone.FOOT)
 	p(_shade, [-9, -1, -8, -4, -5, -8, -3, -8, -5, -4, -6, -1])
 	box(DARK, -10, -1, 20, 1)
+	for side in [-1., 1.]:
+		box(INK, side * 4.6 - .76, -12, 1.52, 3.)
+		box(KEY, side * 4.6 - .76, -12, 1.52, .68)
 	box(KEY, -5, -10, 9, .72)
+	if is_finite(phone.chipped):
+		dot(DARK, 0., -5., 3.94)
+		p("b57846", [-3, -2, -1, -6, 0, -6, 3, -9, 1, -5, -.67, -4])
+		p(_halo, [-.41, -6, 2, -7, .55, -5, .8, -3])
+		for x in [-3., 1., 4.]:
+			p(KEY, [x, -.65, x + 1., -1.76, x + 1.2, -.72])
 	if not _off_hook:
 		_hinge_at(Motion.HANDSET)
-		p(
-			INK,
-			[-11, -8, -10, -12, -5, -14, 5, -14, 10, -12, 11, -8, 6, -8, 5, -11, -5, -11, -6, -8]
-		)
-		p("9f5729", [-10, -11, -5, -14, 5, -14, 8, -12.5, 3, -13, -4, -13])
-		l(_halo, [-5, -14, 4, -14], .48)
-		box("b76e3b", -11, -8.6, 5, .5)
-		box("b76e3b", 6, -8.6, 5, .5)
+		p(INK, Phone.HANDLE)
+		p("9f5729", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
+		box(_halo, -5, -1, 9, .48)
+		for side in [-1., 1.]:
+			var cup := pts(Phone.SPEAKER)
+			for i in cup.size():
+				cup[i].x *= side
+			fill_shape(cup, DARK)
+			box("b76e3b", 5.74 if side > 0. else -10.94, 4., 5.2, .6)
 		_hinge_at(Motion.REST)
-	dot(_shade, 0, -5, 4.)
-	dot("d29040", 0, -5, 3.5)
-	dot(INK, 0, -5, 1.84)
-	dot(BONE, 0, -5, 1.2)
+	_hinge_at(Motion.DIAL)
+	dot(_shade, 0, 0, 4.)
+	dot("d29040", 0, 0, 3.5)
+	dot(INK, 0, 0, 1.84)
+	dot(BONE, 0, 0, 1.2)
 	for i in 10:
 		var v := Vector2.from_angle(i * .54 + .92) * 2.68
-		dot(DARK, v.x, v.y - 5, .51)
+		dot(DARK, v.x, v.y, .51)
+	_hinge_at(Motion.REST)
 	l(INK, [9, -9, 12, -7, 12, -1, 15, -1], .85)
 	place(Vector2.ZERO)
 

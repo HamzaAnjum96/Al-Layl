@@ -86,10 +86,7 @@ var sash_height := 0.
 var sash_offset := Vector2.ZERO
 var answering := false
 const KNUCKLES := [-3.65, .8, -2.2, -1.35, -.6, -1.94, 1.4, -1.53, 1.69, 1.4, -.2, 2.7, -2.8, 2.47]
-# Use the actual lacquer silhouettes. The opening under the bridge of
-# the receiver stays clear and the fingers always have first claim.
-const HANDLE := [-11, 5, -10, 1, -5, -1, 5, -1, 10, 1, 11, 5, 6, 5, 5, 2, -5, 2, -6, 5]
-const SPEAKER := [5.86, .67, 10., .73, 11.48, 4.91, 11., 5.8, 5.66, 5.8, 5.1, 4.91]
+const Phone := preload("res://missions/new_york/desk_phone.gd")
 const GRIP := Vector2(2.6, -.4)
 const DOCK := .21
 const RELEASE := .41
@@ -1692,9 +1689,7 @@ func contact(local: Vector2) -> String:
 		var handset := _receiver_pose().affine_inverse() * point
 		if on_call() and Geometry2D.is_point_in_polygon(handset, pts(KNUCKLES)):
 			return "body"
-		handset.x = absf(handset.x)
-		if (Geometry2D.is_point_in_polygon(handset, pts(HANDLE))
-			or Geometry2D.is_point_in_polygon(handset, pts(SPEAKER))):
+		if Phone.on_handle(self, handset):
 			return "receiver"
 	# The fingers in front of the bow, paper and horn belong to the
 	# guest too. Only the exposed portion of a prop can spare them.
@@ -2026,12 +2021,12 @@ func _telephone() -> void:
 	var shine := Color("adc4f4").lerp(Color("ffdea3"), warm)
 	draw_polyline(coil, Color(DARK, slack), .54, true)
 	draw_set_transform_matrix(_reflect * handset)
-	p(DARK, HANDLE)
+	p(DARK, Phone.HANDLE)
 	p("48446b", [-10, 2, -5, -1, 5, -1, 8, .5, 3, 0, -4, 0])
 	l(metal, [-10, 1, -5, -1, 5, -1, 9, .68], .61)
 	for side in [-1., 1.]:
 		draw_set_transform_matrix(_reflect * handset.scaled_local(V(side, 1.)))
-		p(DARK, SPEAKER)
+		p(DARK, Phone.SPEAKER)
 		p(metal.darkened(.44), [5.86, .67, 9.43, .73, 10.84, 4., 5.57, 4.])
 		p("18142c", [6.53, 1.39, 9.43, 1., 10.53, 3.97, 6.99, 3.96])
 		l(metal, [5.83, .63, 9.53, .68, 10.01, 1.51], .5)
