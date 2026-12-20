@@ -408,7 +408,9 @@ func _outcome(rule) -> void:
 		solutions[rule.id] = true
 		if daily.active:
 			daily.complete(session, persistent)
-		elif contract != opening.PRACTICE:
+		elif contract == opening.PRACTICE:
+			opening.finish_training(self)
+		else:
 			profile.award(session)
 			_save_progress()
 		# A rope may settle the puzzle several steps after its bullet.
