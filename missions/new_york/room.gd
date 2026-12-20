@@ -5,6 +5,7 @@ const Breeze = preload("res://src/air/breeze.gd")
 const P = preload("res://missions/new_york/projection.gd")
 const Interior = preload("res://missions/new_york/interior.gd")
 const Actor = preload("res://missions/new_york/occupant.gd")
+const Ember := preload("res://missions/new_york/ember.gd")
 const Glass = preload("res://missions/new_york/sash.gd")
 const Drape = preload("res://missions/new_york/curtain.gd")
 const Mask = preload("res://missions/new_york/reveal.gdshader")
@@ -24,6 +25,7 @@ var drape := Drape.new()
 var level := 1.
 var guest = Actor.new()
 var mark
+var ember: Ember
 var index: int
 var motif: String
 var role: String
@@ -109,6 +111,11 @@ func furnish(address: int, style: String, who: String) -> void:
 		mark = Actor.new()
 		mark.configure(n, "smoker")
 		_place_actor(mark)
+		ember = Ember.new()
+		ember.material = _mask
+		ember.hide()
+		_cast_layer.add_child(ember)
+		# Keep the moving sleeve in front as he steps past the sill.
 		_cast_layer.add_child(mark)
 		mark.hide()
 	drape.configure(n, interior.spill)
@@ -198,6 +205,7 @@ func react(now: float, close: bool) -> void:
 		return
 	_take_cover(now)
 	if close and mark and mark.visible and now - _door > 1.52:
+		ember.drop(mark, now, false)
 		_closing_from = open
 		_door = now
 		_depart = mark.position.x
@@ -257,6 +265,10 @@ func _enter(t: float) -> void:
 			action = "phone"
 			u = (beat - .85) / 3.65
 		elif elapsed > 10.2:
+			# The quiet end of a visit leaves the same old coal behind.
+			# A direct seek to a later visit must not replay the release.
+			if mark._action == "smoke" and absf(t - mark._time) < .15:
+				ember.drop(mark, _now, false)
 			u = smoothstep(10.2, CALL_LENGTH, elapsed)
 			x = lerpf(DESK, EXIT, u)
 			action = "walk"
@@ -425,8 +437,12 @@ func present(
 	interior.handset(guest.off_hook() or (mark != null and mark.off_hook()), _now - _bell)
 	# Carry the light from the striking hand to the cigarette. Use the
 	# same local coordinates for the wall bounce and the rain on the sash.
+	if ember and ember.visible:
+		ember.present(now)
+		_flare = .34 * ember.heat
 	if _flare > 0.:
-		var flame: Vector2 = mark.ignition_point() + _cast_layer.position
+		var flame: Vector2 = ember.tip if ember.visible else mark.ignition_point()
+		flame += _cast_layer.position
 		interior.reflect_flame(flame)
 		glass.flame = flame
 	interior.present(t, mains, not broken, flash, sweep, _flare, level)
@@ -465,6 +481,7 @@ func strike(point: Vector2) -> String:
 	var target := _contact(mark, point)
 	var tenant := _contact(guest, point)
 	if target == "body":
+		ember.drop(mark, _now, false)
 		_dead = mark
 		kind = "mark"
 	elif tenant == "body":
@@ -474,6 +491,12 @@ func strike(point: Vector2) -> String:
 		return "rope"
 	elif drape.strike(point, _now):
 		return "curtain"
+	elif target == "ash":
+		ember.drop(mark, _now, true)
+		kind = "ash"
+	elif ember and not _blocks_prop(point) and ember.hit(point - _cast_layer.position):
+		ember.shatter()
+		kind = "ash"
 	elif target == "receiver" or tenant == "receiver":
 		var caller = mark if target == "receiver" else guest
 		caller.drop_receiver(point - _cast_layer.position)

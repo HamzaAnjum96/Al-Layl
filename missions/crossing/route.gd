@@ -34,6 +34,7 @@ var reduced := false
 
 const Wireless := preload("res://src/props/wireless.gd")
 var receiver := Wireless.new()
+var cover := preload("res://missions/crossing/art/brass_cover.gd").new()
 @onready var pennant := preload("res://src/actors/pennant.gd").new()
 var lens := preload("res://src/runtime/shore_focus.gd").new()
 
@@ -62,6 +63,13 @@ func _ready() -> void:
 		pot.material = ShaderMaterial.new()
 		pot.material.shader = left.Reflect
 		_receivers.append(pot.material)
+	add_child(cover)
+	move_child(cover, $Shadows.get_index())
+	cover.material = ShaderMaterial.new()
+	cover.material.shader = Surface
+	cover.material.set_shader_parameter("size", Vector2(23.,17.))
+	_receivers.append(cover.material)
+	cover.seat($Pots/CourtyardJar)
 	for receiver in _receivers:
 		receiver.set_shader_parameter("light_field", light_map.texture)
 	for lamp in lamps:
@@ -104,6 +112,7 @@ func start() -> void:
 	runner.pose("look", .71)
 	for pot in pots:
 		pot.reset()
+	cover.seat($Pots/CourtyardJar)
 	_clip()
 	_relight()
 
@@ -142,24 +151,35 @@ func sight(at: Vector2) -> String:
 	return ""
 
 
+# The closest active guard investigates the actual source, including
+# a loose cover that landed closer to the opposite tower.
+func _divert(at: Vector2) -> void:
+	var listener
+	var range_left: float = left.HEARING
+	for lamp in lamps:
+		var distance := absf(at.x - lamp.position.x)
+		if not lamp.off and distance <= range_left:
+			listener = lamp
+			range_left = distance
+	if listener:
+		listener.distract(at)
+		publish("diversion")
+	_observe()
+
+
 func shoot(at: Vector2) -> String:
 	if sight(at) == "body":
 		_wound = 0.
 		return report(at, "body")
+	if cover.hit(at):
+		cover.dislodge(at)
+		_divert(cover.position)
+		return report(at, "metal")
 	for pot in pots:
 		if pot.strike(at) != "":
-			# The closer sentry investigates. The second keeps watch.
-			var listener
-			var range_left: float = left.HEARING
-			for lamp in lamps:
-				var distance := absf(pot.at.x - lamp.position.x)
-				if not lamp.off and distance <= range_left:
-					listener = lamp
-					range_left = distance
-			if listener:
-				listener.distract(pot.at)
-				publish("diversion")
-			_observe()
+			if pot == $Pots/CourtyardJar and not cover.loose:
+				cover.dislodge(at)
+			_divert(pot.at)
 			return report(at, "pot")
 	var kind := super(at)
 	if kind in ["lamp", "operator"]:
@@ -258,6 +278,7 @@ func idle(dt: float, t: float) -> void:
 
 
 func aftermath(dt: float, t: float) -> void:
+	cover.simulate(dt, t)
 	fx.update_scene(dt, t)
 	for lamp in lamps:
 		if lamp.off:

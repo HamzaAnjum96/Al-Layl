@@ -44,6 +44,7 @@ Keep each NPC on one plane until the whole silhouette, including loose cloth, le
 - Move a lamp in `Rigging/Wharf` to move its halo, pool, nearby insects and light on the cast. Set **Projection** on a window to position the lattice pattern on the pavement. In play, break one pane and check that the other pattern stays lit.
 - Adjust **Per Lamp** on `Fireflies` to control swarm size. **Banks** places small independent groups over the water. Rain removes those groups and reduces the number at each lamp. Keep the center of the exchange clear of bright points.
 - In the harbor, the stage’s **Rain** switch also enables [reflections](src/lighting/wet_quay.gd). Instance `src/sky/rain.tscn` at the stage root as **Rain**. On that node, **Intensity** sets the streak brightness, scope droplets and rain mix. Tune **Wind**, **Speed** and **Drops** separately. Position the wet edge along the paving and check the heel splashes at both ends. Adjust **Storm** on the Harbor node to change the cloud bank. The sky and arch are painted into a 1024 × 128 strip. The current costumes, pottery, car and lights supply the moving parts. If you change the shape of the quay, adjust the painted masses in `_paint()` and the front and rear boundaries in [puddles.gdshader](src/lighting/puddles.gdshader) together.
+- When a ferry lantern breaks, its pierced brass hood inherits the swing and lands on the wet quay. Test a chain cut and a direct hit separately. A shot through the open eyelet passes through, and another strike to the spinning rim relaunches it.
 - Check the exchange at 1× and 4× in grayscale. The brightest small shape between the hands should be the envelope. Use the `shade`, `light` and `gold` settings on each [distant plane](src/sky/harbor.tscn) to quiet competing highlights. Leave the interactive objects in the foreground legible.
 - Break each lamp in turn and pause after the first impact. Check the air, clothing, reflections and shadows against the same frame on resume. Rain and surface motion follow the stage clock.
 - Move the **Gate** marker with the arch and set **Jamb Offset** on People to the horizontal distance from the marker to the inside edge of the right pillar. A single plane clips the carrier, letter and hit region when they pass behind that edge. Check at 1× and 4×.
@@ -58,7 +59,7 @@ Each watchtower has two independently targetable parts. The lens is at the root.
 
 - **The watch falls** requires a guard casualty and a safe crossing. An unattended lamp tips down toward its own tower. Mixed solutions with a guard casualty earn this seal.
 - **Shattered glass** requires a safe crossing with a broken lens and both guards alive. The operator recoils and the beam goes dark.
-- **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it.
+- **Ghost walk** keeps both guards and lamps intact. A jar draws the nearest active guard within 391 stage units. The guard takes 0.42 seconds to turn, then can detect the courier in the new beam. Try the left jar as the runner approaches the first light and the middle jar when he passes it. A precision variant knocks the brass lid off the middle urn while leaving the clay intact. Strike the moving or landed lid again to draw the guard nearest its new position.
 
 Keep the saved IDs `safe` and `ghost` when revising the clues. Test each path with different briefing lengths so every player gets the same opening sweep.
 
@@ -103,7 +104,7 @@ The first matching ending is final. Order safety failures before wins, then exha
 | `letter.exposed`, `letter.loose` | The intact envelope is visible, or the carrier has dropped it and has yet to pick it up. |
 | `shot.operator`, `shot.lamp` | A watchman was hit or a lens was broken. The courier still registers as `shot.body`. |
 | `west.out`, `east.out`, `clear` | A tower lost its operator or lens, or the runner cleared both threats. |
-| `diversion`, `in.beam`, `detected`, `sheltered` | A guard heard a jar break, the runner is exposed, the meter filled, or the runner reached the arch. |
+| `diversion`, `in.beam`, `detected`, `sheltered` | A guard heard breaking clay or a brass lid, the runner is exposed, the meter filled, or the runner reached the arch. |
 | `sail.down`, `bunting.cut` | The sail support breaks, or the string of flags is cut. |
 | `spent`, `timeout` | The last shot and pending cargo have resolved, or the contract clock runs out. |
 

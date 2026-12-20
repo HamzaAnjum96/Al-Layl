@@ -9,6 +9,7 @@ var paving := ShaderMaterial.new()
 var _image := ShaderMaterial.new()
 var _stone := Node2D.new()
 var _mirror := Node2D.new()
+var _cover_echo: ShaderMaterial
 var _glaze: Array[Node2D] = []
 var _pot_shadows := Node2D.new()
 var _profiles: Array[PackedVector2Array] = []
@@ -16,6 +17,7 @@ var _last_foot := -1
 var _heel := Vector3(0., 0., -99.)
 var _toe := Vector3(0., 0., -99.)
 var _hit := Vector3(0., 0., -99.)
+var _skip := Vector3(0., 0., -99.)
 var _prior := Vector3(0., 0., -99.)
 
 
@@ -65,6 +67,13 @@ func reflect_props(pots: Array, light: Texture2D) -> void:
 			Vector2.RIGHT * pot.scale.x, Vector2(lean, -.32) * pot.scale.y, pot.position
 		)
 		_stone.add_child(echo)
+	var metal = stage.cover._echo
+	_cover_echo = _image.duplicate()
+	metal.material = _cover_echo
+	metal.material.set_shader_parameter("floor_y", stage.cover.deck)
+	metal.material.set_shader_parameter("compression", .32)
+	metal.material.set_shader_parameter("lean", -.05)
+	_stone.add_child(metal)
 	_sync()
 
 
@@ -76,6 +85,8 @@ func _notification(what: int) -> void:
 func _sync() -> void:
 	var view := Vector3(global_position.x, global_position.y, 1. / global_transform.y.length())
 	_image.set_shader_parameter("view", view)
+	if _cover_echo:
+		_cover_echo.set_shader_parameter("view", view)
 	for echo in _glaze:
 		echo.material.set_shader_parameter("view", view)
 
@@ -115,6 +126,13 @@ func _jar_shadows() -> void:
 				Transform2D(Vector2.RIGHT * stretch, Vector2(-angle, -.14) * stretch, base)
 			)
 			_pot_shadows.draw_colored_polygon(_profiles[i], Color(.05, .03, .12, .70 * key))
+	var lid = stage.cover
+	var tilt := clampf((lid.position.x - 695.) * .002, -1.03, 1.03)
+	var anchor := Vector2(lid.position.x, lid.deck if lid.loose else lid.deck - 5.)
+	var cast := Transform2D(Vector2.RIGHT, Vector2(-tilt,-.19), anchor)
+	_pot_shadows.draw_set_transform_matrix(cast * Transform2D(
+		lid.transform.x, lid.transform.y, lid.position - anchor))
+	_pot_shadows.draw_colored_polygon(lid.shape, Color(.045,.04,.17,.49))
 	_pot_shadows.draw_set_transform(Vector2.ZERO)
 
 
@@ -146,6 +164,7 @@ func begin_round() -> void:
 	_last_foot = -1
 	_hit = Vector3(0., 0., -99.)
 	_prior = _hit
+	_skip = _hit
 	_heel = _hit
 	_toe = _hit
 
@@ -227,11 +246,29 @@ func _ledge() -> void:
 			_ground.draw_circle(head,1.45-.37*j,Color(ink,alpha),true,-1.,true)
 
 
+func cover_skip(at: Vector2) -> void:
+	var stage := get_parent()
+	_skip = Vector3(at.x, at.y, stage.clock + stage.offset)
+
+
 func _impacts() -> void:
 	super()
 	if intensity > .001:
 		_ledge()
-	for mark in [_prior, _hit]:
+	# A skipping disc lifts a short fan from its trailing edge. Sample
+	# the current lamp for each bead, so a broken lens cuts the highlights.
+	var elapsed := _clock - _skip.z
+	if elapsed >= 0. and elapsed < .33:
+		var edge := V(_skip.x, _skip.y)
+		for i in 11:
+			var life := .18 + .05 * (i % 4)
+			if elapsed >= life:
+				continue
+			var speed := V((i - 5.) * 34., 485. * (2. * elapsed - life))
+			var bead := edge + V(speed.x, 485. * (elapsed - life)) * elapsed
+			var light := _spray_color(bead).lerp(Color.WHITE, .32)
+			_ground.draw_line(bead - speed * .014, bead, Color(light,.89), 1.25, true)
+	for mark in [_prior, _hit, _skip]:
 		var age: float = _clock - mark.z
 		if age >= 0. and age < .39:
 			_splash(Vector2(mark.x, mark.y), age, 1.94)
@@ -248,6 +285,7 @@ func render_world(clock: float, drift: Vector2) -> void:
 			echo.broken = stage.pots[i].broken
 			echo.queue_redraw()
 		echo.material.set_shader_parameter("seconds", clock)
+	_cover_echo.set_shader_parameter("seconds", clock)
 	_pot_shadows.queue_redraw()
 	paving.set_shader_parameter("heel", _heel)
 	paving.set_shader_parameter("toe", _toe)

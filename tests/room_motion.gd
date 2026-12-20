@@ -213,7 +213,12 @@ func test_desk_phone(index: int) -> void:
 	check(room.mark.on_call() and room.interior._off_hook, "Handset still answers")
 	check(not room.interior.strike_phone(resting - room.interior.offset), "No spare handset")
 	room.present(10., 10., true, 0., 0., view)
-	check(not room.interior._off_hook and room.strike(resting) == "metal", "After hangup")
+	# In 204 the cigarette crosses the speaker after the call. Check
+	# the exposed lower edge of the cup.
+	if index == 15:
+		check(room._contact(room.mark, resting) == "ash", "Cigarette shields the speaker")
+	check(not room.interior._off_hook and room.strike(resting + Vector2(0, 2)) == "metal",
+		"After hangup")
 	room.interior.reset()
 	phone = room.interior.phone
 	check(phone.handle.origin == phone.REST and phone.wheel.origin == phone.DIAL
@@ -370,7 +375,72 @@ func test_occlusion() -> void:
 	room.free()
 
 
+func test_ember(index: int, cue: String, hit_tip: bool) -> void:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(index, "suite", "target")
+	room.draw_out(0., cue)
+	var now := 4.9 if cue == "match" else 8.
+	var view := Vector2(.59, -.41)
+	room.present(now, now, cue != "match", 0., 0., view)
+	var actor = room.mark
+	var point: Vector2 = actor.ignition_point() + room._cast_layer.position
+	var body: Vector2 = actor.shadow_anchor() + room._cast_layer.position
+	var coal = room.ember
+	check(not coal.visible, "No coal before impact")
+	check(room.is_visible_at(actor, body), "Body priority at the jaw")
+	check(room._contact(actor, point) == "ash", "Exposed tip in suite %d, %s" % [index, cue])
+	if hit_tip:
+		check(room.strike(point) == "ash" and not room._dead, "A clipped tip spares Grey")
+		room.react(now, true)
+	else:
+		check(room.strike(body) == "mark" and room.route == cue, "Owner gets hit first")
+	room.present(now, now, false, 0., 0., view)
+	check(coal.tip.distance_to(point - room._cast_layer.position) < .01,
+		"Detached object starts at the original light source")
+	check(coal.visible and coal.heat > 0., "Coal carries the glow")
+	room.present(now + .19, now + .19, false, 0., 0., view)
+	var mid: Vector2 = coal.tip
+	check(room.glass.flame.is_equal_approx(mid + room._cast_layer.position), "Bounce follows coal")
+	var wall: Vector2 = room.interior.material.get_shader_parameter("flame")
+	check(wall.is_equal_approx(room.glass.flame), "Same source on the wall and glass")
+	room.react(now + .19, true)
+	room.present(now + .19, now + .19, false, 0., 0., -view)
+	check(coal.tip == mid and coal.released == now, "Pause, refire and parallax preserve the path")
+	if cue == "wait" and not hit_tip:
+		check(coal.hit(coal.tip), "Falling paper can take a hit")
+		coal.shatter()
+		check(not coal.hit(coal.tip) and coal.released == now, "No solid tip after shattering")
+	else:
+		check(not coal.hit(coal.tip), "Hot fragments are never solid")
+	room.present(now + 1.13, now + 1.13, false, 0., 0., view)
+	check(not coal.visible and room._flare == 0., "No phantom light after quenching")
+	room.free()
+
+
+func test_last_drag() -> void:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(8, "suite", "target")
+	room.draw_out(0., "wait")
+	var at := room.reveal_at + 10.18
+	room.present(at, at, true, 0., 0.)
+	var origin: Vector2 = room.mark.ignition_point()
+	room.present(at + .04, at + .04, true, 0., 0.)
+	var coal = room.ember
+	check(room.mark._action == "walk" and coal.tip.distance_to(origin) < .01,
+		"Leave the last coal behind when walking out")
+	room.present(at + .71, at + .71, true, 0., 0.)
+	var point: Vector2 = coal.stem.lerp(coal.tip, .4)
+	check(room.is_visible_at(room.mark, point), "Grey steps in front of the coal")
+	room.present(at + .95, at + .95, true, 0., 0.)
+	check(room.strike(point) == "ash" and not room._dead, "Exposed butt takes a hit on the sill")
+	check(not coal.hit(point), "No stationary collider once the paper is gone")
+	room.free()
+
+
 func run() -> void:
+	test_last_drag()
 	test_sash()
 	test_handset()
 	for event in ["exit", "study", "hit", "power"]:
@@ -379,6 +449,9 @@ func run() -> void:
 		test_receiver_shot(index)
 		if index != 0:
 			test_desk_phone(index)
+			for cue in ["wait", "match"]:
+				test_ember(index, cue, true)
+				test_ember(index, cue, false)
 	test_desk_routes()
 	test_clerk()
 	test_grip("match", 5.)

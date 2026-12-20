@@ -5,6 +5,7 @@ uniform vec2 pan;
 uniform bool outside = false;
 uniform bool furniture = false;
 uniform vec4 seats = vec4(1.,0.,1.,0.);
+uniform vec3 heels = vec3(1.);
 uniform float clock;
 uniform float ramen = 1.;
 uniform float burner = 1.;
@@ -86,34 +87,63 @@ void fragment() {
 	chill += fixtures.w*pool((at-vec2(1476.,686.))/vec2(69.,80.));
 	ink += vec3(.018,.13,.3)*chill;
 	if (furniture) {
-		// A warm reflection of the toe kick in brass foot caps, only
-		// where polished metal catches the leak under the counter.
-		float glint = smoothstep(.30,.74,light);
-		ink += vec3(.24,.124,.046)*pool(vec2(0.,(at.y-758.)/6.))*spill*glint;
+		// The uncovered rails borrow the warm kick light and a thin ribbon
+		// of cool sky. Keep both in world space as a loose stool turns.
+		float brass = smoothstep(.27,.67,light);
+		float edge = smoothstep(.12,.36,light);
+		float bounce = pool(vec2(0.,(at.y-758.)/7.));
+		float sky = (1.-watt)*(.33+.67*smoothstep(712.,735.,at.y));
+		float band = fract((at.x+at.y*.34+3.*pan.x)/23.);
+		float skim = 1.-smoothstep(.015,.24,abs(band-.78));
+		ink += vec3(.26,.128,.046)*bounce*spill*brass;
+		ink += vec3(.074,.152,.264)*sky*edge*(.46+skim);
+		ink += vec3(.29,.22,.12)*brass*spill*skim;
+		ink *= .77+.23*edge;
+		if (at.y > 741. && at.y < 749.) {
+			vec3 heel = abs(at.x-vec3(1018.,1180.,1279.));
+			float sole = dot(heels,1.-smoothstep(vec3(5.),vec3(10.),heel));
+			ink *= 1.-vec3(.68,.72,.51)*sole;
+		}
 	} else if (outside) {
 		float spot = pool((at-vec2(1081.,701.))/vec2(16.,4.));
 		ink += burner*vec3(.127,.37,.59)*spot*(.85+.15*sin(13.*clock+at.x));
-		// Vertical wood grain on the slatted counter.
-		float grain_y = hash(floor(at*vec2(2.,.104)))-.5;
-		float slats = smoothstep(709.,714.,at.y)*(1.-smoothstep(747.,755.,at.y));
-		ink += grain_y*.046*slats;
-		float border = min(at.x-939.,1340.-at.x);
-		float edge = clamp(1.-border/114.,0.,1.);
-		ink *= 1. - (.34*edge+.08)*slats;
-		// Light leaks out below the bar. Keep the bright streaks in
-		// the lacquer narrow enough to read as contact reflections.
-		float toe = pool(vec2(0.,(at.y-758.)/6.));
-		float lip = pool(vec2(0.,(at.y-705.)/3.8));
-		float stripe = smoothstep(.3,.75,light);
-		float lacquer = (lip*(.41+.62*stripe)+toe*.71)*interior*spill;
-		ink += vec3(.25,.21,.092)*lacquer;
-		ink *= 1. - vec3(.24,.19,.08)*slats;
-		float join = 1.-smoothstep(712.,722.,at.y);
-		ink *= 1.-.63*join*slats;
-		ink += vec3(.12,.067,.019)*slats*spill;
-		// Scattered light reaches the pot and tableware from one side.
-		// Darken the edges in between the three reflected highlights.
-		ink *= 1.-.33*(1.-spill)*lip*interior;
+		if (at.y >= 703. && interior > .0) {
+			// Stools and their occupants interrupt the reflection of the
+			// bar lights. A cool recess is left behind the three pairs of
+			// knees. The edge of each pool is visible between the seats.
+			float height = smoothstep(704.,759.,at.y);
+			vec3 offset = at.x - vec3(1020.,1170.,1290.);
+			offset -= vec3(-7.,3.,10.)*height;
+			vec3 silhouette = 1.-smoothstep(vec3(10.),vec3(29.+height*7.),abs(offset));
+			float occlusion = dot(silhouette,vec3(1.))*smoothstep(704.,728.,at.y);
+			vec3 rays = (at.x-vec3(1037.,1138.,1266.)+pan.x*4.)/vec3(38.,48.,39.);
+			vec3 lobes = 1./(1.+rays*rays);
+			float gleam = dot(lobes,counter);
+			float slats = smoothstep(710.,716.,at.y)*(1.-smoothstep(748.,752.,at.y));
+			float toe = pool(vec2(0.,(at.y-758.)/6.));
+			float lip = pool(vec2(0.,(at.y-705.)/3.8));
+			float stripe = smoothstep(.3,.75,light);
+			float edge = clamp(1.-min(at.x-939.,1340.-at.x)/94.,0.,1.);
+			// Low grazing light in the vertical grain. Bend the fibres a
+			// little as they descend beneath the overhanging ledge.
+			float curl = (at.y-733.)*.047;
+			float fibre = hash(floor(at*vec2(1.7,.055)+vec2(curl*curl,0.)))-.5;
+			ink += fibre*.062*slats*(.32+.68*spill);
+			ink *= 1.-vec3(.32,.31,.20)*slats;
+			ink *= 1.-.38*edge*slats;
+			ink *= 1.-.50*(1.-smoothstep(712.,726.,at.y))*slats;
+			ink += vec3(.195,.064,.009)*slats*gleam*height;
+			// Shape the highlights on the polished front bevel and the
+			// brass skirt separately. Each can lose its own light source.
+			float stain = hash(floor(at*vec2(.18,.55)));
+			float polish = (.72+.28*stain)*(.18*spill+.82*gleam);
+			ink *= 1.-.34*lip*(1.-stripe*spill);
+			ink += vec3(.36,.245,.123)*lip*polish*(.11+.89*stripe);
+			ink += vec3(.35,.156,.047)*toe*polish;
+			ink += vec3(.12,.052,.025)*lit*slats;
+			ink *= 1.-vec3(.63,.65,.34)*occlusion;
+			ink += vec3(.011,.014,.05)*occlusion;
+		}
 	} else if (interior>.0 && at.y>621. && at.y<708.) {
 		// Diffused amber paper across the rear wall. The fan side has
 		// a second, smaller pool that separates the last diner's head.

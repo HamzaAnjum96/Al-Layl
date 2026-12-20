@@ -230,6 +230,12 @@ func shoot(at: Vector2) -> String:
 	if case.alarm == INF:
 		for id in FORE:
 			_retreat[id] = clock + .09 + .051 * (id % 4)
+	# The first report owns the move into cover. Later nearby impacts
+	# can tighten a huddle without replaying a bite, sip or duck.
+	if case.alarm < INF:
+		for i in 3:
+			if body != 7 + i and case.hits[7 + i] == INF:
+				cast[7 + i].brace_at(at, clock)
 	case.report(body)
 	if kind == "cabinet" and pole.disconnected:
 		gallery.cut_feed()

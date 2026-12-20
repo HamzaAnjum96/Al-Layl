@@ -1685,6 +1685,13 @@ func contact(local: Vector2) -> String:
 		for poly in _collision[i]:
 			if Geometry2D.is_point_in_polygon(q, poly):
 				return "body"
+	# Match and cigarette are only exposed after all the finger cuts have
+	# been ruled out. The surrounding smoke and halo are never solid.
+	if _action in ["match", "smoke"]:
+		if point.distance_to(Geometry2D.get_closest_point_to_segment(point, filter_end(), _tip)) < .72:
+			return "ash"
+		if _action == "match" and point.distance_to(_spark) < .65:
+			return "ash"
 	if off_hook():
 		var handset := _receiver_pose().affine_inverse() * point
 		if on_call() and Geometry2D.is_point_in_polygon(handset, pts(KNUCKLES)):
@@ -1755,10 +1762,15 @@ func _firelight(vertices: PackedVector2Array) -> PackedColorArray:
 	return shades
 
 
+func filter_end() -> Vector2:
+	if _action == "match":
+		return _joint[HEAD] * V(4.1, -2.45)
+	return _tip - Vector2.from_angle(_cigarette_angle) * lerpf(8., 7.32, _puff)
+
+
 func _cigarette() -> void:
 	var mouth := _joint[HEAD] * V(4.1, -2.45)
-	var direction := Vector2.from_angle(_cigarette_angle)
-	var foot := mouth if _action == "match" else _tip - direction * lerpf(8., 7.32, _puff)
+	var foot := filter_end()
 	var stem := (_tip - foot).normalized()
 	var shaft := Transform2D(stem.angle(), foot)
 	shaft.x *= foot.distance_to(_tip) / 8.
