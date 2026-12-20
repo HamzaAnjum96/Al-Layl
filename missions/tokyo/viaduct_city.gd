@@ -8,6 +8,7 @@ var _beacon := Beacon.new()
 var storm := preload("res://missions/tokyo/storm.gd").new()
 var airliner := preload("res://missions/tokyo/airliner.gd").new()
 var scud := Scud.new()
+var expressway := preload("res://missions/tokyo/expressway.gd").new()
 
 
 func _ready() -> void:
@@ -20,8 +21,10 @@ func _ready() -> void:
 	_cloud.material = cover
 	# The airliner flies above the far ridge and behind the near towers.
 	# Low scud and rain shafts pass in front of the far city, the tower's
-	# top and the aircraft, and behind the near towers.
-	for layer in [_cloud, storm, _bay, airliner, _beacon, scud, _towers]:
+	# top and the aircraft, and behind the near towers. The expressway
+	# crosses in front of the waterfront, seen under the viaduct between
+	# trains.
+	for layer in [_cloud, storm, _bay, airliner, _beacon, scud, _towers, expressway]:
 		add_child(layer)
 
 
@@ -40,8 +43,11 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	scud.modulate = Color(1. + .5 * storm.flash, 1. + .5 * storm.flash, 1. + .7 * storm.flash, 1. + 2.4 * storm.flash)
 	_beacon.modulate.a = .63 if reduced else .26 + .74 * pow(.5 + .5 * cos(t * 3.4), 6.)
 	_towers.position = drift * Vector2(11, 4)
+	expressway.present(t, drift)
 	_bay.pulse(t, reduced)
 	_towers.pulse(t, reduced)
+	_towers.billboard.present(t, reduced)
+	_towers.rooftops.present(t, storm.flash)
 
 
 class City:
@@ -489,6 +495,16 @@ class Warning:
 
 class Blocks:
 	extends City
+	## The video screen on the tower under the crane, in front of the
+	## tower's own lamps.
+	var billboard := preload("res://missions/tokyo/billboard.gd").new()
+	## Steam off the near roofs and lightning glare on the glass towers.
+	var rooftops := preload("res://missions/tokyo/rooftops.gd").new()
+
+	func _init() -> void:
+		super()
+		add_child(billboard)
+		add_child(rooftops)
 
 	func _paint_plane() -> void:
 		rng.seed = 24908
