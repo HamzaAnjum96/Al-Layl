@@ -1,5 +1,6 @@
 extends RefCounted
 ## The grip and lens belong to the player, independent of the campaign save.
+const SaveFile := preload("res://src/runtime/save_file.gd")
 const FILE := "user://layl_controls.cfg"
 const KEYS := ["left", "large", "sway", "saver"]
 const HOLD := 3.
@@ -18,8 +19,8 @@ var _prior_limit := -1
 
 
 func restore(path := FILE) -> void:
-	var file := ConfigFile.new()
-	if file.load(path) == OK:
+	var file := SaveFile.restore(path)
+	if file.has_section("controls"):
 		for key in KEYS:
 			var value = file.get_value("controls", key, false)
 			set(key, value is bool and value)
@@ -27,10 +28,10 @@ func restore(path := FILE) -> void:
 
 
 func save(path := FILE) -> void:
-	var file := ConfigFile.new()
+	var file := SaveFile.restore(path)
 	for key in KEYS:
 		file.set_value("controls", key, get(key))
-	if file.save(path) != OK:
+	if not SaveFile.save(path, file):
 		push_warning("Could not save controls.")
 
 

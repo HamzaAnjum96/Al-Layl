@@ -84,6 +84,7 @@ func test_archive() -> void:
 	fresh.deal(g.catalog[0], "2026-12-13")
 	check(fresh.history(c).is_empty(), "Same scene, different date")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test.path))
+	DirAccess.remove_absolute(test.path + ".bak")
 
 
 func route() -> Vector3i:

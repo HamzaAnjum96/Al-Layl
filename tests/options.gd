@@ -116,6 +116,7 @@ func settings() -> void:
 	var loaded = Options.new()
 	loaded.restore(path)
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	for key in opt.KEYS:
 		check(loaded.get(key) == true, "Restore " + key)
 	loaded.leave()

@@ -129,6 +129,7 @@ func check_relaunch() -> void:
 		"A legacy player keeps the next contract and the letter")
 	game.free()
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 
 	boot()
 	tap(game.view_mid)
@@ -155,11 +156,13 @@ func check_relaunch() -> void:
 		and game.impact.reduced, "The bell is remembered without pressing Continue")
 	game.free()
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 
 
 func main() -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	check_relaunch()
 	boot()
 	tap(ui.transform * (ui.top_right + game.opening.SKIP.get_center()))
@@ -169,6 +172,7 @@ func main() -> void:
 	check(game.readying and game.contract == game.catalog[0], "Deliberate skip survives relaunch")
 	game.free()
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	boot()
 	drills()
 	dispatches()
@@ -187,6 +191,7 @@ func main() -> void:
 		"Resume starts the current score, location and rain")
 	game.free()
 	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path + ".bak")
 	for i in 6:
 		await process_frame
 	# Give the dummy audio mixer a chance to retire the last environment.
