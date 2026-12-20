@@ -414,6 +414,9 @@ func present(drift: Vector2) -> void:
 		_inside(i)
 	district.project(cast)
 	cast[0].mirror.visible = _poses[0].y >= 750.
+	# Spills are stamped in street time, including the route's weather offset.
+	cast[7].spill_age = t - kitchen._spilled.x
+	cast[9].spill_age = t - kitchen._spilled.y
 	for i in 4:
 		var at: Vector2 = DINERS[i]
 		var timing: Vector2 = REACTION[i]

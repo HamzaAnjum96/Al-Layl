@@ -365,6 +365,10 @@ func _counter() -> void:
 		shoot(Vector2(x + 4 * i, 696), "pot")
 		expect(kitchen._fractured == [x], "Only the exposed bowl breaks")
 		expect(kitchen._spilled[i] < INF and kitchen._spilled[1 - i] == INF, "One wisp lifts")
+		wait_until(stage.clock + .9)
+		var fallen := float(stage.cast[7 + i * 2]._bones[Cel.UTENSIL].origin.y)
+		var rested := float(stage.cast[9 - i * 2]._bones[Cel.UTENSIL].origin.y)
+		expect(absf(fallen - 703.) < 1. and rested < 696., "Only the broken rim drops its sticks")
 	game.reset()
 	expect(kitchen._fractured.is_empty() and kitchen._spilled.x == INF and kitchen._spilled.y == INF,
 		"Fresh bowls on replay")
@@ -438,6 +442,8 @@ func _chopsticks() -> void:
 		var actor = stage.cast[who]
 		# A bite brings the tips to the chin. Hit the exposed lacquer in
 		# the air between jaw and wrist, never the silhouette behind it.
+		wait_until(1.22 if who == Cel.GUEST else 5.12)
+		expect(actor._noodle > 5., "A strand trails the tips on the way up")
 		wait_until(1.68 if who == Cel.GUEST else 5.58)
 		var pose: Transform2D = actor._bones[Cel.UTENSIL]
 		var chin: Vector2 = actor._bones[Cel.PROFILE] * Vector2(13., -7.)
@@ -449,6 +455,7 @@ func _chopsticks() -> void:
 		shoot(at, "wood")
 		game.refresh()
 		expect(stage.case.hits[who] == INF and actor.pick(at) != "wood", "No wound or phantom sticks")
+		expect(actor._noodle == 0., "No food suspended after a hit")
 		wait_until(stage.clock + 1.5)
 		expect(actor._bones[Cel.UTENSIL].determinant() == 0., "No sticks reappear in cover")
 

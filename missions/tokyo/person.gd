@@ -26,6 +26,8 @@ var _bones: Array[Transform2D] = []
 var _heel_time := PackedFloat64Array([-INF, -INF])
 var _cycle := Vector2i(-1, -1)
 var interrupted_at := INF
+var spill_age := -INF
+var _noodle := 0.
 var _utensil_broken := INF
 var _lifted := false
 var _pour := 0.
@@ -85,6 +87,8 @@ func reset() -> void:
 	_release = INF
 	_hold.clear()
 	interrupted_at = INF
+	spill_age = -INF
+	_noodle = 0.
 	_utensil_broken = INF
 	_lifted = false
 	_holes.clear()
@@ -199,9 +203,26 @@ func pick(at: Vector2) -> String:
 
 func _render(layer: Node2D) -> void:
 	if not posed.is_empty():
+		if _noodle > .45:
+			_draw_bite(layer)
 		RenderingServer.canvas_item_add_triangle_array(
 			layer.get_canvas_item(), indices, posed, _cel.paint, _cel.finish
 		)
+
+
+# Leave a short curled strand trailing the tips on the way up only. Draw it
+# on the wet plate too. Keeping it behind the mesh lets the chin mask it.
+func _draw_bite(layer: Node2D) -> void:
+	var pinch := _bones[Cel.UTENSIL].origin
+	var drift := sin(_clock * 9. + style) * .78
+	var curl := PackedVector2Array()
+	for i in 10:
+		var t := i / 9.
+		var y := _noodle * t
+		var x := sin(y * .88) * .7 + drift * t * 1.6
+		curl.append(pinch + V(x, y))
+	layer.draw_polyline(curl, Color("8e331d"), 1.39, true)
+	layer.draw_polyline(curl, Color("ffe18d"), .74, true)
 
 
 func _fold(slot: int, point: Vector2) -> Vector2:
@@ -414,10 +435,22 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		var slant := lerpf(lerpf(.46 + .16 * stir, 1.35, meal), 1.49, maxf(release,rest))
 		tip = tip.lerp(bowl + V(-8., 0.), rest)
 		tip = tip.lerp(bowl + V(-11., 1.), release)
+		# Once the rim is gone the sticks roll a little farther and
+		# come to rest on the lacquer. They may already be lying flat
+		# when a second shot breaks the china underneath them.
+		var drop := clampf(spill_age / .16, 0., 1.)
+		drop = drop * drop * maxf(release, rest)
+		tip += V(-2.2, 8.6) * (drop / _size)
+		slant = lerpf(slant, PI * .5, drop)
 		var stick := Transform2D(slant, tip)
 		_bones[Cel.UTENSIL] = root * stick if _utensil_broken == INF else Transform2D(
 			Vector2.ZERO, Vector2.ZERO, _feet
 		)
+		var height_above_broth := maxf(0., (bowl.y - tip.y) * _size)
+		_noodle = minf(height_above_broth, 12. + 2. * sin(beat * 4.))
+		_noodle *= (1. - smoothstep(1.33, 1.93, beat)) * (1. - release)
+		if spill_age >= 0. or _utensil_broken < INF:
+			_noodle = 0.
 		grip = stick * V(0., -17.)
 		elbow = V(bowl.x + 12. - 6. * meal, -75. - 8. * meal)
 		elbow = elbow.lerp(V(22., -68.), rest)
