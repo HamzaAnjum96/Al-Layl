@@ -6,6 +6,9 @@ uniform float breeze;
 uniform float lamp = 1.;
 uniform float vent = 1.;
 uniform float drained;
+uniform bool serving = false;
+uniform vec2 rim_light = vec2(1.);
+uniform vec2 age = vec2(0.);
 varying vec2 local;
 
 void vertex() {
@@ -26,7 +29,7 @@ float gas(vec2 p) {
 		mix(hash(cell+vec2(0.,1.)),hash(cell+vec2(1.,1.)),f.x),f.y);
 }
 
-void fragment() {
+vec4 stockpot() {
 	// Narrow near the stockpot. Two columns shear against one another,
 	// bending left as the draft from the exhaust weakens.
 	float h = -local.y/91.;
@@ -55,5 +58,32 @@ void fragment() {
 	vec3 silk = mix(vec3(.24,.32,.54),vec3(1.,.86,.72),lamp);
 	vec3 colour = silk+lamp*vec3(.16,.145,.14)*(.62*threads+fine*.64+beam*.64);
 	density *= (1.-smoothstep(1.47,1.85,abs(x)/w))*(1.-smoothstep(47.,59.,abs(local.x)));
-	COLOR = vec4(colour,density*volume);
+	return vec4(colour,density*volume);
+}
+
+// The two smaller, freshly served portions share one pass. A thin ribbon
+// rolls up from each bowl. After a hit the last curl detaches and disperses.
+vec4 noodle_steam() {
+	bool left = local.x < 1150.;
+	float power = left ? rim_light.x : rim_light.y;
+	float h = (694.-local.y)/31.;
+	float x = local.x - (left ? 1055. : 1262.);
+	float t = clock*(left ? 2.5 : 2.2) + (left ? .9 : 5.1);
+	float wave = sin(10.*h-t);
+	float line = x + h*(breeze*4. + 3.4*wave + 1.2*sin(t*1.3));
+	float density = 1.-smoothstep(.18,1.,h);
+	float since = left ? age.x : age.y;
+	density *= smoothstep(since*1.46,since*1.46+.12,h);
+	float rim = 1.-smoothstep(.18,.9+h,abs(line+2.1*cos(6.*h-t)));
+	float mist = 1.-smoothstep(.4,4.8+2.*h,abs(line));
+	vec3 ivory = mix(vec3(.35,.31,.49),vec3(1.,.90,.73),power);
+	return vec4(ivory,(.15*mist+.24*rim)*density*(.34+.66*power));
+}
+
+void fragment() {
+	if (serving) {
+		COLOR = noodle_steam();
+	} else {
+		COLOR = stockpot();
+	}
 }

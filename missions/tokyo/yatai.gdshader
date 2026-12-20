@@ -3,6 +3,8 @@ render_mode unshaded;
 uniform vec4 fixtures = vec4(1.);
 uniform vec2 pan;
 uniform bool outside = false;
+uniform bool furniture = false;
+uniform vec4 seats = vec4(1.,0.,1.,0.);
 uniform float clock;
 uniform float ramen = 1.;
 uniform float burner = 1.;
@@ -22,6 +24,16 @@ float pool(vec2 delta) {
 
 void vertex() {
 	at = VERTEX;
+	if (furniture) {
+		// Only loose stools pivot. Evaluate the live lamp at each moving
+		// vertex so a tipped stool never takes its old pool of light along.
+		float pivot = at.x<1150. ? 1106. : 1218.;
+		vec2 turn = at.x<1150. ? seats.xy : seats.zw;
+		if (abs(at.x-pivot)<30.) {
+			vec2 foot = vec2(pivot,765.);
+			at = foot + mat2(turn,vec2(-turn.y,turn.x))*(at-foot);
+		}
+	}
 	if (!outside) {
 		float rear = smoothstep(1001.,1032.,at.x)*(1.-smoothstep(1198.,1248.,at.x));
 		VERTEX += vec2(3.,1.5)*pan*rear;
@@ -73,7 +85,12 @@ void fragment() {
 	float chill = fixtures.z*pool((at-vec2(1407.,685.))/vec2(66.,83.));
 	chill += fixtures.w*pool((at-vec2(1476.,686.))/vec2(69.,80.));
 	ink += vec3(.018,.13,.3)*chill;
-	if (outside) {
+	if (furniture) {
+		// A warm reflection of the toe kick in brass foot caps, only
+		// where polished metal catches the leak under the counter.
+		float glint = smoothstep(.30,.74,light);
+		ink += vec3(.24,.124,.046)*pool(vec2(0.,(at.y-758.)/6.))*spill*glint;
+	} else if (outside) {
 		float spot = pool((at-vec2(1081.,701.))/vec2(16.,4.));
 		ink += burner*vec3(.127,.37,.59)*spot*(.85+.15*sin(13.*clock+at.x));
 		// Vertical wood grain on the slatted counter.

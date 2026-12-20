@@ -203,9 +203,10 @@ func shoot(at: Vector2) -> String:
 		if case.hits[body] == INF:
 			cast[body].detach(clock)
 	elif prop >= 0:
-		if kind == "ceramic":
-			cast[prop].break_cup()
-			kind = "glass"
+		if kind in ["wood", "ceramic"]:
+			cast[prop].break_utensil()
+			if kind == "ceramic":
+				kind = "glass"
 		elif kind == "cloth":
 			cast[prop].puncture(at, clock)
 		elif kind == "metal":
@@ -424,7 +425,7 @@ func present(drift: Vector2) -> void:
 		if i == 3:
 			duck = -smoothstep(0., 1., -duck)
 		_apply(
-			i + 7, Vector4(at.x, at.y, 0., 0.), 1. if i % 2 else -1., duck
+			i + 7, Vector4(at.x, at.y, 0., 0.), -1. if i == 2 else 1., duck
 		)
 	_walkers()
 	street.contacts(_footfalls)

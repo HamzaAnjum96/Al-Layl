@@ -12,7 +12,8 @@ const FAN := Vector2(1267, 663)
 const POTS := [1359, 1537]
 const POT := Rect2(1068, 686, 28, 19)
 const DOWNLIGHTS := [1018, 1138, 1258]
-const BOWLS := [1023, 1124, 1169, 1294]
+const BOWLS := [1055, 1124, 1169, 1262]
+const DINING := [1020, 1170, 1290]
 const VACANT := [1092, 1232]
 const BIKE := Rect2(856, 701, 113, 68)
 var front := Board.new()
@@ -30,6 +31,8 @@ var _seats: Array[Board] = []
 var _sign := Board.new()
 var _props := FIXTURES.new()
 var _steam := ShaderMaterial.new()
+var _bowls := ShaderMaterial.new()
+var _spilled := Vector2(INF, INF)
 var _fan := Board.new()
 var _bicycle := Board.new()
 var _time := 0.
@@ -44,6 +47,7 @@ var _pin := Vector2.ZERO
 var _light := ShaderMaterial.new()
 var _incident := preload("res://missions/tokyo/inn_incident.gd").new()
 var _bar := ShaderMaterial.new()
+var _leather := ShaderMaterial.new()
 
 
 class Board:
@@ -71,10 +75,17 @@ func _ready() -> void:
 	front.add_child(noren)
 	front.add_child(_houseware)
 	front.add_child(_runoff)
+	_leather.shader = WET
+	_leather.set_shader_parameter("outside", true)
+	_leather.set_shader_parameter("furniture", true)
+	var taken := Board.new()
+	taken.paint_board = _occupied
+	taken.material = _leather
+	front.add_child(taken)
 	for x in VACANT:
 		var seat := Board.new()
 		seat.paint_board = _stool.bind(x)
-		seat.material = _bar
+		seat.material = _leather
 		_seats.append(seat)
 		front.add_child(seat)
 	front.add_child(_sign)
@@ -95,6 +106,17 @@ func _ready() -> void:
 	_steam.shader = preload("res://missions/tokyo/yatai_vapour.gdshader")
 	steam.material = _steam
 	front.add_child(steam)
+	_bowls.shader = _steam.shader
+	_bowls.set_shader_parameter("serving", true)
+	var wisps := Board.new()
+	wisps.paint_board = _hot_bowls
+	wisps.material = _bowls
+	front.add_child(wisps)
+
+
+func _hot_bowls(a: Board) -> void:
+	for x in [BOWLS.front(), BOWLS.back()]:
+		a.box("ffffff", x - 11., 663., 22., 31.)
 
 
 func fixtures() -> Vector4:
@@ -129,12 +151,14 @@ func reset() -> void:
 	_burner = INF
 	_runoff.hide()
 	_fractured.clear()
+	_spilled = Vector2(INF, INF)
 	if not _chipped.is_empty():
 		_chipped.clear()
 		queue_redraw()
 	_scars.clear()
 	front.queue_redraw()
 	_topple.fill(INF)
+	_leather.set_shader_parameter("seats", Vector4(1., 0., 1., 0.))
 	for seat in _seats:
 		seat.transform = Transform2D.IDENTITY
 	_houseware.queue_redraw()
@@ -163,7 +187,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_fan.modulate = Color("24224c").lerp(Color.WHITE, .11 * fixtures().y + .89 * counter.z)
 	_runoff.modulate = Color("633871").lerp(Color.WHITE, .62 * counter.x + .38 * counter.y)
 	_light.set_shader_parameter("pan", drift)
-	for mat in [_bar, _light]:
+	for mat in [_bar, _light, _leather]:
 		mat.set_shader_parameter("clock", heat)
 		mat.set_shader_parameter("fixtures", fixtures())
 		mat.set_shader_parameter("ramen", ramen)
@@ -171,11 +195,17 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 		mat.set_shader_parameter("burner", float(_burner == INF))
 	noren.present(t, counter, fixtures(), reduced)
 	_steam.set_shader_parameter("clock", heat)
-	_steam.set_shader_parameter("breeze", Breeze.flow(heat, 1082.))
+	var draft := Breeze.flow(heat, 1082.)
+	_steam.set_shader_parameter("breeze", draft)
+	_bowls.set_shader_parameter("clock", heat)
+	_bowls.set_shader_parameter("breeze", draft)
+	_bowls.set_shader_parameter("age", (Vector2(t, t) - _spilled).clampf(0., 1.))
 	_steam.set_shader_parameter("drained", minf(3., maxf(0., t - _burner)))
 	var lights := fixtures()
 	var steam_light := .43 * counter.x + .50 * counter.y + .07 * lights.x
 	_steam.set_shader_parameter("lamp", steam_light)
+	var rim := Vector2(counter.x, counter.z) * .72 + Vector2.ONE * .17 * counter.y
+	_bowls.set_shader_parameter("rim_light", rim + Vector2(lights.x, lights.y) * .11)
 	# The bicycle faces the blade. The first planter catches the paper
 	# lantern as well as the two refrigerated cabinets to its right.
 	var night := Color("485593")
@@ -194,6 +224,10 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	else:
 		var decay := clampf(t - _cut, 0., 1.2)
 		_fan.rotation = _fan_angle + 8.4 * decay * (1. - .5 * decay / 1.2)
+	if _topple[0] < INF or _topple[1] < INF:
+		var a := _seats[0].transform.x
+		var b := _seats[1].transform.x
+		_leather.set_shader_parameter("seats", Vector4(a.x, a.y, b.x, b.y))
 	for i in _planters.size():
 		if _pot_cracks[i] < INF:
 			var dt := t - _pot_cracks[i]
@@ -250,6 +284,22 @@ func _tip(i: int, age: float) -> void:
 	_seats[i].transform = Transform2D(d * spin, anchor - anchor.rotated(d * spin))
 
 
+# Test in the stool's moving frame. A shot between the legs should leave
+# a scar on the wood behind it instead of tipping the whole seat.
+func _seat_hit(offset: Vector2) -> String:
+	var x := absf(offset.x)
+	var h := -offset.y
+	if x > 16. or h < -1. or h > 41.:
+		return ""
+	if h >= 28. and x <= 14.:
+		return "wood"
+	if x < 13. and ((h >= 16.9 and h <= 20.4) or (h >= 21.2 and h <= 23.1)):
+		return "metal"
+	if absf(x - (14. - h * .15)) < 2. or (h > 4. and absf(x - (10.5 - h * .11)) < 1.5):
+		return "wood"
+	return ""
+
+
 func _wares(at: Vector2) -> String:
 	for i in DOWNLIGHTS.size():
 		if absf(at.y - 591.) < 6. and absf(at.x - DOWNLIGHTS[i]) <= 43.:
@@ -260,9 +310,10 @@ func _wares(at: Vector2) -> String:
 			return "lamp"
 	for i in VACANT.size():
 		var local := _seats[i].transform.affine_inverse() * at
-		if Rect2(VACANT[i] - 14, 725, 28, 41).has_point(local):
+		var material_hit := _seat_hit(local - V(VACANT[i], 765))
+		if not material_hit.is_empty():
 			_topple[i] = minf(_topple[i], _time)
-			return "wood"
+			return material_hit
 	if POT.has_point(at):
 		if _burner == INF:
 			_burner = _time
@@ -274,6 +325,10 @@ func _wares(at: Vector2) -> String:
 	for x in BOWLS:
 		if not x in _fractured and Rect2(x - 10, 692, 21, 12).has_point(at):
 			_fractured.append(x)
+			if x == BOWLS.front():
+				_spilled.x = _time
+			elif x == BOWLS.back():
+				_spilled.y = _time
 			_houseware.queue_redraw()
 			return "pot"
 	return ""
@@ -543,7 +598,7 @@ func _counter(a: Board) -> void:
 	a.glow(V(1148, 761), 225, "ff71256b", .024)
 	a.box("fc7b29", 971, 759, 340, 1.2)
 	# Long shadows of the occupied stools crossing the lower kickboard.
-	for x in [1020, 1170, 1290]:
+	for x in DINING:
 		var edge: float = (x - 1138) * .087
 		a.g(
 			"210c24ad",
@@ -565,8 +620,6 @@ func _counter(a: Board) -> void:
 	a.g("1f0d218e", "2d102000", [944, 712, 1334, 712, 1334, 721, 944, 721])
 	a.l("fff6ac", [956, 705, 1335, 705], .76)
 	a.glow(V(1114, 704), 190, "ffa62d76", .044)
-	for x in [1020, 1170, 1290]:
-		_stool(a, x)
 	_noren(a)
 	_roof(a)
 	for scar in _scars:
@@ -623,56 +676,99 @@ func _utensils(a: Board) -> void:
 			a.p("ffed9e", [x, 703, x + 3, 699, x + 12, 703])
 			a.l("cc8633", [x + 9, 701, x + 21, 702], .8)
 			continue
-		# An unglazed foot, a decorated lip, chopsticks and a curl of noodles.
-		a.g("43192ac9", "5a1b2011", [x - 7, 703, x + 7, 703, x + 9, 708, x - 10, 708])
-		a.g(
-			"fff0b2",
-			"b9643c",
-			[x - 10, 695, x + 10, 695, x + 8, 699, x + 4, 702, x - 4, 702, x - 8, 699]
-		)
-		a.box("5d2331", x - 4, 702, 9, 2)
-		a.box("f6b74f", x - 4, 702, 6, .82)
-		a.p("ffc780", [x - 9, 696, x - 6, 697, x - 4, 701, x - 7, 700])
-		a.p("8c3534", [x + 5, 696, x + 9, 695, x + 7, 699, x + 3, 702, x + 1, 702])
-		a.box("7b2736", x - 9, 696, 18, 1)
-		a.box("9f3028", x - 2, 698, 3, 2.2)
-		a.box("ffda72", x - 1, 698.5, 1.2, 1.)
-		if x == 1124:
-			a.p("492321", [x - 2, 695, x - 4, 687, x - 1, 686, x, 694])
-			a.p("b85122", [x - 2, 692, x - 2, 687, x - 1, 687, x, 694])
-		a.p("411e2a", [x + 2, 694, x + 10, 685, x + 10.97, 686, x + 4, 695])
+		_bowl(a, x)
+
+
+# Cut porcelain, with a reflected foot on the wet lacquer. Only the chef’s
+# serving bowl has spare sticks. Guests have their own animated pairs.
+func _bowl(a: Board, x: int) -> void:
+	var blue: bool = x == BOWLS.back() or x == BOWLS[2]
+	var trim := "214269" if blue else "9b2431"
+	a.g("371536ee", "721a3311", [x - 7, 703, x + 7, 703, x + 12, 708, x - 10, 708])
+	a.g("efae797e", "ec824600", [x - 4, 704, x + 4, 704, x + 8, 708, x - 7, 707])
+	a.box("300f24", x - 5, 702, 10, 2.3)
+	a.box("ffa64c", x - 4, 702, 5, 1.)
+	var body := [x - 10, 695, x + 10, 695, x + 9, 698, x + 6, 701, x + 4, 702.5,
+		x - 4, 702.5, x - 7, 701, x - 9, 698.5]
+	a.g("fff1b9", "99442f", body, 0)
+	a.p("ffc46b", [x - 9, 696, x - 6, 697, x - 3, 702, x - 7, 700])
+	a.p("69203980", [x - 9, 698, x - 4, 701, x + 5, 700, x + 9, 698, x + 4, 702.5, x - 4, 702.5])
+	a.p(trim, [x - 10, 695, x + 10, 695, x + 9.6, 697, x + 4, 697.9, x - 5, 697.9, x - 9.6, 697])
+	for dx in [-4.5, 0., 4.5]:
+		a.p(trim, [x + dx, 698, x + dx + 1.8, 699, x + dx, 700.7, x + dx - 1.8, 699])
+	a.p("fff6b8", [x - 10.5, 695, x - 8, 693.7, x + 6, 693.5, x + 10.5, 695,
+		x + 6, 696.5, x - 5, 696.5])
+	a.p("ae4321", [x - 9, 694.8, x - 4, 693, x + 5, 692.5, x + 9, 694.9, x + 5, 695.5, x - 5, 695.5])
+	# Nori, sliced egg, green onion and a curl in the broth.
+	if blue:
+		a.p("263932", [x + 4, 694, x + 5, 690.6, x + 9, 691, x + 7, 694])
+		a.p("7a7627", [x + 4, 694, x + 5, 690.6, x + 6, 691, x + 5, 694])
+	else:
+		a.p("192338", [x - 7, 694, x - 9, 689.6, x - 5, 688.5, x - 4, 693.6])
+		a.p("645834", [x - 8.5, 690.5, x - 5, 688.5, x - 4, 693.6])
+	var egg := x - 8 if blue else x
+	a.p("ffeeb4", [egg + 1, 694.6, egg + 2.5, 691.7, egg + 5, 691.2, egg + 7, 692.6, egg + 6, 694.5])
+	a.box("ff8522", egg + 3, 692.4, 2.2, 1.8)
+	a.box("768543", x - 4, 691.4, 2.8, 2.6)
+	a.box("c5b44a", x - 1.6, 692.6, 1.4, 1.7)
+	a.box("ffc651", x - 6.3, 694., 6.8, .58)
+	if x == BOWLS[1]:
+		a.p("411e2a", [x + 2, 694, x + 10, 685, x + 11, 686, x + 4, 695])
 		a.p("ee9c36", [x + 2, 694, x + 9, 685, x + 10, 685, x + 3, 694])
 		a.p("91341e", [x + 4, 695, x + 13, 686, x + 14, 687, x + 5, 695])
-		a.box("fff29f", x - 10, 694, 21, 1.4)
-		a.p("dc6125", [x - 8, 694, x - 3, 691.5, x + 3, 692, x + 8, 694])
-		a.p("554322", [x + 2, 694, x + 2, 690, x + 5, 689, x + 4, 694])
-		a.box("ffbf44", x - 6, 692.31, 5, .84)
-		a.box("ffc850", x - 3, 693.41, 5, .61)
 
 
-func _stool(a: Board, x: float) -> void:
-	a.glow(Vector2(x + 1, 764), 29, "0c0c2484", .2)
-	for i in [1, -1]:
-		var j: int = i
-		var vx := x + j * 9
-		a.p("4212249b", [vx, 729, vx + j * 9, 758, vx + j * 7, 758, vx - j * 5, 730])
-		a.l("421021", [vx, 729, vx + j * 2, 761], 2.8)
-		a.l("150e27", [vx, 732, vx + j * 5, 766], 2.3)
-		a.l("d16c31", [vx - .75, 732, vx + j * 5 - .75, 765], .66)
-		a.l("ffc16c", [vx - .75 + j, 739, vx - .75 + j * 2, 747], .48)
-		a.l("120c20", [vx + j * 5 - 1, 765, vx + j * 5 + 2, 765], 1.6)
-	a.l("151123", [x - 10., 747, x + 12., 747], 2.1)
-	a.l("ffc25a", [x - 10., 746, x + 12., 746], .74)
-	a.g("290d23", "811327", [x - 14, 729, x + 14, 729, x + 13, 734, x - 13, 734])
-	a.g(
-		"f64226",
-		"6f0923",
-		[x - 14, 728, x - 10, 725, x + 10, 725, x + 14, 728, x + 14, 731, x - 14, 731]
-	)
-	a.g("33102298", "36101c00", [x - 13, 733, x + 13, 733, x + 14, 736, x - 14, 736])
-	a.box("ff9441", x - 12, 726, 23, 1.)
-	a.box("ffb149", x - 11, 727, 7, 1.2)
-	a.box("ea472a", x - 13, 731, 5, 1.2)
+func _occupied(a: Board) -> void:
+	for x in DINING:
+		_stool(a, x)
+
+
+# A low lacquered stool. The far feet stop at the kickboard. The near pair
+# touch the street at ±14 on y=765, the pivots shared by _tip and asphalt.
+func _stool(a: Board, x: int) -> void:
+	for edge in [-1., 1.]:
+		var v: float = x + 7. * edge
+		var foot: float = x + 10. * edge
+		a.g("160d26", "361833", [v - 1.4, 732, v + 1.4, 732, foot + 1., 760, foot - 1., 760])
+		a.box("180d24", foot - 1.5, 759., 3., 1.6)
+	a.p("170e26", [x - 13, 733, x + 13, 733, x + 8, 738, x - 7, 738])
+	# Distant half of the hoop recedes behind the front legs.
+	a.p("331329", [x - 13, 745, x - 8, 742, x + 8, 742, x + 13, 745, x + 6, 743.4, x - 7, 743.4])
+	for edge in [-1., 1.]:
+		var v: float = x + 9. * edge
+		var foot: float = x + 14. * edge
+		a.g("1a0e2a", "110f24", [v - 2, 732, v + 2, 732, foot + 1.4, 764, foot - 1.4, 764])
+		a.g("9e4626", "563044", [v - .9, 736, v + .6, 736, foot + .3, 761, foot - 1., 761])
+		a.p("ff9c4e", [v - .87, 736, v + .05, 736, v + 3.1 * edge - 1., 752])
+		a.box("482035", foot - 1.6, 761, 3.1, 2.6)
+		a.box("dc823a", foot - 1.25, 761, 2.5, .6)
+		a.box("0b0e23", foot - 1.9, 763, 3.7, 2.1)
+	# Foreshortened brass rail with a bright crescent at the worn edge.
+	a.p("1c1129", [x - 13, 744.5, x - 6, 745.8, x + 8, 745.8, x + 13, 744.5,
+		x + 13, 746.6, x + 8, 748.3, x - 7, 748.3, x - 13, 746.6])
+	a.g("b25527", "e78b43", [x - 13, 744, x - 6, 745.4, x + 7, 745.4, x + 13, 744,
+		x + 13, 745.2, x + 8, 746.8, x - 7, 746.8, x - 13, 745.2], 0)
+	a.p("ffe08c", [x - 11, 744.4, x - 6, 745.2, x + 4, 745.2, x + 2, 746.2, x - 6, 746])
+	# Rounded red leather, its lower welt and the tiny fold of the piping.
+	var taken := x in DINING
+	a.g("21122c", "4f1726", [x - 13.6, 730, x + 13.6, 730, x + 12, 735, x + 7, 736,
+		x - 7, 736, x - 12, 735])
+	a.g("c53327", "5b1029", [x - 14, 727, x + 14, 727, x + 14, 731.3, x + 11, 733,
+		x + 5, 733.6, x - 5, 733.6, x - 11, 733, x - 14, 731.3], 0)
+	a.g("fe622a", "c21524", [x - 14, 727, x - 11, 725.4, x - 5, 724.5, x + 5, 724.5,
+		x + 11, 725.4, x + 14, 727, x + 11, 728.6, x + 5, 729.5, x - 6, 729.5, x - 12, 728.6])
+	a.p("de5230", [x - 14, 727, x - 11, 728.2, x - 11, 732.6, x - 13, 731.5])
+	a.p("8d1a2a", [x - 5, 729, x - 4, 733, x - 5.5, 732.8])
+	a.p("541126", [x + 8, 729, x + 7, 733.2, x + 9, 732.8])
+	a.p("eba450", [x - 13, 731.1, x - 8, 732.4, x + 4, 733, x + 2, 733.6, x - 9, 732.9])
+	if taken:
+		a.g("090c22ff", "31142c7d", [x - 14, 724, x + 14, 724, x + 13, 731,
+			x + 5, 733, x - 8, 733, x - 13, 731])
+	else:
+		a.p("ffb551", [x - 14, 727, x - 10, 725.2, x - 5, 724.4, x + 5, 724.4, x + 9, 725,
+			x - 4, 725.4, x - 9, 726.1])
+		a.p("ffdd70", [x - 11, 726, x - 8, 725.5, x - 6, 725.9, x - 10, 726.5])
+		a.p("ff9750", [x - 12, 728, x - 5, 729, x + 3, 729.35, x - 5, 729.8])
 
 
 func _noren(a: Board) -> void:

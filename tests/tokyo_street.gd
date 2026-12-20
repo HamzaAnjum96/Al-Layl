@@ -46,6 +46,7 @@ func run() -> void:
 	_lighting()
 	_counter()
 	_diners()
+	_chopsticks()
 	_reports()
 	_turn()
 	_release()
@@ -354,6 +355,28 @@ func _counter() -> void:
 			expect(stage.kitchen._topple[0] < INF, "Empty stool falls")
 		else:
 			expect(stage.kitchen.counter == Vector3(1, 0, 1), "Separate counter lamps")
+	# Shoot the visible porcelain beside each sleeve. A chip from one place
+	# setting must never drain the other bowl or pass through to the chef.
+	var kitchen = stage.kitchen
+	for i in 2:
+		game.reset()
+		wait_until(.24 if i == 0 else 1.72)
+		var x: int = kitchen.BOWLS.front() if i == 0 else kitchen.BOWLS.back()
+		shoot(Vector2(x + 4 * i, 696), "pot")
+		expect(kitchen._fractured == [x], "Only the exposed bowl breaks")
+		expect(kitchen._spilled[i] < INF and kitchen._spilled[1 - i] == INF, "One wisp lifts")
+	game.reset()
+	expect(kitchen._fractured.is_empty() and kitchen._spilled.x == INF and kitchen._spilled.y == INF,
+		"Fresh bowls on replay")
+	shoot(Vector2(1092, 754), "wood")
+	expect(kitchen._topple[0] == INF, "Shot through the gap reaches the kickboard")
+	wait_until(.75)
+	shoot(Vector2(1092, 746), "metal")
+	var began: float = kitchen._topple[0]
+	expect(began < INF, "Brass footrail tips its own stool")
+	wait_until(1.52)
+	shoot(kitchen._seats[0].transform * Vector2(1092, 746), "metal")
+	expect(kitchen._topple[0] == began, "Follow the tipped rail without restarting the fall")
 
 
 func _diners() -> void:
@@ -407,6 +430,27 @@ func _diners() -> void:
 	wait_until(report + 2.35)
 	shoot(stage.cast[8].center(), "body")
 	expect(stage.case.hits[8] < INF, "A visible diner in cover remains hittable")
+
+
+func _chopsticks() -> void:
+	for who in [Cel.GUEST, Cel.PILOT]:
+		game.reset()
+		var actor = stage.cast[who]
+		# A bite brings the tips to the chin. Hit the exposed lacquer in
+		# the air between jaw and wrist, never the silhouette behind it.
+		wait_until(1.68 if who == Cel.GUEST else 5.58)
+		var pose: Transform2D = actor._bones[Cel.UTENSIL]
+		var chin: Vector2 = actor._bones[Cel.PROFILE] * Vector2(13., -7.)
+		expect(pose.origin.distance_to(chin) < 3., "Tips reach the chin")
+		var grip: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0, 30)
+		expect(grip.distance_to(pose * Vector2(0., -17.)) < .01, "Wrist holds sticks")
+		var at := pose * Vector2(.94, -8.)
+		expect(actor.pick(at) == "wood", "Sticks are separate from fingers")
+		shoot(at, "wood")
+		game.refresh()
+		expect(stage.case.hits[who] == INF and actor.pick(at) != "wood", "No wound or phantom sticks")
+		wait_until(stage.clock + 1.5)
+		expect(actor._bones[Cel.UTENSIL].determinant() == 0., "No sticks reappear in cover")
 
 
 func _reports() -> void:

@@ -7,7 +7,7 @@ const GLAZE := preload("res://missions/tokyo/yatai_glaze.gdshader")
 const INK := "0b0c23"
 const SODA := [1378, 1444]
 const CAN_SCALE := Vector2(.766, .728)
-const BOTTLES := [988, 996, 1049, 1057, 1188, 1196, 1259, 1267]
+const BOTTLES := [974, 982, 996, 1004, 1141, 1149, 1313, 1321]
 const LAMPS := [965, 1330]
 const DYE := ["033983", "d10e4c", "102245", "f5801b", "037abf", "f13634", "008770", "531f4a"]
 var _clock := 0.
@@ -281,10 +281,10 @@ func _vending(at: Vector2) -> String:
 
 
 func counter_light(counter: Vector3) -> void:
-	var circuit := Vector4(counter.x, counter.x, counter.z, counter.z)
+	var circuit := Vector4(counter.x, counter.x, counter.y, counter.z)
 	var paper := fixtures()
 	for i in 4:
-		var bounce := counter.y if i == 1 or i == 2 else paper[i >> 1]
+		var bounce := counter.z if i == 2 else paper[i >> 1]
 		var power := .78 * circuit[i] + .22 * bounce
 		_props[4 + i].modulate = Color("413e77").lerp(Color.WHITE, power)
 

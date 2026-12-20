@@ -243,21 +243,41 @@ vec2 drops(vec2 p, float grain, float distant) {
 	return vec2((arc-.68*return_wave)*broken,flash)*fade;
 }
 
-// Thin wooden legs interrupt the light immediately below each seat. Use
-// the same base pivot as the two loose stools when a shot topples one.
-float stools(vec2 p) {
+// Break the reflected shop light at each stool. The two vacant seats use
+// their actual fall angles and share their foot pivots with the furniture.
+vec3 stool_ink(vec3 road, vec2 d, float weight, float specular) {
+	float apron = strip(d.x,13.,1.9);
+	float leg = strip(abs(d.x)-14.-.15*d.y,1.86,1.3)*strip(d.y+16.,16.,1.3);
+	float foot = strip(abs(d.x)-14.,3.4,2.7)*strip(d.y,1.8,2.4);
+	float brass = apron*strip(d.y+18.7,1.4,1.45);
+	float cushion = apron*strip(d.y+36.,4.,2.5);
+	float shadow = max(max(leg,foot),max(brass,cushion));
+	road *= 1.-.81*shadow*weight;
+	vec3 pigment = vec3(.43,.22,.073)*brass + vec3(.74,.055,.037)*cushion;
+	return road + pigment*specular;
+}
+
+vec3 stool_return(vec3 road, vec2 p, float chop) {
 	float x = p.x;
 	float y = 765.-p.y;
-	float axis = x<1050. ? 1020. : (x<1204. ? 1170. : 1290.);
-	vec2 d = vec2(x-axis,y);
-	if (x>1050. && x<1150.) {
-		d = mat2(vec2(seats.x,-seats.y),seats.yx)*vec2(x-1106.,y) + vec2(14.,0.);
-	} else if (x>1178. && x<1264.) {
-		d = mat2(vec2(seats.z,-seats.w),seats.wz)*vec2(x-1218.,y) - vec2(14.,0.);
+	float axis = x<1056. ? 1020. : (x<1204. ? 1170. : 1290.);
+	float lamp = mix(counter.x,counter.y,smoothstep(1053.,1109.,x));
+	lamp = mix(lamp,counter.z,smoothstep(1162.,1218.,x));
+	float weight = 1.-smoothstep(4.,49.,-y);
+	float specular = lamp*weight*(.14+.46*chop);
+	if (abs(x-axis)<21.) {
+		road = stool_ink(road, vec2(x-axis,y),weight,specular);
 	}
-	float relief = strip(abs(d.x)-14.-.14*d.y,1.82,1.26)*strip(d.y+18.,18.,1.2);
-	float cushion = strip(d.x,14.,1.9)*strip(d.y+36.,4.,2.4);
-	return .72*max(cushion,relief)*(1.-smoothstep(0.,43.,-y));
+	// The right-hand stool can overlap the middle one as it falls.
+	// Transform both footprints independently, avoiding a vertical cut.
+	if (x>1072. && x<1151.) {
+		vec2 d = mat2(vec2(seats.x,-seats.y),seats.yx)*vec2(x-1106.,y) + vec2(14.,0.);
+		road = stool_ink(road,d,weight,specular);
+	} else if (x>1173. && x<1253.) {
+		vec2 d = mat2(vec2(seats.z,-seats.w),seats.wz)*vec2(x-1218.,y) - vec2(14.,0.);
+		road = stool_ink(road,d,weight,specular);
+	}
+	return road;
 }
 
 void fragment() {
@@ -332,9 +352,9 @@ void fragment() {
 	if (p.x>850. && p.x<1320. && y<813.) {
 		float rise = y-765.;
 		vec2 q = vec2(mix(p.x,x,smoothstep(0.,32.,rise)),y+fold*rise*.22);
-		float shadow = stools(q);
+		if (p.x>988. && rise>=0.) road = stool_return(road,q,chop);
 		float wheel = length(vec2(abs(q.x-912.)-32.,q.y-786.));
-		shadow += .64*strip(wheel-20.,2.3,1.)*(1.-smoothstep(5.,42.,rise));
+		float shadow = .64*strip(wheel-20.,2.3,1.)*(1.-smoothstep(5.,42.,rise));
 		road *= 1.-shadow;
 	}
 	if (lantern.y>560. && abs(p.x-lantern.x)<102.) {
