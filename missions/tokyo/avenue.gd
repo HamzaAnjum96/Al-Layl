@@ -31,6 +31,7 @@ var stray := preload("res://missions/tokyo/stray.gd").new()
 var cast: Array[Person] = []
 var case := preload("res://missions/tokyo/network.gd").new()
 var splash := preload("res://missions/tokyo/splash.gd").new()
+var spatter := preload("res://missions/tokyo/spatter.gd").new()
 var fx := preload("res://src/fx.gd").new()
 var shower := preload("res://src/sky/rain.tscn").instantiate()
 var reduced := false
@@ -74,6 +75,8 @@ func _ready() -> void:
 	_retreat.resize(15)
 	for layer in [rail, street, gallery, district, kitchen, riser]:
 		add_child(layer)
+	# Rain on the stair roofs, behind anyone on the flights.
+	add_child(spatter.back)
 	# Jungle crows: heavier bills and a blue sheen instead of grey plumage.
 	crows.ink = Color("05060c")
 	crows.slate = Color("181a2b")
@@ -83,6 +86,7 @@ func _ready() -> void:
 	crows.horn = Color("0a0a12")
 	crows.beak = 1.55
 	rail.add_child(crows)
+	rail.add_child(spatter.train)
 	crows.setup(PERCH, 3, 1.3, -1.)
 	# The dog answers from a yard behind the inn.
 	yard = Vector2(1730., 540.)
@@ -94,9 +98,10 @@ func _ready() -> void:
 		add_child(cast[id])
 		if id == 10:
 			add_child(kitchen.front)
+			add_child(spatter.awning)
 			# The stray sits on the machines, behind anyone on the pavement.
 			add_child(stray)
-	for layer in [_badges, rail.front, gallery.front, district.front]:
+	for layer in [_badges, rail.front, gallery.front, district.front, spatter]:
 		add_child(layer)
 	for id in FORE:
 		add_child(cast[id])
@@ -387,6 +392,7 @@ func present(drift: Vector2) -> void:
 	gallery.present(t, drift, reduced)
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), rail.train_x, gallery.bar_light())
+	spatter.present(t, self)
 	# The two lenses clear the stairwell at different times. Put each
 	# shaft on its own lens when a single housing is shot.
 	var cab = rail.coaches[0]

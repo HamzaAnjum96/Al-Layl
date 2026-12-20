@@ -6,6 +6,7 @@ var _bay := Distance.new()
 var _towers := Blocks.new()
 var _beacon := Beacon.new()
 var storm := preload("res://missions/tokyo/storm.gd").new()
+var airliner := preload("res://missions/tokyo/airliner.gd").new()
 
 
 func _ready() -> void:
@@ -16,7 +17,8 @@ func _ready() -> void:
 	cover.shader = preload("res://missions/tokyo/viaduct_sky.gdshader")
 	cover.set_shader_parameter("weather", GRAIN.aggregate())
 	_cloud.material = cover
-	for layer in [_cloud, storm, _bay, _beacon, _towers]:
+	# The airliner flies above the far ridge and behind the near towers.
+	for layer in [_cloud, storm, _bay, airliner, _beacon, _towers]:
 		add_child(layer)
 
 
@@ -27,6 +29,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_bay.position = drift * Vector2(22, 7)
 	storm.position = _bay.position
 	storm.present(t, reduced)
+	airliner.position = _bay.position
+	airliner.present(t, reduced)
 	_beacon.position = _bay.position
 	_beacon.modulate.a = .63 if reduced else .26 + .74 * pow(.5 + .5 * cos(t * 3.4), 6.)
 	_towers.position = drift * Vector2(11, 4)

@@ -148,7 +148,7 @@ func check_tokyo() -> void:
 	check(s.stray.startled == INF and s.stray.visible, "Stray on the vending machine")
 	check(
 		s.stray.get_parent() == s
-		and s.stray.get_index() == s.kitchen.front.get_index() + 1
+		and s.stray.get_index() == s.spatter.awning.get_index() + 1
 		and s.stray.get_index() < s.cast[s.BACK[1]].get_index(),
 		"Stray sits on the machines, behind the people on the pavement"
 	)
@@ -201,6 +201,8 @@ func check_tokyo() -> void:
 	check("hounds" not in calls and "crows" not in calls, "Silent on restart, Tokyo")
 	check_platform(s, stamps)
 	check_storm(s, stamps)
+	check_rain_contact(s)
+	check_airliner(s)
 
 
 # Every outline the stray paints must triangulate, or the canvas drops it.
@@ -283,3 +285,146 @@ func check_storm(s, stamps: Array) -> void:
 	check(peak > 0. and peak <= .2 and storm._quiet, "Reduce flashes keeps one dim glow")
 	game.impact.reduced = false
 	game.reset()
+
+
+# Rain contact: every splash is a function of the stage clock, lands only
+# on open surfaces and never on anything a player could shoot.
+func check_rain_contact(s) -> void:
+	game.reset()
+	tick(4)
+	var sp = s.spatter
+	check(
+		sp.get_parent() == s and sp.get_index() == s.district.front.get_index() + 1
+		and sp.get_index() < s.cast[s.FORE[0]].get_index(),
+		"Rain contact paints between the inn's front and the pavement"
+	)
+	check(
+		sp.awning.get_parent() == s and sp.awning.get_index() == s.kitchen.front.get_index() + 1,
+		"Awning splashes sit just above the counter"
+	)
+	check(
+		sp.back.get_parent() == s and sp.back.get_index() < s.cast[s.BACK[0]].get_index(),
+		"Stair roof splashes stay behind the cast"
+	)
+	check(
+		sp.train.get_parent() == s.rail and sp.train.get_index() == s.crows.get_index() + 1,
+		"Train roof splashes share the railway plane"
+	)
+	var t: float = s.clock + s.offset
+	var first := _spatter(sp, s, t)
+	_spatter(sp, s, t + .37)
+	var again := _spatter(sp, s, t)
+	check(not first[0].is_empty() and first == again, "Splashes follow the stage clock")
+	# Every site stays inside its strip's bounds and away from the props.
+	var housing := Rect2(405, 318, 13, 28).grow(4.)
+	var blade: Rect2 = s.district.BLADE.grow(3.)
+	var lamps: Array = preload("res://missions/tokyo/gallery_ink.gd").LAMPS
+	var strays := 0
+	var props := 0
+	var perch := 0
+	for strip in sp._front + sp._back + sp._tiles + sp._steel:
+		for i in 61:
+			for j in 11:
+				sp._perched = true
+				var at: Vector2 = sp._site(strip, lerpf(strip.span.x, strip.span.y, i / 60.), j / 10.)
+				if at == Vector2.INF:
+					continue
+				strays += int(not strip.bounds.has_point(at))
+				props += int(housing.has_point(at) or blade.has_point(at))
+				for lamp in lamps:
+					props += int(at.distance_to(lamp) < 9.)
+				perch += int(strip.trim == sp.TRUSS and at.x > 180. and at.x < 252.)
+	check(strays == 0, "Splash sites stay inside their strips, %d astray" % strays)
+	check(props == 0, "No splash lands on a prop, %d found" % props)
+	check(perch == 0, "The crows' perch stays dry while they roost")
+	sp._perched = false
+	var truss = sp._steel[0]
+	check(
+		sp._site(truss, (214. - truss.a.x) / (truss.b.x - truss.a.x), 0.) != Vector2.INF,
+		"Rain reaches the perch once the crows have gone"
+	)
+	# The motor car's collector stays dry: drops on the roof skip its base.
+	var wet := 0
+	var collector := 0
+	for serial in 3:
+		for i in 501:
+			var spot: Vector2 = sp.roof_site(serial, i / 500.)
+			if spot == Vector2.INF:
+				continue
+			wet += 1
+			collector += int(serial == 1 and spot.x + 223. > 165. and spot.x + 223. < 241.)
+	check(wet > 1300 and collector == 0, "Coach roofs wet, the collector's base dry")
+	var landed := 0
+	# Drips leave the deck's edge and land on the kerb.
+	var drop := sqrt(2. * (sp.KERB - sp.DECK - 2.) / sp.FALL)
+	check(drop > .4 and drop < .7, "Drips fall for about half a second")
+	for spot in sp.DRIPS:
+		landed += int(spot.x > -300. and spot.x < 480.)
+	check(landed == sp.DRIPS.size(), "Every drip falls across the arcade mouth")
+
+
+func _spatter(sp, s, t: float) -> Array:
+	sp._t = -1.
+	sp.present(t, s)
+	var out := []
+	for layer in [sp, sp.train, sp.back, sp.awning]:
+		layer._xy = PackedVector2Array()
+		layer._tints = PackedColorArray()
+		layer._tri = PackedInt32Array()
+		layer.painter.call(layer)
+		out.append(layer._xy)
+		out.append(layer._tints)
+		layer._xy = PackedVector2Array()
+		layer._tints = PackedColorArray()
+		layer._tri = PackedInt32Array()
+	return out
+
+
+# The airliners keep to a timetable on the stage clock and to open sky.
+func check_airliner(s) -> void:
+	var city = s.rail._bay
+	var air = city.airliner
+	check(
+		air.get_parent() == city and air.get_index() == city._bay.get_index() + 1
+		and air.get_index() < city._towers.get_index(),
+		"Airliners fly above the far ridge and behind the towers"
+	)
+	var Air = air.get_script()
+	check(Air.flights(Air.SERVICES[0][4] - .01).is_empty(), "Empty sky before the first arrival")
+	var arrival: Array = Air.flights(24.8)
+	check(
+		arrival.size() == 1 and arrival[0].arriving and absf(arrival[0].nose.x - 427.) < 30.,
+		"The arrival crosses the moon"
+	)
+	var high := INF
+	var low := -INF
+	var both := 0
+	var gap := INF
+	for i in 1200:
+		var t := i * .1
+		var sky: Array = Air.flights(t)
+		both += int(sky.size() == 2)
+		for leg in sky:
+			if leg.nose.x < 530.:
+				high = minf(high, leg.nose.y)
+				low = maxf(low, leg.nose.y if leg.arriving else -INF)
+		if sky.size() == 2:
+			gap = minf(gap, sky[0].nose.distance_to(sky[1].nose))
+	check(high > 100. and low < 185., "Arrivals stay in open sky, %.0f to %.0f" % [high, low])
+	check(both > 0 and gap > 60., "Two aircraft never close on each other, %.0f apart" % gap)
+	var west: Transform2D = Air.pose(arrival[0])
+	check(west.determinant() < 0. and (west * Vector2(0, 1) - west.origin).y > 0., "Belly down flying west")
+	# Reduced flashes: the beacon and strobes swell slowly.
+	air._reduced = true
+	var steepest := 0.
+	var previous: float = air._beat(0., Air.STROBE, .035)
+	for i in range(1, 600):
+		var beat: float = air._beat(i / 60., Air.STROBE, .035)
+		steepest = maxf(steepest, absf(beat - previous))
+		previous = beat
+	air._reduced = false
+	check(steepest < .02, "Reduced flashes swell the strobes slowly")
+	var peak := 0.
+	for i in 200:
+		peak = maxf(peak, air._beat(i * .007, Air.STROBE, .035))
+	check(peak > .95, "Strobes flash at full strength")
