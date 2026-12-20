@@ -833,3 +833,19 @@ func check_bay_life(s) -> void:
 		peak > .3 and peak <= 1. and street <= .6 and storm.sheet == 0.,
 		"Sheets light the cloud, reach the street faintly and stay off with reduced flashes"
 	)
+	var aligned := true
+	for n in 12:
+		if not Storm.sheet_clear(n):
+			continue
+		var time: float = Storm.sheet_time(n) + .12
+		city.present(time, Vector2(.42, -.5), false)
+		s.street.sources(s.rail, s.gallery, s.pole, s.district, s.kitchen)
+		var expected: Vector2 = Storm.sheet_origin(n) + storm.position
+		var x: float = s.street.surface.get_shader_parameter("cell_x")
+		aligned = aligned and storm.centre().is_equal_approx(expected) and absf(x - expected.x) < .01
+	check(aligned, "Wet street follows the visible cloud through parallax, including before bolt one")
+	city.present(Storm.FIRST, Vector2.ZERO, false)
+	check(storm.centre() == Storm.origin(0), "Direct strikes still use the forked bolt position")
+	city.present(Storm.sheet_time(0) + .12, Vector2.ZERO, true)
+	s.street.sources(s.rail, s.gallery, s.pole, s.district, s.kitchen)
+	check(s.street.surface.get_shader_parameter("flash") == 0., "No sheet on pavement when reduced")

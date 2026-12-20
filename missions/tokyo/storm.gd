@@ -43,6 +43,8 @@ func _ready() -> void:
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = add
+	# Upload both cloud profiles during scene setup, off the first strike.
+	cloud_light(0)
 
 
 static func strike_time(k: int) -> float:
@@ -63,6 +65,10 @@ static func latest(t: float) -> int:
 
 static func origin(k: int) -> Vector2:
 	return CELLS[posmod(k, CELLS.size())]
+
+
+static func sheet_origin(n: int) -> Vector2:
+	return SHEET_CELLS[posmod(n * 5 + 2, SHEET_CELLS.size())]
 
 
 static func sheet_time(n: int) -> float:
@@ -147,7 +153,8 @@ func present(t: float, reduced: bool) -> void:
 
 
 func centre() -> Vector2:
-	return position + origin(_k)
+	# Reflect the active source, including the first sheet before any bolt.
+	return position + (sheet_origin(_n) if .6 * sheet > _bolt else origin(_k))
 
 
 func _draw() -> void:
@@ -180,7 +187,7 @@ func _draw() -> void:
 
 
 func _draw_sheet() -> void:
-	var at: Vector2 = SHEET_CELLS[posmod(_n * 5 + 2, SHEET_CELLS.size())]
+	var at := sheet_origin(_n)
 	var light := cloud_light(_n)
 	var size := V(430., 215.) * (1. + .12 * fposmod(_n * .37, 1.))
 	draw_texture_rect(light, Rect2(at - size * .5, size), false, Color(.72, .8, 1., sheet))

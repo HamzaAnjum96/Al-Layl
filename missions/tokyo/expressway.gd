@@ -61,6 +61,33 @@ func present(t: float, drift: Vector2) -> void:
 class Strip:
 	extends "res://src/batch/plane.gd"
 
+	# These cores are 0.2 to 0.5 units in radius. Eight spokes preserve
+	# the soft rim at 4×. Scale both rings by sqrt(PI / (2 * sqrt(2)))
+	# so the octagons cover the same area as the original round lights.
+	const RAYS := [
+		Vector2(1.0539, 0.), Vector2(.7452, .7452),
+		Vector2(0., 1.0539), Vector2(-.7452, .7452),
+		Vector2(-1.0539, 0.), Vector2(-.7452, -.7452),
+		Vector2(0., -1.0539), Vector2(.7452, -.7452),
+	]
+
+	func lamp_core(at: Vector2, tint: Color, radius: float) -> void:
+		var center := _xy.size()
+		var outer := radius + FEATHER * (radius if radius < .5 else 1.)
+		var clear := Color(tint, 0.)
+		_xy.append(at)
+		_tints.append(tint)
+		for i in RAYS.size():
+			var ray: Vector2 = RAYS[i]
+			_xy.append(at + radius * ray)
+			_xy.append(at + outer * ray)
+			_tints.append(tint)
+			_tints.append(clear)
+			var j := center + 1 + 2 * i
+			var k := center + 1 + 2 * ((i + 1) % RAYS.size())
+			_tri.append_array(PackedInt32Array([center, j, k, j, j + 1, k, k, j + 1, k + 1]))
+
+
 	static func level(x: float) -> float:
 		return LEVEL + SLOPE * x
 
@@ -95,7 +122,7 @@ class Carriageway:
 ## One carriageway of traffic, painted over two repeats of the span.
 class Lane:
 	extends Strip
-	enum { CAR, TAXI, VAN, TRUCK, BUS }
+	enum { CAR, WAGON, VAN, TRUCK, BUS }
 	const BODIES := ["10173a", "1c2140", "2b3150", "3d4462", "151b44", "262040"]
 	var heading := -1.
 	## Height of the wheels above the parapet foot.
@@ -115,7 +142,7 @@ class Lane:
 			var end := LEFT + (copy + 1) * SPAN - 14.
 			while true:
 				var roll := rng.randf()
-				var kind := CAR if roll < .5 else TAXI if roll < .64 else VAN if roll < .76 else TRUCK if roll < .92 else BUS
+				var kind := CAR if roll < .5 else WAGON if roll < .64 else VAN if roll < .76 else TRUCK if roll < .92 else BUS
 				var length: float = [rng.randf_range(6.2, 7.6), 7., 5.6, rng.randf_range(12., 17.), 16.5][kind]
 				if x + length > end:
 					break
@@ -127,7 +154,7 @@ class Lane:
 		for each in _glows:
 			glow(each[0], each[1], each[2], each[3])
 		for each in _cores:
-			dot(each[1], each[0].x, each[0].y, each[2])
+			lamp_core(each[0], each[1], each[2])
 
 	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator) -> void:
 		var base := level(x + length * .5) - wheels
@@ -136,16 +163,29 @@ class Lane:
 		var lit := Color(.62, .74, 1., .42 * dim)
 		var lamp_h := 1.25
 		match kind:
-			CAR, TAXI:
+			CAR:
 				var body := Color(BODIES[rng.randi() % BODIES.size()])
 				box(_dim(body), x, base - 2.1, length, 2.1)
 				var cab := x + length * (.32 if heading < 0. else .18)
 				box(_dim(body.darkened(.3)), cab, base - 3.1, length * .5, 1.05)
 				box(lit, cab + .25, base - 3.1, length * .5 - .5, .32)
 				box(Color(.5, .62, .95, .3 * dim), x, base - 2.1, length, .3)
-				if kind == TAXI:
-					box(_dim(Color("ffd27a")), cab + length * .19, base - 3.55, .9, .45)
-					_glows.append([V(cab + length * .25, base - 3.35), 1.6, Color(1., .78, .35, .5 * dim), 1.])
+			WAGON:
+				# A long, raked windscreen and a square hatch. Both lanes
+				# share this profile, measured forward from the rear lamps.
+				var paintwork := Color(BODIES[rng.randi() % BODIES.size()]).lerp(Color("7183ae"), .42)
+				var sill := base - 2.
+				var roof := base - 3.55
+				var hatch := tail + heading * .26
+				var pillar := tail + heading * 4.3
+				box(_dim(paintwork), x, sill, length, 2.)
+				p(_dim(Color("18234a")), [tail, sill, hatch, roof, pillar, roof, nose - heading, sill])
+				box(lit, minf(hatch, pillar), roof + .21, absf(hatch - pillar), .72)
+				for offset in [1.6, 3.2]:
+					box(_dim(Color("131c43")), tail + heading * offset - .12, roof, .24, 1.1)
+				l(_dim(Color("c9dcff")), [hatch, roof, pillar, roof], .23)
+				l(lit, [pillar, roof, nose - heading, sill], .38)
+				lamp_h = 1.5
 			VAN:
 				var body := Color("c9d0e4" if rng.randf() < .5 else "39406a")
 				box(_dim(body.darkened(.45)), x, base - 3.1, length, 3.1)
@@ -238,7 +278,7 @@ class Parapet:
 		# Delineators along the parapet pick up the lamps.
 		for i in 96:
 			var x := LEFT + 4. + i * 9.
-			dot(Color(1., .86, .64, .42), x, level(x) - 1.55, .2)
+			lamp_core(V(x, level(x) - 1.55), Color(1., .86, .64, .42), .2)
 
 	# A green direction sign over the carriageway, lit from its walkway.
 	func _gantry(x: float) -> void:
