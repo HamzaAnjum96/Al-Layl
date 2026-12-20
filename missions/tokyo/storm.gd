@@ -65,6 +65,10 @@ func present(t: float, reduced: bool) -> void:
 	queue_redraw()
 
 
+func centre() -> Vector2:
+	return position + origin(_k)
+
+
 func _draw() -> void:
 	if flash < .002 or _k < 0:
 		return

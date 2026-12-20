@@ -31,6 +31,7 @@ var stray := preload("res://missions/tokyo/stray.gd").new()
 var cast: Array[Person] = []
 var case := preload("res://missions/tokyo/network.gd").new()
 var splash := preload("res://missions/tokyo/splash.gd").new()
+var chain := preload("res://missions/tokyo/rain_chain.gd").new()
 var spatter := preload("res://missions/tokyo/spatter.gd").new()
 var fx := preload("res://src/fx.gd").new()
 var shower := preload("res://src/sky/rain.tscn").instantiate()
@@ -100,6 +101,7 @@ func _ready() -> void:
 		if id == 10:
 			add_child(kitchen.front)
 			add_child(spatter.awning)
+			add_child(chain)
 			# The stray sits on the machines, behind anyone on the pavement.
 			add_child(stray)
 	for layer in [_badges, rail.front, gallery.front, district.front, spatter]:
@@ -127,7 +129,7 @@ func start() -> void:
 	stray.reset()
 	case.reset(previous)
 	_retreat.fill(INF)
-	for layer in [rail, street, gallery, district, kitchen, riser, pole, splash, fx]:
+	for layer in [rail, street, gallery, district, kitchen, riser, pole, chain, splash, fx]:
 		layer.reset()
 	for actor in cast:
 		actor.reset()
@@ -222,7 +224,7 @@ func shoot(at: Vector2) -> String:
 			cast[prop].dent(at, clock)
 			district.pierce(at)
 	else:
-		for layer in [pole, riser, kitchen, district, gallery]:
+		for layer in [pole, riser, chain, kitchen, district, gallery]:
 			kind = layer.strike(at)
 			if not kind.is_empty():
 				break
@@ -404,6 +406,7 @@ func present(drift: Vector2) -> void:
 	street.sources(rail, gallery, pole, district, kitchen)
 	street.present(t, kitchen.fixtures(), rail.train_x, gallery.bar_light())
 	spatter.present(t, self)
+	chain.present(t, kitchen.fixtures().w, rail._bay.storm.flash, reduced)
 	# The two lenses clear the stairwell at different times. Put each
 	# shaft on its own lens when a single housing is shot.
 	var cab = rail.coaches[0]

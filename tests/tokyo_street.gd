@@ -45,6 +45,7 @@ func run() -> void:
 	_train()
 	_collector()
 	_lighting()
+	_weather()
 	_counter()
 	_diners()
 	_counter_reflex()
@@ -1014,3 +1015,48 @@ func _case_strikes() -> void:
 	actor.reset()
 	expect(actor._knocks.is_empty() and actor.material.get_shader_parameter("punctures") == 0,
 		"No damage or impulse on the next route")
+
+
+func _weather() -> void:
+	game.reset()
+	var old_offset: float = stage.offset
+	var quiet: bool = stage.reduced
+	stage.offset = 0.
+	stage.clock = 23.
+	stage.reduced = false
+	stage.present(Vector2.ZERO)
+	var road: ShaderMaterial = stage.street.surface
+	expect(road.get_shader_parameter("flash") > .99, "The sky and crossing share the first pulse")
+	expect(absf(road.get_shader_parameter("cell_x") - 252.) < 1., "Light follows the first cell")
+	stage.reduced = true
+	stage.present(Vector2.ZERO)
+	expect(road.get_shader_parameter("flash") == 0., "Reduced flashes skip the abrupt onset")
+	stage.clock += .35
+	stage.present(Vector2.ZERO)
+	var dim: float = road.get_shader_parameter("flash")
+	expect(dim > .19 and dim < .21, "The crossing receives the slower dim glow")
+	stage.offset = old_offset
+	stage.reduced = quiet
+	game.reset()
+	stage.offset = 3.4
+	wait_until(1.)
+	var chain = stage.chain
+	var origin: Vector2 = chain.cup(3)
+	shoot(origin, "metal")
+	var lost: float = chain._lost[3]
+	expect(chain.cup(3).distance_to(origin) < .1, "Cup comes loose from the exact hanging point")
+	wait_until(1.25)
+	var moving: Vector2 = chain.cup(3)
+	expect(moving.x > origin.x + 10. and moving.y > origin.y + 15., "Knocked cup tumbles clear")
+	expect(chain.strike(moving) == "metal" and chain._lost[3] == lost, "Airborne hit preserves the trajectory")
+	expect(chain.strike(origin).is_empty(), "No invisible cup left on the chain")
+	expect(chain._lost[2] == INF and chain._lost[4] == INF, "Adjacent cups stay threaded")
+	wait_until(2.)
+	var rest: Vector2 = chain.cup(3)
+	expect(absf(rest.y - 771.) < .01, "Detached cup rests on the paving")
+	shoot(rest, "metal")
+	wait_until(2.9)
+	expect(chain.cup(3).is_equal_approx(rest), "Second shot leaves the cup on the ground")
+	stage.offset = old_offset
+	game.reset()
+	expect(chain._lost[3] == INF and chain.cup(3).y == origin.y, "Replay restores the rain chain")
