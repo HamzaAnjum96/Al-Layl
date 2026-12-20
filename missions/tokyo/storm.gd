@@ -28,7 +28,7 @@ const SHEET_CELLS := [
 	Vector2(560., 42.), Vector2(300., 96.), Vector2(700., 38.),
 	Vector2(452., 58.), Vector2(222., 136.), Vector2(612., 118.),
 ]
-static var _light: Array[ImageTexture] = []
+var _light: Array[ImageTexture] = []
 var flash := 0.
 var sheet := 0.
 var _k := -1
@@ -105,8 +105,8 @@ static func sheet_level(t: float) -> float:
 
 
 # Light seen through cloud: a soft falloff broken up by billows. Baked once
-# into two small textures.
-static func cloud_light(variant: int) -> ImageTexture:
+# into two small textures owned by this sky. Release them with the scene.
+func cloud_light(variant: int) -> ImageTexture:
 	if _light.is_empty():
 		for noise_seed in [4127, 9343]:
 			var noise := FastNoiseLite.new()
