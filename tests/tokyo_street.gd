@@ -47,6 +47,7 @@ func run() -> void:
 	_lighting()
 	_counter()
 	_diners()
+	_counter_reflex()
 	_chopsticks()
 	_reports()
 	_turn()
@@ -480,6 +481,52 @@ func _diners() -> void:
 	wait_until(report + 2.35)
 	shoot(stage.cast[8].center(), "body")
 	expect(stage.case.hits[8] < INF, "A visible diner in cover remains hittable")
+
+
+func _counter_reflex() -> void:
+	game.reset()
+	wait_until(2.1)
+	var worker = stage.cast[Cel.PILOT]
+	var clerk = stage.cast[Cel.CLERK]
+	var rest: Vector2 = worker._bones[Cel.BACK_SLEEVE] * Vector2(0, 30)
+	expect(absf(rest.y - 703.) < 1., "Empty wrist supported by the bar while the clerk drinks")
+	shoot(Vector2(380, 838), "water")
+	var first: float = stage.case.alarm
+	wait_until(first + 31. / 30.)
+	var cup: Transform2D = clerk._bones[Cel.UTENSIL]
+	var heel: Vector2 = clerk._bones[Cel.BOOT].origin
+	var head: Vector2 = clerk._bones[Cel.PROFILE].origin
+	shoot(Vector2(1092, 746), "metal")
+	var second: float = stage.clock
+	expect(stage.case.alarm == first and clerk._flinch_at > second,
+			"Nearby metal tightens the huddle on the original alarm")
+	var still := true
+	var error := 0.
+	var lowest := 0.
+	var right := 0.
+	for j in 54:
+		game._process(1. / 60.)
+		var point: Vector2 = clerk._bones[Cel.PROFILE].origin
+		lowest = maxf(lowest, point.y - head.y)
+		right = maxf(right, point.x - head.x)
+		still = still and cup == clerk._bones[Cel.UTENSIL] and heel == clerk._bones[Cel.BOOT].origin
+		var palm: Vector2 = worker._bones[Cel.GLOVE].origin
+		var crown: Vector2 = worker._bones[Cel.PROFILE] * Vector2(-14, -10)
+		error = maxf(error, palm.distance_to(crown))
+		if j == 9:
+			var hold: PackedVector2Array = clerk.posed.duplicate()
+			game.pause(true)
+			game._process(.14)
+			expect(hold == clerk.posed, "Hold the shoulder recoil on pause")
+			game.pause(false)
+	expect(still and lowest > 1.6 and right > 1., "Flinch away from the rail without raising the tea")
+	expect(error < .01, "The glove stays with the crown through cover and the first peek")
+	expect(clerk._bones[Cel.PROFILE].origin.distance_to(head) < 2., "Release the hunch into cover")
+	var stamp: float = clerk._flinch_at
+	shoot(Vector2(380, 838), "water")
+	expect(clerk._flinch_at == stamp, "A distant puddle does not start a second flinch")
+	game.reset()
+	expect(clerk._flinch_at == -INF, "No remembered impact after restart")
 
 
 func _chopsticks() -> void:
