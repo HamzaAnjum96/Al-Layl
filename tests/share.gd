@@ -51,6 +51,8 @@ func run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	game.command("replay")
 	check(not game.can_print() and game.print_state.is_empty(), "Replay clears print status")
+	check(not game.sound._music.playing and not game.sound._location.playing
+		and not game.sound._rain.playing, "Muted sharing and replay leave all beds closed")
 	game.queue_free()
 	for i in 3:
 		await process_frame

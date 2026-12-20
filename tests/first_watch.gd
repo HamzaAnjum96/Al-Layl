@@ -125,6 +125,14 @@ func main() -> void:
 	check(game.contract==game.catalog[0] and game.readying, "A returning player bypasses training")
 	game.start()
 	check(not game.readying, "Read dispatches survive relaunch")
+	check(not game.sound._music.playing, "Silent start defers music")
+	game.pause(true)
+	game.sound.mute(false)
+	check(game.sound._music.stream_paused, "Unmuting in pause leaves the new score paused")
+	game.pause(false)
+	check(game.sound._music.playing and not game.sound._music.stream_paused
+		and game.sound._location.playing and game.sound._rain.playing,
+		"Resume starts the current score, location and rain")
 	game.free()
 	DirAccess.remove_absolute(path)
 	for i in 6:

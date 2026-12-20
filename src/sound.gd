@@ -140,6 +140,7 @@ var _wet := false
 var _effects: Array[AudioStreamPlayer2D] = []
 var _next := 0
 var _step := 0
+var _unlocked := false
 var _started := false
 var _muted := false
 var _paused := false
@@ -224,7 +225,10 @@ func _bed(track: AudioStream, outside := false) -> AudioStreamPlayer:
 
 # Release playback on the first gesture, including in a web build.
 func unseal() -> void:
-	if _started:
+	# A gesture still grants audio access when a profile starts muted. Defer
+	# opening Vorbis streams until the player actually turns the sound on.
+	_unlocked = true
+	if _started or _muted:
 		return
 	_started = true
 	_open_beds()
@@ -385,7 +389,7 @@ func _process(delta: float) -> void:
 
 
 func play(cue: String, pan := 0.) -> void:
-	if not _started or not CUES.has(cue):
+	if not _unlocked or not CUES.has(cue):
 		return
 	if _ended and cue in ["hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea"]:
 		return
@@ -451,6 +455,8 @@ func mute(active: bool) -> void:
 	_muted = active
 	if is_node_ready():
 		AudioServer.set_bus_mute(AudioServer.get_bus_index(_bus), active)
+		if not active and _unlocked and not _started:
+			unseal()
 		_hold()
 
 
