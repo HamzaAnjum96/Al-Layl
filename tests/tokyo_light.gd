@@ -33,6 +33,45 @@ func changes(a: Image, b: Image, area: Rect2i) -> int:
 	return count
 
 
+# Sum the luminance of the head and shoulders, measured from the head bone.
+func head_light(image: Image, actor) -> float:
+	var head: Vector2 = actor.get_global_transform_with_canvas() * actor._bones[actor.Cel.PROFILE].origin
+	var total := 0.
+	for x in range(int(head.x) - 10, int(head.x) + 11):
+		for y in range(int(head.y) - 8, int(head.y) + 23):
+			total += image.get_pixel(x, y).get_luminance()
+	return total
+
+
+# The red canopy shades the head and shoulders. Clear vinyl lets the light
+# through, so lifting its cover leaves the same head and shoulders.
+func canopies() -> void:
+	for id in [11, 13]:
+		var actor = stage.cast[id]
+		for layer in stage.get_children():
+			if layer is CanvasItem:
+				layer.visible = layer == actor
+		var shade: ShaderMaterial = actor.material
+		var rim: Vector4 = shade.get_shader_parameter("canopy")
+		var tip: Vector2 = actor.umbrella() * Vector2(59, -43)
+		expect(
+			shade.get_shader_parameter("covered") == 1.
+			and shade.get_shader_parameter("vinyl") == (id != 11)
+			and Vector2(rim.z, rim.w).is_equal_approx(tip),
+			"Carrier %d traces its shade to its own canopy rim" % id
+		)
+		var held := head_light(await frame(), actor)
+		for layer in [actor, actor.mirror]:
+			layer.material.set_shader_parameter("covered", 0.)
+		var bare := head_light(await frame(), actor)
+		if id == 11:
+			expect(held < bare * .85, "The red canopy shades the head and shoulders")
+		else:
+			expect(absf(held - bare) < bare * .03, "Clear vinyl lets the light through")
+		for layer in [actor, actor.mirror]:
+			layer.material.set_shader_parameter("covered", 1.)
+
+
 # Compare the wet handrail alone so a bright train behind a dark bar
 # cannot disguise a stale highlight after a window has been hit.
 func handrail() -> void:
@@ -150,6 +189,7 @@ func run() -> void:
 				shifted += 1
 	expect(shifted > 12, "The wave breaks reflected cloth")
 	expect(changes(dark, ring, Rect2i(650, 620, 150, 156)) == 0, "A ripple stays below the pedestrian")
+	await canopies()
 	await handrail()
 	stage.free()
 	await rooms()

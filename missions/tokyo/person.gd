@@ -250,6 +250,11 @@ func _mesh() -> void:
 		layer.material.set_shader_parameter("lamps", _light)
 		layer.material.set_shader_parameter("clock", _clock)
 		layer.material.set_shader_parameter("pavement", _feet.y)
+		if style >= Cel.LADY:
+			# Trace the canopy shade to the rim of the posed umbrella.
+			var near := _bones[Cel.PROP] * V(-59, -43)
+			var far := _bones[Cel.PROP] * V(59, -43)
+			layer.material.set_shader_parameter("canopy", Vector4(near.x, near.y, far.x, far.y))
 		layer.queue_redraw()
 
 
@@ -636,10 +641,11 @@ func pose(
 	else:
 		_arms(root, axis, bob, gait, pace, run, knees, rest, duck)
 	if style >= Cel.LADY:
-		# The brim shades the shoulder until the fabric blows clear.
-		_covered = (1. if style == Cel.LADY else .42) * (1. - smoothstep(.0, .18, t - _release))
+		# The canopy covers the head and shoulders until the wind takes it.
+		_covered = 1. - smoothstep(.0, .18, t - _release)
 		for layer in [self, mirror]:
 			layer.material.set_shader_parameter("covered", _covered)
+			layer.material.set_shader_parameter("vinyl", style != Cel.LADY)
 	_pivot()
 	if _release < INF:
 		_let_go()

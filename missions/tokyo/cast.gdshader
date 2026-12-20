@@ -5,6 +5,10 @@ render_mode unshaded;
 uniform vec4 lamps = vec4(1.);
 uniform float pavement;
 uniform float covered;
+// Underside rim of a held canopy, tip to tip, in figure space. Clear vinyl
+// passes the light that red vinyl blocks.
+uniform vec4 canopy;
+uniform bool vinyl;
 uniform float clock;
 uniform bool mirror;
 uniform bool enamel;
@@ -118,11 +122,30 @@ void fragment() {
 		}
 	}
 	if (covered > .0 && part!=14.) {
-		// A hard colour break under the red canopy, a translucent one
-		// under clear vinyl. Lift the bounced colour along the wet hem.
-		float penumbra = smoothstep(61.,95.,pavement-at.y+(lamps.a-.5)*surface.x*.31);
-		cloth *= vec3(1.)-vec3(.15,.31,.26)*covered*penumbra;
-		cloth += key*(.06+.09*edge)*covered*contact*(1.-penumbra)*energy;
+		// Trace each point up toward the key to the canopy's underside.
+		// The red vinyl shades the head and shoulders and passes a warm
+		// cast into the shade. Clear vinyl lets the light through, leaving
+		// a faint ring where the drops collect along the rim. Lift the
+		// bounced colour along the wet hem.
+		vec2 span = canopy.zw - canopy.xy;
+		float unit = max(length(span)/118., .01);
+		vec2 down = normalize(vec2(-span.y, span.x));
+		down *= sign(down.y + .0001);
+		float depth = dot(at - canopy.xy, down) / unit;
+		vec2 toward = at + vec2((2.*lamps.a-1.)*.34*depth*unit, 0.) - canopy.xy;
+		float along = dot(toward, span) / max(dot(span, span), 1.);
+		float under = smoothstep(-.06,.07,along) * (1.-smoothstep(.93,1.06,along));
+		float reach = smoothstep(-3.,3.,depth) * (1.-smoothstep(34.,70.,depth));
+		if (vinyl) {
+			float ring = smoothstep(.3,.5,reach) * (1.-smoothstep(.5,.7,reach));
+			cloth *= vec3(1.)-vec3(.1,.08,.05)*covered*under*ring;
+		} else {
+			float veil = covered*under*reach;
+			cloth *= mix(vec3(1.), vec3(.6,.5,.56), veil);
+			cloth += vec3(.06,.008,.014)*veil*(.35+luminance);
+		}
+		float hem = 1.-smoothstep(61.,95.,pavement-at.y);
+		cloth += key*(.06+.09*edge)*covered*(vinyl ? .42 : 1.)*contact*hem*energy;
 	}
 	cloth *= .75+.25*contact;
 	if (mirror) {
