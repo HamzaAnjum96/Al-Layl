@@ -17,6 +17,11 @@ const STEAM := Vector2(1000., 844.)
 const IRON := [-27., -6., 34., -6., 28., 6., -35., 6.]
 static var _grain: ImageTexture
 var marquee := 1.
+var wings := Vector2.ONE:
+	set(value):
+		if wings != value:
+			wings = value
+			_wet.set_shader_parameter("wings", value)
 var blade := 1.
 var dark_lamps := -1
 var library := true
@@ -235,7 +240,9 @@ func present(t: float, flash: float, drift: Vector2) -> void:
 
 
 func spill(x: float) -> float:
-	var power := marquee * (1. - smoothstep(16., 191., absf(x - _entry_x)))
+	var wing := wings.x if x < _entry_x else wings.y
+	var strength := lerpf(1., wing, smoothstep(21., 99., absf(x - _entry_x)))
+	var power := marquee * strength * (1. - smoothstep(16., 191., absf(x - _entry_x)))
 	for i in 4:
 		if dark_lamps < 0 or not dark_lamps & (1 << i):
 			power = maxf(power, .8 * (1. - smoothstep(2., 37., absf(x - _lamp_x[i]))))

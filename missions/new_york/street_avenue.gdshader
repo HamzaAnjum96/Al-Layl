@@ -6,6 +6,7 @@ render_mode unshaded;
 uniform float clock;
 uniform sampler2D grit : filter_linear, repeat_enable;
 uniform float lobby;
+uniform vec2 wings = vec2(1.);
 uniform float library = 1.;
 uniform float lightning;
 uniform vec4 lamps;
@@ -109,6 +110,11 @@ vec4 rail_glow(float rx,float v,float wet,float breakage){
 	return vec4(sides*carriage+hot*lens_splash,cover);
 }
 
+float marquee(float x) {
+	float dx=x-entry.x;
+	return lobby*mix(1.,dx<0.?wings.x:wings.y,smoothstep(21.,99.,abs(dx)));
+}
+
 void fragment(){
 	vec2 p=world;
 	float x=p.x;
@@ -133,7 +139,7 @@ void fragment(){
 		float channel=strip(y-seam,.88);
 		float line=max(channel,strip(joint,1.12));
 		float glint=max(strip(y-seam-1.1,.61),strip(joint-1.16,.52));
-		float light=lobby*(pool(x,entry.x,184.+t*67.)*.31+pool(x,entry.x+3.,96.+t*35.)*.70);
+		float light=marquee(x)*(pool(x,entry.x,184.+t*67.)*.31+pool(x,entry.x+3.,96.+t*35.)*.70);
 		light+=.88*lamp(x,65.+t*17.)+.33*windows(x,44.+t*14.);
 		// Gold light escapes the doorway as a fan. Interrupt the fan with
 		// shadows from the revolving door and the two planters.
@@ -154,7 +160,7 @@ void fragment(){
 		// Bounces from the curb give wet seams an occasional thin glint.
 		float rain = texture(grit,vec2(x*.05, y*.91 + .21*sin(clock*2.+x*.07))/64.).r;
 		float glimmer = smoothstep(.56,.79,rain);
-		light += (lamp(x,80.)+.55*lobby*pool(gate,0.,142.)) * (.26+glimmer*.4);
+		light += (lamp(x,80.)+.55*marquee(x)*pool(gate,0.,142.)) * (.26+glimmer*.4);
 		vec3 stone=mix(vec3(.108,.115,.238),vec3(.172,.222,.397),west);
 		stone+=tile*vec3(.062,.052,.07);
 		stone*=.92+.14*rough+.086*texture_scale;
@@ -202,7 +208,7 @@ void fragment(){
 		float unit=(x-18.)/117.;
 		float joint=abs(fract(unit+.5)-.5)*117.;
 		float tile=hash(vec2(floor(unit),1.));
-		float warmth=.37*windows(x,51.)+.9*lamp(x,52.)+lobby*pool(x,entry.x+8.,175.);
+		float warmth=.37*windows(x,51.)+.9*lamp(x,52.)+marquee(x)*pool(x,entry.x+8.,175.);
 		col=mix(vec3(.104,.107,.204),vec3(.41,.216,.188),clamp(warmth,.0,1.));
 		col*=.58+.5*tile+.31*rough;
 		col += vec3(.48,.225,.078)*warmth*(.47+.2*texture_scale);
@@ -270,8 +276,13 @@ void fragment(){
 		float steps = strip(gate,126.)*(strip(v-5.,1.55)+.7*strip(v-11.,1.3));
 		float fire = lamp(u,22.+d*9.)+.52*windows(u,24.);
 		float sharp = lamp(u,8.+d*2.)+.43*windows(u,8.);
-		float glow = lamp(u,65.+d*19.)+.32*windows(u,55.)+.55*lobby*pool(u,entry.x,183.);
-		float light = .81*fire + sharp*.55 + lobby*(.55*panes+.45*coffers+.55*brass+.66*steps);
+		float glow = lamp(u,65.+d*19.)+.32*windows(u,55.)+.55*marquee(u)*pool(u,entry.x,183.);
+		// Reflected bulbs break up in the same facets as the coffers.
+		// The street sees their source via u, not the flat road coordinate.
+		float bulbs = abs(fract((u-664.)/10.23+.5)-.5);
+		float rim = strip(v-90.,2.6)*strip(u-826.,166.)*strip(bulbs,.25);
+		float light = .81*fire + sharp*.55 + lobby*(.55*panes+.55*brass+.66*steps);
+		light += marquee(u)*(.63*coffers+.84*rim);
 		float cast = (1.07-.26*d)*(.9+.23*pool(x,entry.x,264.));
 		float glint = (.11+1.13*wet)*(.63+sliver.b*.34+.33*nick);
 		float energy = cast*(glow*(.20+.18*wet)+light*glint);

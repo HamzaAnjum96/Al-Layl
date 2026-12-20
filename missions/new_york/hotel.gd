@@ -136,6 +136,13 @@ const HEADS := {"M": [-8, 7], "A": [], "R": [-6], "L": [-6], "W": [-9, -1, 10], 
 var spills := PackedColorArray()
 var blade_power := 1.
 var marquee_power := 1.
+# Two fused branches flank a common feed. A dead branch still takes
+# metal hits but cannot start the same loose letter swinging again.
+var wings := Vector2.ONE
+var sign_hits := PackedVector3Array()
+var _clock := 0.
+var _loose := PackedVector3Array()
+var _hood_inverse := HOOD.affine_inverse()
 var _fixtures: Array[PackedVector2Array] = []
 var _scars := PackedVector2Array()
 # Doors and the exhaust grille share the same dented steel response.
@@ -230,6 +237,11 @@ func contains(at: Vector2) -> bool:
 
 func reset() -> void:
 	_jammed = false
+	if not sign_hits.is_empty():
+		sign_hits.clear()
+		_loose.clear()
+		wings = Vector2.ONE
+		queue_redraw()
 	if not _dents.is_empty():
 		_dents.clear()
 		queue_redraw()
@@ -261,6 +273,8 @@ func present(t: float, flash: float, sweep: float, powered: bool) -> void:
 	# near leaves without sorting or rebuilding the hotel mesh each frame.
 	if _mains and not _jammed:
 		_drive = Vector2.from_angle(fposmod(.11 + t * .406, PI * .5))
+	_clock = t
+	_stone.set_shader_parameter("wings", wings)
 	_stone.set_shader_parameter("rotor", _drive)
 	_stone.set_shader_parameter("mains", float(_mains))
 	_stone.set_shader_parameter("damage", _dead & 0xfffff)
@@ -299,6 +313,33 @@ func _moving_brass(at: Vector2) -> bool:
 	)
 
 
+func _trip(at: Vector2) -> String:
+	if not _mains:
+		_dents.append(at)
+		queue_redraw()
+		return "metal"
+	var world := _front_inverse * Vector3(at.x, at.y, 1.)
+	var q := _hood_inverse * (Vector2(world.x, world.y) / world.z)
+	var side := 0 if q.x < 378.5 else (1 if q.x > 471.5 else -1)
+	if side >= 0 and not wings[side]:
+		return "metal"
+	if side < 0:
+		_dead |= 1 << 4
+		_scars[4] = at
+		marquee_power = 0.
+	else:
+		wings[side] = 0.
+		_dents.append(at)
+	sign_hits.append(Vector3(at.x, at.y, _clock))
+	var slot := roundi((q.x - 425.) / 31.)
+	var x := 425. + slot * 31.
+	if absi(slot) <= 3 and absf(q.x - x) < 12. and absf(q.y - 452.) < 12.:
+		_loose.append(Vector3(slot, x, _clock))
+		_stone.set_shader_parameter("hinge_" + str(side + 1), Vector2(x, _clock))
+	queue_redraw()
+	return "neon"
+
+
 func strike(at: Vector2) -> String:
 	if Geometry2D.is_point_in_polygon(at, _brass) and _moving_brass(at):
 		return "metal"
@@ -307,11 +348,11 @@ func strike(at: Vector2) -> String:
 			continue
 		if _dead & (1 << i):
 			return "glass" if i >= FIRST_PANE else "metal"
+		if i == 4:
+			return _trip(at)
 		_dead |= 1 << i
 		_scars[i] = at
-		if i == 4:
-			marquee_power = 0.
-		elif i < 4 and _mains:
+		if i < 4 and _mains:
 			blade_power -= .25
 		queue_redraw()
 		if i >= FIRST_PANE:
@@ -359,8 +400,8 @@ func _paint_plane() -> void:
 
 
 func _letter(ch: String, x: float, y: float, on: bool) -> void:
-	var hi := "fffbd5" if on else "806753"
-	var lo := "ffbb5d" if on else "513943"
+	var hi := "fffbd5" if on else "bea378"
+	var lo := "ffbb5d" if on else "543d50"
 	for shape in LETTERS[ch]:
 		var a: Array = []
 		for i in range(0, shape.size(), 2):
@@ -370,7 +411,11 @@ func _letter(ch: String, x: float, y: float, on: bool) -> void:
 		for i in range(0, shadow.size(), 2):
 			shadow[i] += 1.45
 			shadow[i + 1] += 1.57
-		g("080721", "74351e", shadow)
+		g("080721", "74351e" if on else "110c21", shadow)
+		for i in range(0, shadow.size(), 2):
+			shadow[i] -= 1.1
+			shadow[i + 1] -= .69
+		g("ffe690" if on else "796455", "934328" if on else "413144", shadow)
 		g(hi, lo, a)
 	for k in FEET[ch]:
 		box(lo, x + k - 3., y + 8., 6., 1.16)
@@ -1107,12 +1152,22 @@ func _shell(x: float, y: float, r: float, on: bool) -> void:
 	p("ffe699" if on else "8a453b", [x - 3 * r, y, x, y - 4 * r, x + 3 * r, y])
 
 
+func _branch(x: float) -> bool:
+	return _active(4) and (wings.x > 0. if x < 378.5 else (wings.y > 0. if x > 471.5 else true))
+
+
 func _marquee() -> void:
 	var on := _active(4)
 	p("070922", SIGN)
 	p("192438", [205, 452, 257, 435, 257, 469, 205, 480])
 	g("0b2543", "070819", [257, 435, 594, 435, 594, 469, 257, 469])
 	p("0d1128", [594, 435, 687, 453, 687, 481, 594, 469])
+	# The inlaid enamel face catches the scalloped tops of the
+	# nearest globes and the narrow ribs of the copper backing.
+	for i in 32:
+		var x := 262.75 + i * 10.5
+		if _branch(x):
+			g("f2914600", "ffc57393", [x - 1., 455., x + 1., 455., x + 6., 468., x - 6., 468.])
 	# Gilded raised ribs on the sloping end pieces of the awning.
 	for d in DIRS:
 		var start := 257. if d < 0. else 594.
@@ -1142,9 +1197,21 @@ func _marquee() -> void:
 	l("ffcb76", [542, 437, 548, 437, 552, 433, 577, 433, 581, 437, 587, 437], 1.)
 	_flush()
 	for i in 7:
-		_letter("MARLOWE"[i], 425. + (i - 3) * 31., 452., on)
+		var x := 425. + (i - 3) * 31.
+		var band := 6
+		for hit in _loose:
+			if hit.x == i - 3:
+				_submit(6)
+				band = 14 if i in [2, 3, 4] else (15 if i < 2 else 16)
+				for d in DIRS:
+					box("85503c", x + d * 7. - 1.4, 443., 2.8, 2.8)
+					box("010318", x + d * 7. - 1.2, 443., 2.4, 2.1)
+				_flush()
+		_letter("MARLOWE"[i], x, 452., _branch(x))
+		if band != 6:
+			_submit(band)
 	for x in [286., 565.]:
-		_shell(x, 462., 1.19, on)
+		_shell(x, 462., 1.19, _branch(x))
 	_submit(6)
 	if on:
 		glow(V(431, 453), 185., "ff97241d", .22)
@@ -1158,24 +1225,27 @@ func _marquee() -> void:
 		var y := 472. + .18 * maxf(0., absf(x - 438.) - 165.)
 		var t := 472. + .18 * maxf(0., absf(e - 438.) - 165.)
 		var light := 1. - absf(2. * a - 1.)
-		var c1 := Color("bf5422").lerp(Color("ffbe51"), light) if on else Color("32283b")
-		var c2 := Color("ff8123").lerp(Color("fff9b3"), light) if on else Color("393249")
+		var lit := _branch((x + e) * .5)
+		var c1 := Color("bf5422").lerp(Color("ffbe51"), light) if lit else Color("23213b")
+		var c2 := Color("ff8123").lerp(Color("fff9b3"), light) if lit else Color("393249")
 		g(c1, c2, [x + 2, y, e - 2, t, 295. + 296. * z - 2, 498, 295. + 296. * a + 2, 498])
 	# Backlit glazing, radiating brass ribs, and a row of small globes
-	# mounted on a dark lip. They all share the sign's breakable circuit.
+	# mounted on a dark lip. The ends share the fans’ fused branches.
 	l("903225", [243, 486, 648, 486], 2.)
-	l("ffcc76" if on else "68465d", [246, 487, 644, 487], 1.)
+	for span in [[246., 383.], [383., 490.], [490., 644.]]:
+		var tint := "ffcc76" if _branch((span[0] + span[1]) * .5) else "68465d"
+		l(tint, [span[0], 487, span[1], 487], 1.)
 	for d in DIRS:
 		for j in 3:
 			var x: float = 444. + d * (62. + j * 13.)
-			l("933723" if on else "150f27", [444., 500., x, 471.], 1.4)
-		if on:
+			l("933723" if _branch(x) else "150f27", [444., 500., x, 471.], 1.4)
+		if _branch(444. + d * 91.):
 			l("ffdb84", [444., 499., 444. + d * 91., 471.], .92)
 	box("2a162a", 257., 469., 337., 7.)
 	box("c0542e", 257., 475., 337., 1.)
 	for i in 32:
 		var x := 262.75 + i * 10.5
-		if on:
+		if _branch(x):
 			p("f47626", [x - 3, 472, x, 469, x + 3, 472, x, 476])
 			p(
 				"fff7be",
@@ -1187,11 +1257,18 @@ func _marquee() -> void:
 		_flush()
 		for i in 32:
 			var x := 262.75 + i * 10.5
+			if not _branch(x):
+				continue
 			g("fff6aeb2", "ff9d3300", [x - 2, 472, x + 2, 472, x + 6, 485, x - 6, 485])
 			p("fffdec", [x - 3.3, 472.2, x, 471.4, x + 3.3, 472.2, x, 473.6])
 			if i % 5 == 0:
 				p("ffdf92af", [x, 465, x + 1.4, 472, x, 479, x - 1.4, 472])
 				p("fffbc3cc", [x - 17, 472, x, 471., x + 17, 472, x, 473.])
 		_submit(7)
+		for i in 3:
+			var x := 425. + (i - 1) * 112.
+			if _branch(x):
+				glow(V(x, 477), 99., "ff85184c", .42)
+				glow(V(x, 472), 93., "ffe29d87", .07)
 		glow(V(445, 497), 199., "ff962443", .33)
 		glow(V(444, 501), 134., "ffde7473", .087)

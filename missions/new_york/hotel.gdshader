@@ -4,6 +4,10 @@ render_mode unshaded;
 uniform vec4 lamps[18];
 uniform int damage;
 uniform float canopy;
+uniform vec2 wings;
+uniform vec2 hinge_0;
+uniform vec2 hinge_1;
+uniform vec2 hinge_2;
 uniform float hand;
 uniform float lightning;
 uniform float clock;
@@ -67,9 +71,20 @@ void vertex(){
   // A narrow wave of reflected light rolls down the marquee, with the
   // fringe bulbs sharing the circuit and the phase of the lettering.
   float x = p.x - mod(clock*128.,1060.) + 185.;
-  float gleam = (1.-smoothstep(0.,76.,abs(x))) * canopy;
+  float drive = p.x<380.?wings.x:(p.x>475.?wings.y:1.);
+  float gleam = (1.-smoothstep(0.,76.,abs(x))) * canopy * drive;
   if(part == 7.) COLOR.a *= .18+.82*gleam;
   else COLOR.rgb += vec3(.65,.52,.44)*gleam;
+ } else if(part>=14. && part<=16.) {
+  // Rotation in the sign plane about a single surviving top bolt.
+  vec2 hit=part==14.?hinge_0:(part==15.?hinge_1:hinge_2);
+  float t=clamp(clock-hit.y,0.,2.);
+  float side=hit.x<425.?1.:-1.;
+  vec2 pivot=vec2(1.015*hit.x-4.-side*7.,461.);
+  float a=side*.76*(1.-exp(-2.9*t)*cos(16.*t));
+  float c=cos(a), s=sin(a);
+  p=pivot+mat2(vec2(c,s),vec2(-s,c))*(p-pivot);
+  COLOR.rgb+=vec3(.28,.25,.19)*max(0.,sin(a*3.*side))*exp(-1.4*t);
  }
  facade = vec3(p,1.);
  if(inked>.5){
@@ -247,6 +262,8 @@ vec3 vestibule(vec2 p, vec3 ink) {
  float tail = (1.-smoothstep(5.,34.,abs(lamp.x))) * (1.-smoothstep(30.,152.,abs(lamp.y)));
  float enabled = alive(id);
  float foyer = 1.-smoothstep(118.,258.,abs(p.x-450.));
+ float wing = p.x<425.?wings.x:wings.y;
+ foyer *= mix(1.,wing,smoothstep(22.,101.,abs(p.x-425.)));
  float can = smoothstep(470.,502.,p.y)*(1.-smoothstep(500.,626.,p.y));
  float floor_light = smoothstep(592.,670.,p.y);
  float reveal = 1.-smoothstep(49.,70.,abs(lamp.x));

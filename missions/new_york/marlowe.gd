@@ -395,7 +395,8 @@ func present(lens_drift: Vector2) -> void:
 			r.interior.spill * r.level if r.lit else Color(1., .35, .08) * r._flare * .64
 		)
 	hotel.present(t, flash, sweep, service.powered)
-	lamplight.illuminate(t, hotel, flash)
+	lamplight.illuminate(t, hotel, flash, drift, reduced)
+	street._street.wings = hotel.wings
 	street.set_neon(hotel.blade_power, hotel.marquee_power, hotel.dark_lamps())
 	street.river_lamp = bridge.lit
 	street.reduced = reduced

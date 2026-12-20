@@ -569,6 +569,44 @@ func _check_lobby(s) -> void:
 	)
 	game.reset()
 	check(s.hotel._dead == 0 and s.hotel.marquee_power == 1., "Replay repairs the entrance")
+	var west := _facade(333., 470.)
+	var east := _facade(522., 470.)
+	var avenue = s.street._street
+	var pool: float = avenue.spill(west.x)
+	check(game.fire(west) == "neon", "The brass M releases its end of the canopy")
+	run_for(.15)
+	var stamp: float = s.hotel._clock
+	game.pause(true)
+	run_for(.5)
+	check(s.hotel._clock == stamp, "Suspended letters and runoff use the mission clock")
+	game.pause(false)
+	run_for(1.)
+	check(
+		(
+			avenue.spill(west.x) < pool
+			and s.hotel.wings == Vector2(0., 1.)
+			and s.hotel.marquee_power == 1.
+			and s.hotel._branch(518.)
+			and s.hotel._loose.size() == 1
+		),
+		"Only the damaged end loses its lights and pavement spill"
+	)
+	check(
+		game.fire(west) == "metal" and s.hotel.sign_hits.size() == 1,
+		"A cold fixture cannot restart the spark shower"
+	)
+	run_for(1.)
+	check(
+		game.fire(east) == "neon" and s.hotel.wings == Vector2.ZERO and s.hotel._branch(425.),
+		"The opposite end has its own fuse"
+	)
+	run_for(1.)
+	check(game.fire(_facade(427., 470.)) == "neon" and not s.hotel._branch(425.), "Centre cut")
+	game.reset()
+	check(
+		s.hotel.wings == Vector2.ONE and s.hotel.sign_hits.is_empty() and s.hotel._loose.is_empty(),
+		"Replay rehangs the letters and clears the short"
+	)
 
 
 func _check_blinds(s) -> void:
