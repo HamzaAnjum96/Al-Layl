@@ -103,6 +103,10 @@ func run() -> void:
 	await check_aircraft_mix(game.stage)
 	await check_warning_lamps(game.stage)
 	check_bay_life(game.stage)
+	check_tower(game.stage)
+	check_windows(game.stage)
+	check_screen_rain(game.stage)
+	check_marquee(game.stage)
 	game.queue_free()
 	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
 	await create_timer(.55).timeout
@@ -858,3 +862,312 @@ func check_bay_life(s) -> void:
 	city.present(Storm.sheet_time(0) + .12, Vector2.ZERO, true)
 	s.street.sources(s.rail, s.gallery, s.pole, s.district, s.kitchen)
 	check(s.street.surface.get_shader_parameter("flash") == 0., "No sheet on pavement when reduced")
+
+
+# The lattice tower stands on its own pieces in the far city. A bolt down its
+# lightning rod dims the floodlights and they stutter back; now and then a
+# wave of light climbs the steel. At rest it is the same painting.
+func check_tower(s) -> void:
+	var city = s.rail._bay
+	var tower = city._bay.tower
+	var Tower = tower.get_script()
+	var Storm = s.Storm
+	check(
+		tower.get_parent() == city._bay
+		and city._bay.warnings.all(func(w): return w.get_index() > tower.get_index()),
+		"The tower stands in the far city, under its obstruction lamps"
+	)
+	var k := 0
+	while not Storm.on_tower(k):
+		k += 1
+	var lines: Array = Storm.leader(k)
+	var channel: PackedVector2Array = lines[0]
+	var sky := true
+	for line: PackedVector2Array in lines:
+		for p in line:
+			sky = sky and p.y <= Storm.MAST.y and p.distance_to(Vector2(420., 177.)) > 60.
+	check(
+		k == 1 and Storm.origin(k) == Storm.OVER_MAST and channel[-1] == Storm.MAST and sky,
+		"The second bolt of three comes down open sky onto the tower's lightning rod"
+	)
+	var hit: float = Storm.strike_time(k)
+	city.present(hit - .2, Vector2.ZERO, false)
+	check(
+		tower.pieces.all(func(p): return p.modulate == Color.WHITE)
+		and not tower.corona.visible and not tower.bloom.visible,
+		"The tower rests as painted between storms and waves"
+	)
+	city.present(hit + .07, Vector2.ZERO, false)
+	check(
+		tower.pieces.all(func(p): return p.modulate.r < .4) and tower.corona.visible
+		and city.storm.centre() == Storm.OVER_MAST + city.storm.position,
+		"The strike flares on the rod, dims the floodlights and lights the street below it"
+	)
+	city.present(hit + 1.2, Vector2.ZERO, false)
+	check(
+		tower.pieces.all(func(p): return p.modulate == Color.WHITE) and not tower.corona.visible,
+		"The floodlights stutter back within a second"
+	)
+	city.present(hit + .07, Vector2.ZERO, true)
+	check(
+		tower.pieces.all(func(p): return p.modulate == Color.WHITE) and not tower.corona.visible,
+		"Reduced flashes leave the tower lit"
+	)
+	var into := 1.2
+	city.present(Tower.WAVE_FIRST + into, Vector2.ZERO, false)
+	var crest: float = Tower.crest(into)
+	var brightest := 0.
+	var at := 0.
+	for piece in tower.pieces:
+		if piece.modulate.r > brightest:
+			brightest = piece.modulate.r
+			at = piece.height()
+	var near := 0
+	var stray := 0
+	for glint in tower.glints:
+		if glint.visible:
+			near += int(absf(glint.height() - crest) < 35.)
+			stray += int(absf(glint.height() - crest) >= 35.)
+	check(
+		brightest > 1.3 and absf(at - crest) < 12. and near >= 3 and stray == 0 and tower.bloom.visible,
+		"A wave of light climbs the steel, lighting the lamps at its crest"
+	)
+	city.present(Tower.WAVE_FIRST + Tower.RISE + .6, Vector2.ZERO, false)
+	check(
+		tower.pieces.all(func(p): return p.modulate == Color.WHITE)
+		and tower.glints.all(func(g): return not g.visible) and not tower.bloom.visible,
+		"The wave passes and the tower rests"
+	)
+	var apart := true
+	for n in 16:
+		var start: float = Tower.WAVE_FIRST + n * Tower.WAVE_GAP
+		for j in 30:
+			var strike: float = Storm.strike_time(j)
+			apart = apart and (strike > start + Tower.RISE + .6 or strike + 1.2 < start)
+	check(apart, "Waves keep clear of every strike for fifteen minutes")
+	city.present(0., Vector2.ZERO, false)
+
+
+# Rooms in the near towers: televisions and lights that go on and off, all
+# in slots the towers left dark and nothing later covers, spread across the
+# skyline and clear of the screen, the lantern and the signal.
+func check_windows(s) -> void:
+	var towers = s.rail._bay._towers
+	var w = towers.windows
+	var Windows = w.get_script()
+	check(w.get_parent() == towers and w.get_index() == 0, "Rooms light under the lamps, the screen and the steam")
+	var shown: Array = w.tvs.filter(func(tv): return tv.visible)
+	var rects: Array = shown.map(func(tv): return tv.rect)
+	for room in w.lights.rooms:
+		rects.append(room.rect)
+	var placed := true
+	for i in rects.size():
+		var rect: Rect2 = rects[i]
+		placed = placed and Windows.VIEW.encloses(rect) and not rect.intersects(towers.billboard.RECT.grow(6.))
+		for area: Rect2 in Windows.CLEAR:
+			placed = placed and not area.intersects(rect)
+		for j in i:
+			placed = placed and rect.get_center().distance_to(rects[j].get_center()) >= 22.
+	var dark := 0
+	for each in towers.dark:
+		if rects.has(each[0]):
+			dark += int(not towers.covered(each[0], each[5]))
+	check(
+		shown.size() >= 4 and w.lights.rooms.size() >= 5 and placed and dark == rects.size(),
+		"%d televisions and %d lights in dark, uncovered rooms spread across the towers" % [shown.size(), w.lights.rooms.size()]
+	)
+	var tv = shown[0]
+	var looks := {}
+	var lowest := 1.
+	for i in 200:
+		var c: Color = tv.light(30. + i * .05, false)
+		looks[c.to_html()] = true
+		lowest = minf(lowest, c.a)
+	var steady: bool = tv.light(30., true) == tv.light(41.3, true)
+	check(looks.size() > 20 and lowest > .3 and steady, "A television changes with every cut and holds steady with reduced flashes")
+	var Lights = w.lights.get_script()
+	var tube: Dictionary = {}
+	for room in w.lights.rooms:
+		if room.tube:
+			tube = room
+	var period: float = tube.period
+	var on: float = (1. - tube.phase) * period
+	check(
+		not Lights.lit(tube, on - .1, false) and Lights.lit(tube, on + .04, false)
+		and not Lights.lit(tube, on + .13, false) and Lights.lit(tube, on + .6, false)
+		and Lights.lit(tube, on + .13, true) and not Lights.lit(tube, on + tube.duty * period + .1, false),
+		"A tube stutters as its room's light comes on, and goes off minutes later"
+	)
+	w.lights.present(on + .6, false)
+	var count: int = w.lights._state.count(1)
+	w.lights.present(on - .1, false)
+	check(count == w.lights._state.count(1) + 1, "Only that room changes when its light comes on")
+
+
+func check_screen_rain(s) -> void:
+	var screen = s.rail._bay._towers.billboard
+	var Glass = screen.Glass
+	var rect: Rect2 = screen.RECT
+	var glass = screen.glass
+	check(
+		glass.get_parent() == screen and glass.get_index() > screen.scan.get_index()
+		and glass.get_index() > screen.programmes.map(func(p): return p.get_index()).max()
+		and glass.get_index() < screen.neon.get_index(),
+		"Rain runs on the screen's glass, over the picture and the refresh line"
+	)
+	var inside := true
+	var lanes := true
+	var climbs := false
+	var still := 0
+	var moving := 0
+	var turns := 0
+	var dried := true
+	var lane: float = rect.size.x / Glass.RUNS
+	var gone: float = .25 + sqrt(2. * Glass.DRIP / Glass.GRAVITY)
+	for i in Glass.RUNS:
+		var last: Dictionary = Glass.run(0., i)
+		for f in 1800:
+			var r: Dictionary = Glass.run(f / 60., i)
+			var x: float = Glass.across(r.key, i, r.head)
+			inside = inside and x >= 1. and x <= rect.size.x - 1. and r.top >= 0. and r.head >= r.top and r.head <= rect.size.y + .001
+			lanes = lanes and absf(x - (i + .5) * lane) < .6 * lane
+			if r.key == last.key and r.past < 0.:
+				climbs = climbs or r.head < last.head - .0001
+				if r.head - last.head > .02:
+					moving += 1
+				else:
+					still += 1
+			elif r.key != last.key:
+				turns += 1
+				dried = dried and last.past > gone and Glass.trail(last) < .02
+			last = r
+	check(inside and lanes and not climbs, "Each run keeps to its own lane of the glass and only ever runs down")
+	check(still > moving * .5 and moving > still * .5, "Runs cling to the glass, then let go and slide")
+	check(turns > 15 and dried, "Each run drips off the lip and its trail thins away before the next sets off")
+	var wiped := false
+	for f in 600:
+		var runs := []
+		for i in Glass.RUNS:
+			runs.append(Glass.run(f / 60., i))
+		var r: Dictionary = runs[2]
+		if r.past < 0. and r.head - r.top > 6.:
+			var y: float = (r.top + r.head) * .5
+			var on := Vector2(Glass.across(r.key, 2, y), y)
+			wiped = Glass.cover(runs, on) == 1. and Glass.cover(runs, on + Vector2(4., 0.)) < 1.
+			break
+	check(wiped, "A run wipes the beads in its path")
+	var near := true
+	var slanted := true
+	for k in Glass.CURTAIN:
+		for f in 120:
+			var each: Array = Glass.streak(f / 60., k)
+			var foot: Vector2 = each[0]
+			if foot.distance_to(rect.get_center()) > 48.:
+				near = near and each[1] < .05
+			var next: Array = Glass.streak((f + 1) / 60., k)
+			var step: Vector2 = next[0] - foot
+			if step.y > 0.:
+				slanted = slanted and absf(step.x / step.y - Glass.WIND) < .001
+	check(near and slanted, "Rain in front of the screen catches its light only close to it, on the mission's slant")
+	screen.present(1., false)
+	var forecast: Color = glass.tint
+	screen.present(screen.turn() + 1., false)
+	check(
+		forecast.is_equal_approx(Color(screen.Programme.SPILL[0], 1.))
+		and glass.tint.is_equal_approx(Color(screen.Programme.SPILL[1], 1.)),
+		"The water takes the colour of the programme on screen"
+	)
+
+
+func check_marquee(s) -> void:
+	var far = s.rail._bay._bay
+	var sign = far.marquee
+	var Sign = sign.get_script()
+	var face: Rect2 = Sign.FACE
+	var tower = far.tower
+	check(
+		sign.get_parent() == far and sign.get_index() > tower.get_index()
+		and far.warnings.all(func(w): return w.get_index() < sign.get_index()),
+		"The cinema's sign stands on the far plane, after the tower and its lamps"
+	)
+	var block := Rect2()
+	for rect: Rect2 in far._solid:
+		if rect.has_point(Vector2(face.get_center().x, Sign.ROOF + 2.)) and absf(rect.position.y - Sign.ROOF) < 1.:
+			block = rect
+	var clear := true
+	for rect: Rect2 in far._solid.slice(far._solid.size() - 17):
+		clear = clear and not face.grow(5.).intersects(rect)
+	var away := true
+	for area: Rect2 in [Rect2(0., 0., 475., 100.), Rect2(0., 0., 245., 178.), Rect2(115., 175., 80., 130.), Rect2(400., 300., 22., 50.), Rect2(441., 255., 34., 27.)]:
+		away = away and not face.grow(12.).intersects(area)
+	away = away and face.get_center().distance_to(Vector2(420., 177.)) > 80.
+	check(
+		block.size.x > 0. and face.position.x >= block.position.x and face.end.x <= block.end.x and face.end.y < Sign.ROOF
+		and clear and away,
+		"It stands on a block's roof, clear of the tower, the lantern, the signal, the screen, the moon and the HUD"
+	)
+	var ring: PackedVector2Array = Sign.Bulbs.ring()
+	var framed: bool = ring.size() % Sign.PHASES == 0 and ring.size() == 2 * (Sign.ACROSS + Sign.DOWN)
+	for at in ring:
+		framed = framed and face.has_point(at) and not face.grow(-1.6).has_point(at)
+	check(framed, "The bulbs frame the board in a ring that divides into thirds")
+	var leg: float = Sign.CHASE + Sign.BLINK
+	var single := true
+	var forward := true
+	var backward := true
+	var last := -1
+	for n in 30:
+		var at_time: float = 3. + (n + .6) * Sign.STEP
+		var lit := []
+		for k in Sign.PHASES:
+			var level: float = Sign.level(at_time, k)
+			if level > .9:
+				lit.append(k)
+			elif level > .1:
+				single = false
+		single = single and lit.size() == 1
+		if lit.size() == 1 and last >= 0:
+			forward = forward and lit[0] == (last + 1) % Sign.PHASES
+		last = lit[0] if lit.size() == 1 else -1
+	last = -1
+	for n in 30:
+		var at_time: float = leg + 3. + (n + .6) * Sign.STEP
+		var lit := []
+		for k in Sign.PHASES:
+			if Sign.level(at_time, k) > .9:
+				lit.append(k)
+		single = single and lit.size() == 1
+		if lit.size() == 1 and last >= 0:
+			backward = backward and lit[0] == (last + 2) % Sign.PHASES
+		last = lit[0] if lit.size() == 1 else -1
+	check(single and forward and backward, "A third of the bulbs is lit at a time, chasing one way and then back")
+	var blinks := true
+	for span: Vector2 in Sign.BLINKS:
+		for k in Sign.PHASES:
+			blinks = blinks and Sign.level(leg - Sign.BLINK + span.y - .05, k) > .9
+	for k in Sign.PHASES:
+		blinks = blinks and Sign.level(leg - Sign.BLINK + .48, k) < .1
+	var smooth := true
+	for n in 2400:
+		var at_time := n / 120.
+		for k in Sign.PHASES:
+			smooth = smooth and absf(Sign.level(at_time + 1. / 120., k) - Sign.level(at_time, k)) < .45
+	check(blinks and smooth, "Between runs the whole frame blinks, and every filament warms and fades")
+	var steady := true
+	for n in 200:
+		for k in Sign.PHASES:
+			steady = steady and Sign.level(n * .1, k, true) == .8
+	check(steady, "Reduced flashes hold the bulbs steady")
+	sign.present(10., false, 1.)
+	var lit_tone: Color = sign.modulate
+	sign.present(10., false, .3)
+	var sagged: Color = sign.modulate
+	sign.present(10., false, 1.)
+	check(
+		sagged.r < lit_tone.r * .5 and sagged.r > sagged.g and sagged.g > sagged.b,
+		"A strike on the tower sags the sign's bulbs to a dull orange"
+	)
+	var hidden := true
+	for each in far.visible_lamps():
+		hidden = hidden and not face.grow(.6).has_point(each[0])
+	check(hidden, "No lamp shows through the sign")

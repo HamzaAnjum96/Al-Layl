@@ -1,11 +1,13 @@
 extends Node2D
 ## Layered bay haze. The clouds and steelwork drift in separate cuts.
 const GRAIN = preload("res://missions/new_york/street_avenue.gd")
+const Storm := preload("res://missions/tokyo/storm.gd")
+const Marquee := preload("res://missions/tokyo/marquee.gd")
 var _cloud := ColorRect.new()
 var _bay := Distance.new()
 var _towers := Blocks.new()
 var _beacon := Beacon.new()
-var storm := preload("res://missions/tokyo/storm.gd").new()
+var storm := Storm.new()
 var airliner := preload("res://missions/tokyo/airliner.gd").new()
 var scud := Scud.new()
 var expressway := preload("res://missions/tokyo/expressway.gd").new()
@@ -45,8 +47,11 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.position = drift * Vector2(11, 4)
 	expressway.present(t, drift, storm.flash)
 	_bay.pulse(t, reduced)
+	_bay.tower.present(t, reduced)
+	_bay.marquee.present(t, reduced, _bay.tower.dim)
 	_towers.pulse(t, reduced)
 	_towers.billboard.present(t, reduced)
+	_towers.windows.present(t, reduced)
 	_towers.rooftops.present(t, storm.flash)
 
 
@@ -61,6 +66,11 @@ class City:
 	var _solid: Array[Rect2] = []
 	var _lamps: Array = []
 	var _crown := 0.
+	## A sample of the unlit window slots, for rooms whose lights change:
+	## the slot, its row's tint and light, the facade's shade, which haze
+	## was painted over it and how many silhouettes had been painted.
+	var dark: Array = []
+	var _layer := 0
 
 	func _init() -> void:
 		for clock in beats():
@@ -76,6 +86,8 @@ class City:
 	func _draw() -> void:
 		_solid.clear()
 		_lamps.clear()
+		dark.clear()
+		_layer = 0
 		super()
 		_publish()
 
@@ -94,6 +106,19 @@ class City:
 
 	func solid(x: float, y: float, w: float, h: float) -> void:
 		_solid.append(Rect2(x, y, w, h))
+
+	## Whether anything painted after a slot covers part of it.
+	func covered(rect: Rect2, after: int) -> bool:
+		for i in range(after, _solid.size()):
+			if _solid[i].intersects(rect):
+				return true
+		return false
+
+	# Keep about three dark slots in ten, chosen by position so the paint
+	# generator's sequence, and so the skyline, does not change.
+	func _slot(rect: Rect2, tint: Color, lum: float, high: Color) -> void:
+		if lot(rect.position.x * 3.1 + rect.position.y * 7.7) < .3:
+			dark.append([rect, tint, lum, high, _layer, -1])
 
 	func visible_lamps() -> Array:
 		var shown := []
@@ -154,6 +179,7 @@ class City:
 				for c in cols:
 					var u := z + detail + c * step
 					if rng.randf() > (.77 if q == 5 else .44):
+						_slot(Rect2(u, v, step * (.86 if q == 5 else .49), h), tint, lum, high)
 						continue
 					var amount := lum * rng.randf_range(.42, 1.)
 					var size := step * (.86 if q == 5 else .49)
@@ -202,6 +228,9 @@ class City:
 		for each in _lamps:
 			if each[2] < 0:
 				each[2] = _solid.size()
+		for each in dark:
+			if each[5] < 0:
+				each[5] = _solid.size()
 		_crown = 0.
 
 	func _roof(x: float, y: float, w: float, d: float, c: Color, kind: int) -> void:
@@ -241,6 +270,15 @@ class City:
 
 class Distance:
 	extends City
+	var tower := Tower.new()
+	## A cinema's rooftop sign with chasing bulbs, left of the tower.
+	var marquee := Marquee.new()
+
+	func _init() -> void:
+		super()
+		add_child(tower)
+		move_child(tower, 0)
+		add_child(marquee)
 
 	func beats() -> Array[Vector2]:
 		return [Vector2(2., .02), Vector2(1.91, .71)]
@@ -280,69 +318,10 @@ class Distance:
 			var crown := .72 if y < 287. and lot(x) < .55 else 0.
 			slab(x, y, width, Color("425aa5").lerp(Color("708cda"), rng.randf()), .78, crown)
 			x += width - rng.randf_range(0., 2.)
+		# The cinema's sign hides the lamps behind it.
+		var sign_at := Marquee.FACE.grow(.6)
+		solid(sign_at.position.x, sign_at.position.y, sign_at.size.x, sign_at.size.y)
 		glow(V(308, 312), 234., "697ee97f", .49)
-		_tower()
-
-	func _tower() -> void:
-		place(V(311., 0.))
-		glow(V(0, 256), 93., "fd154444", 1.14)
-		glow(V(0, 245), 44., "ff132237", 2.13)
-		# Lightning mast, transmission collars and their floodlit undersides.
-		g("db5868", "96243a", [-.78, 151, .78, 151, 2.6, 211, -2.6, 211], 0)
-		l("ffe6a6", [-.2, 151, -.9, 210], .71)
-		for i in 7:
-			var y := 168. + i * 5.51
-			var w := 1.39 + i * .42
-			g("9e3d53", "ff8d44", [-w, y, w, y, w, y + 3.38, -w, y + 3.38])
-			box("ffd67b", -w, y, .81, 3.38)
-			box("ffad62", -w, y + 2.88, w * 2., .68)
-			if i % 2 == 0:
-				box("fff3b2", -w, y, w * 1.54, .75)
-		# The shaded rear frame shows through the front lattice. The
-		# central elevator stops at the lower observation deck.
-		g("7d2441", "cb5033", [-1.7, 211, 1.7, 211, 4.2, 263, -4.2, 263], 0)
-		l("ffa941", [-1., 211, -2., 263], 1.07)
-		for i in 15:
-			var y := 211. + i * 9.8
-			var a := 3.17 + pow(i / 14., 2.45) * 36.
-			var b := 3.17 + pow((i + 1) / 14., 2.45) * 36.
-			for side: float in [-1., 1.]:
-				var u := a * side
-				var v := b * side
-				var rim := "ffc357" if side < 0. else "ef653e"
-				l("8f2850", [u * .65, y, v * .65, y + 9.8], 1.85)
-				l("ac4046", [u * .65, y, v * .65, y + 9.8], .77)
-				if i < 12:
-					l("b8334a", [u * .65, y, 0., y + 9.8], 1.48)
-					l("f68133", [u * .65, y, 0., y + 9.8], .65)
-					l(rim, [v * .65, y + 9.8, 0., y], .69)
-				l("862643", [u, y, v, y + 9.8], 2.28)
-				l(rim, [u - .42, y, v - .42, y + 9.8], .85)
-				l("ea5645", [u, y, v * .65, y + 9.8], .49)
-				l("ff8c33", [v, y + 9.8, u * .65, y], .58)
-				if i >= 6:
-					l("ffcb6c", [v, y + 9.8, u * .65, y], .23)
-				# Solid gusset plates and alternating lights along the steel.
-				p("bd4138", [u - 1., y - .98, u + 1., y - .98, u + 1., y + 1.2, u - .2, y + 1.85, u - 1., y + 1.])
-				box("ffbf6a", u - .74, y - .55, 1.45, .83)
-				if i % 2 == 1:
-					box("ffeeab", u - .68, y - .46, .8, .79)
-			if i < 12:
-				l("ae3251", [-b, y + 9.8, b, y + 9.8], 1.21)
-				l("ff7c31", [-b, y + 9.4, b, y + 9.4], .46)
-		for j in 12:
-			var x := 3. * (j - 6)
-			var y := 331. + x * x * .029
-			var z := 331. + (x + 3.) * (x + 3.) * .029
-			l("ff7249", [x, 329., x, y], .64)
-			l("ff9256", [x, y, x + 3., z], 1.36)
-		for i in 4:
-			var v := 221. + i * 9.82
-			box("ffd393", -2.4, v, 4.8, .94)
-		glow(V(0, 196), 28., "f960407b", 1.77)
-		_deck(9.2, 207., 8)
-		_deck(20., 263., 13)
-		place(Vector2.ZERO)
 		# The lattice hides the lamps of the blocks behind it.
 		solid(308., 151., 6., 60.)
 		solid(311. - 9.2, 205., 18.4, 16.)
@@ -350,6 +329,214 @@ class Distance:
 		for i in 15:
 			var half := 5.2 + pow((i + 1) / 14., 2.45) * 36.
 			solid(311. - half, 211. + i * 9.8, half * 2., 9.8)
+
+
+## The lattice tower, painted once in pieces from the mast down, in front of
+## the far city and under its obstruction lamps. A strike on the mast dims
+## the floodlights and they stutter back; now and then a wave of light
+## climbs the steel. Both only change the pieces' modulation.
+class Tower:
+	extends Node2D
+	const FOOT := 358.
+	const WAVE_FIRST := 13.
+	const WAVE_GAP := 57.
+	const RISE := 2.8
+	# The floodlights after a strike: seconds after it, and their level.
+	const DIP := [
+		Vector2(0., 1.), Vector2(.035, 1.), Vector2(.07, .28), Vector2(.14, .62),
+		Vector2(.19, .34), Vector2(.26, .8), Vector2(.33, .5), Vector2(.45, .9),
+		Vector2(.6, .72), Vector2(.95, 1.),
+	]
+	var pieces: Array[Piece] = []
+	## The floodlights' level after a strike. The cinema's sign next door
+	## is on the same supply.
+	var dim := 1.
+	## Lamps along the steel that light as the wave passes, one plane per
+	## storey and one for the mast's collars. Off between waves.
+	var glints: Array[Glint] = []
+	var bloom := Bloom.new()
+	var corona := Corona.new()
+	var _rest := false
+
+	func _init() -> void:
+		var parts := [[Piece.BACK, 0], [Piece.MAST, 0], [Piece.CORE, 0]]
+		for i in 15:
+			parts.append([Piece.STOREY, i])
+		parts.append_array([[Piece.ARCH, 0], [Piece.LIFT, 0], [Piece.TOP, 0], [Piece.DECK, 0]])
+		for part in parts:
+			var piece := Piece.new()
+			piece.kind = part[0]
+			piece.storey = part[1]
+			pieces.append(piece)
+			add_child(piece)
+		var add := CanvasItemMaterial.new()
+		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		for i in range(-1, 15):
+			var glint := Glint.new()
+			glint.storey = i
+			glints.append(glint)
+		for light: CanvasItem in glints + [bloom, corona]:
+			light.material = add
+			light.visible = false
+			add_child(light)
+
+	## The floodlights' level at an age after a strike on the mast.
+	static func brownout(age: float) -> float:
+		for i in range(1, DIP.size()):
+			var b: Vector2 = DIP[i]
+			if age < b.x:
+				var a: Vector2 = DIP[i - 1]
+				return lerpf(a.y, b.y, (age - a.x) / (b.x - a.x)) if age >= 0. else 1.
+		return 1.
+
+	## Seconds into the current wave of light, or -1 between waves.
+	static func wave(t: float) -> float:
+		if t < WAVE_FIRST:
+			return -1.
+		var into := fposmod(t - WAVE_FIRST, WAVE_GAP)
+		return into if into < RISE + .5 else -1.
+
+	## The height of the wave's crest, from below the foot to above the mast.
+	static func crest(into: float) -> float:
+		return lerpf(FOOT + 16., Storm.MAST.y - 16., smoothstep(0., RISE, into))
+
+	## The lattice's half width at a height.
+	static func half(y: float) -> float:
+		if y < 211.:
+			return 2.2
+		return 3.17 + pow(minf(y - 211., 147.) / 137.2, 2.45) * 36.
+
+	func present(t: float, reduced: bool) -> void:
+		var k := Storm.latest(t)
+		var age := INF
+		if Storm.on_tower(k) and not reduced:
+			age = t - Storm.strike_time(k)
+		dim = brownout(age)
+		var spark := Storm.bolt_level(age)
+		corona.visible = spark > .004
+		corona.modulate.a = minf(1., spark * 1.15)
+		var into := wave(t)
+		var fade := 0.
+		var top := 0.
+		if into >= 0.:
+			fade = smoothstep(0., .4, into) * (1. - smoothstep(RISE - .2, RISE + .5, into))
+			top = crest(into)
+		bloom.visible = fade > .004
+		if bloom.visible:
+			bloom.position = Vector2(Storm.MAST.x, top)
+			bloom.scale = Vector2(clampf(.3 + half(top) / 14., .3, 3.), clampf(.5 + half(top) / 40., .5, 1.4))
+			bloom.modulate.a = fade * dim
+		for glint in glints:
+			var lamp := fade * dim * exp(-pow((glint.height() - top) / 15., 2.))
+			glint.visible = lamp > .01
+			glint.modulate.a = minf(1., lamp * 1.25)
+		if dim == 1. and fade == 0.:
+			if not _rest:
+				for piece in pieces:
+					piece.modulate = Color.WHITE
+				_rest = true
+			return
+		_rest = false
+		for piece in pieces:
+			var lift := fade * exp(-pow((piece.height() - top) / 22., 2.))
+			piece.modulate = Color(dim * (1. + .5 * lift), dim * (1. + .42 * lift), dim * (1. + .3 * lift))
+
+
+## One piece of the lattice tower, painted once in the tower's frame.
+class Piece:
+	extends "res://src/batch/plane.gd"
+	enum { BACK, MAST, CORE, STOREY, ARCH, LIFT, TOP, DECK }
+	var kind := BACK
+	var storey := 0
+
+	## The height at which the climbing light reaches this piece.
+	func height() -> float:
+		match kind:
+			BACK:
+				return 250.
+			MAST:
+				return 181.
+			CORE, LIFT:
+				return 237.
+			STOREY:
+				return 215.9 + storey * 9.8
+			ARCH:
+				return 332.
+			TOP:
+				return 205.
+		return 266.
+
+	func _paint_plane() -> void:
+		place(V(311., 0.))
+		match kind:
+			BACK:
+				glow(V(0, 256), 93., "fd154444", 1.14)
+				glow(V(0, 245), 44., "ff132237", 2.13)
+			MAST:
+				# Lightning mast, transmission collars and their floodlit undersides.
+				g("db5868", "96243a", [-.78, 151, .78, 151, 2.6, 211, -2.6, 211], 0)
+				l("ffe6a6", [-.2, 151, -.9, 210], .71)
+				for i in 7:
+					var y := 168. + i * 5.51
+					var w := 1.39 + i * .42
+					g("9e3d53", "ff8d44", [-w, y, w, y, w, y + 3.38, -w, y + 3.38])
+					box("ffd67b", -w, y, .81, 3.38)
+					box("ffad62", -w, y + 2.88, w * 2., .68)
+					if i % 2 == 0:
+						box("fff3b2", -w, y, w * 1.54, .75)
+			CORE:
+				# The shaded rear frame shows through the front lattice. The
+				# central elevator stops at the lower observation deck.
+				g("7d2441", "cb5033", [-1.7, 211, 1.7, 211, 4.2, 263, -4.2, 263], 0)
+				l("ffa941", [-1., 211, -2., 263], 1.07)
+			STOREY:
+				_storey(storey)
+			ARCH:
+				for j in 12:
+					var x := 3. * (j - 6)
+					var y := 331. + x * x * .029
+					var z := 331. + (x + 3.) * (x + 3.) * .029
+					l("ff7249", [x, 329., x, y], .64)
+					l("ff9256", [x, y, x + 3., z], 1.36)
+			LIFT:
+				for i in 4:
+					var v := 221. + i * 9.82
+					box("ffd393", -2.4, v, 4.8, .94)
+			TOP:
+				glow(V(0, 196), 28., "f960407b", 1.77)
+				_deck(9.2, 207., 8)
+			DECK:
+				_deck(20., 263., 13)
+		place(Vector2.ZERO)
+
+	func _storey(i: int) -> void:
+		var y := 211. + i * 9.8
+		var a := 3.17 + pow(i / 14., 2.45) * 36.
+		var b := 3.17 + pow((i + 1) / 14., 2.45) * 36.
+		for side: float in [-1., 1.]:
+			var u := a * side
+			var v := b * side
+			var rim := "ffc357" if side < 0. else "ef653e"
+			l("8f2850", [u * .65, y, v * .65, y + 9.8], 1.85)
+			l("ac4046", [u * .65, y, v * .65, y + 9.8], .77)
+			if i < 12:
+				l("b8334a", [u * .65, y, 0., y + 9.8], 1.48)
+				l("f68133", [u * .65, y, 0., y + 9.8], .65)
+				l(rim, [v * .65, y + 9.8, 0., y], .69)
+			l("862643", [u, y, v, y + 9.8], 2.28)
+			l(rim, [u - .42, y, v - .42, y + 9.8], .85)
+			l("ea5645", [u, y, v * .65, y + 9.8], .49)
+			l("ff8c33", [v, y + 9.8, u * .65, y], .58)
+			if i >= 6:
+				l("ffcb6c", [v, y + 9.8, u * .65, y], .23)
+			# Solid gusset plates and alternating lights along the steel.
+			p("bd4138", [u - 1., y - .98, u + 1., y - .98, u + 1., y + 1.2, u - .2, y + 1.85, u - 1., y + 1.])
+			box("ffbf6a", u - .74, y - .55, 1.45, .83)
+			if i % 2 == 1:
+				box("ffeeab", u - .68, y - .46, .8, .79)
+		if i < 12:
+			l("ae3251", [-b, y + 9.8, b, y + 9.8], 1.21)
+			l("ff7c31", [-b, y + 9.4, b, y + 9.4], .46)
 
 	func _deck(w: float, y: float, panes: int) -> void:
 		glow(V(0, y + 3), w * 2.95, "ff643999", .41)
@@ -380,6 +567,65 @@ class Distance:
 			box("96354c", 16., y - 4., .46, 2.5)
 		glow(V(-w * .4, y + 4), w, "ffac4266", .55)
 
+
+## The climbing light's bloom: a flat band of warm light across the steel,
+## stretched to the lattice's width at the crest.
+class Bloom:
+	extends "res://src/batch/plane.gd"
+
+	func _paint_plane() -> void:
+		glow(Vector2.ZERO, 30., Color(1., .7, .42, .26), .32)
+
+
+## Lamps on one storey's gusset plates and a line of light along its girder,
+## added over the steel while the wave of light passes.
+class Glint:
+	extends "res://src/batch/plane.gd"
+	var storey := 0
+
+	func height() -> float:
+		return 186. if storey < 0 else 211. + storey * 9.8
+
+	func _paint_plane() -> void:
+		place(V(311., 0.))
+		var warm := Color(1., .8, .52, .55)
+		var white := Color(1., .97, .88)
+		if storey < 0:
+			for i in 7:
+				var y := 168. + i * 5.51
+				var w := 1.39 + i * .42
+				l(Color(white, .7), [-w, y + .4, w, y + .4], .45)
+			glow(V(0., 151.), 7., warm)
+			dot(white, 0., 151.4, .55)
+		else:
+			var y := 211. + storey * 9.8
+			var a := 3.17 + pow(storey / 14., 2.45) * 36.
+			var b := 3.17 + pow((storey + 1) / 14., 2.45) * 36.
+			for side: float in [-1., 1.]:
+				var u := a * side
+				var v := b * side
+				l(Color(1., .9, .72, .5), [u - .42, y, v - .42, y + 9.8], .42)
+				# Plates behind a deck stay hidden.
+				if not (y > 257. and y < 277.):
+					glow(V(u, y), 6., warm)
+					dot(white, u, y, .6)
+			if storey < 12 and not (y + 9.4 > 257. and y + 9.4 < 277.):
+				l(Color(1., .86, .6, .4), [-b, y + 9.4, b, y + 9.4], .4)
+		place(Vector2.ZERO)
+
+
+## The flare where a bolt meets the lightning rod.
+class Corona:
+	extends "res://src/batch/plane.gd"
+
+	func _paint_plane() -> void:
+		var tip := Storm.MAST
+		glow(tip, 42., Color(.62, .74, 1., .55))
+		glow(tip + V(0., 14.), 20., Color(.85, .9, 1., .5), 3.2)
+		glow(tip, 12., Color(1., 1., 1., .95))
+		for spoke: Vector2 in [V(-5., -2.), V(4., -3.5), V(-3., 3.), V(5., 2.5)]:
+			l(Color(.9, .94, 1., .8), [tip.x, tip.y, tip.x + spoke.x, tip.y + spoke.y], .45)
+		dot(Color.WHITE, tip.x, tip.y, 1.1)
 
 class Beacon:
 	extends "res://src/batch/plane.gd"
@@ -500,11 +746,25 @@ class Blocks:
 	var billboard := preload("res://missions/tokyo/billboard.gd").new()
 	## Steam off the near roofs and lightning glare on the glass towers.
 	var rooftops := preload("res://missions/tokyo/rooftops.gd").new()
+	## Televisions and lights going on and off in the towers' rooms, under
+	## the lamps, the screen and the steam.
+	var windows := preload("res://missions/tokyo/windows.gd").new()
 
 	func _init() -> void:
 		super()
 		add_child(billboard)
 		add_child(rooftops)
+		add_child(windows)
+		move_child(windows, 0)
+
+	# Hand the rooms nothing later covers to the windows.
+	func _publish() -> void:
+		super()
+		var open := []
+		for each in dark:
+			if not covered(each[0], each[5]):
+				open.append(each)
+		windows.choose(open, billboard.RECT)
 
 	func _paint_plane() -> void:
 		rng.seed = 24908
@@ -527,6 +787,7 @@ class Blocks:
 		_setbacks(V(357, 265))
 		_site(V(437, 243))
 		g("586bb904", "5f66c364", [-406, 260, 715, 260, 715, 455, -406, 455])
+		_layer = 1
 		x = -388.
 		while x < 640.:
 			var w := rng.randf_range(37., 68.)

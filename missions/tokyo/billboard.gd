@@ -8,7 +8,8 @@ extends Node2D
 ## picture resolves into a grid of LEDs; at 1x the grid's mipmaps blend it
 ## into an even tint instead of stripes. The rotation follows the stage
 ## clock. With reduced flashes the fades are slower and there is no
-## refresh line.
+## refresh line. Rain runs down the glass and drips off the bezel, and the
+## rain falling in front of the panel catches its light.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
 const FADE := .55
@@ -17,6 +18,7 @@ const SLOW := 1.6
 const PITCH := .75
 var programmes: Array = []
 var scan := Scan.new()
+var glass := Glass.new()
 var neon := Neon.new()
 var fault := Neon.new()
 var _frame := Frame.new()
@@ -36,6 +38,7 @@ func _ready() -> void:
 		add_child(show)
 	add_child(_frame)
 	add_child(scan)
+	add_child(glass)
 	fault.faulty = true
 	add_child(neon)
 	add_child(fault)
@@ -75,6 +78,11 @@ func present(t: float, reduced: bool) -> void:
 	if scan.visible:
 		scan.position.y = change * RECT.size.y
 		scan.modulate.a = sin(PI * change)
+	# The water takes its light from whatever is on screen.
+	var spill: Color = Programme.SPILL[k].lerp(Programme.SPILL[next], change)
+	glass.tint = Color(spill, 1.)
+	glass.t = t
+	glass.queue_redraw()
 
 
 class Face:
@@ -275,6 +283,188 @@ class Frame:
 		for x: float in [3., w - 4.]:
 			box("0c1438", x, h + 1.2, 1., 1.6)
 		place(Vector2.ZERO)
+
+
+## Rain on the panel and in front of it. Runs of water cling to the glass,
+## then let go and slide, three or four times on the way down. Each wipes
+## the beads in its path and leaves a trail that thins behind it, and drips
+## off the bezel's lip when it gets there, as the lip does by itself now and
+## then. The rain falling in front of the panel catches its light. All of
+## it follows the stage clock and takes the colour of the programme on
+## screen. It is redrawn each frame from a few dozen small strokes.
+class Glass:
+	extends "res://src/ink.gd"
+	const RUNS := 5
+	const BEADS := 16
+	# Where the lip gathers water of its own, across the panel.
+	const LIPS := [5.5, 16.8, 29.2]
+	const CURTAIN := 22
+	# The slant of the rain, as it falls across the rest of the mission.
+	const WIND := -.31
+	# A drip leaves the panel's light after falling this far below the lip.
+	const DRIP := 10.
+	const GRAVITY := 30.
+	# How long a run's trail takes to thin away once it reaches the lip.
+	const THIN := 1.4
+	var t := 0.
+	var tint := Color.WHITE
+
+	static func hashed(x: float) -> float:
+		return fposmod(sin(x * 12.9898) * 43758.5453, 1.)
+
+	## Where run i is at a time: its key, the height its trail starts from,
+	## its head and how long since it reached the lip (negative before).
+	static func run(at_time: float, i: int) -> Dictionary:
+		var length := 4.4 + 2.6 * hashed(i * 3.7 + .5)
+		var u := at_time / length + hashed(i * 1.9 + .2)
+		var cycle := floorf(u)
+		var into := (u - cycle) * length
+		var key := cycle * 7.13 + i * 31.7
+		var cross := length * (.5 + .2 * hashed(key + 4.1))
+		var top := 1.5 + 7. * hashed(key + 2.3)
+		var head := lerpf(top, RECT.size.y, slip(clampf(into / cross, 0., 1.), key))
+		return {key = key, top = top, head = head, past = into - cross}
+
+	## How far down a run has got, from 0 to 1, as its time passes: it
+	## clings, then lets go and slides, three or four times.
+	static func slip(u: float, key: float) -> float:
+		var steps := 3 + int(hashed(key + 8.8) < .5)
+		var k := mini(floori(u * steps), steps - 1)
+		var into := u * steps - k
+		var done := 0.
+		var total := 0.
+		for j in steps:
+			var reach := .55 + hashed(key + j * 1.3)
+			total += reach
+			if j < k:
+				done += reach
+			elif j == k:
+				done += reach * smoothstep(.4 + .3 * hashed(key + j * 2.1), 1., into)
+		return done / total
+
+	## Where run i crosses a height: each keeps to its own lane of the
+	## panel and wanders as it finds its way down.
+	static func across(key: float, i: int, y: float) -> float:
+		var lane := RECT.size.x / RUNS
+		var x := (i + .2 + .6 * hashed(key + 5.5)) * lane
+		x += .7 * sin(y * .31 + key) + .25 * sin(y * 1.07 + key * 1.7)
+		return clampf(x, 1., RECT.size.x - 1.)
+
+	## How much of a run's trail is left.
+	static func trail(r: Dictionary) -> float:
+		return 1. - smoothstep(0., THIN, r.past)
+
+	## Bead b: where it sits on the glass, its size and how much of it has
+	## gathered. Beads form, sit and run off in a loop of their own.
+	static func bead(at_time: float, b: int) -> Array:
+		var length := 6. + 5. * hashed(b * 4.3 + .7)
+		var u := at_time / length + hashed(b * 2.7 + .1)
+		var cycle := floorf(u)
+		var phase := u - cycle
+		var key := cycle * 3.97 + b * 17.3
+		var at := Vector2(1. + (RECT.size.x - 2.) * hashed(key), 1.2 + (RECT.size.y - 2.4) * hashed(key + 1.1))
+		var amount := smoothstep(0., .3, phase) * (1. - smoothstep(.85, 1., phase))
+		return [at, .24 + .2 * hashed(key + 2.2), amount]
+
+	## How much a trail covers a spot on the glass, wiping its bead.
+	static func cover(runs: Array, at: Vector2) -> float:
+		var most := 0.
+		for i in runs.size():
+			var r: Dictionary = runs[i]
+			if at.y < r.top - .6 or at.y > r.head + .6:
+				continue
+			if absf(across(r.key, i, at.y) - at.x) < 1.1:
+				most = maxf(most, trail(r))
+		return most
+
+	## Streak k of the rain falling in front of the panel: its foot and how
+	## much of the panel's light it catches.
+	static func streak(at_time: float, k: int) -> Array:
+		var span := 76.
+		var u := at_time * (34. + 10. * hashed(k * 5.1 + .3)) / span + hashed(k * 2.9 + .6)
+		var cycle := floorf(u)
+		var fall := (u - cycle) * span
+		var centre := RECT.get_center()
+		var x := centre.x - 28. + 56. * hashed(cycle * 3.3 + k * 7.7) - WIND * span * .5
+		var at := Vector2(x + WIND * fall, centre.y - span * .5 + fall)
+		var off := (at - centre) / Vector2(30., 24.)
+		return [at, exp(-1.6 * off.length_squared())]
+
+	func _draw() -> void:
+		var lit := tint.lightened(.45)
+		var o := RECT.position
+		var runs := []
+		for i in RUNS:
+			runs.append(run(t, i))
+		for b in BEADS:
+			var each := bead(t, b)
+			var amount: float = each[2] * (1. - cover(runs, each[0]))
+			if amount > .02:
+				_drop(o + each[0], each[1], lit, amount)
+		for i in RUNS:
+			_run(runs[i], i, lit)
+		for s in LIPS.size():
+			var length := 1.9 + 1.2 * hashed(s * 6.1 + .9)
+			var u := t / length + hashed(s * 3.3 + .4)
+			var hang := length * .7
+			var x: float = o.x + LIPS[s] + .8 * (hashed(floorf(u) + s * 9.1) - .5)
+			_fall(x, (u - floorf(u)) * length - hang, .32, lit, hang)
+		for k in CURTAIN:
+			var each := streak(t, k)
+			var light: float = each[1]
+			if light > .03:
+				var foot: Vector2 = each[0]
+				draw_line(foot - Vector2(WIND, 1.) * 2.4, foot, Color(lit, .8 * light), .26, true)
+
+	# A trail with a dark edge where the water bends the light away, then
+	# the drop at its head, or hanging from the lip and falling.
+	func _run(r: Dictionary, i: int, lit: Color) -> void:
+		var o := RECT.position
+		var key: float = r.key
+		var top: float = r.top
+		var head: float = r.head
+		var left := trail(r)
+		if left > 0. and head - top > .4:
+			var line := PackedVector2Array()
+			var edge := PackedVector2Array()
+			var shades := PackedColorArray()
+			var darks := PackedColorArray()
+			for j in 8:
+				var y := lerpf(top, head, j / 7.)
+				var x := across(key, i, y)
+				line.append(o + Vector2(x, y))
+				edge.append(o + Vector2(x + .3, y))
+				var strength := left * lerpf(.15, 1., j / 7.)
+				shades.append(Color(lit, .6 * strength))
+				darks.append(Color(0., 0., .05, .55 * strength))
+			draw_polyline_colors(edge, darks, .42, true)
+			draw_polyline_colors(line, shades, .34, true)
+		if r.past < 0.:
+			_drop(o + Vector2(across(key, i, head), head), .62, lit, 1.)
+		else:
+			_fall(o.x + across(key, i, RECT.size.y), r.past - .25, .45, lit, .25)
+
+	# A drop hangs under the lip and swells, then falls out of the light.
+	func _fall(x: float, since: float, size: float, lit: Color, hang: float) -> void:
+		var lip := RECT.end.y + 1.2
+		if since < 0.:
+			var swell := clampf(1. + since / hang, 0., 1.)
+			_drop(Vector2(x, lip + size * .7), size * lerpf(.45, 1., swell), lit, swell)
+			return
+		var fall := .5 * GRAVITY * since * since
+		if fall > DRIP:
+			return
+		var at := Vector2(x, lip + size + fall)
+		var fade := 1. - smoothstep(DRIP * .35, DRIP, fall)
+		var blur := maxf(size * 2., GRAVITY * since * .04)
+		draw_line(at - Vector2(0., blur), at, Color(lit, .8 * fade), size * .7, true)
+
+	# A bead of water: a dark rim where it bends the light away, the
+	# picture it gathers low in its belly and a pinpoint glint on top.
+	func _drop(at: Vector2, r: float, lit: Color, amount: float) -> void:
+		draw_circle(at, r * 1.25, Color(0., 0., .05, .5 * amount), true, -1., true)
+		draw_circle(at + Vector2(0., .22 * r), r * .74, Color(lit, .62 * amount), true, -1., true)
+		draw_circle(at - Vector2(.32, .4) * r, r * .26, Color(1., 1., 1., .8 * amount), true, -1., true)
 
 
 ## The refresh line that runs down the panel between programmes.
