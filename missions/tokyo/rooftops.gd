@@ -7,7 +7,8 @@ extends Node2D
 ## baked when the scene loads; the glare is painted once and only changes
 ## opacity. The steam bends with the same gusts that slant the rain, and
 ## a gust climbs the column as a kink. The crane's hook swings on its rope
-## in the same gusts. With reduced flashes the wind holds steady.
+## in the same gusts, and a stray round that strikes its block sets it
+## swinging hard. With reduced flashes the wind holds steady.
 ## Roof, height of the plume, its rate in rises a second and its seed.
 const PLUMES := [
 	[Vector2(505., 291.), 44., .085, 2.3],
@@ -35,20 +36,32 @@ func present(t: float, flash: float, reduced := false) -> void:
 	_steam.t = t
 	_steam.steady = reduced
 	_steam.queue_redraw()
-	hook.t = t
-	hook.steady = reduced
-	hook.queue_redraw()
+	hook.present(t, reduced)
 	glare.modulate.a = clampf(flash, 0., 1.)
 
 
 ## The crane's hook on its rope under the trolley. The gusts push it
-## downwind and it sways back at its own slow beat.
+## downwind and it sways back at its own slow beat. A round that strikes
+## the block knocks it away from the side it hit, and the swing dies away
+## over half a minute; a second knock adds to the first. It redraws only
+## when it has moved.
 class Hook:
 	extends "res://src/ink.gd"
 	const TROLLEY := Vector2(425.35, 229.)
 	const ROPE := 17.1
+	## Seconds a knock takes to die away to a third, the swing's beat and
+	## the widest it may go.
+	const DAMP := 6.
+	const BEAT := 3.3
+	const WIDEST := .5
+	## How near the middle of the block a round must pass to strike it.
+	const REACH := 2.1
 	var t := 0.
 	var steady := false
+	## Each round that struck the block: when it arrives and how hard,
+	## signed by the way it swings the hook.
+	var knocks: Array[Vector2] = []
+	var _drawn := INF
 
 	## The rope's angle from plumb; positive swings the hook downwind.
 	static func swing(at_time: float, still := false) -> float:
@@ -60,10 +73,52 @@ class Hook:
 	static func block(at_time: float, still := false) -> Vector2:
 		return TROLLEY + Vector2.DOWN.rotated(swing(at_time, still)) * ROPE
 
+	## A knocked block swings out and back on its rope, dying away.
+	static func knock(age: float, strength: float) -> float:
+		if age < 0.:
+			return 0.
+		return strength * exp(-age / DAMP) * sin(age * TAU / BEAT)
+
+	## The rope's angle from plumb as drawn: the wind's sway and any knocks.
+	func angle(at_time: float) -> float:
+		var sum := 0.
+		for each in knocks:
+			sum += knock(at_time - each.x, each.y)
+		return swing(at_time, steady) + clampf(sum, -WIDEST, WIDEST)
+
+	## The middle of the block as drawn.
+	func centre(at_time: float) -> Vector2:
+		var tilt := angle(at_time)
+		return TROLLEY + Vector2.DOWN.rotated(tilt) * ROPE + Vector2(0., 1.1).rotated(tilt)
+
+	## A stray round reaching the block, fired at a time and arriving at
+	## another: whether it strikes. It knocks the block away from the side
+	## it hits, harder the more it glances.
+	func pierce(at: Vector2, fired: float, arrive: float) -> bool:
+		var off := at - centre(fired)
+		if off.length() > REACH:
+			return false
+		var glance := clampf(absf(off.x) / 1.5, 0., 1.)
+		knocks.append(Vector2(arrive, (1. if off.x >= 0. else -1.) * (.14 + .24 * glance)))
+		return true
+
+	func calm() -> void:
+		knocks.clear()
+		_drawn = INF
+		queue_redraw()
+
+	func present(at_time: float, still: bool) -> void:
+		t = at_time
+		steady = still
+		var tilt := snappedf(angle(at_time), .002)
+		if tilt != _drawn:
+			_drawn = tilt
+			queue_redraw()
+
 	func _draw() -> void:
-		var end := block(t, steady)
+		var tilt := angle(t)
+		var end := TROLLEY + Vector2.DOWN.rotated(tilt) * ROPE
 		draw_line(TROLLEY, end, Color("172762"), .69, true)
-		var tilt := swing(t, steady)
 		draw_set_transform(end, tilt)
 		box(Color("263969"), -1.5, -.4, 3., 3.)
 		box(Color("1b2a5c"), -.4, 2.6, .8, .7)

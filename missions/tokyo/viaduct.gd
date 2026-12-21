@@ -47,7 +47,13 @@ func reset() -> void:
 	_signal.queue_redraw()
 	front.holes.clear()
 	front.queue_redraw()
+	_bay.mend()
 	present(0., Vector2.ZERO, false)
+
+
+## A round that missed everything near may still reach the skyline.
+func pierce_sky(at: Vector2, t: float) -> void:
+	_bay.pierce(transform.affine_inverse() * at, t)
 
 
 func present(t: float, drift: Vector2, reduced: bool) -> void:

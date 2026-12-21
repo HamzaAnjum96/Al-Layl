@@ -14,7 +14,10 @@ extends Node2D
 ## ticker runs along a band under the panel. The tower is on the lattice
 ## tower's grid: when lightning strikes the mast the picture tears, the
 ## panel and its ticker go dark, and the refresh line brings the picture
-## back. With reduced flashes the screen rides the strike out.
+## back. With reduced flashes the screen rides the strike out. A round that
+## misses everything near and crosses the bay to the panel holes the glass:
+## the LEDs round it die, cracks run out from it and one row or column
+## sticks on a single colour. It changes nothing in the contract.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
 const SHOWS := 4
@@ -29,11 +32,15 @@ var programmes: Array = []
 ## the picture as the supply surges.
 var unlit := Unlit.new()
 var tear := Tear.new()
+## Holes from stray rounds, over the picture and under the rain.
+var scar := Scar.new()
 var scan := Scan.new()
 var glass := Glass.new()
 var ticker := Ticker.new()
 var neon := Neon.new()
 var fault := Neon.new()
+## Each glyph of the hotel sign a stray round broke, and when it arrives.
+var breaks: Array[Vector2] = []
 var _frame := Frame.new()
 
 
@@ -52,6 +59,7 @@ func _ready() -> void:
 		add_child(show)
 	tear.visible = false
 	add_child(tear)
+	add_child(scar)
 	add_child(_frame)
 	add_child(ticker)
 	add_child(scan)
@@ -77,6 +85,29 @@ static func surge(since: float) -> Vector2:
 
 static func hashed(n: float) -> float:
 	return fposmod(sin(n * 12.9898 + 78.233) * 43758.5453, 1.)
+
+
+## A stray round that reaches the panel, in panel space, and when it arrives.
+func pierce(at: Vector2, arrive: float) -> void:
+	if scar.holes.size() < Scar.MOST:
+		scar.holes.append(Vector3(at.x, at.y, arrive))
+		scar.queue_redraw()
+
+
+## A stray round reaching the hotel sign, and when it arrives: whether it
+## breaks a glyph's tube.
+func pierce_neon(at: Vector2, arrive: float) -> bool:
+	var k := Neon.glyph(at)
+	if k < 0:
+		return false
+	breaks.append(Vector2(k, arrive))
+	return true
+
+
+## A fresh panel and sign for a new attempt.
+func mend() -> void:
+	scar.clear()
+	breaks.clear()
 
 
 ## The programme on screen, the one coming up and how far the change has got.
@@ -119,6 +150,22 @@ func present(t: float, reduced: bool, since := INF) -> void:
 	if tear.visible:
 		tear.modulate.a = hit.x
 		tear.position.y = (hashed(floorf(t * 30.)) - .5) * 5.
+	# A round arriving jolts the picture for a few frames.
+	var struck := scar.since(t)
+	if not reduced and struck >= 0. and struck < .14:
+		tear.visible = true
+		tear.modulate.a = maxf(tear.modulate.a if hit.x > .01 else 0., 1. - struck / .14) * live
+		tear.position.y = (hashed(floorf(t * 30.) + 7.) - .5) * 5.
+	scar.present(t, live, reduced)
+	var broken := 0
+	for each in breaks:
+		if each.y <= t:
+			broken |= 1 << int(each.x)
+	if broken != neon.broken:
+		neon.broken = broken
+		fault.broken = broken
+		neon.queue_redraw()
+		fault.queue_redraw()
 	fault.modulate.a = 1. if reduced else Neon.flicker(t)
 	scan.visible = not reduced and change > 0. and change < 1.
 	if scan.visible:
@@ -771,6 +818,172 @@ class Ticker:
 		box(Color(.36, .26, .3, .6), BAND.position.x - .5, BAND.position.y - .45, BAND.size.x + 1., .18)
 
 
+## Where stray rounds reached the panel. Each round crushes the glass
+## round a hole, with cracks running out from it, and kills the LED module
+## behind it. Every other module shows torn data instead of going dark.
+## The driver the module feeds sticks on one colour from there to the
+## panel's edge, and a few LEDs on the module's rim short on and off.
+## A hole shows only once its round arrives.
+class Scar:
+	extends "res://src/ink.gd"
+	const MOST := 6
+	## LEDs along the side of one module of the panel.
+	const MODULE := 8
+	const STUCK: Array[Color] = [Color(1., .26, .88), Color(.3, 1., .52)]
+	const NOISE: Array[Color] = [
+		Color(1., .26, .88), Color(.3, 1., .52), Color(.92, .95, 1.),
+		Color(.36, .9, 1.), Color(1., .78, .3), Color(0., 0., .02),
+	]
+	var holes: Array[Vector3] = []
+	var live := 1.
+	var _shown := -1
+	var _level := -1.
+	var _sparks: Array[Sputter] = []
+
+	func _ready() -> void:
+		for k in MOST:
+			var spark := Sputter.new()
+			spark.visible = false
+			add_child(spark)
+			_sparks.append(spark)
+
+	## How many rounds have arrived by a time.
+	func arrived(t: float) -> int:
+		var n := 0
+		for hole in holes:
+			n += int(hole.z <= t)
+		return n
+
+	## Seconds since the latest round arrived, or -1 before the first.
+	func since(t: float) -> float:
+		var latest := -INF
+		for hole in holes:
+			if hole.z <= t:
+				latest = maxf(latest, hole.z)
+		return t - latest if latest > -INF else -1.
+
+	func clear() -> void:
+		holes.clear()
+		_shown = 0
+		for spark in _sparks:
+			spark.aim(Rect2(), 0)
+			spark.visible = false
+		queue_redraw()
+
+	## The module behind a hole, in the panel's parent space.
+	func module(k: int) -> Rect2:
+		var side := MODULE * PITCH
+		var corner := (Vector2(holes[k].x, holes[k].y) / side).floor() * side
+		return Rect2(RECT.position + corner, Vector2(side, side)).intersection(RECT)
+
+	func present(t: float, light: float, reduced: bool) -> void:
+		var n := arrived(t)
+		var level := snappedf(light, .05)
+		if n != _shown or level != _level:
+			if n != _shown:
+				for k in MOST:
+					_sparks[k].aim(module(k) if k < n else Rect2(), k)
+			_shown = n
+			_level = level
+			live = light
+			queue_redraw()
+		for k in MOST:
+			_sparks[k].visible = (
+				k < n and not reduced and light > .5
+				and Glass.hashed(floorf(t * 12.) * 1.37 + k * 17.3) > .62
+			)
+
+	func _draw() -> void:
+		var n := mini(_shown, holes.size())
+		for k in n:
+			_module(k)
+		for k in n:
+			_crack(RECT.position + Vector2(holes[k].x, holes[k].y), k)
+
+	# The LEDs behind the hole and the line its driver feeds.
+	func _module(k: int) -> void:
+		var tile := module(k)
+		var at := Vector2(holes[k].x, holes[k].y)
+		var key := k * 7.31 + at.x * .37 + at.y * .91
+		var tint: Color = STUCK[k % 2]
+		if k % 2 == 0:
+			var row := RECT.position.y + floorf(at.y / PITCH) * PITCH
+			draw_rect(Rect2(tile.end.x, row, RECT.end.x - tile.end.x, PITCH), Color(tint, .6 * live))
+		else:
+			var column := RECT.position.x + floorf(at.x / PITCH) * PITCH
+			draw_rect(Rect2(column, tile.end.y, PITCH, RECT.end.y - tile.end.y), Color(tint, .55 * live))
+		draw_rect(tile, Color(.008, .01, .026, .96))
+		var cells := Vector2i((tile.size / PITCH - Vector2(.01, .01)).ceil())
+		for j in cells.y:
+			var lane := Glass.hashed(key + j * 5.9)
+			for i in cells.x:
+				var cell := Rect2(tile.position + Vector2(i, j) * PITCH, Vector2(PITCH, PITCH)).intersection(tile)
+				var roll := Glass.hashed(key + i * 3.7 + j * 11.3)
+				if k % 2 == 1:
+					# Torn data: each row runs one colour from a random column.
+					if i >= int(lane * cells.x * .8):
+						var c: Color = NOISE[int(lane * 61.) % NOISE.size()]
+						draw_rect(cell.grow(-.08), Color(c, (.5 + .35 * roll) * live))
+				elif roll > .94:
+					# A few LEDs of a dead module still glow faintly.
+					draw_rect(cell.grow(-.1), Color(STUCK[int(roll * 97.) % 2], .4 * live))
+
+	# The glass over it: crushed white round the hole, cracks running out in
+	# a few jagged steps and a broken web between them.
+	func _crack(at: Vector2, k: int) -> void:
+		var key := k * 7.31 + at.x * .37 + at.y * .91
+		var crack := Color(.84, .9, 1.)
+		for i in 7:
+			var a := TAU * (i + Glass.hashed(key + i * 3.1) * .6) / 7.
+			var length := 3. + 7. * Glass.hashed(key + i * 5.3)
+			var p := at
+			for j in 3:
+				a += (Glass.hashed(key + i * 2.2 + j) - .5) * .55
+				var q := _inside(p + Vector2.from_angle(a) * length / 3.)
+				draw_line(p, q, Color(crack, .46 - .1 * j), .24 - .05 * j, true)
+				p = q
+			if Glass.hashed(key + i * 9.7) < .6:
+				var from := TAU * i / 7. + .2
+				draw_arc(at, 2.4 + 1.2 * Glass.hashed(key + i), from, from + .7, 5, Color(crack, .26), .15, true)
+		draw_circle(at, 1.35, Color(.8, .86, 1., .16))
+		draw_circle(at, .85, Color(.88, .92, 1., .3))
+		draw_circle(at, .6, Color(.75, .82, .98, .65))
+		draw_circle(at, .38, Color(0., 0., 0., 1.))
+
+	static func _inside(p: Vector2) -> Vector2:
+		return p.clamp(RECT.position + Vector2(.2, .2), RECT.end - Vector2(.2, .2))
+
+
+## A few LEDs on the rim of a shot module, shorting on and off.
+class Sputter:
+	extends "res://src/ink.gd"
+	var cells := PackedVector2Array()
+
+	func aim(tile: Rect2, k: int) -> void:
+		cells.clear()
+		if tile.has_area():
+			var key := k * 13.7 + tile.position.x * .53 + tile.position.y * .29
+			var span := Vector2i((tile.size / PITCH - Vector2(.01, .01)).ceil())
+			for i in 3:
+				var u := int(Glass.hashed(key + i * 4.1) * span.x)
+				var v := int(Glass.hashed(key + i * 6.7) * span.y)
+				match int(Glass.hashed(key + i * 8.3) * 4.):
+					0:
+						v = 0
+					1:
+						v = span.y - 1
+					2:
+						u = 0
+					_:
+						u = span.x - 1
+				cells.append(tile.position + Vector2(u, v) * PITCH)
+		queue_redraw()
+
+	func _draw() -> void:
+		for c in cells:
+			draw_rect(Rect2(c, Vector2(PITCH, PITCH)).grow(-.08), Color(1., .97, .9, .9))
+
+
 ## The panel with no picture: dark LEDs behind wet glass.
 class Unlit:
 	extends Face
@@ -814,7 +1027,9 @@ class Scan:
 
 ## A vertical neon sign for a hotel, hung from a block between the glass
 ## tower and the lattice tower. The middle character's tube is failing:
-## it sits on its own plane and stutters on the stage clock.
+## it sits on its own plane and stutters on the stage clock. A stray round
+## breaks a character's tube for good, and the glow round the sign fades
+## with each one lost.
 class Neon:
 	extends Face
 	const AT := Vector2(241.8, 298.5)
@@ -825,6 +1040,19 @@ class Neon:
 	]
 	const TUBE := Color(1., .3, .68)
 	var faulty := false
+	## A bit for each character whose tube is broken.
+	var broken := 0
+
+	## Which character's tubes a point in the towers' space falls on, or -1.
+	static func glyph(at: Vector2) -> int:
+		var p := at - AT
+		if p.x < -.3 or p.x > 3.3:
+			return -1
+		for k in GLYPHS.size():
+			var top := 1.2 + k * 6.2
+			if p.y >= top - .6 and p.y < top + 5.6:
+				return k
+		return -1
 
 	## The failing tube drops out in a short stutter every few seconds.
 	static func flicker(t: float) -> float:
@@ -838,16 +1066,20 @@ class Neon:
 		place(AT)
 		if not faulty:
 			# The tubes light the rain around the sign and the edge of the
-			# spire's glass beside it.
-			glow(V(1.5, 10.), 30., Color(1., .26, .6, .22), 2.3)
-			glow(V(1.5, 10.), 13., Color(1., .3, .66, .42), 2.6)
-			glow(V(-3.2, 10.), 12., Color(1., .36, .72, .2), 3.6)
+			# spire's glass beside it, less with each one broken.
+			var left := 0
+			for k in GLYPHS.size():
+				left += int(broken & (1 << k) == 0)
+			var halo := (left + 1.) / (GLYPHS.size() + 1.)
+			glow(V(1.5, 10.), 30., Color(1., .26, .6, .22 * halo), 2.3)
+			glow(V(1.5, 10.), 13., Color(1., .3, .66, .42 * halo), 2.6)
+			glow(V(-3.2, 10.), 12., Color(1., .36, .72, .2 * halo), 3.6)
 			box("120a26", 0., 0., 3., 20.)
 			for side in [[0., 0., 3., 0.], [3., 0., 3., 20.], [3., 20., 0., 20.], [0., 20., 0., 0.]]:
 				_stroke(Color(TUBE, .55), side, .2)
 			box("0c1438", 1.2, -1.6, .5, 1.6)
 		for k in GLYPHS.size():
-			var lit := not faulty and k != 1 or faulty and k == 1
+			var lit := (not faulty and k != 1 or faulty and k == 1) and broken & (1 << k) == 0
 			for stroke_at in GLYPHS[k]:
 				var pts_at := []
 				for i in range(0, stroke_at.size(), 2):
@@ -858,6 +1090,6 @@ class Neon:
 					_stroke(Color(1., .9, .96), pts_at, .32)
 				elif not faulty:
 					_stroke(Color(.42, .2, .34, .9), pts_at, .3)
-		if faulty:
+		if faulty and broken & 2 == 0:
 			glow(V(1.5, 10.), 9., Color(1., .3, .68, .4), 1.2)
 		place(Vector2.ZERO)

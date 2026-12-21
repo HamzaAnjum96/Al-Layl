@@ -8,6 +8,8 @@ extends Node2D
 ## swells and dies away rather than switching. When lightning strikes the
 ## tower the sign shares its brownout and its bulbs sag to a dull orange.
 ## With reduced flashes the frame glows steadily. It follows the stage clock.
+## A stray round pops the bulbs it strikes; the chase runs on round the
+## gaps and the sign throws a little less light.
 const FACE := Rect2(262.5, 266.5, 21., 9.)
 # The block's roof and the plant room the middle legs stand on.
 const ROOF := 283.
@@ -24,9 +26,16 @@ const BLINKS := [Vector2(0., .3), Vector2(.5, .8), Vector2(1., 1.4)]
 const BLINK := 1.4
 # How fast a filament follows its switch.
 const LAG := .035
+## How near a bulb a round must pass to pop it.
+const REACH := 1.1
 var board := Board.new()
 var spill := Spill.new()
 var bulbs: Array[Bulbs] = []
+## Each bulb a stray round popped, and when the round arrives.
+var pops: Array[Vector2] = []
+var _dead := 0
+# How much of the frame's light is left.
+var _whole := 1.
 
 
 func _init() -> void:
@@ -79,12 +88,49 @@ static func sag(dim: float) -> Color:
 	return Color(pow(dim, .8), pow(dim, 1.35), pow(dim, 2.1))
 
 
+## A stray round reaching the sign, in the far blocks' space, and when it
+## arrives: whether it pops any bulbs.
+func pierce(at: Vector2, arrive: float) -> bool:
+	if not FACE.grow(REACH).has_point(at):
+		return false
+	var ring := Bulbs.ring()
+	var popped := false
+	for i in ring.size():
+		if ring[i].distance_to(at) < REACH:
+			pops.append(Vector2(i, arrive))
+			popped = true
+	return popped
+
+
+## A bit for each bulb popped by a time.
+func dead(t: float) -> int:
+	var mask := 0
+	for each in pops:
+		if each.y <= t:
+			mask |= 1 << int(each.x)
+	return mask
+
+
+func mend() -> void:
+	pops.clear()
+
+
 func present(t: float, reduced: bool, dim := 1.) -> void:
+	var mask := dead(t)
+	if mask != _dead:
+		_dead = mask
+		var lost := 0
+		for row in bulbs:
+			row.dead = mask
+			row.queue_redraw()
+		for i in (ACROSS + DOWN) * 2:
+			lost += int(mask & (1 << i) != 0)
+		_whole = 1. - float(lost) / ((ACROSS + DOWN) * 2.)
 	var sum := 0.
 	for row in bulbs:
 		row.modulate.a = level(t, row.phase, reduced)
 		sum += row.modulate.a
-	spill.modulate.a = clampf(sum / PHASES * 1.6, 0., 1.)
+	spill.modulate.a = clampf(sum / PHASES * 1.6, 0., 1.) * _whole
 	# Haze across the bay mutes the sign a little, as it does the screen.
 	modulate = Color(.88, .9, 1.) * sag(dim)
 
@@ -94,6 +140,8 @@ func present(t: float, reduced: bool, dim := 1.) -> void:
 class Bulbs:
 	extends "res://src/batch/plane.gd"
 	var phase := 0
+	## A bit for each popped bulb, which stays dark.
+	var dead := 0
 
 	## Every bulb round the frame, clockwise from the top left.
 	static func ring() -> PackedVector2Array:
@@ -111,11 +159,11 @@ class Bulbs:
 	func _paint_plane() -> void:
 		var points := ring()
 		for i in points.size():
-			if i % PHASES == phase:
+			if i % PHASES == phase and dead & (1 << i) == 0:
 				glow(points[i], 2., Color(1., .64, .28, .3))
 		_flush()
 		for i in points.size():
-			if i % PHASES == phase:
+			if i % PHASES == phase and dead & (1 << i) == 0:
 				dot(Color(1., .8, .48), points[i].x, points[i].y, .4)
 				dot(Color(1., .97, .88), points[i].x, points[i].y, .2)
 

@@ -238,6 +238,7 @@ func shoot(at: Vector2) -> String:
 			kind = rail.strike(at)
 		if kind.is_empty():
 			kind = "air"
+			rail.pierce_sky(at, clock + offset)
 	if case.alarm == INF:
 		for id in FORE:
 			_retreat[id] = clock + .09 + .051 * (id % 4)

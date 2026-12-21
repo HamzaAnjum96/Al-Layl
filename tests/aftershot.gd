@@ -110,6 +110,7 @@ func run() -> void:
 	check_ticker(game.stage)
 	check_lift(game.stage)
 	check_surge(game.stage)
+	check_screen_shot(game.stage)
 	game.queue_free()
 	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
 	await create_timer(.55).timeout
@@ -1374,4 +1375,172 @@ func check_surge(s) -> void:
 	check(
 		steady == 1. and not screen.tear.visible and elsewhere == 1.,
 		"Reduced flashes, and bolts that miss the tower, leave the screen running"
+	)
+
+
+func check_screen_shot(s) -> void:
+	# A miss that crosses the bay to the video screen holes the panel once
+	# the round arrives. It stays a miss and a restart mends the panel.
+	game.reset()
+	tick(4)
+	var city = s.rail._bay
+	var screen = city._towers.billboard
+	var scar = screen.scar
+	var to_stage: Transform2D = s.get_global_transform().affine_inverse() * city._towers.get_global_transform()
+	var aim: Vector2 = screen.RECT.position + Vector2(9.5, 18.5)
+	var fired: float = s.clock + s.offset
+	var kind: String = game.fire(to_stage * aim)
+	check(kind == "air" and game.result.is_empty(), "A round into the video screen is still a miss")
+	var hole: Vector3 = scar.holes[0] if scar.holes.size() == 1 else Vector3.ZERO
+	check(
+		scar.holes.size() == 1 and Vector2(hole.x, hole.y).distance_to(aim - screen.RECT.position) < .01
+		and is_equal_approx(hole.z, fired + city.FLIGHT),
+		"The round is bound for the point it was aimed at, after its flight"
+	)
+	var early: int = scar._shown
+	var jolted := false
+	var shown := 0
+	for i in 30:
+		tick(1)
+		var now: float = s.clock + s.offset
+		if now < hole.z:
+			early = maxi(early, scar._shown)
+		elif now < hole.z + .1:
+			jolted = jolted or screen.tear.visible
+		shown = scar._shown
+	check(early == 0 and shown == 1, "The panel stays whole until the round arrives")
+	check(jolted, "The arriving round jolts the picture")
+	check(
+		scar.get_index() > screen.tear.get_index() and scar.get_index() < screen.glass.get_index(),
+		"The hole lies over the picture and under the rain on the glass"
+	)
+	var tile: Rect2 = scar.module(0)
+	check(
+		tile.has_area() and screen.RECT.encloses(tile) and tile.has_point(aim),
+		"The round kills the module behind the hole"
+	)
+	var lit := 0
+	var flicker := 0
+	var held := 0
+	for i in 80:
+		var now: float = s.clock + s.offset + i * .05
+		screen.present(now, false)
+		lit += int(scar._sparks[0].visible)
+		flicker += int(scar._sparks[1].visible)
+		screen.present(now, true)
+		held += int(scar._sparks[0].visible)
+	check(lit > 8 and lit < 60 and flicker == 0, "The shot module's rim shorts on and off, and only there")
+	check(held == 0, "Reduced flashes hold the shorting LEDs off")
+	var other: Vector2 = to_stage * (screen.RECT.position - Vector2(6., 0.))
+	tick(60)
+	var wide: String = game.fire(other)
+	check(wide == "air" and scar.holes.size() == 1, "A round past the panel leaves it alone")
+	game.reset()
+	tick(1)
+	check(scar.holes.is_empty() and scar._shown == 0, "A restart mends the screen")
+	for i in screen.Scar.MOST + 2:
+		screen.pierce(Vector2(3. + 4. * i, 5.), 0.)
+	check(scar.holes.size() == screen.Scar.MOST, "The panel takes only a handful of holes")
+	screen.mend()
+	check_sky_hits(s)
+
+
+func check_sky_hits(s) -> void:
+	# The crane's hook, the hotel sign and the cinema's bulbs answer a stray
+	# round too, once it arrives, and each throws sparks. All stay misses.
+	game.reset()
+	tick(4)
+	var city = s.rail._bay
+	var towers = city._towers
+	var near: Transform2D = s.get_global_transform().affine_inverse() * towers.get_global_transform()
+	var far: Transform2D = s.get_global_transform().affine_inverse() * city._bay.get_global_transform()
+	var hook = towers.rooftops.hook
+	var now: float = s.clock + s.offset
+	var block: Vector2 = hook.centre(now)
+	check(game.fire(near * (block + Vector2(-1.2, 0.))) == "air" and game.result.is_empty(), "A round on the crane's hook is a miss")
+	var knocked: bool = hook.knocks.size() == 1 and hook.knocks[0].y < -.3
+	var sway := 0.
+	var widest := 0.
+	var settled := 0.
+	var Hook = hook.get_script()
+	for i in 600:
+		var at_time: float = now + i * .05
+		var extra: float = hook.angle(at_time) - Hook.swing(at_time, hook.steady)
+		if at_time < now + city.FLIGHT:
+			sway = maxf(sway, absf(extra))
+		elif at_time < now + 6.:
+			widest = maxf(widest, absf(extra))
+		elif at_time > now + 25.:
+			settled = maxf(settled, absf(extra))
+	check(knocked and sway == 0. and widest > .2 and settled < .05, "The hook swings away from the side it was hit, once the round arrives, and settles")
+	var clear := true
+	for i in 200:
+		var end: Vector2 = hook.centre(now + i * .05)
+		clear = clear and end.x + 2. < towers.billboard.RECT.position.x
+	check(clear, "A knocked hook swings clear of the screen")
+	check(towers.sparks.bursts.size() == 1 and towers.sparks.get_index() == towers.get_child_count() - 1, "The hook throws sparks over everything on the towers")
+	tick(60)
+	var Neon = towers.billboard.Neon
+	var tube: Vector2 = Neon.AT + Vector2(1.5, 1.2 + 6.2 * 2. + 2.5)
+	var aimed: float = s.clock + s.offset
+	check(game.fire(near * tube) == "air" and game.result.is_empty(), "A round on the hotel sign is a miss")
+	var neon = towers.billboard.neon
+	var lit_before: int = neon.broken
+	tick(int(city.FLIGHT / .05) + 2)
+	check(lit_before == 0 and neon.broken == 4 and towers.billboard.fault.broken == 4, "The round breaks the bottom character's tube when it arrives")
+	check(Neon.glyph(Neon.AT + Vector2(1.5, 4.)) == 0 and Neon.glyph(Neon.AT + Vector2(1.5, 10.)) == 1 and Neon.glyph(Neon.AT + Vector2(6., 10.)) == -1, "Each character answers only for its own tubes")
+	var tubes_at: Array = towers.sparks.bursts.map(func(b): return b[1])
+	check(tubes_at.size() == 2 and is_equal_approx(tubes_at[1], aimed + city.FLIGHT), "The tube throws sparks when the round arrives")
+	tick(60)
+	var sign = city._bay.marquee
+	var ring: PackedVector2Array = sign.Bulbs.ring()
+	var covered: bool = towers.covered(Rect2(near.affine_inverse() * (far * ring[4]), Vector2.ZERO).grow(.05), 0)
+	check(not covered, "Nothing on the near towers hides the cinema's top row")
+	check(game.fire(far * ring[4]) == "air" and game.result.is_empty(), "A round on the cinema's bulbs is a miss")
+	tick(int(city.FLIGHT / .05) + 2)
+	var dead: int = sign.dead(s.clock + s.offset)
+	check(dead & (1 << 4) != 0 and dead & ~((1 << 3) | (1 << 4) | (1 << 5)) == 0, "The round pops only the bulbs it strikes")
+	var painted := 0
+	for row in sign.bulbs:
+		painted |= row.dead
+	check(painted == dead and city._bay.sparks.bursts.size() == 1, "Popped bulbs stay dark and spark once")
+	var spill: float = sign.spill.modulate.a
+	var sum := 0.
+	for row in sign.bulbs:
+		sum += row.modulate.a
+	check(spill < clampf(sum / sign.PHASES * 1.6, 0., 1.) + .0001, "The sign throws a little less light")
+	var Sparks = towers.sparks.get_script()
+	var flying := true
+	for i in Sparks.FRAGMENTS:
+		var key: float = 3.3
+		flying = flying and Sparks.lifetime(key, i) <= Sparks.LIFE and Sparks.fragment(Vector2.ZERO, key, i, .3).y < 2.5
+	check(flying, "Sparks fly out and fall within their life")
+	towers.sparks.present(aimed + city.FLIGHT + .05, true)
+	check(not towers.sparks._alive, "No sparks with reduced flashes")
+	var cracks = towers.cracks
+	var open := Vector2.INF
+	var behind := Vector2.INF
+	for row in cracks.ROWS:
+		for dx in range(-18, 19, 2):
+			var spot: Vector2 = cracks.ANCHOR + Vector2(dx, row * cracks.STOREY + 2.7)
+			if not cracks.pane(spot).has_area():
+				continue
+			if towers.covered(Rect2(spot, Vector2.ZERO).grow(.05), towers._spire_after):
+				behind = spot if behind == Vector2.INF else behind
+			elif open == Vector2.INF:
+				open = spot
+	check(open != Vector2.INF and behind != Vector2.INF, "Some of the spire's glass shows and some lies behind nearer blocks")
+	check(not cracks.pierce(behind, 0.) and cracks.cracks.is_empty(), "Glass behind a nearer block never cracks")
+	tick(60)
+	check(game.fire(near * open) == "air" and game.result.is_empty(), "A round on the spire is a miss")
+	var whole: int = cracks._shown
+	tick(int(city.FLIGHT / .05) + 2)
+	check(whole == 0 and cracks._shown == 1 and cracks.cracks.size() == 1, "The spire's pane cracks when the round arrives")
+	check(cracks.get_index() == towers.lift.get_index() + 1, "The cracks lie over the lift in the spire's core")
+	game.reset()
+	tick(1)
+	check(
+		hook.knocks.is_empty() and neon.broken == 0 and sign.pops.is_empty() and sign.dead(1e6) == 0
+		and towers.sparks.bursts.is_empty() and city._bay.sparks.bursts.is_empty() and cracks.cracks.is_empty(),
+		"A restart stills the hook, relights the sign, relamps the cinema and mends the spire"
 	)

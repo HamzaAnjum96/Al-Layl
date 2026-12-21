@@ -3,6 +3,15 @@ extends Node2D
 const GRAIN = preload("res://missions/new_york/street_avenue.gd")
 const Storm := preload("res://missions/tokyo/storm.gd")
 const Marquee := preload("res://missions/tokyo/marquee.gd")
+const Sparks := preload("res://missions/tokyo/sparks.gd")
+## Seconds a stray round takes to cross the bay.
+const FLIGHT := .7
+## The sparks a round throws off steel, a neon tube, the screen's glass and
+## a bulb.
+const STEEL := Color(1., .74, .42)
+const TUBE := Color(1., .42, .78)
+const PANEL := Color(.72, .86, 1.)
+const BULB := Color(1., .86, .62)
 var _cloud := ColorRect.new()
 var _bay := Distance.new()
 var _towers := Blocks.new()
@@ -58,6 +67,38 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.windows.present(t, reduced)
 	_towers.rooftops.present(t, storm.flash, reduced)
 	_towers.lift.present(t)
+	_towers.cracks.present(t)
+	_towers.sparks.present(t, reduced)
+	_bay.sparks.present(t, reduced)
+
+
+## A round that missed everything near may cross the bay, wherever the
+## scope's drift has carried each plane, and strike the crane's hook, the
+## hotel sign, the video screen or the glass spire on the near towers, or
+## the cinema's sign behind them where no tower hides it. Each throws
+## sparks when the round arrives. It changes nothing in the contract.
+func pierce(at: Vector2, t: float) -> void:
+	var arrive := t + FLIGHT
+	var near := (transform * _towers.transform).affine_inverse() * at
+	var tint: Color = _towers.pierce(near, t, arrive)
+	if tint.a > 0.:
+		_towers.sparks.burst(near, arrive, tint)
+		return
+	if _towers.covered(Rect2(near, Vector2.ZERO).grow(.05), 0):
+		return
+	var far := (transform * _bay.transform).affine_inverse() * at
+	if _bay.marquee.pierce(far, arrive):
+		_bay.sparks.burst(far, arrive, BULB)
+
+
+## Whole signs, whole glass and a still hook for a new attempt.
+func mend() -> void:
+	_towers.billboard.mend()
+	_towers.cracks.clear()
+	_towers.rooftops.hook.calm()
+	_towers.sparks.clear()
+	_bay.marquee.mend()
+	_bay.sparks.clear()
 
 
 class City:
@@ -76,6 +117,12 @@ class City:
 	## was painted over it and how many silhouettes had been painted.
 	var dark: Array = []
 	var _layer := 0
+
+	## Light added over what lies behind, for sparks and glows.
+	static func _additive() -> CanvasItemMaterial:
+		var add := CanvasItemMaterial.new()
+		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		return add
 
 	func _init() -> void:
 		for clock in beats():
@@ -278,12 +325,16 @@ class Distance:
 	var tower := Tower.new()
 	## A cinema's rooftop sign with chasing bulbs, left of the tower.
 	var marquee := Marquee.new()
+	## Sparks from rounds that reach the sign.
+	var sparks := Sparks.new()
 
 	func _init() -> void:
 		super()
 		add_child(tower)
 		move_child(tower, 0)
 		add_child(marquee)
+		sparks.material = _additive()
+		add_child(sparks)
 
 	func beats() -> Array[Vector2]:
 		return [Vector2(2., .02), Vector2(1.91, .71)]
@@ -760,6 +811,10 @@ class Blocks:
 	var windows := preload("res://missions/tokyo/windows.gd").new()
 	## The lift in the glass spire's core, over the rooms.
 	var lift := preload("res://missions/tokyo/lift.gd").new()
+	## Panes of the spire cracked by stray rounds, over the lift.
+	var cracks := preload("res://missions/tokyo/cracks.gd").new()
+	## Sparks from stray rounds, over everything on the towers.
+	var sparks := Sparks.new()
 	# How many silhouettes had been painted when the spire was done.
 	var _spire_after := 0
 
@@ -769,8 +824,28 @@ class Blocks:
 		add_child(rooftops)
 		add_child(windows)
 		add_child(lift)
+		add_child(cracks)
 		move_child(windows, 0)
 		move_child(lift, 1)
+		move_child(cracks, 2)
+		sparks.material = _additive()
+		add_child(sparks)
+		cracks.occluded = func(rect: Rect2) -> bool: return covered(rect, _spire_after)
+
+	## A stray round reaching the towers, fired at a time and arriving at
+	## another: the tint of its sparks if it strikes the crane's hook, the
+	## hotel sign, the video screen or the spire's glass, or none.
+	func pierce(at: Vector2, fired: float, arrive: float) -> Color:
+		if rooftops.hook.pierce(at, fired, arrive):
+			return STEEL
+		if billboard.pierce_neon(at, arrive):
+			return TUBE
+		if billboard.RECT.has_point(at):
+			billboard.pierce(at - billboard.RECT.position, arrive)
+			return PANEL
+		if cracks.pierce(at, arrive):
+			return PANEL
+		return Color.TRANSPARENT
 
 	# Hand the rooms nothing later covers to the windows.
 	func _publish() -> void:
