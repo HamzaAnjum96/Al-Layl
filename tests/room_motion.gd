@@ -439,7 +439,147 @@ func test_last_drag() -> void:
 	room.free()
 
 
+func test_grey_acting() -> void:
+	var room := Room.new()
+	root.add_child(room)
+	room.furnish(8, "suite", "target")
+	room.draw_out(0., "match")
+	var actor = room.mark
+	var strike := 0.
+	var lean := 0.
+	var high := 0.
+	var low := 0.
+	for i in range(9, 181):
+		var t := room.reveal_at + 2.25 + i / 60.
+		room.present(t, t, false, 0., 0.)
+		var angle: float = actor._joint[actor.HEAD].get_rotation()
+		if i == 45:
+			strike = angle
+		if i == 102:
+			lean = angle
+		high = maxf(high, actor._swing)
+		low = minf(low, actor._swing)
+		if i in [21, 40, 82, 116, 164]:
+			var hand: Transform2D = actor._joint[actor.R_HAND]
+			var spark: Vector2 = actor._spark
+			var tie: float = actor._swing
+			check(hand.origin.distance_to(spark) < 7., "Stick remains in his fingers")
+			room.present(t, t, false, 0., 0.)
+			check(actor._spark == spark and actor._swing == tie and actor._joint[actor.R_HAND] == hand,
+				"Match, grip and silk freeze together")
+	check(lean - strike > .31, "Lean away on ignition, then shelter the flame")
+	check(high - low > .65, "Pinned tie catches the draught")
+	var then := room.reveal_at + 5.25
+	room.present(then - 1./120., then - 1./120., false, 0., 0.)
+	var tips := PackedVector2Array()
+	for joint in [actor.L_HAND, actor.R_HAND]:
+		tips.append(actor._joint[joint] * Vector2(-1., 4.4))
+	room.present(then + .0001, then + .0001, false, 0., 0.)
+	for joint in [actor.R_HAND, actor.L_HAND]:
+		var tip: Vector2 = actor._joint[joint] * Vector2(-1., 4.4)
+		check(tip.distance_to(tips[-1]) < .1, "Keep fingers steady as the spent match falls")
+		tips.resize(tips.size()-1)
+	room.free()
+
+
+func test_match_shadow() -> void:
+	for index in [3, 8, 12, 15]:
+		var room := Room.new()
+		root.add_child(room)
+		room.furnish(index, "suite", "target")
+		room.draw_out(0., "match")
+		var actor = room.mark
+		var at := room.reveal_at + 2.25 + 1.78
+		var first := Transform2D.IDENTITY
+		for shift in [Vector2(.6, -.34), Vector2(-.6, .34)]:
+			room.present(at, at, false, 0., 0., shift)
+			var head: Transform2D = actor.transform * actor._reflect * actor._joint[actor.HEAD]
+			var origin := head.origin + room._cast_layer.position
+			var pose: Vector4 = room.interior.material.get_shader_parameter("profile")
+			check(pose.is_equal_approx(Vector4(origin.x, origin.y, head.x.x, head.x.y)),
+					"Shadow registers to tilted head as the lens moves")
+			var hand: Transform2D = actor._screen_hand()
+			check(actor._shield > .99, "Open palm shelters the flame")
+			if shift.x > 0.:
+				first = hand
+			else:
+				check(first == hand, "Lens shift cannot change the grip")
+			var finger: Vector2 = actor._reflect * hand * Vector2(.64, 6.41)
+			var point: Vector2 = actor.transform * finger + room._cast_layer.position
+			check(room.is_visible_at(actor, point), "Open fingers cover the lit paper")
+			check(room._contact(actor, room.glass.flame) == "ash", "Match head stays exposed")
+		room.react(at, true)
+		room.present(at, at, false, 0., 0.)
+		check(first.is_equal_approx(actor._screen_hand()), "Interrupted grip survives first frame")
+		check(room.interior.material.get_shader_parameter("profile") == Vector4.ZERO,
+				"The dropped match cannot leave his shadow on the wall")
+		room.present(at + .28, at + .28, false, 0., 0.)
+		check(actor._shield == 0., "His fingers curl in before the exit")
+		room.free()
+
+
+func test_at_the_vanity() -> void:
+	var room := ready_guest(3)
+	var actor = room.guest
+	var contact := false
+	var dabs := 0
+	for frame in 181:
+		var now := 3.4 + frame / 60.
+		room.present(now, now, true, 0., 0.)
+		var prop = actor._prop
+		var rouge: Transform2D = prop.transform * prop.secondary
+		var mouth: Vector2 = actor._reflect * actor._joint[actor.HEAD] * Vector2(4.1, -2.45)
+		var at_lip := mouth.distance_to(rouge * prop.ROUGE_TIP) < .91
+		if at_lip and not contact:
+			dabs += 1
+		contact = at_lip
+		var grip: Vector2 = actor._reflect * actor._joint[actor.L_HAND].origin
+		check(rouge.origin.distance_to(grip) < .001, "Lipstick stays in the near hand")
+	check(dabs == 2, "Two short strokes before checking the mirror")
+	room.free()
+
+
+func test_room_service() -> void:
+	var room := ready_guest(4)
+	var actor = room.guest
+	var prop = actor._prop
+	var top := 0.
+	for frame in 67:
+		var now := 3.4 + frame / 60.
+		var view := Vector2(.52, -.36)
+		room.present(now, now, true, 0., 0., view)
+		if actor._inspect > .01:
+			var handle: Vector2 = prop.transform * prop.secondary * prop.KNOB
+			var thumb: Vector2 = actor._reflect * actor._joint[actor.L_HAND] * Vector2(0., 2.64)
+			check(thumb.distance_to(handle) < .001, "Left hand and silver knob travel together")
+			var shade: Vector4 = room.interior.material.get_shader_parameter("accessory")
+			var center := prop_point(room, prop.secondary * Vector2(0., -5.))
+			check(center.distance_to(Vector2(shade.x, shade.y)) < .001, "Dome shadow in room space")
+			top = maxf(top, -prop.secondary.origin.y)
+	check(top > 9., "Enough clearance to see the dinner")
+	var lid: Transform2D = prop.secondary
+	var local: Vector2 = lid * Vector2(5.5, -5.)
+	var hit := prop_point(room, local)
+	check(room.strike(hit) == "metal", "Exposed silver lid remains interactive")
+	room.react(4.5, true)
+	room.present(4.5, 4.5, true, 0., 0.)
+	check(prop.dropped and prop.secondary.is_equal_approx(lid), "Lid releases from its raised pose")
+	room.present(4.62, 4.62, true, 0., 0.)
+	var free: Transform2D = prop.secondary
+	check(not free.is_equal_approx(lid), "Lifted lid tumbles apart from the plate")
+	room.react(4.62, true)
+	room.present(4.62, 4.62, true, 0., 0.)
+	check(free.is_equal_approx(prop.secondary), "A second impact preserves the fall")
+	room.present(5.6, 5.6, true, 0., 0.)
+	check(actor.prop_shadow(Vector2.ZERO) == Vector4.ZERO, "No floating shadow after release")
+	room.free()
+
+
 func run() -> void:
+	test_at_the_vanity()
+	test_room_service()
+	test_grey_acting()
+	test_match_shadow()
 	test_last_drag()
 	test_sash()
 	test_handset()

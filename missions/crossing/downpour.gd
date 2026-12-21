@@ -14,6 +14,8 @@ var _lantern_echo: ShaderMaterial
 var _glaze: Array[Node2D] = []
 var _pot_shadows := Node2D.new()
 var _profiles: Array[PackedVector2Array] = []
+var _braced := false
+var _palm := Vector3(0., 0., -99.)
 var _last_foot := -1
 var _heel := Vector3(0., 0., -99.)
 var _toe := Vector3(0., 0., -99.)
@@ -175,6 +177,8 @@ func begin_round() -> void:
 	_skip = _hit
 	_heel = _hit
 	_toe = _hit
+	_palm = _hit
+	_braced = false
 
 
 func on_report(at: Vector2, kind: String) -> void:
@@ -210,7 +214,20 @@ func _footfalls(clock: float) -> void:
 		_steps.remove_at(0)
 
 
+# A catch on wet stone displaces water only once. Hold the contact
+# during a second report. The next sprint can take a new impact.
+func track_palm(runner, clock: float) -> void:
+	if _braced:
+		return
+	var palm: Vector2 = runner.transform * runner.rig.palm_at()
+	if palm.y < runner.position.y - 1.25:
+		return
+	_braced = true
+	_palm = Vector3(palm.x, runner.position.y, clock)
+
+
 func track_footfall(runner, clock: float) -> void:
+	_braced = false
 	# A flinch pauses the stride. The planted shoe stays planted on
 	# recovery, even when the run starts blending back in mid-cycle.
 	if not runner.visible or runner.action != "run" or runner.speed < 1. or runner.position.x > 1525.:
@@ -263,6 +280,20 @@ func _impacts() -> void:
 	super()
 	if intensity > .001:
 		_ledge()
+		var age := _clock - _palm.z
+		if age >= 0. and age < .39:
+			# The leading edge of the open glove pushes a fan ahead,
+			# while a shallow ring travels back under the supporting arm.
+			var touch := V(_palm.x, _palm.y)
+			_splash(touch, age, 1.48)
+			for i in 8:
+				var life := .17 + .19 * fposmod(i * .618,1.)
+				if age >= life:
+					continue
+				var speed := V(37. + 13. * i, 548. * (2. * age - life))
+				var bead := touch + V(speed.x,548. * (age - life)) * age
+				var tint := _spray_color(bead).lerp(Color.WHITE,.37)
+				_ground.draw_line(bead - speed*.017,bead,Color(tint,.88),1.3,true)
 	# A skipping disc lifts a short fan from its trailing edge. Sample
 	# the current lamp for each bead, so a broken lens cuts the highlights.
 	var elapsed := _clock - _skip.z
@@ -298,6 +329,7 @@ func render_world(clock: float, drift: Vector2) -> void:
 	var lamp = stage.fanous
 	paving.set_shader_parameter("lantern", Vector3(lamp.pose.origin.x, lamp.pose.origin.y, lamp.energy))
 	_pot_shadows.queue_redraw()
+	paving.set_shader_parameter("palm", _palm)
 	paving.set_shader_parameter("heel", _heel)
 	paving.set_shader_parameter("toe", _toe)
 	paving.set_shader_parameter("hit", _hit)

@@ -6,6 +6,11 @@ uniform vec2 fan_at;
 uniform bool outside = false;
 uniform bool furniture = false;
 uniform vec4 seats = vec4(1.,0.,1.,0.);
+uniform vec3 diners = vec3(1020.,1170.,1290.);
+uniform vec3 elbows;
+uniform vec3 pressure;
+uniform vec3 hands;
+uniform vec3 heights;
 uniform vec3 heels = vec3(1.);
 uniform float clock;
 uniform float ramen = 1.;
@@ -40,6 +45,15 @@ void vertex() {
 		float rear = smoothstep(1001.,1032.,at.x)*(1.-smoothstep(1198.,1248.,at.x));
 		VERTEX += vec2(3.,1.5)*pan*rear;
 	}
+}
+
+// The varnish reflects a soft impression of an empty seat. Use the
+// same foot pivots as the street but let the grain spread it vertically.
+float seat_return(vec2 p, vec2 axis, float side) {
+	vec2 d = mat2(vec2(axis.x,-axis.y),axis.yx)*p + vec2(14.*side,0.);
+	float cushion = pool((d+vec2(0.,35.))/vec2(14.,6.));
+	float legs = pool(vec2((abs(d.x)-14.-.15*d.y)/3.8,(d.y+15.)/17.));
+	return max(cushion,.82*legs);
 }
 
 void fragment() {
@@ -100,23 +114,53 @@ void fragment() {
 		ink += vec3(.074,.152,.264)*sky*edge*(.46+skim);
 		ink += vec3(.29,.22,.12)*brass*spill*skim;
 		ink *= .77+.23*edge;
+		if (at.y > 719. && at.y < 740.) {
+			// The leading edge of the cushion emerges when the guest
+			// leans forward. Empty seats keep the full lacquer highlight.
+			vec3 seat = mix(diners,vec3(1020.,1170.,1290.),.72);
+			vec3 masked = 1.-smoothstep(vec3(4.),vec3(16.),abs(at.x-seat));
+			float contact = dot(masked,vec3(1.))*(1.-smoothstep(723.,738.,at.y));
+			ink *= 1.-vec3(.75,.82,.52)*contact;
+		}
 		if (at.y > 741. && at.y < 749.) {
 			vec3 heel = abs(at.x-vec3(1018.,1180.,1279.));
 			float sole = dot(heels,1.-smoothstep(vec3(5.),vec3(10.),heel));
 			ink *= 1.-vec3(.68,.72,.51)*sole;
 		}
 	} else if (outside) {
-		float spot = pool((at-vec2(1081.,701.))/vec2(16.,4.));
-		ink += burner*vec3(.127,.37,.59)*spot*(.85+.15*sin(13.*clock+at.x));
+		if (burner>.0 && at.y>693. && at.y<709. && abs(at.x-1082.)<34.) {
+			// Individual jets flicker. Pick them up both in the
+			// rolled base of the pot and in the strip of wet lacquer.
+			float jet = floor((at.x-1070.)*.25);
+			float strength = .79+.16*sin(13.*clock+2.31*jet)+.05*sin(19.*clock+.72*jet);
+			float spot = pool((at-vec2(1082.,701.))/vec2(15.,3.4));
+			float blue = pool(vec2((at.x-1082.)/11.,(at.y-704.7)/1.05));
+			ink += vec3(.104,.39,.67)*strength*(spot+blue*.71);
+		}
+		if (at.y >= 697. && at.y < 716.) {
+			vec3 arm = 1.-smoothstep(vec3(1.5),vec3(13.),abs(at.x-elbows));
+			float seat = dot(arm,pressure)*pool(vec2(0.,(at.y-705.)/5.));
+			// Trace the far hand away from its nearest hood onto the
+			// lacquer. A raised wrist casts a broad, faint interruption
+			// in the gold line. The hard edge returns at contact.
+			vec3 reach = clamp(heights / 112., vec3(0.), vec3(.5));
+			vec3 projected = hands + (hands-vec3(1018.,1138.,1258.))*reach;
+			vec3 blur = abs(at.x-projected)/(5.5 + .4*heights);
+			vec3 shade_width = 1.-smoothstep(vec3(.24), vec3(1.43), blur);
+			vec3 close_by = 1.-smoothstep(vec3(2.),vec3(32.),heights);
+			float hand = dot(shade_width*(.14+.86*close_by), counter);
+			float bevel = pool(vec2(0., (at.y-703.)/3.6));
+			ink *= 1.-vec3(.70,.76,.56)*max(seat, hand*bevel);
+		}
 		if (at.y >= 703. && interior > .0) {
 			// Stools and their occupants interrupt the reflection of the
 			// bar lights. A cool recess is left behind the three pairs of
 			// knees. The edge of each pool is visible between the seats.
 			float height = smoothstep(704.,759.,at.y);
-			vec3 offset = at.x - vec3(1020.,1170.,1290.);
+			vec3 offset = at.x - mix(diners,vec3(1020.,1170.,1290.),height);
 			offset -= vec3(-7.,3.,10.)*height;
 			vec3 silhouette = 1.-smoothstep(vec3(10.),vec3(29.+height*7.),abs(offset));
-			float occlusion = dot(silhouette,vec3(1.))*smoothstep(704.,728.,at.y);
+			float occlusion = dot(silhouette,vec3(1.))*smoothstep(704.,717.,at.y);
 			vec3 rays = (at.x-vec3(1037.,1138.,1266.)+pan.x*4.)/vec3(38.,48.,39.);
 			vec3 lobes = 1./(1.+rays*rays);
 			float gleam = dot(lobes,counter);
@@ -144,6 +188,14 @@ void fragment() {
 			ink += vec3(.12,.052,.025)*lit*slats;
 			ink *= 1.-vec3(.63,.65,.34)*occlusion;
 			ink += vec3(.011,.014,.05)*occlusion;
+			if (at.x>1058. && at.x<1268. && at.y>710.) {
+				bool left = at.x<1162.;
+				vec2 p = at-vec2(left ? 1106. : 1218.,764.);
+				p.x += (left ? 4. : -4.) + pan.x*2.;
+				float seat = seat_return(p, left ? seats.xy : seats.zw, left ? 1. : -1.);
+				ink *= 1.-vec3(.61,.72,.42)*seat;
+				ink += vec3(.017,.013,.042)*seat;
+			}
 		}
 	} else if (interior>.0 && at.y>621. && at.y<708.) {
 		// Diffused amber paper across the rear wall. The fan side has
@@ -165,6 +217,18 @@ void fragment() {
 		// Keep occlusion in the vent and in the joints between shelves.
 		float vent = pool((at-fan_at)/vec2(24.,23.));
 		wall *= 1.-.78*vent*(1.-matte);
+		// Keep each shelf in its own recess. Light passing the paper
+		// lantern glances off glazed rims but leaves the backing cool.
+		float cabinet = smoothstep(979.,985.,at.x)*(1.-smoothstep(1039.,1047.,at.x))
+			+ smoothstep(1195.,1204.,at.x)*(1.-smoothstep(1251.,1255.,at.x));
+		cabinet *= smoothstep(636.,644.,at.y)*(1.-smoothstep(679.,684.,at.y));
+		float recess = cabinet*(1.-smoothstep(.12,.58,light));
+		wall *= 1.-vec3(.42,.45,.25)*recess;
+		wall += vec3(.015,.012,.05)*recess;
+		// The paper transmits the backlight. Blotchy pigment absorbs it.
+		float print = smoothstep(1088.,1101.,at.x)*(1.-smoothstep(1172.,1192.,at.x));
+		print *= smoothstep(638.,646.,at.y)*(1.-smoothstep(671.,681.,at.y));
+		wall *= 1.-vec3(.25,.41,.12)*print*(1.-smoothstep(.23,.56,light));
 		// Warm light bounced from the work surface catches the lower
 		// recess, leaving a contact shadow just underneath the sill.
 		float apron = smoothstep(681.,687.,at.y);

@@ -50,6 +50,7 @@ var power := Vector3.ONE
 var blade := 1.
 var front := FRONT.new()
 var fixtures := FIXTURES.new()
+var fan := preload("res://missions/tokyo/inn_fan.gd").new()
 var drums := PackedFloat32Array()
 var _shadows := Node2D.new()
 var _subjects: Array = []
@@ -100,6 +101,7 @@ func _ready() -> void:
 	_front_light.set_shader_parameter("front", true)
 	_room.material = _back_light
 	front.material = _front_light
+	_room.add_child(fan)
 	_room.add_child(fixtures)
 	_beams.shader = BEAMS
 	_air.material = _beams
@@ -200,6 +202,7 @@ func reset() -> void:
 	_lamps.fill(1.)
 	_spots = Vector3.ONE
 	fixtures.reset()
+	fan.reset()
 	drums.resize(6)
 	drums.fill(-1000.)
 	_back_light.set_shader_parameter("drums", drums)
@@ -219,6 +222,7 @@ func _light() -> void:
 	for i in 3:
 		power[i] = (_lamps[i * 3] + _lamps[i * 3 + 1] + _lamps[i * 3 + 2]) / 3.
 	fixtures.light(_lamps)
+	fan.light(_lamps[4])
 	for sheet: Rect2 in _broken:
 		_broken[sheet].relight(LAMPS, _lamps, _glass_row(sheet), _room.position.x)
 	for sheet: Rect2 in _cracks:
@@ -243,6 +247,7 @@ func train(beam: float, lit: float) -> void:
 func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_clock = t
 	fixtures.present(t)
+	fan.present(t)
 	for sheet in _broken:
 		_broken[sheet].present(t)
 	var now := 2. if reduced else t
@@ -297,6 +302,8 @@ func _interior(at: Vector2) -> bool:
 			_spots[i] = 0.
 			_light()
 			return true
+	if fan.strike(local, _clock):
+		return true
 	var hit := fixtures.strike(local)
 	if hit == FIXTURES.SILK:
 		_lamps[3] = 0.

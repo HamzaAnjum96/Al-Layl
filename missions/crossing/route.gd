@@ -29,11 +29,14 @@ var _flinch := 0.
 var _step := 0
 var _shelter := 0.
 var _pick_up := false
+var _gaze := 0.
+var _spring_at := -10.
 var reduced := false
 
 
 const Wireless := preload("res://src/props/wireless.gd")
 var receiver := Wireless.new()
+var valance := preload("res://missions/crossing/art/valance.gd").new()
 var fanous := preload("res://missions/crossing/art/fanous.gd").new()
 var cover := preload("res://missions/crossing/art/brass_cover.gd").new()
 @onready var pennant := preload("res://src/actors/pennant.gd").new()
@@ -48,6 +51,8 @@ func _ready() -> void:
 	move_child(receiver, $West.get_index())
 	# Behind the operators. The courier and every jar stay in front,
 	# including when the standard falls across the beam.
+	add_child(valance)
+	move_child(valance, receiver.get_index())
 	add_child(fanous)
 	move_child(fanous, $West.get_index())
 	add_child(pennant)
@@ -58,6 +63,7 @@ func _ready() -> void:
 	pennant.material.shader = Surface
 	pennant.material.set_shader_parameter("size", Vector2(1600., 900.))
 	_receivers.append(pennant.material)
+	valance.material = pennant.material
 	yard = Vector2(245., 434.)
 	fx.light_map = light_map
 	_receivers.append(runner.rig.material)
@@ -111,6 +117,9 @@ func start() -> void:
 	_flinch = 0.
 	_step = 0
 	_pick_up = false
+	_gaze = 0.
+	_spring_at = -10.
+	runner.rig.respond(0.,0.,0.)
 	runner.reset()
 	runner.pose("look", .71)
 	for pot in pots:
@@ -187,6 +196,9 @@ func shoot(at: Vector2) -> String:
 			return report(at, "pot")
 	var kind := super(at)
 	if kind in ["lamp", "operator"]:
+		# The surviving watchman returns his partner's signal once.
+		if left.off: right.witness()
+		if right.off: left.witness()
 		_relight()
 	else:
 		if kind == "air" and (at.y > 626. or at.x < 160. or at.x > 1390.):
@@ -217,6 +229,21 @@ func advance(dt: float) -> void:
 	runner.begin_step(dt, t)
 	for lamp in lamps:
 		lamp.tick(dt, t, runner.position - Vector2(0, 102), _exposure)
+	# The courier sights a live searchlight just ahead. After a release
+	# the shoulders stay low a beat longer than the head.
+	var attention := 0.
+	for lamp in lamps:
+		if not lamp.off:
+			var distance: float = lamp.position.x - runner.position.x
+			attention = maxf(attention, smoothstep(-24.,62.,distance) * (1. - smoothstep(86.,186.,distance)))
+	_gaze = lerpf(_gaze,attention,1. - exp(-dt * 12.))
+	var pinned: bool = left.locked or right.locked
+	if runner.action == "duck" and not pinned and not _caught and _wound < 0.:
+		_spring_at = clock
+	var release := clock - _spring_at
+	var spring := smoothstep(0.,.22,release) * (1. - smoothstep(.22,.72,release))
+	var start_phase := clock / maxf(.001, run_delay)
+	runner.rig.respond(_gaze,smoothstep(.65,1.,start_phase),spring,start_phase)
 	if _wound >= 0.:
 		_wound += dt
 		runner.pose("down", _wound * 1.74)
@@ -232,6 +259,7 @@ func advance(dt: float) -> void:
 		_caught = _exposure >= 1.
 		runner.speed = 0.
 		runner.pose("duck", minf(1., _exposure * 2.5))
+		$Rain.track_palm(runner, t)
 	else:
 		_exposure = move_toward(_exposure, 0., dt * 2.7)
 		if _flinch > 0.:
@@ -343,6 +371,15 @@ func _relight() -> void:
 		_secondary = maxf(door, _secondary)
 	_penumbra.set_shader_parameter("spill", _secondary)
 	_penumbra.set_shader_parameter("moon", 1. - smoothstep(-205., -61., threshold))
+	var arm: Vector4 = runner.rig.sleeve_span(runner.transform)
+	runner.rig.material.set_shader_parameter("forearm", arm)
+	$Rain._image.set_shader_parameter("forearm", arm)
+	var bag: Transform2D = runner.transform * runner.rig.dispatch.case
+	var middle := bag * Vector2(-10.,16.)
+	var shade := Vector4(middle.x, middle.y, bag.x.x, bag.x.y)
+	runner.rig.material.set_shader_parameter("satchel", shade)
+	$Rain._image.set_shader_parameter("satchel", shade)
+	runner.rig.material.set_shader_parameter("sole", at.y)
 	runner.rig.material.set_shader_parameter("incidence", beam)
 	runner.rig.material.set_shader_parameter("beam_side", side)
 	# Exposure is a gameplay timer and can outlast a broken lamp.

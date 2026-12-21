@@ -53,8 +53,10 @@ func run() -> void:
 	_frosted_glass()
 	_ramen_spill()
 	_chopsticks()
+	_pickup()
 	_singer()
 	_reports()
+	_salute()
 	_turn()
 	_release()
 	_set_down()
@@ -62,12 +64,14 @@ func run() -> void:
 	_service()
 	_ladle()
 	_counter_reach()
+	_lap_and_collar()
 	_occupied_stools()
 	_tea()
 	_noren()
 	_steam()
 	_costumes()
 	_pavement()
+	_passengers()
 	print("Tokyo street checks: ", checks, " failed: ", failed)
 	game.queue_free()
 	for frame in 4:
@@ -443,6 +447,11 @@ func _diners() -> void:
 	var right := PackedVector2Array()
 	var heads := PackedVector2Array()
 	var previous := PackedVector2Array()
+	var bar: ShaderMaterial = stage.kitchen._bar
+	var early: Vector3 = bar.get_shader_parameter("diners")
+	var pinned := 0.
+	var shadow := 0.
+	var knot := Vector2(-15., -31.)
 	for id in range(7, 10):
 		var actor = stage.cast[id]
 		left.append(actor._bones[Cel.BACK_BOOT].origin)
@@ -457,19 +466,36 @@ func _diners() -> void:
 	for frame in 76:
 		if frame == 21:
 			var still: PackedVector2Array = stage.cast[7].posed.duplicate()
+			var pressure: Vector3 = bar.get_shader_parameter("pressure")
 			game.pause(true)
 			game._process(.2)
 			expect(still == stage.cast[7].posed, "Pause holds the hand halfway to the head")
+			expect(pressure == bar.get_shader_parameter("pressure"), "Hold the elbow shadow on pause")
 			game.pause(false)
 		game._process(1. / 60.)
+		var guest = stage.cast[Cel.GUEST]
+		var tip: Vector2 = guest._bones[Cel.SILK] * knot
+		pinned = maxf(pinned, tip.distance_to(guest._bones[Cel.COAT] * knot))
+		var elbows: Vector3 = bar.get_shader_parameter("elbows")
 		for i in 3:
 			var actor = stage.cast[7 + i]
+			shadow = maxf(shadow, absf(elbows[i] - actor._bones[Cel.SLEEVE].origin.x))
 			var head: Vector2 = actor._bones[Cel.PROFILE].origin
 			worst = maxf(worst, previous[i].distance_to(head))
 			previous[i] = head
 			anchor = maxf(anchor, left[i].distance_to(actor._bones[Cel.BACK_BOOT].origin))
 			anchor = maxf(anchor, right[i].distance_to(actor._bones[Cel.BOOT].origin))
 			contact = contact and actor.pick(stage.DINERS[i] - Vector2(0, 41)) == "body"
+	var late: Vector3 = bar.get_shader_parameter("diners")
+	expect(early.distance_to(late) > 4., "A deep bow shifts the shadow along the bar")
+	expect(late == stage.kitchen._leather.get_shader_parameter("diners"), "The cushion shares that weight")
+	expect(shadow < .01, "All three contact shadows track the sleeve through cover")
+	expect(pinned < .01, "The guest's loose scarf stays fastened at the collar")
+	for i in range(Cel.GUEST, Cel.PILOT + 1):
+		var actor = stage.cast[i]
+		var huddle: Vector4 = actor.material.get_shader_parameter("huddle")
+		expect(huddle == actor.mirror.material.get_shader_parameter("huddle") and huddle.x > 0.,
+				"Reflection carries the bent neck and arm shadow at seat %d" % i)
 	expect(worst < 3., "Cover has no head snap at 60 Hz")
 	expect(anchor < .01 and contact, "Feet stay on the rung or street and hips stay on the stool")
 	for i in 3:
@@ -637,6 +663,45 @@ func _reports() -> void:
 	expect(net.shield(id) == 0., "Reset clears room reactions")
 
 
+func _salute() -> void:
+	# Sample the exchange at different phases, including a large step
+	# straight into the second bow. The case and seal never jump hands.
+	game.reset()
+	var courier = stage.cast[0]
+	for id in range(1, 7):
+		var partner = stage.cast[id]
+		var point: Vector2 = stage.case.trip.HOME[id - 1]
+		var reach := 0.
+		var handle := 0.
+		var heads := PackedVector2Array()
+		var soles := PackedVector2Array()
+		var shadows := true
+		for age in [.72, 1.26, 1.81 + .026 * id, 2.48]:
+			for actor in [courier, partner]:
+				actor.reset()
+				var foot := point if actor == partner else point - Vector2(courier.Route.MEETING_GAP, 0.)
+				var side := -1. if actor == partner else 1.
+				actor.pose(11. + age, foot, side, 0., 0., 1., -1., Color.WHITE, age)
+				var forearm: Vector4 = actor.material.get_shader_parameter("sleeve")
+				shadows = shadows and Vector2(forearm.z, forearm.w) == actor._bones[Cel.GLOVE].origin
+				# Only the courier can step outside onto the wet street.
+				if actor == courier:
+					shadows = shadows and actor.mirror.material.get_shader_parameter("sleeve") == forearm
+			heads.append(Vector2(courier._bones[Cel.PROFILE].origin.y, partner._bones[Cel.PROFILE].origin.y))
+			soles.append(Vector2(courier._bones[Cel.BOOT].origin.x, partner._bones[Cel.BOOT].origin.x))
+			var index: Vector2 = courier._bones[Cel.BACK_SLEEVE] * Vector2(0, 42)
+			reach = maxf(reach, index.distance_to(partner._bones[Cel.FINGERS].origin))
+			var grip: Vector2 = courier._bones[Cel.PROP] * Vector2(0, -22)
+			handle = maxf(handle, grip.distance_to(courier._bones[Cel.GLOVE].origin))
+		expect(heads[1].x > heads[2].x + 2.5 and heads[2].y > heads[1].y + 2.5,
+				"Courier bows before contact %d answers" % id)
+		expect(soles[0] == soles[1] and soles[1] == soles[2] and soles[2] == soles[3],
+				"Two planted stances throughout greeting %d" % id)
+		expect(reach < 3.5 and handle < .01, "Case and seal keep contact %d" % id)
+		expect(shadows, "Live wrist shadow follows the pose and reflection %d" % id)
+	game.reset()
+
+
 func _turn() -> void:
 	game.reset()
 	var actor = stage.cast[0]
@@ -772,7 +837,7 @@ func _counter_reach() -> void:
 		var shortest := INF
 		var longest := 0.
 		var step := 0.
-		for start in [.12, 1.26, 1.83, 3.41, 4.22, 4.65, 5.58, 6.14, 6.6, 7.4]:
+		for start in [.12, 1.26, 1.83, 3.41, 4.22, 4.65, 4.95, 5.58, 6.14, 6.6, 7.4, 7.94, 8.47]:
 			actor.reset()
 			actor.interrupted_at = start
 			var previous := PackedVector2Array()
@@ -1072,6 +1137,10 @@ func _low_brace() -> void:
 	var guest = stage.cast[Cel.GUEST]
 	var worker = stage.cast[Cel.PILOT]
 	var anchor := Vector2(1008., 725.)
+	var shield_gap := 0.
+	var cap_gap := 0.
+	var pitch := Vector2(INF, -INF)
+	var clearance := INF
 	var high := 0.
 	var low := 0.
 	var gap := 0.
@@ -1085,7 +1154,22 @@ func _low_brace() -> void:
 		var wrist: Vector2 = worker._bones[Cel.GLOVE].origin
 		high = maxf(high, wrist.distance_to(worker._bones[Cel.PROFILE] * Vector2(-14., -10.)))
 		low = maxf(low, hand.distance_to(anchor))
+		var palm: Transform2D = guest._bones[Cel.SHIELD]
+		var brim: Transform2D = worker._bones[Cel.SILK]
+		var crown: Transform2D = worker._bones[Cel.PROFILE]
+		shield_gap = maxf(shield_gap, palm.origin.distance_to(
+				guest._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)))
+		cap_gap = maxf(cap_gap, wrist.distance_to(brim * Vector2(-14., -10.)))
+		var tilt := crown.x.angle_to(brim.x)
+		pitch = Vector2(minf(pitch.x, tilt), maxf(pitch.y, tilt))
+		if n == 47:
+			expect(guest.pick(palm * Vector2(1., -11.)) == "body", "Raised fingers take a hit")
+			expect(worker.pick(brim * Vector2(20., -16.)) == "body", "Visor takes a hit")
+		var chin: Vector2 = guest._bones[Cel.PROFILE] * Vector2(11., -7.)
+		clearance = minf(clearance, stage.DINERS[0].x + 35. - chin.x)
 		gap = maxf(gap, hand.distance_to(guest._bones[Cel.SLEEVE] * Vector2(0., 30.)))
+	expect(shield_gap < .01 and clearance > 18., "Shield stays on the wrist and clear of the bowl")
+	expect(cap_gap < .1 and pitch.y - pitch.x > .15, "Visor pivots under the planted glove")
 	expect(low < .6, "Palm stays over the stool welt through a flinch and peek")
 	expect(high < .1, "Opposite glove follows the cap through a second report")
 	expect(gap < .01, "The sleeve meets the planted palm")
@@ -1153,3 +1237,121 @@ func _ramen_spill() -> void:
 	game.reset()
 	expect(red.started == INF and not red.visible and not kitchen.has_crockery_debris(impact),
 			"Fresh porcelain, no old splash")
+
+
+func _lap_and_collar() -> void:
+	# A bent spine should not take the sitter's belt down with the
+	# shoulder. Test the actual extremes of service, rest and cover.
+	for i in 3:
+		var actor = stage.cast[Cel.GUEST + i]
+		var facing := -1. if i == 2 else 1.
+		var feet: Vector2 = stage.DINERS[i]
+		var timing: Vector2 = stage.REACTION[i]
+		var drift := 0.
+		var tuck := INF
+		var knee_gap := INF
+		for n in 97:
+			var age := n / 60.
+			var duck := clampf((age - timing.x) / timing.y, 0., 1.)
+			actor.pose(2.1 + age, feet, facing, 0., 0., -duck, -1., Color.WHITE)
+			var pelvis: Vector2 = actor._bones[Cel.TAILS] * Vector2(0.,15.)
+			tuck = minf(tuck, pelvis.y - actor._bones[Cel.PROFILE].origin.y)
+			drift = maxf(drift, pelvis.distance_to(feet - Vector2(0.,38.8)))
+			knee_gap = minf(knee_gap, absf(actor._bones[Cel.CALF].origin.x
+					- actor._bones[Cel.BACK_CALF].origin.x))
+		expect(drift < 1.3, "Belt anchored on cushion %d" % i)
+		expect(tuck > 21., "Keep a readable spine during cover %d" % i)
+		expect(knee_gap > 13., "Separate both knees at seat %d" % i)
+	var clerk = stage.cast[Cel.CLERK]
+	for t in [2.1, 5.37, 5.63, 6.86]:
+		clerk.pose(t, stage.DINERS[1], 1., 0., 0., 0., -1., Color.WHITE)
+		var wrist: Vector2 = clerk._bones[Cel.GLOVE].origin
+		var nape: Vector2 = clerk._bones[Cel.PROFILE].origin
+		if t < 3. or t > 6.:
+			expect(wrist.distance_to(clerk._bones[Cel.CALF].origin) < 2.,
+					"The unused hand rests on the knee")
+		else:
+			expect(wrist.distance_to(nape) < 10., "Thumb reaches the collar")
+		expect(clerk.pick(wrist) == "body", "The visible wrist takes the hit")
+	game.reset()
+
+
+func _passengers() -> void:
+	var rail = stage.rail
+	var cab = rail.coaches[0]
+	var people = cab.riders
+	var head := Vector2(47., 31.) - Vector2(223., 0.)
+	var strip := Vector2(47., 19.) - Vector2(223., 0.)
+	for broken in [false, true]:
+		game.reset()
+		stage.offset = 2.4
+		game.refresh()
+		expect(people.hits.is_empty() and people.alarm == INF, "Fresh passengers")
+		if broken:
+			expect(rail.strike(cab.transform * strip) == "glass", "Break the tube first")
+			game.refresh()
+			expect(cab.extinguished.has(39), "Passenger loses their key light")
+		var at: Vector2 = cab.transform * head
+		expect(game.fire(at) == "body", "A clear or cracked window allows a hit at %s" % at)
+		expect(people.hits.has(0) and people.alarm < INF, "Hit and alarm precede outcome")
+		expect(game.result == "innocent", "Passenger is a civilian")
+		expect(people.cracks.size() == (2 if broken else 1), "Each shot fractures near glass")
+		var first: float = people.hits.get(0, INF)
+		rail.present(2.44, Vector2.ZERO, false)
+		expect(rail.strike(cab.transform * head) == "body", "A falling body remains hittable")
+		expect(first == people.hits.get(0), "Repeat hit cannot replay the fall")
+		rail.present(2.76, Vector2.ZERO, false)
+		expect(not people._forms.has(0) and not people._forms.is_empty(), "Hit falls first")
+		rail.startle(2.76)
+		rail.present(3.13, Vector2.ZERO, false)
+		expect(people._forms.is_empty(), "Others duck below the sill without restarting")
+		expect(rail.strike(cab.transform * head) == "glass", "Covered passenger cannot be hit")
+		rail.present(15.75, Vector2.ZERO, false)
+		expect(people.alarm == INF and people.hits.is_empty(), "New passengers on return")
+		expect(rail.strike(cab.transform * head) == "body", "Reverse travel mirrors the pick")
+
+
+func _pickup() -> void:
+	# Sample every frame of both place settings. A test at the top of
+	# the lift alone misses a wrist separating from the chopsticks.
+	game.reset()
+	for who in [Cel.GUEST, Cel.PILOT]:
+		var actor = stage.cast[who]
+		var feet: Vector2 = stage.DINERS[who - Cel.GUEST]
+		var worker: bool = who == Cel.PILOT
+		var worst := 0.
+		var released := 0.
+		var air := 0
+		var hand_gap := 0.
+		var sign := -1. if worker else 1.
+		var rim := feet + Vector2((28. if worker else 35.) * sign, -72.)
+		for frame in 492:
+			actor.pose(frame/60., feet, sign, 0., 0., 0., -1., Color.WHITE)
+			var sticks: Transform2D = actor._bones[Cel.UTENSIL]
+			var wrist: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)
+			var gap := wrist.distance_to(sticks * Vector2(0., -17.))
+			var down := rim - Vector2(8. * sign * actor._size, 0.)
+			if sticks.origin.distance_to(down) > .01:
+				air += 1
+				worst = maxf(worst, gap)
+			else:
+				released = maxf(released, gap)
+			if not worker and frame >= 230 and frame <= 246:
+				var finger: Vector2 = actor._bones[Cel.GLOVE] * Vector2(0., -11.)
+				hand_gap = maxf(hand_gap, finger.distance_to(sticks.origin + Vector2(0., actor._noodle)))
+		expect(air > 180 and worst < .01, "Moving chopsticks stay pinched for diner %d" % who)
+		expect(released > 6., "Release only on the rim at seat %d" % who)
+		if not worker:
+			expect(hand_gap < 4., "Free palm follows the noodles on the way up")
+	game.reset()
+	var counter: ShaderMaterial = stage.kitchen._bar
+	for t in [1., 2.1, 3.65, 4.2, 6.64]:
+		wait_until(t)
+		var hands: Vector3 = counter.get_shader_parameter("hands")
+		var heights: Vector3 = counter.get_shader_parameter("heights")
+		for i in 3:
+			var actor = stage.cast[Cel.GUEST + i]
+			var pinch: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)
+			expect(absf(hands[i] - pinch.x) < .01 and absf(heights[i] - maxf(0.,703.-pinch.y)) < .01,
+					"The lacquer takes its shadow from the far hand at seat %d" % i)
+	game.reset()

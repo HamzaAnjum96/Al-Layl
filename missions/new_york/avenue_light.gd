@@ -21,6 +21,7 @@ var _weight := 0.
 var _lamps := Vector4.ZERO
 var _panes := Vector3.ZERO
 var _lobby := 0.
+var _wings := Vector2.ONE
 var _library := false
 
 
@@ -32,6 +33,7 @@ func bind(avenue, cab, rail: Vector4, river: Vector3, drift: Vector2) -> void:
 	_shops = avenue._shops
 	_kitchen = avenue._kitchen.x + drift.x * P.LENS.x * avenue._kitchen.y - walk.x
 	_lobby = avenue.marquee
+	_wings = avenue.wings
 	_library = avenue.library
 	_panes = avenue._panes + Vector3.ONE * _wall
 	for i in 4:
@@ -73,7 +75,9 @@ func sample(at: Vector2) -> Color:
 	_bias = 0.
 	var x := at.x
 	var door := P.DOOR_X + _wall - x
-	_add(GOLD, 1.15 * _lobby * _pool(door, 258.), door)
+	var wing := _wings.x if door > 0. else _wings.y
+	var strength := lerpf(1., wing, smoothstep(21., 99., absf(door)))
+	_add(GOLD, 1.15 * _lobby * strength * _pool(door, 258.), door)
 	for i in 4:
 		if _lamps[i] > .0:
 			var dx := _lamps[i] - x

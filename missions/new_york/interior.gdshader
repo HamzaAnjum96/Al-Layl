@@ -8,8 +8,11 @@ uniform vec2 bulb;
 uniform vec2 night_light;
 uniform vec4 tungsten : source_color;
 uniform vec2 flame;
+// Nape and local X axis in aperture space. Zero when the match is gone.
+uniform vec4 profile;
 uniform vec4 phase; // flicker, picture roll, air current, birdsong
 uniform vec4 view; // position in lens (xy), guest head in aperture space (zw)
+uniform vec4 accessory; // projected accessory centre and radii in the aperture
 uniform float dado;
 uniform float wallpaper;
 uniform vec4 handset_pose = vec4(1., 0., 0., -13.);
@@ -136,7 +139,16 @@ vec3 plaster(vec3 hit, vec2 lamp, vec2 shift, float detail) {
 	float falloff = max(spill,shade*(.58+.42*side_light));
 	ink *= mix(vec3(.53,.355,.42),vec3(1.),clamp(falloff,0.,1.));
 	ink += tungsten.rgb*(.13*key + .16*side_light*slit + .093*louvre);
-	ink *= 1.-.50*cast_shadow(pane,lamp,shift);
+	float shade_cast = cast_shadow(pane,lamp,shift);
+	if (accessory.z > 0. && state.x > .0) {
+		// Use the same lamp as the guest. The penumbra of the object
+		// merges with the larger shadow instead of darkening it twice.
+		vec2 travel = clamp((accessory.xy-lamp)*vec2(.55,.34),vec2(-23.,-18.),vec2(23.,12.));
+		vec2 d = (pane-accessory.xy-shift*.5-travel) / accessory.zw;
+		float object = 1.-smoothstep(.28,2.5,dot(d,d));
+		shade_cast = max(shade_cast,.76*object);
+	}
+	ink *= 1.-.50*shade_cast;
 	ink *= mix(1.,.64+.22*smoothstep(8.,58.,y),cool*(1.-smoothstep(.25,.40,tungsten.r)));
 
 	// A darkened return catches the lighter bevel of the panel moulding.
@@ -190,6 +202,35 @@ float receiver_shade(vec2 wall) {
 	float cup = length((vec2(abs(handle.x),handle.y)-vec2(8.,3.))*vec2(.82,1.));
 	float bar = max(abs(handle.x)-7.,abs(handle.y-.58)-1.6);
 	return 1.-smoothstep(-1.7,2.25,min(cup-2.95,bar));
+}
+
+// Project from the tiny light in front of the guest back through the
+// head to the plaster. Both the profile and the penumbra move with the
+// hand. The near edge of the paint on the wall follows the lens shift.
+float guest_shadow(vec2 point, vec2 shift) {
+	vec2 source = flame - vec2(0.,3.2);
+	vec2 origin = profile.xy;
+	vec2 magnify = vec2(2.10,1.72);
+	vec2 on_wall = source + magnify * (origin-source) + .5*shift;
+	vec2 delta = (point-on_wall)/magnify;
+	// Undo the window figure scale before rotating back to head space.
+	vec2 unit = vec2(1.55,1.19);
+	vec2 axis = profile.zw / unit;
+	vec2 p = delta/unit;
+	vec2 q = vec2(dot(p,axis),dot(p,vec2(-axis.y,axis.x)));
+	// The paper silhouette has a wedge of hair swept out at the nape,
+	// a narrow jaw and a raised collar. Soften the edge at this depth.
+	float swept = max(-14.-q.y+.46*max(0.,1.-q.x),q.y+8.);
+	float front = q.x-6.18+.91*abs(q.y+11.3);
+	float crown = max(swept,max(front,-q.x-5.));
+	float locks = max(abs(q.x+5.)-4.,abs(q.y+9.8+.04*q.x)-.30*(q.x+9.));
+	float pomade = min(crown,locks);
+	float skull = length((q+vec2(.7,7.))*vec2(1.,.82))-4.96;
+	float jaw = max(abs(q.x-1.45)-3.03+.06*(q.y+3.),abs(q.y+4.4)-4.25);
+	float neck = max(abs(p.x+.75)-2.55,abs(p.y-1.)-4.4);
+	float chest = max(2.2+.55*abs(p.x+1.6)-p.y, abs(p.x+1.6)-10.);
+	float edge = min(min(pomade,skull),min(jaw,min(neck,chest)));
+	return 1.-smoothstep(-.76,1.23,edge);
 }
 
 void fragment() {
@@ -264,8 +305,32 @@ void fragment() {
 		}
 		paint += heat*(ember+vec3(2.1,1.45,.76)*jewel);
 	}
-	// Grey's hand also lights the back plaster during a power cut.
-	paint += state.w*vec3(1.,.39,.073)*pool((pane-flame)*vec2(.017,.018))*(.15+.72*bounce);
+	// A lit match throws a broad amber fan behind the dark profile.
+	// The cage, dial and desk edges are nearer and catch a narrower
+	// reflection. After it dies only the small moving pool remains.
+	if (state.w > 0.) {
+		vec2 d = pane-flame;
+		float heat = state.w;
+		float warm_core = pool(d*vec2(.017,.018));
+		vec3 candle = vec3(1.,.39,.073);
+		vec3 reflection = candle*warm_core*(.15+.72*bounce);
+		if (profile.z > 0.) {
+			if (shell) {
+				float cast = guest_shadow(pane,shift);
+				float pool_far = pool((d+vec2(19.,12.))*vec2(.013,.016));
+				float fan = smoothstep(-1.,14.,70.-pane.y);
+				float wall = mix(.52,1.,fan)*pool_far;
+				vec3 amber = mix(vec3(.94,.21,.065),vec3(1.,.54,.22),bounce);
+				reflection += amber*wall*(.56+.32*bounce);
+				reflection *= 1.-.86*cast;
+				paint *= 1.-.37*cast*heat;
+			} else {
+				float trim = smoothstep(.32,.82,value);
+				reflection += vec3(1.,.62,.26)*trim*pool(d*vec2(.014,.017))*.39;
+			}
+		}
+		paint += heat*reflection;
+	}
 	if (phase.y >= 0.) {
 		float bar = 1.-smoothstep(.0,4.,abs(local.y-phase.y));
 		paint += vec3(.048,.083,.12)*bar*warmth*bounce*state.x;

@@ -158,6 +158,8 @@ func reset() -> void:
 	_handoff_offset = Vector3.ZERO
 	_drawn = 0.
 	_sender.rig.sash = 1.
+	_sender.rig.exchange_phase = -1.
+	_receiver.rig.exchange_phase = -1.
 	_sender.rig.exchange_reach = Vector2.ZERO
 	_receiver.rig.exchange_reach = Vector2.ZERO
 	interrupted = false
@@ -205,6 +207,7 @@ func _hand_over() -> void:
 func _quiet() -> void:
 	if escaped and not _receiver.visible: return
 	for actor in actors:
+		if actor == _watch: actor.rig.staff_foot = staff.position
 		if actor != _sender and actor != _receiver: actor.patrol()
 	if clock < exchange_time:
 		var u := clock / exchange_time
@@ -234,6 +237,8 @@ func _quiet() -> void:
 		# takes it back. Both palms follow the same vertical travel.
 		var inspect := smoothstep(.39,.56,u) - smoothstep(.64,.79,u)
 		var lift := 3.2*tug - 1.8*touch + 10. * inspect
+		_sender.rig.exchange_phase = u
+		_receiver.rig.exchange_phase = u
 		_sender.rig.exchange_reach = V(4.5*tug,-lift-pitch)
 		_receiver.rig.exchange_reach = V(-4.5*tug,-lift+pitch)
 		_sender.position = _sender.mark
@@ -344,6 +349,8 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 		# The page pivots edge-on at the sash, then opens to full width.
 		# Its visible width and hit test use exactly the same transform.
 		post.scale.x = maxf(.01,_drawn)
+	_sender.rig.exchange_phase = -1.
+	_receiver.rig.exchange_phase = -1.
 	_sender.rig.exchange_reach = Vector2.ZERO
 	_receiver.rig.exchange_reach = Vector2.ZERO
 	if panic < 0.:
@@ -369,6 +376,11 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 				# Keep driving through the result beat so the plume and
 				# long cast shadow sweep clear after the bumper exits.
 				if not escaped or riding: _escape(dt,gate_shut,car)
+			elif torn.held_by(actor) and actor.reaction < actor.reflex + .28:
+				# The courier and buyer both felt the tear. Let the other
+				# hand recoil until its normal run starts on the same clock.
+				actor.speed = 0.
+				actor.pose("recoil", torn.age + dt)
 			else:
 				actor.flee()
 	_finish_step(dt)
@@ -406,10 +418,11 @@ func _slip(dt: float) -> void:
 	var pickup := recovery_time-.38
 	if _spill_age >= pickup-.42:
 		_owner.pose("retrieve",(_spill_age-pickup+.42)/.8)
-	elif _spill_age < .42:
-		_owner.pose("startle",_spill_age/.42)
 	else:
-		_owner.pose("duck",smoothstep(.42,.83,_spill_age),0,_spill_age-.42)
+		var duration := pickup-.42
+		var slip := _spill_age/duration
+		_owner.pose("skid",slip)
+		if post.wet: wake.skid(_owner,slip,duration,dt)
 	if _spill_age < pickup:
 		_drop(dt)
 		return
@@ -424,7 +437,11 @@ func _slip(dt: float) -> void:
 
 func _escape(dt: float,gate_shut: bool,car) -> void:
 	if not visible_letter:
-		_owner.pose("duck",minf(1.,panic*2.7))
+		if torn.held_by(_owner):
+			# Age from the tear even if another report started the chase.
+			_owner.pose("miss", torn.age + dt)
+		else:
+			_owner.pose("duck",minf(1.,panic*2.7))
 		return
 	if riding:
 		if not car.disabled:

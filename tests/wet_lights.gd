@@ -114,6 +114,93 @@ func headlamps() -> void:
 	stage.free()
 
 
+# The rooftop courier checks his clasp once on the way out. The cut of
+# the bag also defines its silhouette on the main, wet and shadow plates.
+func dispatch_check() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	var runner = stage.runner
+	var rig = runner.rig
+	var bag = rig.dispatch
+	for hz in [30,60,120]:
+		stage.start()
+		var held := 0
+		var gap := 0.
+		var speed := 0.
+		var swing := 0.
+		var visible := true
+		var corner := Vector2(-25.,16.)
+		for i in 3 * hz:
+			var palm: Vector2 = rig.hand
+			var strap: Vector2 = bag.case.x
+			stage.advance(1. / hz)
+			if stage.clock < .97:
+				speed = maxf(speed, palm.distance_to(rig.hand) * hz)
+			if rig._stance.hold == 1.:
+				held += 1
+				gap = maxf(gap, rig.hand.distance_to(bag.case * bag.STUD))
+			swing = maxf(swing, absf(strap.angle_to(bag.case.x)) * hz)
+			var edge: Vector2 = runner.transform * (bag.case * corner)
+			visible = visible and stage.sight(edge) == "body"
+		expect(held >= .12 * hz and gap < .01, "Glove checks the brass in place")
+		expect(speed < 426. and swing < 4.8, "Smooth clasp release and running swing")
+		expect(visible, "The leather is part of the moving costume")
+		var shade: Vector4 = rig.material.get_shader_parameter("satchel")
+		expect(shade == stage.get_node("Rain")._image.get_shader_parameter("satchel"),
+				"The moving fold reaches the wet image")
+		stage.start()
+		var miss: Vector2 = runner.transform * (bag.case * Vector2(-33., 10.))
+		expect(stage.sight(miss) == "", "Clear the space above the hem")
+		var point: Vector2 = runner.transform * (bag.case * corner)
+		expect(stage.shoot(point) == "body", "Strike the exposed gusset")
+		var bottom := -INF
+		for i in hz:
+			stage.advance(1. / hz)
+			for v in bag._edge:
+				bottom = maxf(bottom, (bag.case * v).y)
+		expect(bottom <= 0., "The dispatch case stays on the roof through a fall")
+	stage.free()
+
+
+func palm_catch() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	var rain = stage.get_node("Rain")
+	var runner = stage.runner
+	var rig = runner.rig
+	for hz in [30, 60, 120]:
+		stage.start()
+		expect(not rain._braced and rain._palm.z < 0., "Replay clears roof contact")
+		var step: float = 1. / hz
+		var sighted := false
+		for i in 4 * hz:
+			stage.advance(step)
+			if runner.action == "run" and rig._stance.nod < -.20:
+				sighted = true
+			if rain._braced:
+				break
+		expect(sighted, "Glance before lock at %d Hz" % hz)
+		var splash: Vector3 = rain._palm
+		var palm: Vector2 = runner.transform * rig.palm_at()
+		expect(splash.z > 0. and Vector2(splash.x,splash.y).distance_to(palm) < 1.3,
+			"Water displaced at the glove")
+		expect(stage.sight(runner.transform * (rig._bone[1] * Vector2(7.,0.))) == "body",
+			"Support hand shares the live silhouette")
+		var arm: Vector4 = rig.sleeve_span(runner.transform)
+		expect(arm == rig.material.get_shader_parameter("forearm") and
+			arm == rain._image.get_shader_parameter("forearm"), "Sleeve shade mirrors on slate")
+		stage.shoot(Vector2(1420.,703.))
+		for i in roundi(hz * .17):
+			stage.advance(step)
+		expect(splash == rain._palm, "A second shot leaves the first ripple in flight")
+		stage.shoot(stage.left.position)
+		for i in roundi(hz * .28):
+			stage.advance(step)
+		expect(runner.action == "run" and rig.spring > .8 and not rain._braced,
+			"Runner pushes off after lens loss")
+	stage.free()
+
+
 func crossing() -> void:
 	stage = load("res://missions/crossing/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -362,6 +449,10 @@ func sentry_signal() -> void:
 			expect(stage.shoot(lamp.position) == "lamp", "Break lens before signal")
 			for step in step_count:
 				stage.advance(dt)
+			var fold: Vector4 = lamp.post_light.get_shader_parameter("fold")
+			expect(Vector2(fold.z,fold.w).is_equal_approx(guard._elbow * guard.scale),
+				"The sleeve shadow follows the raised elbow on either tower")
+			var hem: Vector2 = guard._hem
 			var palm: Vector2 = guard._hand
 			var finger: Vector2 = palm + Vector2(1,-10).rotated(guard._wrist)
 			var aim: Vector2 = lamp.position + finger * guard.scale
@@ -369,11 +460,13 @@ func sentry_signal() -> void:
 			var age: float = lamp._break_age
 			expect(stage.shoot(lamp.position) == "metal", "Second impact meets broken housing")
 			expect(guard._hand == palm and lamp._break_age == age, "Do not rewind the wave")
+			expect(guard._hem == hem, "Repeated impacts preserve the wind in the mantle")
 			var fastest := 0.
 			for step in 2*hz:
 				stage.advance(dt)
 				fastest = maxf(fastest, palm.distance_to(guard._hand)*hz)
 				palm = guard._hand
+			expect(guard._hem.distance_to(hem) > 1., "The heavy fold settles after the signal")
 			expect(fastest < 390., "Smooth wrist through signal and return at %s Hz" % hz)
 			expect(stage.sight(aim) == "", "No signal-shaped target in the sky")
 			expect(palm.is_equal_approx(lamp._handle()), "Settle at the broken instrument")
@@ -710,16 +803,119 @@ func train() -> void:
 	stage.free()
 
 
+# Only the attached panels share a seam. A travelling tear stays on its
+# own clock even if a second panel is released during the fall.
+func merchant_silk() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	stage.start()
+	var fringe = stage.valance
+	var silk = fringe.strips[5]
+	var adjacent = fringe.strips[4]
+	var original: Vector2 = silk.center[3]
+	stage.runner.position = original + Vector2(0., 110.)
+	expect(stage.shoot(original) == "body" and silk.cut < 0., "Courier shields the silk")
+	for hz in [30, 60, 120]:
+		stage.start()
+		expect(silk.cut < 0. and silk.center[3] == original, "Rehang silk on retry")
+		for i in hz / 2:
+			stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		var seam: Vector2 = silk.center[0]
+		var tip: Vector2 = silk.center[7]
+		var mark: Vector2 = silk.center[3]
+		expect(mark != original and seam.x == 112., "Gust bends the hem below the rail")
+		expect(stage.shoot(mark) == "rope" and adjacent.cut < 0., "Only the struck panel drops")
+		var origin: float = silk.cut
+		for i in hz / 2:
+			stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		var air: Vector2 = silk.center[3]
+		expect(air.y > tip.y and fringe.resolve_shot(mark) == "", "Open space below broken tie")
+		stage.present(Vector2.ONE)
+		expect(silk.center[3] == air, "Pause holds silk through camera drift")
+		expect(stage.shoot(air) == "rope" and silk.cut == origin, "Refire preserves flight")
+		expect(stage.shoot(adjacent.center[3]) == "rope", "Neighbour remains shootable")
+		for i in hz * 2:
+			stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		expect(absf(silk.center[7].y - fringe.DECK) < 2., "Gather on the slate")
+		var landed: Vector2 = silk.center[7]
+		stage.advance(1. / hz)
+		stage.present(Vector2.ZERO)
+		expect(silk.center[7] == landed, "Wet cloth stays put")
+	stage.start()
+	var hem := Rect2i(127, 368, 33, 40)
+	isolate(stage, [fringe])
+	var lit := await frame()
+	stage.fanous.resolve_shot(stage.fanous.pose.origin)
+	var dark := await frame()
+	expect(loss(lit, dark, hem) > 140, "Lamp loss reaches the merchant's thread")
+	stage.free()
+
+
+# One tower goes dark. Its counterpart keeps steering while raising
+# the spyglass. The uncovered objective can be struck independently.
+func sentry_spyglass() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for lamp in stage.lamps:
+		var opposite = stage.left if lamp == stage.right else stage.right
+		var guard = lamp._guard
+		for hz in [30,60,120]:
+			stage.start()
+			var dt: float = 1. / hz
+			var palm: Vector2 = guard._hand
+			var fastest := 0.
+			stage.shoot(opposite.position)
+			for i in roundi(hz * 1.4):
+				stage.advance(dt)
+				fastest = maxf(fastest, guard._hand.distance_to(palm)*hz)
+				palm = guard._hand
+			var eye: Vector2 = guard._head * Vector2(9,2)
+			expect(eye.distance_to(guard._tube * Vector2(-13,0)) < .01,
+				"Eyepiece meets the mirrored profile")
+			expect(guard._extension == 1. and lamp.floor_power() > 0. and not lamp.locked,
+				"Surviving keeper keeps the floor sweep")
+			var glove: Vector2 = lamp.position + palm * guard.scale
+			expect(stage.sight(glove) == "operator", "Visible glove shields the brass")
+			for i in 2*hz:
+				stage.advance(dt)
+				fastest = maxf(fastest, guard._hand.distance_to(palm)*hz)
+				palm = guard._hand
+			expect(fastest < 330., "Smooth glass draw and stow at %s Hz (%s)" % [hz, fastest])
+			expect(palm.is_equal_approx(lamp._handle()), "Reclaim the lever")
+			stage.start()
+			stage.shoot(opposite.operator_at)
+			for i in roundi(hz * 1.4): stage.advance(dt)
+			var tip: Vector2 = lamp.position + (guard._tube * Vector2(26.,0.)) * guard.scale
+			expect(stage.shoot(tip) == "metal", "Strike the glass independently")
+			expect(not lamp.off and guard._drop_age == 0., "Keeper releases the glass")
+			for i in roundi(.3*hz): stage.advance(dt)
+			expect(guard._drop_age > .29 and guard._tube.origin.x < guard._release_pose.origin.x,
+				"Loose spyglass spins behind the parapet")
+			stage.start()
+			expect(guard._drop_age == INF and guard._extension == 0., "Reset the glass")
+			lamp.distract(lamp.position)
+			stage.shoot(opposite.position)
+			expect(lamp._witness == INF, "No interrupted pointing signal")
+	stage.free()
+
+
 func run() -> void:
 	seed(97)
 	await ferry()
 	await headlamps()
+	dispatch_check()
+	palm_catch()
 	await crossing()
+	await merchant_silk()
 	await cast_on_slate()
 	await released_lamp()
 	await lamp_materials()
 	await cooling_lens()
 	sentry_signal()
+	sentry_spyglass()
 	await sentry_turn()
 	awning_lantern()
 	await marlowe()

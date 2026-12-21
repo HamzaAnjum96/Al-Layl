@@ -6,15 +6,28 @@ const P = preload("res://missions/new_york/projection.gd")
 const Hotel = preload("res://missions/new_york/hotel.gd")
 const GLOW := preload("res://missions/new_york/lamplight.gdshader")
 var _veil := ShaderMaterial.new()
+var _apron := preload("res://src/ink.gd").new()
+var _hotel: Hotel
+var _time := 0.
+var _reduced := false
 
 
 func _init() -> void:
 	_veil.shader = GLOW
 	P.bind(_veil)
 	material = _veil
+	_veil.set_shader_parameter("entry", P.DOOR_X)
+	add_child(_apron)
+	_apron.draw.connect(_drips)
 
 
-func illuminate(t: float, building: Hotel, flash: float) -> void:
+func illuminate(t: float, building: Hotel, flash: float, drift: Vector2, reduced: bool) -> void:
+	_hotel = building
+	_time = t
+	_reduced = reduced
+	_apron.position = drift * P.LENS * P.PIVOT
+	_apron.queue_redraw()
+	_veil.set_shader_parameter("wings", building.wings)
 	_veil.set_shader_parameter("clock", t)
 	_veil.set_shader_parameter("flash", flash)
 	_veil.set_shader_parameter("bulbs", building.spills)
@@ -55,3 +68,51 @@ func _patch(i: int, at: Vector2, extent: Vector2, tint: Color) -> void:
 		PackedColorArray([tint, tint, tint, tint]),
 		PackedVector2Array([V(uv, 0), V(uv + 1, 0), V(uv + 1, 1), V(uv, 1)])
 	)
+
+
+# On the hotel's side of the ironwork and the pedestrians. Rain beads
+# ride the brass lip until they break loose. The broken filament ejects
+# much hotter fragments that cool along ballistic paths.
+func _drips() -> void:
+	var sky := Color("a2c1e9")
+	var honey := Color("fff3cd")
+	for i in 21:
+		var x := 260. + i * 16.5
+		var phase := _time * (.57 + (i % 4) * .076) + i * .622
+		var t := fposmod(phase, 1.)
+		var edge := P.point(Hotel.HOOD * V(x, 476.))
+		var lit := _hotel._branch(x)
+		var drop := maxf(t - .32, 0.)
+		var at := edge + V(-44. * drop * drop, 2. * t + 379. * drop * drop)
+		var fade := smoothstep(.01, .27, t) * (1. - smoothstep(.38, .86, t))
+		var tint := Color(honey if lit else sky, fade * (.83 if lit else .42))
+		var trail := V(-1.7 * drop, .68 + drop * 12.)
+		_apron.draw_line(at - trail, at, tint, .43, true)
+		if drop < .09:
+			_apron.draw_circle(at, .66, tint, true, -1., true)
+			if lit:
+				_apron.glass_glint(at, 8., tint)
+	if _reduced:
+		return
+	for hit in _hotel.sign_hits:
+		var age := _time - hit.z
+		if age < 0. or age > 1.04:
+			continue
+		var origin := V(hit.x, hit.y)
+		for i in 31:
+			var delay := .034 * (i % 7)
+			var t := age - delay
+			if t <= 0.:
+				continue
+			var life := .41 + .41 * absf(sin(i * 4.36))
+			var heat := 1. - smoothstep(.09, life, t)
+			if heat <= 0.:
+				continue
+			var speed := V(102. * sin(i * 5.4 + hit.x), 44. + 76. * cos(i * 1.94))
+			var at := origin + speed * t + V(-26., 261.) * t * t
+			var tail := at - (speed + V(-52., 522.) * t) * (.013 + .009 * (i % 3))
+			var color := Color("ff6b22").lerp(honey, heat * heat)
+			_apron.draw_line(tail, at, Color(color, .94 * heat), .81, true)
+			if i % 2 == 0:
+				_apron.glow(at, 10., Color("ff6917", .57 * heat))
+				_apron.draw_circle(at, .74, Color(honey, heat), true, -1., true)

@@ -5,6 +5,8 @@ enum { EMPTY, VIOLIN, MIRROR, CAMERA, NEWSPAPER, GLASS, WATCH, TRAY, HORN, FAN }
 const DARK := Color("08081a")
 const PALE := Color("ffebba")
 const BRASS := Color("e8a258")
+const KNOB := Vector2(0., -10.4)
+const ROUGE_TIP := Vector2(.8, -5.08)
 
 var kind := EMPTY
 var activity := 0.
@@ -21,6 +23,7 @@ var dropped: bool:
 		return is_finite(_released)
 var _released := -INF
 var _last := Transform2D.IDENTITY
+var _loose_lid := Transform2D.IDENTITY
 
 # Only a shot replays the ink as geometry. The same cutouts, line widths
 # and nested transforms work before the first rendered frame and in a pause.
@@ -136,6 +139,8 @@ func release(t: float, startled: bool) -> void:
 	if not is_finite(_released):
 		_released = t
 		_last = transform
+		if kind == TRAY and secondary.origin.y < -.01:
+			_loose_lid = _last * secondary
 		# Remove the fingertips crossing the accessory once, then the
 		# same cached drawing spins freely until it falls below the sill.
 		queue_redraw()
@@ -146,6 +151,13 @@ func release(t: float, startled: bool) -> void:
 	var travel := V(17. * dt, (274. * dt - 18.) * dt)
 	transform = _last.rotated_local(dt * (2.07 if kind == VIOLIN else 4.3))
 	position = _last.origin + travel
+	if kind == TRAY and _loose_lid != Transform2D.IDENTITY:
+		# A lid already clear of the plate tumbles independently. Keep
+		# its transform in tray space for the same drawing and picking.
+		var loose := _loose_lid.rotated_local(-2.13 * dt)
+		loose.origin += travel - V(18., 6.) * dt
+		secondary = transform.affine_inverse() * loose
+		queue_redraw()
 
 
 # Stained maple with a dark cutaway waist. Bridge, scroll and bow are
@@ -274,15 +286,60 @@ func _mirror() -> void:
 	_disc(V(0, -9.8), 4.56, Color("ac6849"))
 	_disc(V(0, -9.8), 4.16, Color("260e27"))
 	_disc(V(0, -9.8), 3.81, Color("656794"))
-	p("b5bbcc", [-3.45, -11.18, -1.2, -13.31, 2., -12.95, -2.48, -7.09, -3.7, -8.95])
-	l("e9d1bb", [-1.2, -6.39, 3.05, -11.94], .44)
+	# A narrow image of the dressing light sweeps across bevelled
+	# silver. Stay within the metal bezel as the wrist turns.
+	var rake := clampf((transform.get_rotation() - .25) * 5.6, -1., 1.)
+	var lamp := V(0., -9.8)
+	var bevel := lamp + V(.86, .51) * rake * 1.65
+	var strip := V(1.46, -2.49)
+	var edge := V(.39, .23)
+	_stroke(bevel - strip, bevel + strip, Color("c6bcbb"), 1.04, true)
+	_stroke(bevel - strip + edge * 2.36, bevel + strip + edge * 2.36, PALE, .29, true)
+	if not _sampling:
+		draw_arc(lamp, 3.26, .11, 1.86, 8, Color("95a5c0"), .35, true)
+		var light := 1. - smoothstep(.13, .92, absf(rake))
+		glass_glint(lamp + V(3., -3.3), 9.5, Color("ffeac4", .68 * light))
 	if not _sampling:
 		draw_arc(V(0, -9.8), 4.63, -2.89, -1.21, 8, PALE, .51, true)
 	_ink = "metal"
 	_pose(secondary)
 	box("1c0923", -.82, -2.91, 1.91, 3.32)
 	box(BRASS, -.68, -3.38, 1.61, 1.32)
-	p("ea3444", [-.52, -3.36, -.47, -4.56, .8, -5.08, .76, -3.36])
+	p("f63848", [-.52, -3.36, -.47, -4.56, ROUGE_TIP.x, ROUGE_TIP.y, .76, -3.36])
+	l("ffb588", [-.38, -4.52, .67, -4.96], .28)
+
+
+func _room_service() -> void:
+	# A plated fish and lemon appear beneath the lid. The dome's turned
+	# rim rides with the hand, the tray remains level on the palm.
+	p(DARK, [-12.6,-2.1, 12.6,-2.1, 9,.75, -9,.75])
+	p("ac6951", [-12,-2.1, 10,-2.1, 9,-.7, -9,-.7])
+	l("ecd7b8", [-11.7,-2.1, 11.7,-2.1], .56)
+	p("bda5a7", [-8.1,-3.57, 7.7,-3.57, 6.15,-2.31, -6.46,-2.31])
+	p("6a2f39", [-5.82,-3.7, -3.52,-5.11, 1.4,-5.6, 5.54,-3.7])
+	p("d68a59", [-5.13,-3.73, -2.65,-4.81, .88,-5.32, 2.55,-4.35])
+	_disc(V(3.56,-4.37), 1.18, Color("ebb35a"))
+	_stroke(V(-4.1,-3.8), V(-5.45,-6.1), Color("578277"), .88)
+	_pose(secondary)
+	p(DARK, [-9.2,-2.1, -8.64,-3.66, -7.52,-6.1, -5.26,-8.82, -.67,-10.5,
+			3.22,-9.92, 6.6,-7.92, 8.38,-4.27, 9.3,-2.1])
+	g("544768", "201931", [-8.1,-3.24, -7.03,-6.02, -4.96,-8.35, -.7,-9.81,
+			3.2,-9.28, 6.1,-7.54, 7.78,-4.24, 7.87,-3.25])
+	p("76657d", [.82,-9.66, 4.51,-8.25, 6.17,-6.1, 7.6,-3.27, 4.24,-3.27, 3.71,-6.23])
+	l("a7afc1", [-7.93,-4.15, -6.96,-6.19, -4.85,-8.66, -.48,-9.91], .59)
+	# A broad cool room band and a thin brass edge turn past each other.
+	var tilt := clampf(secondary.get_rotation() / .38, 0., 1.)
+	var x := lerpf(-4.31, 2.23, tilt)
+	p("bd9d83", [x-.63,-7.29, x+.55,-8.15, x-.36,-5., x-.56,-3.3, x-1.67,-3.3])
+	_stroke(V(x+.3,-7.66), V(x-.51,-4.31), PALE, .45, true)
+	_stroke(V(-8.7,-2.72), V(8.49,-2.72), BRASS, .62)
+	_stroke(V(-5.78,-2.7), V(1.53,-2.7), PALE, .39)
+	_disc(KNOB, 1.55, DARK)
+	_disc(KNOB, 1.07, BRASS)
+	_disc(KNOB + V(-.32,-.39), .43, PALE)
+	if not _sampling:
+		var glint := 1. - smoothstep(.04,.46,absf(tilt - .53))
+		glass_glint(V(x,-7.77), 10., Color("fff8d5", .56 * glint))
 
 
 func _camera() -> void:
@@ -381,12 +438,7 @@ func _illustrate() -> void:
 			if not _sampling and glint > .02:
 				glass_glint(dial, 5.91, Color(rim, glint * .69))
 		TRAY:
-			p(DARK, [-12, -2, 12, -2, 9, .62, -9, .62])
-			p(DARK, [-8, -2.2, -7, -5.88, -3.88, -9.33, 1.55, -10, 6, -8, 8, -2.2])
-			p("675575", [1, -9.89, 6, -8, 8, -2.2, 6.2, -2.2, 4.7, -7.3])
-			dot(BRASS, 0, -10.4, 1.04)
-			l(BRASS, [-11, -2.3, 10, -2.3], .59)
-			l("bfa797", [-6, -6.88, -3.7, -8.74, .41, -9.34], .47)
+			_room_service()
 		HORN:
 			p(
 				DARK,

@@ -6,7 +6,9 @@ const Breeze := preload("res://src/air/breeze.gd")
 const Pennant := preload("res://src/actors/pennant.gd")
 @onready var pennant := Pennant.new(Vector2(324.,310.), true)
 const TAR := "10132e"
-const LAMP := Vector2(347,456)
+const RidingLight := preload("res://src/sky/riding_light.gd")
+const LAMP := RidingLight.REST
+@onready var lamp := RidingLight.new()
 const MASTHEAD := Vector2(326,311)
 const AFT := Vector2(187,476)
 const BOW := Vector2(518,454)
@@ -37,6 +39,10 @@ var cloth_outline := pts(SAIL)
 var hull := pts(HULL)
 
 func _ready() -> void:
+	add_child(lamp)
+	# Emissive wick and spark colors should not be remapped to the two
+	# hull inks. The weather veil still crosses this foreground light.
+	move_child(lamp, crew.get_index())
 	add_child(pennant)
 	pennant.use_parent_material = true
 	move_child(pennant, crew.get_index())
@@ -47,6 +53,7 @@ func alarm() -> void:
 
 func reset() -> void:
 	pennant.begin_round()
+	lamp.reset()
 	injured = -1
 	lantern_on = true
 	startled = -1000.
@@ -60,6 +67,11 @@ func reset() -> void:
 func update_scene(time:float) -> void:
 	clock = time
 	pennant.present(time)
+	lamp.present(time)
+	# Once the source drops below the gunwale, the rail occludes the deck.
+	if lantern_on and (not lamp.lit() or lamp.at.y>473.):
+		lantern_on = false
+		queue_redraw()
 	if released>=0. and (slump<1. or _recovering()):
 		slump = clampf((time-released)/.865,0.,1.)
 		queue_redraw()
@@ -140,7 +152,8 @@ func crew_at(local: Vector2) -> int:
 func hit(local:Vector2) -> String:
 	if crew_at(local) >= 0: return "body"
 	if pennant.hit(local) == "rope": return "rope"
-	if lantern_on and local.distance_to(LAMP)<11.:return "lamp"
+	var lamp_hit := lamp.hit(local)
+	if not lamp_hit.is_empty(): return lamp_hit
 	if _stay(local,AFT) or _stay(local,BOW):return "sail"
 	var cloth := _rig().affine_inverse()*local
 	if Geometry2D.is_point_in_polygon(cloth,cloth_outline):return "cloth"
@@ -155,14 +168,18 @@ func hit(local:Vector2) -> String:
 func strike(local:Vector2) -> String:
 	var surface := hit(local)
 	match surface:
-		"rope": return pennant.resolve_shot(local)
+		"rope":
+			if pennant.hit(local) == "rope": return pennant.resolve_shot(local)
+			return lamp.strike(local)
 		"body":
 			var sailor := crew_at(local)
 			_brace = _duck(sailor)
 			_impact = clock
 			injured = sailor
 			crew.queue_redraw()
-		"lamp": lantern_on = false
+		"lamp":
+			lamp.strike(local)
+			lantern_on = false
 		"sail":
 			cuts[AFT if _stay(local,AFT) else BOW] = Vector3(local.x,local.y,clock)
 			if released<0.:released = clock
@@ -186,20 +203,6 @@ func _paint_plane() -> void:
 	p("9898db",[322,307,324,307,332,452])
 	if released<0.:l("151639",[326,310,351,342],1.45)
 	_lateen()
-	# The lamp hangs on the near side of the mast. Keep it visible and
-	# shootable even when the loose canvas has settled onto the rail.
-	l(TAR,[331,438,352,438],2.2)
-	l(TAR,[347,438,347,448],1.6)
-	if lantern_on:
-		glow(LAMP,102.,"f7782f9c")
-		p("382141",[346,436,348,436,348,445,346,445])
-		p("382141",[347,445,356,449,353,463,347,469,341,463,338,449])
-		g("ffdd8a","ff8b31",[340,450,354,450,351,462,343,462])
-		box("ffffc7",345.,450.,4.,12.)
-		p("612d42",[338,449,347,443,355,449,350,449,347,447,342,449])
-		p("412544",[346,449,348,449,348,461,346,461])
-		p("40233b",[341,460,353,460,353,462,341,462])
-		glow(LAMP,38.,"ffd766a4")
 	_cabin()
 	_hull()
 	for h in holes:
@@ -539,20 +542,14 @@ func _caustics() -> void:
 
 
 func deck_flame() -> float:
-	return .89+.08*sin(clock*4.36)+.06*cos(clock*8.92) if lantern_on else 0.
+	return lamp.flame() if lantern_on else 0.
 
 
 func _brass() -> void:
 	if not lantern_on:return
 	var flame := deck_flame()
-	crew.draw_texture_rect(AURA,Rect2(LAMP-V(68,66),V(136,132)),false,Color(HONEY,.71*flame))
-	crew.draw_texture_rect(GLINT,Rect2(LAMP-V(41,6),V(82,12)),false,Color("ffda8b",.84*flame))
-	crew.draw_colored_polygon(PackedVector2Array([
-		LAMP+V(-1.,5.),LAMP+V(-1.3,-.4),LAMP+V(.6*sin(clock*9.),-5.*flame),
-		LAMP+V(1.3,-1.),LAMP+V(.7,5.)
-	]),Color("ffffcd"))
 	# Warm glint along the wet gilding.
-	var reflection := 324.+9.*sin(2.1*clock)
+	var reflection := lamp.at.x-23.+9.*sin(2.1*clock)
 	crew.draw_texture_rect(GLINT,Rect2(reflection-94.,466.,188.,15.),false,Color(HONEY,.66*flame))
 	for i in 6:
 		var x := 254.+22.*i

@@ -83,6 +83,19 @@ vec3 club(vec3 ink) {
 	vec3 dye = ink*vec3(.84,.78,.91);
 	dye += vec3(.28,.079,.12)*haze + vec3(.19,.059,.012)*lamps;
 	dye += vec3(.115,.029,.032)*halo(at-vec2(1300.,368.),vec2(134.,8.));
+	if (at.x < 1124.) {
+		// Warm transmission through silk. Leave the ink boughs and
+		// velvet in silhouette and roll the light off at the seat.
+		float dye_mask = smoothstep(.37,.72,ink.r);
+		float sun = halo(at-vec2(1075.,304.),vec2(58.,39.));
+		float sheen = hash21(floor(at*vec2(1.7,.54)));
+		dye += vec3(.11,.235,.084)*sun*dye_mask;
+		dye += vec3(.095,.061,.04)*(sheen-.5)*dye_mask;
+		// A moving, broken strip of amber on the floor under the lantern.
+		float glint = halo(at-vec2(1059.,379.),vec2(22.,6.));
+		float grain = abs(sin(.24*at.x+sin(2.4*at.y)+.13*clock));
+		dye += vec3(.35,.12,.052)*glint*(.18+.82*grain);
+	}
 	// The three small bulbs are brightest at the lip of their barn doors.
 	if (at.y < 287. && at.x > sources.x-28. && at.x < sources.z+28.) {
 		int slot = int(at.x > .5*(sources.y+sources.z)) + int(at.x > .5*(sources.x+sources.y));

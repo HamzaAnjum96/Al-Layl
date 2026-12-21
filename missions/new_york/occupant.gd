@@ -77,7 +77,20 @@ var _progress := 0.
 var _activity := 0.
 var _tip := Vector2.ZERO
 var _spark := Vector2.ZERO
+# Indices of the silk in the coat stencil. The knot stays at the throat,
+# the pin holds the middle and only the end swings against the shirt.
+var _silk_start := 0
+var _silk_end := 0
+var _swing := 0.
 var _match := 0.
+# Four tapered fingers unfolding from the near hand. Use the same
+# polygon for contact, even while the lit hand covers the cigarette.
+const PALM := [-1.05, .1, -1.85, 3.6, -1.62, 5.92, -1.22, 6.1,
+		-.89, 4.7, -.8, 7.07, -.23, 7.34, .06, 5.52, .41, 7.9,
+		1.03, 7.46, .99, 5.01, 1.7, 6.95, 2.15, 6.48, 1.46, 3.65,
+		2.34, 4.02, 2.76, 3.69, 1.54, 1.64, .9, .13]
+var _shield := 0.
+var _last_shield := 0.
 var _breath := 0.
 var draft := 0.
 var _puff := 0.
@@ -115,6 +128,10 @@ var _fingerboard := Vector2.ZERO
 var _bow := Transform2D.IDENTITY
 var _accent := 0.
 var _cover := 0.
+var _lid := Transform2D.IDENTITY
+var _inspect := 0.
+var _grasp := 0.
+var _rouge := 0.
 var _hat := false
 var _instrument := false
 var _prop := Prop.new()
@@ -344,6 +361,7 @@ func _rolled_sleeve(part: int) -> void:
 		[-1.85, -.85, 1.71, -.94, 1.95, 2.3, 1.23, 8.84, 1.29, 10.6, -1.03, 10.6, -2.1, 2.95],
 		true
 	)
+	_cut(LIGHT, [1.71, -.85, 1.95, 2.3, 1.24, 8.84, 1.24, 2.42, .8, 1.58])
 	_cut(SEAM, [-1.86, -.78, -1.44, 2.99, -1.17, 9.6, -2.1, 2.95])
 	_cut(NEAR, [1.71, -.72, 1.95, 2.3, 1.25, 8.3, .42, 7.21])
 	if part == L_CUFF:
@@ -431,6 +449,7 @@ func _braces() -> void:
 	_cut(METAL, [-6.37, -12.14, -4.1, -12.49, -4.07, -11.73, -6.31, -11.36])
 	_cut(METAL, [5.79, -12.55, 7.64, -12.19, 7.53, -11.55, 5.73, -11.87])
 	_cut(FOLD, [-3.93, -23.61, .64, -22.3, 4.77, -23.62, 4.66, -18.16, 1.3, -20.35, -2.29, -17.13])
+	_silk_start = _cuts[COAT].size()
 	_cut(
 		INK,
 		[
@@ -453,8 +472,15 @@ func _braces() -> void:
 		]
 	)
 	_cut(SILK, [1.29, -18.83, 2.08, -19.05, 2.54, -8.13, 1.02, -5.64])
+	_cut(SEAM, [.46, -18.85, .85, -18.76, .01, -8.68, 1.02, -5.64, -.91, -8.46])
+	_silk_end = _cuts[COAT].size()
 	_cut(WHITE, [-2.94, -24.96, .72, -22.67, -1.95, -18.64, -4.23, -23.02])
 	_cut(WHITE, [1.58, -22.78, 3.23, -24.57, 4.94, -22.91, 4.26, -19.33])
+	# Cinch the fabric on the dark side of each brace. The three narrow
+	# triangles break up the white flash when the match is cupped.
+	_cut(FOLD, [-5.03, -16.2, -1.32, -14.92, -4.55, -15.1])
+	_cut(FOLD, [5.71, -10.57, 2.72, -8.17, 5.52, -9.25])
+	_cut(WHITE, [-3.83, -5.57, -1.84, -8.6, -2.69, -5.1])
 	_cut(JEWEL, [-1.34, -13.49, 3.08, -14.69, 3.11, -13.58, -1.32, -12.57])
 	_cut(RIM, [.51, -13.97, 3.08, -14.69, 3.11, -14.26])
 	# A high waist and two diagonal pocket welts.
@@ -539,6 +565,13 @@ func _jacket() -> void:
 		_cut(INK, [-6, -21, 1, -15, 5, -21, 3, -24, -3, -23])
 		_cut(METAL, [-4, -21, 1, -17.2, 5, -21, 1, -15.9])
 		_cut(LIGHT, [1, -17.5, 2, -16.4, 1, -14.1, 0, -16.4])
+		if _look == STARLET:
+			# Piped satin and a garnet cabochon at the sweetheart neckline.
+			_cut(JEWEL, [-6,-20, -1,-17, 1,-13, 5,-18, 6,-13, 4,-7, -4,-6, -5,-11])
+			_cut(SILK, [-3.55,-15.3, 1,-12.6, 5.6,-16, 4.1,-11, -2.7,-7, .32,-11.8])
+			_cut(LIGHT, [-5.8,-19.8, .8,-13.1, 5.3,-18, .7,-11.9])
+			_cut(RIM, [-4.3,-22.2, -1,-20.1, 1,-17.5, -1.3,-19.49])
+			_cut(METAL, [-5,-5.59, 5.16,-5.43, 5,-4.79, -5.2,-4.75])
 		if _look in [DANCER, TROUPE]:
 			_cut(JEWEL, [-4, -24, 5, -22, 4, -19, -6, -21, -8, -16, -13, -12, -10, -18])
 		return
@@ -578,6 +611,14 @@ func _jacket() -> void:
 	if _look in [PORTER, USHER]:
 		_cut(JEWEL, [-4, -24, 4, -24, 4, -20, -4, -21])
 		_cut(METAL, [-width, -21, -4, -23, -6, -20, -width + 1, -19])
+		if _look == PORTER:
+			# Braided piping, twin rows of buttons and a folded napkin.
+			_cut(JEWEL, [-7,-19, 3,-20, 2,-5, -4,-5])
+			_cut(FAR, [-6,-18, 1.7,-18.9, 1.25,-5, -3.3,-5.1])
+			_cut(METAL, [-7.7,-20, 2,-20.9, 2,-20.3, -7,-19.5])
+			_cut(LINEN, [-6,-19, -3.4,-20.3, -2.6,-19.2, -1.3,-20, -.86,-18.7, -5.4,-17.8])
+			for y in [-16., -11., -6.]:
+				_cut(LIGHT, [-4.7,y, -3.8,y-.84, -2.93,y, -3.8,y+.88])
 		_cut(SEAM, [3, -21, 3.3, 5, 2.6, 5, 2, -20])
 		for j in 3:
 			var y := -17 + 5 * j
@@ -787,6 +828,10 @@ func _profile() -> void:
 				SEAM,
 				[-6.76, -9.95, -3.38, -9.91, 1.57, -11.65, 3.68, -10.57, 1.27, -10.81, -3.17, -9.41]
 			)
+			# The nape and underside of the jaw catch opposite edges of
+			# the opening. Leave the profile in one uninterrupted dark cut.
+			_cut(LIGHT, [-5.54,-5.57, -4.21,-1.28, -2.77,-1.14, -3.99,-2.31])
+			_cut(METAL, [4.52,-1.31, 3.89,.2, -.5,-.13, 3.38,-.55])
 			_cut(SILK, [-1.75, -2.08, 2.6, -.22, 3.89, .2, -.5, -.13])
 		CLERK:
 			_cut(
@@ -974,6 +1019,13 @@ func _profile() -> void:
 			)
 			_cut(LIGHT, [-8, -10.22, -4.4, -13, 1.87, -14.08, 5.98, -11.2, .36, -12.5])
 			_cut(METAL, [-1.73, -4, -.9, -.83, -1.7, 1.36, -2.39, -.99])
+			if _look == STARLET:
+				_cut(JEWEL, [-9.6,-6.8, -7.8,-10.7, -.4,-12.49, 5,-11, -.2,-11, -6.5,-9.6])
+				_cut(RIM, [-8,-9.5, -3.7,-11.4, 1.3,-11.97, -3.4,-11.01])
+				# A single fan-shaped comb breaks the profile.
+				_cut(INK, [-7.1,-8.2, -14.5,-12.7, -13.5,-15.71, -10.3,-13.3, -10.3,-16.6, -7.9,-15.5, -6.34,-10.1])
+				_cut(SEAM, [-7,-9, -13.5,-15.5, -10.7,-13.3])
+				_cut(METAL, [-9.22,-8.78, -7.91,-10.29, -6.47,-8.69, -7.89,-7.1])
 			if _look == DIVA:
 				_cut(JEWEL, [-9, -8, -6.2, -11, 4.7, -11.43, 6, -9.52, -5, -9.15])
 				_cut(
@@ -1054,6 +1106,10 @@ func _profile() -> void:
 			)
 			_cut(JEWEL, [-6, -14, 0, -15.54, 5, -14.2, 6, -9, -6, -10])
 			_cut(METAL, [-6, -11.5, 6, -10.5, 6, -9, -6, -10])
+			if _look == PORTER:
+				_cut(RIM, [-6,-14, 0,-15.54, 5,-14.2, .1,-14.71])
+				_cut(LIGHT, [-2,-12.7, -.55,-14.33, .87,-12.7, -.56,-11.55])
+				_cut(SEAM, [1,-8.47, 6,-8.12, 9,-7.25, 4,-7.32])
 		_:
 			_cut(
 				INK,
@@ -1166,6 +1222,9 @@ func _arm(start: int, root: Vector2, wrist: Vector2, guard: float) -> void:
 	# Shield with the near elbow forward, the far one outside the cheek.
 	var shield := V(.95, .32) if start == R_SLEEVE else V(-.88, .49)
 	reach = reach.lerp(shield.rotated(_joint[COAT].get_rotation()), guard)
+	# Keep the elbow below the tray handle so the sleeve clears the chin.
+	if start == L_SLEEVE and _look == PORTER:
+		reach = reach.lerp(V(.14, .99), _grasp)
 	var arc := sqrt(maxf(1.4, 10.7 * 10.7 - d.length_squared() * .25))
 	var joint := root + d * .5 + reach * arc
 	_bone(start, root, joint, 11.)
@@ -1224,6 +1283,7 @@ func present(
 			_last_pose = _time
 			_last_body = _joint[COAT]
 			_last_guard = _guard_weight
+			_last_shield = _shield
 			_last_shoulder = 6.36 - (_last_body.affine_inverse() * _joint[R_SLEEVE].origin).x
 			_last_angle = _joint[HEAD].get_rotation()
 			_last_left = _joint[L_HAND]
@@ -1251,6 +1311,7 @@ func present(
 	_action = action
 	var u := _progress
 	_match = match_light(u) if action == "match" else 0.
+	_shield = 0.
 	_shade_wardrobe(light)
 	# A long pause at either end of each small daily gesture. Offsets and
 	# durations differ, so neighbouring residents never perform in unison.
@@ -1306,7 +1367,24 @@ func present(
 		# Follow the hand through the transfer from match to cigarette.
 		nod = lerpf(.08, nod + .112 * _puff - .184 * release, take)
 		lean = lerpf(.033, .032 + .013 * sin(phase * .97) + .027 * _puff - .015 * release, take)
-		rise -= (.61 * _puff - .33 * release) * take
+		rise = (rise - .61 * _puff + .33 * release) * take
+	# A wrist and an elbow support the cloche. The other hand takes
+	# the knob first, then lifts the lid clear and turns it to one side.
+	_grasp = 0.
+	_inspect = 0.
+	_rouge = 0.
+	if action == "idle" and _look == PORTER:
+		var cue := fposmod(progress - 3.94, 4.8)
+		_grasp = smoothstep(0., .46, cue) * (1. - smoothstep(1.91, 2.38, cue))
+		_inspect = smoothstep(.52, 1.04, cue) * (1. - smoothstep(1.38, 1.86, cue))
+		var glance := smoothstep(.08, .54, cue) * (1. - smoothstep(1.55, 2.21, cue))
+		lean = .032 + .088 * _inspect - .085 * glance
+		nod = .43 * glance - .082 * _inspect + .023 * _accent
+		rise += 1.25 * _inspect - .97 * glance
+		shoulder = 1.24 * _grasp
+	_lid = Transform2D(.38 * _inspect, V(-.71, -9.4) * _inspect)
+	var scrape := 0.
+	var cup := 0.
 	if walk:
 		lean = .145
 		rise = -.725 * (1. + cos(2. * stride))
@@ -1318,9 +1396,20 @@ func present(
 		nod = -.22 + .43 * _activity + .029 * _accent
 		rise += 1.3 - .7 * _activity
 	elif action == "match":
-		var incline := smoothstep(.04, .35, u) * (1. - smoothstep(.7, 1., u))
-		lean = .033 + .038 * incline
-		nod = .08 + .258 * incline
+		# The match first scrapes outward. The head recoils a beat later,
+		# then folds over the flame to shelter it from the open sash.
+		scrape = smoothstep(.115, .217, u) * (1. - smoothstep(.22, .345, u))
+		cup = smoothstep(.275, .52, u) * (1. - smoothstep(.695, .96, u))
+		var blink := smoothstep(.197, .251, u) * (1. - smoothstep(.251, .367, u))
+		var study := 1. - smoothstep(.11, .28, u)
+		# The shoulder leads the strike. He folds around the light,
+		# draws a breath, then straightens to shake the match out.
+		var drag := smoothstep(.48,.63,u) * (1. - smoothstep(.68,.81,u))
+		var back := smoothstep(.69,.84,u) * (1. - smoothstep(.84,1.,u))
+		lean = .033 + .092 * study - .145 * blink + .093 * cup - .08 * back
+		nod = .08 + .24 * study - .21 * blink + .17 * cup - .17 * back - .053 * drag
+		rise = .85 * study - 1.45 * blink + 1.27 * cup - 1.1 * drag
+		shoulder = 1.56 * cup - 1.82 * scrape + .45 * drag
 	elif action == "idle":
 		if _look in [READER, EDITOR, USHER, TROUPE]:
 			nod = .22 + .16 * _activity
@@ -1352,6 +1441,14 @@ func present(
 		answer += .64 * sin(PI * smoothstep(.5, .58, u))
 		nod = lerpf(.13, -.09 + .17 * answer + .022 * _accent, _pickup)
 		lean += lerpf(-.21 if _study else .2, -.064 + .038 * answer, _pickup)
+		if _look == SMOKER:
+			# A stiffening shoulder and a longer listening pause before
+			# he looks back through the rain. The ear drives the receiver.
+			var listen := smoothstep(.53,.65,u) * (1. - smoothstep(.71,.82,u))
+			nod -= .17 * listen
+			lean -= .085 * listen
+			shoulder = 1.31 * listen
+			rise -= 1.05 * listen
 	if (_look == SMOKER or _look == GUARD) and action == "open":
 		var weight := 1. - smoothstep(.16, .78, u)
 		lean = .022 + .085 * weight + .017 * sin(phase * .97)
@@ -1382,8 +1479,15 @@ func present(
 				nod += (.056 - .19 * smoothstep(.36, 1., _activity)) * seat
 				lean += .075 * _activity
 	if action == "reach":
-		lean -= .08 * u
-		nod += (.04 - .16 * _activity) * u + .19 * (1. - u)
+		# Raise the glass, lean close for two dabs, pull back to judge
+		# the result. The silhouette holds on either side of the stroke.
+		var cue := fposmod(t - 3.86, 3.85)
+		_rouge = smoothstep(.04,.72,cue) * (1. - smoothstep(1.77,2.35,cue)) * u
+		var admire := smoothstep(1.89,2.58,cue) * (1. - smoothstep(2.95,3.69,cue)) * u
+		lean += .164 * _rouge - .146 * admire
+		nod += .19 * (1. - u) - .307 * _rouge - .08 * admire
+		rise -= 1.41 * _rouge - .57 * admire
+		shoulder -= .93 * _rouge
 	var hips := -34.35 + 5.1 * seat + 1.74 * flinch + 3.3 * brace
 	var pelvis := V(
 		sway * sin(phase * .72) - 3.1 * seat - 5.8 * crouch,
@@ -1400,6 +1504,12 @@ func present(
 		body = _last_body.interpolate_with(body, turn)
 		angle = lerp_angle(_last_angle, angle, turn)
 		shoulder = lerpf(_last_shoulder, shoulder, turn)
+	if _look == SMOKER:
+		var breeze := draft * (.95 + .35 * sin(4.8 * phase))
+		var lag := .21 * sin(phase * 3.3)
+		if action == "match":
+			lag += 1.18 * sin(26. * (u - .22)) * scrape - .62 * cup
+		_swing = clampf(lag - breeze + 2.3 * body.get_rotation(), -1.9, 1.9)
 	_legs(body.origin, stride, walk)
 	_joint[COAT] = body
 	var neck := body * V(1.43, -26.68)
@@ -1447,10 +1557,14 @@ func present(
 			wrist_r = body * V(19., -16. - 3. * beat)
 			wrist_l = body * V(4., -13. - 3. * beat)
 	elif action == "reach":
-		wrist_r = (body * V(17., -14.)).lerp(body * V(21.1, -21.8 + _accent), u)
-		wrist_l = (body * V(-2., -10.)).lerp(
-			mouth + V(1.1, 4.2) + V(1., .18) * _accent, u * smoothstep(-.62, .32, sin(phase * 1.42))
-		)
+		var cue := fposmod(t - 3.86, 3.85)
+		var dab := smoothstep(.61, .86, cue) * (1. - smoothstep(.94, 1.23, cue))
+		var second := smoothstep(1.22, 1.39, cue) * (1. - smoothstep(1.58, 1.82, cue))
+		var look := head * V(17.7 - 3.32 * _rouge, 2.1 + .41 * _accent)
+		wrist_r = (body * V(17., -14.)).lerp(look, u)
+		var tip := mouth + V(.26 + 2.6 * (1. - dab - second), .57 * dab - .13 * second)
+		wrist_l = (body * V(-2., -10.)).lerp(tip - Prop.ROUGE_TIP.rotated(_rouge_angle()), _rouge)
+		wrist_l += V(3.3,-.56) * sin(PI * _rouge)
 	elif action == "type":
 		var keys := (transform * _reflect).affine_inverse()
 		var tap := line * 17.7 + .63 * sin(line * 6.)
@@ -1482,14 +1596,27 @@ func present(
 		var ready := body * V(12. + 3. * beat, -7.3)
 		var lapel := body * V(3.25 + 2.8 * beat, -9. - 5. * beat)
 		wrist_r = ready.lerp(lapel, tuck)
+		if _look == SMOKER:
+			# One open-palm protest during the call. Turn the wrist before
+			# raising the hand, tuck it in before replacing the receiver.
+			var lift_hand := smoothstep(.305,.436,u) * (1. - smoothstep(.535,.721,u))
+			wrist_r = wrist_r.lerp(body * V(21., -16.6 - 3.3 * _accent), lift_hand)
+			wrist_r.y -= 3.1 * sin(PI * lift_hand)
 	elif action == "match":
 		var lift := smoothstep(.25, .49, u) * (1. - smoothstep(.72, 1., u))
-		var strike := smoothstep(.13, .22, u) * (1. - smoothstep(.22, .29, u))
-		var start := body * V(11.1 + 5.8 * strike, -11.7 - 2.9 * strike)
+		var prepare := smoothstep(.0, .107, u) * (1. - smoothstep(.117, .213, u))
+		var start := body * V(11.1 + 8.6 * scrape - 4.8 * prepare, -11.7 - 4.8 * scrape)
 		_tip = mouth + V(7.2, 1.35)
 		_spark = start.lerp(_tip + V(.1, 1.29), lift)
-		wrist_r = _spark + V(.96, 5.62)
-		wrist_l = (body * V(2.69, -7.1)).lerp(_spark + V(-4.1, 3.2), lift)
+		_spark.x += 3.6 * sin(PI * lift)
+		var shake := smoothstep(.741,.84,u) - smoothstep(.84,.965,u)
+		_spark += V(6., 3.1) * shake
+		wrist_r = _spark + V(.96 + 1.23 * lift, 5.62)
+		var shield := smoothstep(.24, .455, u) * (1. - smoothstep(.754, 1., u))
+		_shield = smoothstep(.18, .81, shield)
+		var palm := body * V(2.69 + 2.5 * prepare, -7.1 - 2.4 * prepare)
+		wrist_l = palm.lerp(_spark + V(-5., 4.75), shield)
+		wrist_l += V(-2.9, -2.) * sin(PI * shield)
 		_breath = smoothstep(.46, .57, u)
 		_puff = _breath
 	elif action == "smoke":
@@ -1535,7 +1662,11 @@ func present(
 				wrist_l = (body * V(-2., -6.)).lerp(mouth + V(-1.6, 3.), beat)
 				wrist_r = (body * V(8., -7.)).lerp(mouth + V(7., 2.), beat)
 			PORTER:
-				wrist_r = body * V(18. + rise, -11.)
+				wrist_r = body * V(18. - 4.4 * _grasp, -12.3 - .35 * _grasp)
+				var knob := wrist_r + _lid * Prop.KNOB
+				var hook := knob + V(-2.32, -1.36)
+				wrist_l = (body * V(-6., -3.)).lerp(hook, _grasp)
+				wrist_l.y -= 5.9 * sin(PI * _grasp)
 			HORN:
 				wrist_r = head * V(11.41, 13.92 + .58 * _accent)
 				wrist_l = head * V(9.3, 7.84 + .51 * _accent)
@@ -1561,6 +1692,9 @@ func present(
 		var goal := desk - frame.basis_xform(GRIP)
 		var hand := _return_grip.lerp(goal, dock) - V(0., 3.6 * sin(PI * dock))
 		wrist_l = (frame.affine_inverse() * hand).lerp(wrist_l, smoothstep(DOCK, RELEASE, returning))
+	# Hold the open palm through an interrupted strike. Fold the fingers
+	# into the hand as the shoulders recoil or he turns for the door.
+	_shield = lerpf(_last_shield, _shield, turn)
 	_guard_weight = lerpf(_last_guard, guard, turn)
 	_arm(R_SLEEVE, shoulder_r, wrist_r, _guard_weight)
 	_arm(L_SLEEVE, shoulder_l, wrist_l, _guard_weight)
@@ -1569,9 +1703,22 @@ func present(
 		# stays at his lips until the hand has reached the cigarette.
 		var grip := _tip - Vector2.from_angle(_cigarette_angle) * lerpf(5.93, 4.96, _puff)
 		_bone(R_HAND, wrist_r, wrist_r + (grip - wrist_r).limit_length(4.27), 3.21)
+		if take < 1.:
+			# Carry the final match grips through the handoff. The wrist
+			# positions already ease out, but both palms must turn too.
+			var free := _joint[L_HAND]
+			var holding := _joint[R_HAND]
+			_bone(L_HAND, wrist_l, wrist_l + V(1.53, -2.86), 3.1)
+			_bone(R_HAND, wrist_r, wrist_r + V(-.96, -3.86), 3.29)
+			_joint[L_HAND] = _joint[L_HAND].interpolate_with(free, take)
+			_joint[R_HAND] = _joint[R_HAND].interpolate_with(holding, take)
 	elif action == "match":
 		_bone(R_HAND, wrist_r, _spark + V(0., 1.76), 3.29)
-		_bone(L_HAND, wrist_l, wrist_l + V(1.53, -2.86), 3.1)
+		var fingers := V(1.53, -2.86).rotated(-.29 * _shield)
+		_bone(L_HAND, wrist_l, wrist_l + fingers, 3.1)
+	elif phone and _look == SMOKER:
+		var unfold := smoothstep(.286,.427,u) * (1. - smoothstep(.52,.729,u))
+		_bone(R_HAND, wrist_r, wrist_r + V(1.95, -.8).rotated(-1.04 + 1.13 * unfold), 2.1)
 	elif action == "type":
 		_bone(R_HAND, wrist_r, wrist_r + V(1., 2.8), 2.74)
 		_bone(L_HAND, wrist_l, wrist_l + V(1.6, 2.6), 2.9)
@@ -1580,6 +1727,14 @@ func present(
 		_bone(L_HAND, wrist_l, _bow.origin, 2.23)
 	elif action == "reach":
 		_bone(R_HAND, wrist_r, wrist_r + V(1., -2.), 2.4)
+		_bone(L_HAND, wrist_l, wrist_l + V(0.,-2.34).rotated(_rouge_angle()), 2.4)
+	elif _look == PORTER and action in ["idle", "walk"]:
+		_bone(R_HAND, wrist_r, wrist_r + V(3.1, .23), 3.2)
+		if _grasp > 0.:
+			var grip := V(2.32, 1.36)
+			var free := _joint[L_HAND]
+			_bone(L_HAND, wrist_l, wrist_l + grip, 2.64)
+			_joint[L_HAND] = free.interpolate_with(_joint[L_HAND], _grasp)
 	if phone or hanging_up:
 		var free := _joint[L_HAND]
 		_bone(L_HAND, wrist_l, wrist_l + GRIP, 2.47)
@@ -1598,6 +1753,10 @@ func present(
 	queue_redraw()
 
 
+func _rouge_angle() -> float:
+	return -.16 + .05 * _accent - .44 * _rouge
+
+
 func _accessory(light: Color) -> void:
 	if _prop.dropped or (_action in ["shock", "duck", "die"] and _look != GUARD):
 		_prop.release(_time, true)
@@ -1609,8 +1768,8 @@ func _accessory(light: Color) -> void:
 		at = _joint[L_CUFF]
 	elif _action == "reach":
 		piece = Prop.MIRROR
-		at = at.rotated_local(.17 + .13 * _accent)
-		var rouge := Transform2D(-.16 + .05 * _accent, _joint[L_HAND].origin)
+		at = at.rotated_local(.17 + .13 * _accent + .23 * _rouge)
+		var rouge := Transform2D(_rouge_angle(), _joint[L_HAND].origin)
 		_prop.secondary = at.affine_inverse() * rouge
 	elif _instrument:
 		piece = Prop.VIOLIN
@@ -1630,6 +1789,7 @@ func _accessory(light: Color) -> void:
 				at = at.rotated_local(.12 - .22 * _camera_lift)
 			PORTER:
 				piece = Prop.TRAY
+				_prop.secondary = _lid
 			HORN:
 				piece = Prop.HORN
 				at = _joint[HEAD]
@@ -1647,9 +1807,49 @@ func _accessory(light: Color) -> void:
 	_prop.hold(_reflect * at, piece, _time, light)
 
 
+# A soft penumbra follows the part of each object that breaks the
+# silhouette. Accessory transforms already contain the facing mirror.
+func prop_shadow(offset: Vector2) -> Vector4:
+	if not visible or not _prop.visible:
+		return Vector4.ZERO
+	var center: Vector2
+	var size: Vector2
+	match _prop.kind:
+		Prop.MIRROR:
+			center = V(0., -9.8)
+			size = V(8., 7.)
+		Prop.TRAY:
+			center = _prop.secondary * V(0., -5.)
+			size = V(14., 7.)
+		Prop.NEWSPAPER:
+			center = V(-7., -4.)
+			size = V(13., 9.)
+		Prop.VIOLIN:
+			center = V(5., 0.)
+			size = V(16., 6.)
+		Prop.CAMERA:
+			center = V(-3., -5.)
+			size = V(12., 8.)
+		Prop.HORN:
+			center = V(16., 19.)
+			size = V(11., 10.)
+		_:
+			return Vector4.ZERO
+	center = offset + transform * (_prop.transform * center)
+	return Vector4(center.x, center.y, size.x, size.y)
+
+
 func shadow_anchor() -> Vector2:
 	# A point near the jaw, in room coordinates, even when bending down.
 	return transform * (_reflect * (_joint[HEAD] * V(.5, -4.)))
+
+
+# Register the cast silhouette to the nape, with both nonuniform room
+# scales in the basis. The flame and the actor are on separate planes.
+func profile_pose(offset: Vector2) -> Vector4:
+	var head := transform * _reflect * _joint[HEAD]
+	var origin := head.origin + offset
+	return Vector4(origin.x, origin.y, head.x.x, head.x.y)
 
 
 func ignition_point() -> Vector2:
@@ -1694,6 +1894,10 @@ func contact(local: Vector2) -> String:
 		for poly in _collision[i]:
 			if Geometry2D.is_point_in_polygon(q, poly):
 				return "body"
+	if _shield > 0. and Geometry2D.is_point_in_polygon(
+		_screen_hand().affine_inverse() * point, pts(PALM)
+	):
+		return "body"
 	# Match and cigarette are only exposed after all the finger cuts have
 	# been ruled out. The surrounding smoke and halo are never solid.
 	if _action in ["match", "smoke"]:
@@ -1717,13 +1921,22 @@ func _draw() -> void:
 		return
 	var vertices := PackedVector2Array()
 	for i in JOINTS:
-		vertices.append_array((_reflect * _joint[i]) * _cuts[i])
+		var posed := _reflect * _joint[i]
+		if i == COAT and _look == SMOKER:
+			var cloth := _cuts[i].duplicate()
+			for k in range(_silk_start, _silk_end):
+				cloth[k].x += _swing * smoothstep(-13., -5., cloth[k].y)
+			vertices.append_array(posed * cloth)
+		else:
+			vertices.append_array(posed * _cuts[i])
 	var smoking := _action == "smoke" or _action == "match"
 	var colors := _firelight(vertices) if smoking else _shade
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _indices, vertices, colors)
 	draw_set_transform_matrix(_reflect)
 	if smoking:
 		_cigarette()
+	if _shield > 0.:
+		_cup_light()
 	if off_hook():
 		_telephone()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -1761,12 +1974,20 @@ func _firelight(vertices: PackedVector2Array) -> PackedColorArray:
 				bias = 1.22
 				tone = Color("fff6b4")
 			LINEN, SEAM:
-				bias = 1.2
+				bias = 1.08
 				tone = Color("ffb152")
 			FOLD, SILK:
 				bias = .91
 				tone = Color("d56538")
 		var reflected := shades[i].lerp(Color("ff481b"), .55 * bias * coal * coal)
+		# The palm intercepts the match light. Cast its moving shadow
+		# back onto the shirt, leaving the knuckles and collar bright.
+		if key > .0 and _palette[i] in [LINEN, FOLD, WHITE]:
+			var shadow := _reflect * (_joint[L_HAND] * V(.0, 1.6)) - flame
+			var ray := vertices[i] - flame
+			var along := ray.dot(shadow) / maxf(1., shadow.length_squared())
+			var fringe := absf(ray.cross(shadow)) / maxf(1., shadow.length())
+			key *= 1. - .73 * smoothstep(1.03,1.6,along) * (1. - smoothstep(2.,7.,fringe))
 		shades[i] = reflected.lerp(tone, minf(1., bias * key * key))
 	return shades
 
@@ -1775,6 +1996,23 @@ func filter_end() -> Vector2:
 	if _action == "match":
 		return _joint[HEAD] * V(4.1, -2.45)
 	return _tip - Vector2.from_angle(_cigarette_angle) * lerpf(8., 7.32, _puff)
+
+
+func _screen_hand() -> Transform2D:
+	return _joint[L_HAND].scaled_local(V(1.,.33 + .67 * _shield))
+
+
+func _cup_light() -> void:
+	draw_set_transform_matrix(_reflect * _screen_hand())
+	var amber := Color("25142b").lerp(Color("b14429"), _match)
+	var trim := Color("5c4e66").lerp(Color("ffce68"), _match)
+	g(amber, DARK, PALM, 0)
+	p(trim, [-1.85,3.6, -1.62,5.92, -1.22,6.1, -1.32,4.24])
+	p(trim, [-.8,7.07, -.23,7.34, -.31,6.01])
+	p(trim, [.41,7.9, 1.03,7.46, .54,6.36])
+	p(amber, [1.7,6.95, 2.15,6.48, 1.42,4.47])
+	l(amber, [.13,1.4, -.44,3.1, -.31,4.86], .33)
+	draw_set_transform_matrix(_reflect)
 
 
 func _cigarette() -> void:
@@ -1800,6 +2038,7 @@ func _cigarette() -> void:
 	if _breath < .01:
 		return
 	_plume()
+	_spent_wick()
 	if _action == "smoke":
 		_exhale(mouth)
 	RenderingServer.canvas_item_add_triangle_array(
@@ -1829,8 +2068,8 @@ func _light_match() -> void:
 	var catch := 1. - smoothstep(.235, .315, _progress)
 	var t := _time
 	var base := _spark - V(0., 2.4 * _match)
-	glow(base, 29. + 6. * catch, Color("ff491c", .46 * _match))
-	glow(base, 13. + 4. * catch, Color("ff7220", .72 * _match))
+	glow(base, 29. + 6. * catch, Color("ff491c", .38 * _match))
+	glow(base, 13. + 4. * catch, Color("ff7220", .57 * _match))
 	glass_glint(_spark, 11. + 5. * catch, Color("ffb742", .7 * _match))
 	# A blue root stays on the head of the match. The hotter inner
 	# tongue moves less than the tip pulling in the window draught.
@@ -1838,7 +2077,7 @@ func _light_match() -> void:
 	var bend := 1.09 * gust + .68 - 1.8 * draft
 	var st := Transform2D(.1 + .096 * gust, _spark)
 	st.x *= sqrt(_match) * (1. + .42 * catch)
-	st.y *= _match * (1. + .35 * catch + .09 * sin(t * 27.))
+	st.y *= _match * (1. + .35 * catch + .09 * sin(t * 27.)) * (1. - .27 * _shield)
 	draw_set_transform_matrix(_reflect * st)
 	g(
 		"f84111a1",
@@ -1943,6 +2182,27 @@ func _ribbon(start: bool, center: Vector2, width: Vector2, tint: Color) -> void:
 			_wash_indices.append(k + 1)
 
 
+# The ember stays at the mouth. The thinner, cooler trail from the
+# extinguished match peels away in the draught as the hand goes down.
+func _spent_wick() -> void:
+	var age := (_progress - .866) * 3. if _action == "match" else _time - _drag_at + .402
+	if age <= 0. or age >= .95:
+		return
+	var strength := smoothstep(0.,.12,age) * (1. - smoothstep(.29,.95,age))
+	var lift := smoothstep(.22,.92,age)
+	# At the transfer the hand releases the spent stick. Leave the wisp
+	# in the air at the height of the belt instead of dragging it back up.
+	var source := _spark if _action == "match" else _joint[COAT] * V(11.1,-11.7)
+	for i in 22:
+		var u := i / 21.
+		var f := age * lerpf(lift,1.,u)
+		var curl := 2.85 * sin(f * 13. - 1.4 * age) * smoothstep(0.,.3,f)
+		var trace := V(curl + (7. - 8. * draft) * f, -22. * f)
+		var wide := (.36 + 2.95 * f) * sin(PI * (.09 + .9 * u))
+		var tint := Color("bedaff", .56 * strength * (1. - u * u))
+		_ribbon(i == 0, source + trace, V(wide, .08 * wide), tint)
+
+
 func _exhale(mouth: Vector2) -> void:
 	# The short jet unrolls into a hollow curl. Its tail slips free
 	# of his lips as his shoulders settle after a breath.
@@ -2014,6 +2274,8 @@ func _receiver_pose() -> Transform2D:
 		var spin := 4.1 - 11. * _struck_end
 		return local * Transform2D(_fallen_from.get_rotation() + spin * dt, at)
 	var angle := _pickup * (.57 + _joint[HEAD].get_rotation())
+	# Tilt the lower cup back under the jaw as the listener lifts his chin.
+	angle += _pickup * .075 * smoothstep(-.13, -.32, _joint[HEAD].get_rotation())
 	# Lead with the earpiece. Both seated and fully held angles stay
 	# registered to the heel of the palm.
 	angle += .24 * sin(PI * _pickup)

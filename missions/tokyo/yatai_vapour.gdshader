@@ -35,28 +35,32 @@ vec4 stockpot() {
 	float h = -local.y/91.;
 	float warm = smoothstep(0., .85, h);
 	float available = 1. - smoothstep(h*1.8, h*1.8+.53, drained);
-	float lean = warm*(12.*vent+30.*breeze+6.*sin(2.1*clock-h*6.));
+	// Steam accelerates out of the lip then slows and rolls as it rises.
+	// The outer puff travels with the draught, the inner core rises faster.
+	float phase = h*(2.7+h*1.65)-clock*1.38;
+	float lean = warm*(12.*vent+30.*breeze+7.4*sin(phase*1.87));
 	float x = local.x - lean;
-	float w = 10.+18.*warm;
+	float w = 8.6+18.5*warm;
 	if(abs(x)>w*1.85 || available<=.001) discard;
-	vec2 p = vec2(x/w, h*4.5-clock*1.72);
-	vec2 swirl = vec2(gas(p*1.75),gas(p*1.34+11.3))-.5;
-	p += (.61+warm)*swirl;
-	float curl = gas(p*2.4+vec2(clock*.13,0.));
-	float fine = gas(p*6.6+swirl.yx*1.15);
-	float mist = gas(p*13.2+vec2(clock*.4,swirl.y)+curl*1.5);
-	float warp = .66*(curl-.5) + .32*(fine-.5) + .15*(mist-.5);
-	float band = p.x + warp;
-	float edge = 1. - smoothstep(.18,1.32,abs(band));
-	float veil = .43*edge*(.26+.77*curl+.46*fine);
-	float threads = 1. - smoothstep(.04,.29,abs(abs(band+.19*swirl.x)-.41));
-	float volume = veil*(.64+.63*mist) + .19*threads*(.45+.47*curl);
-	// The brightest steam crosses the downlights just above the cook.
+	vec2 p = vec2(x/w,phase);
+	vec2 swirl = vec2(gas(p*1.36),gas(p*1.31+11.3))-.5;
+	p += (.73+warm)*swirl;
+	float curl = gas(p*2.5+vec2(clock*.13,0.));
+	float fine = gas(p*5.8+swirl.yx*1.15);
+	float bend = sin(phase*3.3+clock*.28);
+	float band = p.x+.52*(curl-.5)+.26*(fine-.5);
+	float edge = 1.-smoothstep(.07,1.16,abs(band));
+	float wall = .32+.20*bend+.26*curl;
+	float threads = 1.-smoothstep(.02,.21,abs(abs(band+.19*swirl.x)-wall));
+	float veil = .39*edge*(.13+.94*curl+.54*fine);
+	float volume = veil+.26*threads*(.23+.9*curl);
+	// A tighter, cooler stream catches the glint on the left-hand rim.
+	float ribbon = x/w+.43+.31*sin(phase*2.2-clock*.56)+.24*swirl.x;
+	volume += .22*(1.-smoothstep(.02,.39,abs(ribbon)))*(1.-warm);
 	float beam = smoothstep(.07,.34,h)*(1.-smoothstep(.43,.69,h));
-	volume += .26*beam*edge*mist*lamp;
-	float density = available*smoothstep(.0,.056,h)*(1.-smoothstep(.26,1.,h));
-	vec3 silk = mix(vec3(.24,.32,.54),vec3(1.,.86,.72),lamp);
-	vec3 colour = silk+lamp*vec3(.16,.145,.14)*(.62*threads+fine*.64+beam*.64);
+	float density = available*smoothstep(.0,.048,h)*(1.-smoothstep(.25,1.,h));
+	vec3 silk = mix(vec3(.27,.38,.59),vec3(1.,.82,.66),lamp);
+	vec3 colour = silk+lamp*vec3(.12,.183,.204)*(.54*threads+fine*.56+beam*.72);
 	density *= (1.-smoothstep(1.47,1.85,abs(x)/w))*(1.-smoothstep(47.,59.,abs(local.x)));
 	return vec4(colour,density*volume);
 }
@@ -77,7 +81,9 @@ vec4 noodle_steam() {
 	float rim = 1.-smoothstep(.18,.9+h,abs(line+2.1*cos(6.*h-t)));
 	float mist = 1.-smoothstep(.4,4.8+2.*h,abs(line));
 	vec3 ivory = mix(vec3(.35,.31,.49),vec3(1.,.90,.73),power);
-	return vec4(ivory,(.15*mist+.24*rim)*density*(.34+.66*power));
+	float drift = line - 2.3*cos(9.*h-.83*t);
+	float curl = 1.-smoothstep(.04,.75+.9*h,abs(drift));
+	return vec4(ivory,(.18*mist+.29*rim+.14*curl)*density*(.34+.66*power));
 }
 
 void fragment() {

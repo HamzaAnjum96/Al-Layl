@@ -569,6 +569,44 @@ func _check_lobby(s) -> void:
 	)
 	game.reset()
 	check(s.hotel._dead == 0 and s.hotel.marquee_power == 1., "Replay repairs the entrance")
+	var west := _facade(333., 470.)
+	var east := _facade(522., 470.)
+	var avenue = s.street._street
+	var pool: float = avenue.spill(west.x)
+	check(game.fire(west) == "neon", "The brass M releases its end of the canopy")
+	run_for(.15)
+	var stamp: float = s.hotel._clock
+	game.pause(true)
+	run_for(.5)
+	check(s.hotel._clock == stamp, "Suspended letters and runoff use the mission clock")
+	game.pause(false)
+	run_for(1.)
+	check(
+		(
+			avenue.spill(west.x) < pool
+			and s.hotel.wings == Vector2(0., 1.)
+			and s.hotel.marquee_power == 1.
+			and s.hotel._branch(518.)
+			and s.hotel._loose.size() == 1
+		),
+		"Only the damaged end loses its lights and pavement spill"
+	)
+	check(
+		game.fire(west) == "metal" and s.hotel.sign_hits.size() == 1,
+		"A cold fixture cannot restart the spark shower"
+	)
+	run_for(1.)
+	check(
+		game.fire(east) == "neon" and s.hotel.wings == Vector2.ZERO and s.hotel._branch(425.),
+		"The opposite end has its own fuse"
+	)
+	run_for(1.)
+	check(game.fire(_facade(427., 470.)) == "neon" and not s.hotel._branch(425.), "Centre cut")
+	game.reset()
+	check(
+		s.hotel.wings == Vector2.ONE and s.hotel.sign_hits.is_empty() and s.hotel._loose.is_empty(),
+		"Replay rehangs the letters and clears the short"
+	)
 
 
 func _check_blinds(s) -> void:
@@ -1383,6 +1421,8 @@ func main() -> void:
 func check_sidewalk_motion(s) -> void:
 	var walk = s.sidewalk
 	var cuts = walk.Cuts
+	check_street_gestures(walk)
+	check_reader_watch(walk)
 	# Catch a lifted suitcase, a lowered paper and an umbrella mid-step.
 	for i in 3:
 		var start: float = [1.58, 1.58, 3.2][i]
@@ -1444,6 +1484,97 @@ func check_sidewalk_motion(s) -> void:
 	check(last.distance_to(lady.anchor) < 13., "Walk back into frame without sprinting")
 	walk.reset()
 	check_newsprint(walk)
+
+
+func check_street_gestures(walk) -> void:
+	var cuts = walk.Cuts
+	walk.reset()
+	var porter = walk.people[cuts.PORTER]
+	var guest = walk.people[cuts.LADY]
+	walk.present(.49, true, 0.)
+	var heel: Transform2D = porter.bones[cuts.FAR_SHOE]
+	check(
+		heel.origin.y < porter.ground - 4. and absf((heel * Vector2(10., 3.)).y - porter.ground) < .01,
+		"Porter rocks on the toe of his back shoe before he pulls"
+	)
+	walk.present(.94, true, 0.)
+	var umbrella: Transform2D = guest.bones[cuts.OBJECT]
+	check(
+		umbrella.origin == guest.bones[cuts.HAND].origin and guest.silk_lift > 3.,
+		"Handle stays in the raised glove as the scarf lifts"
+	)
+	walk.present(1.30, true, 0.)
+	var angle: float = porter.bones[cuts.OBJECT].get_rotation()
+	var corner: Vector2 = porter.bones[cuts.OBJECT] * Vector2(-13., 35.)
+	walk.present(1.79, true, 0.)
+	check(
+		angle - porter.bones[cuts.OBJECT].get_rotation() > .12
+		and corner.distance_to(porter.bones[cuts.OBJECT] * Vector2(-13., 35.)) < .001,
+		"The second tug rotates the case around the same brass foot"
+	)
+	for direction in [-1., 1.]:
+		walk.reset()
+		var reader = walk.people[cuts.READER]
+		reader.alarm = 1.58
+		reader.direction = direction
+		walk.present(2.03, true, 0.)
+		var hand: Vector2 = reader.bones[cuts.HAND].origin
+		var brim: Vector2 = reader.bones[cuts.HEAD] * Vector2(13. * direction, -9.)
+		check(hand.distance_to(brim) < 1., "A turn in either direction keeps the glove by the brim")
+		var elbow: Vector2 = reader.bones[cuts.CUFF].origin
+		var aim := Vector4(elbow.x, elbow.y, hand.x, hand.y)
+		for layer in [reader.paper, reader.glass]:
+			check(
+				layer.material.get_shader_parameter("forearm") == aim,
+				"Elbow shade follows the sleeve on the coat and in the reflection"
+			)
+		walk.scare(reader.anchor)
+		walk.present(2.03, true, .9)
+		check(hand == reader.bones[cuts.HAND].origin, "Refire leaves the raised glove in place")
+	walk.reset()
+
+
+func check_reader_watch(walk) -> void:
+	var cuts = walk.Cuts
+	var reader = walk.people[cuts.READER]
+	walk.reset()
+	walk.present(2.25, true, 0.)
+	var last: Vector2 = reader.bones[cuts.HAND].origin
+	var step := 0.
+	var clear := true
+	for frame in range(1, 49):
+		walk.present(2.25 + frame / 30., true, 0.)
+		var here: Vector2 = reader.bones[cuts.HAND].origin
+		step = maxf(step, last.distance_to(here))
+		clear = clear and reader.pick(walk.prop(cuts.READER)) == 1
+		last = here
+	check(step < 3.5 and clear, "Smooth wrist arc and a hittable front page through both turns")
+	walk.reset()
+	walk.present(3., true, 0.)
+	var paper: Transform2D = reader.bones[cuts.OBJECT]
+	var hand: Transform2D = reader.bones[cuts.HAND]
+	var back: Vector2 = reader.bones[cuts.FAR_CUFF] * Vector2(0., 15.)
+	var dial: Vector2 = reader.bones[cuts.CUFF] * Vector2(0., 9.8)
+	check(
+		back.distance_to(paper * Vector2(-6., -4.)) < .001
+		and hand.origin.y < back.y - 20.,
+		"The far glove carries the edition as the other checks the time"
+	)
+	check(walk.visible_at(dial) == cuts.READER, "Exposed watch is part of the reader's wrist")
+	for layer in [reader.paper, reader.glass]:
+		var edge: Vector4 = layer.material.get_shader_parameter("fold")
+		check(
+			Vector2(edge.x, edge.y).distance_to(paper * Vector2(-7., -26.)) < .001,
+			"Moving paper shadow follows the same print in both views"
+		)
+	check(walk.strike(walk.prop(cuts.READER)) == "paper", "Can hit the slung newspaper")
+	walk.present(3., false, .9)
+	check(
+		hand.is_equal_approx(reader.bones[cuts.HAND])
+		and paper.is_equal_approx(reader.bones[cuts.OBJECT]),
+		"Flash on release preserves the independent wrist and folded edition"
+	)
+	walk.reset()
 
 
 func check_newsprint(walk) -> void:

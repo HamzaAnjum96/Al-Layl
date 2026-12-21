@@ -143,6 +143,12 @@ func headlights() -> Vector2:
 	return pair
 
 
+func startle(t: float) -> void:
+	for coach in coaches:
+		if coach.visible and coach.position.x < 789.:
+			coach.riders.alarm = minf(coach.riders.alarm, t)
+
+
 func strike(at: Vector2) -> String:
 	if at.x > 566.:
 		return ""

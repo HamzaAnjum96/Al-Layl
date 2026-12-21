@@ -80,6 +80,26 @@ func _paint_plane() -> void:
 	for x in [-79.,-41.,-3.,35.]:
 		var y: float = 69. - .065*(x+86.)
 		p("d2b478",[x-2,y,x,y-4,x+1,y,x,y+3])
+	# The glazed frieze turns a corner here. Wet tile ridges alternate
+	# with a deeply cut reveal, with colder returns on the outer face.
+	p("0c0c2d",[-150,61,-94,65,-94,78,-150,71])
+	p("5e619d",[-149,60,-94,63,-94,65,-150,62])
+	for i in 6:
+		var x := -145. + i*9.
+		var y := 66. + (x+145.)*.092
+		p("3a416e",[x-3,y,x,y-4,x+3,y,x,y+4])
+		p("6c6eab",[x-3,y,x,y-4,x,y+1])
+	for i in 14:
+		var x := -86. + 9.56*i
+		var y := 69. - .065*(x+86.)
+		p("dfba81" if i%2 else "c3b6ea",[x-3,y,x,y-4,x+1,y-2])
+		p("2d244f",[x,y+4,x+3,y,x+1,y])
+		p("6667a5",[x+3,y-4,x+5,y-6,x+7,y-4])
+	p("b58b91",[-93,60,43,53,44,54,-92,61])
+	p("3b3972",[-94,80,46,68,44,70,-92,83])
+	p("856486",[-95,80,-26,75,-93,82])
+	p("100f32",[-99,51,-94,52,-92,59,-90,76,-95,81])
+	p("a993b7",[-94,52,-92,53,-92,76])
 	# Beam originates in front of the mount, spilling over its rim.
 	p("100f2a",[-9,17,8,17,15,37,20,37,20,42,-19,42,-19,35,-13,35])
 	l("b2725c",[-7,23,-10,36,-15,38],1.8)

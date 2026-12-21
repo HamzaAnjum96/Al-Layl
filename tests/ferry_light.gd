@@ -80,11 +80,15 @@ func run() -> void:
 	port.present(Vector2.ZERO)
 	var cool: Color = port.crowd.post.paper_tint
 	expect(cool.r < ivory.r and cool.b > ivory.b, "The exposed seal loses its warm key")
+	check_exchange(port)
 	check_seal(port)
 	check_wake(port)
 	check_tear(port)
+	check_missed_seal(port)
 	check_brass(port)
+	check_riding_light(port)
 	check_watch(port)
+	check_patrol(port)
 	check_citrus(port)
 	port.free()
 	print("Ferry lighting checks: ", checks, " failed: ", failed)
@@ -259,6 +263,54 @@ func check_watch(port) -> void:
 	expect(guard.action == "startle" and staff.released, "A distant report retains the normal flinch")
 
 
+func check_patrol(port) -> void:
+	var crowd = port.crowd
+	var guard = crowd._watch
+	var staff = crowd.staff
+	var wet = port.get_node("Bounce")._wet
+	for rate in [30, 60, 120]:
+		var dt: float = 1. / rate
+		port.start()
+		var paired := 0
+		var gap := 0.
+		var foot := Vector2.ZERO
+		var planted := true
+		var porter := false
+		var sailor := false
+		for f in int(4.1 * rate):
+			crowd.update_scene(dt, crowd.clock + dt, false, port.car)
+			for i in [3, 4]:
+				var rig = crowd.actors[i].rig
+				if rig._action != "station": continue
+				var neck: Transform2D = rig._bone[rig._coat + 2]
+				var palm: Vector2 = rig.hand * Vector2(rig._facing, 1.)
+				if i == 3:
+					porter = porter or palm.distance_to(neck * Vector2(13.,-21.)) < 4.
+				else:
+					sailor = sailor or palm.distance_to(neck * Vector2(16.,-7.)) < 1.
+			if guard.action == "station" and crowd.clock > 3.5:
+				if paired == 0: foot = staff.position
+				var palm: Vector2 = guard.rig._bone[1] * Vector2(14.,0.)
+				var at: Vector2 = guard.transform * (palm * Vector2(guard.heading,1.))
+				var off: Vector2 = staff.transform.affine_inverse() * at
+				paired += 1
+				gap = maxf(gap, absf(off.x))
+				planted = planted and staff.position.is_equal_approx(foot)
+		expect(porter and sailor, "Porter shades his brow and sailor calls at %d Hz" % rate)
+		expect(paired > rate / 2 and gap < .01 and planted, "Both grips share one planted staff")
+		port.present(Vector2.ZERO)
+		for i in [2, 3, 4]:
+			var actor = crowd.actors[i]
+			var band: Vector4 = actor.rig.tie_span(actor.transform)
+			var knot := Vector2(band.x,band.y)
+			var tip := Vector2(band.z,band.w)
+			expect(actor.hit(knot.lerp(tip,.50)), "Loose sash stays in the hit mask")
+			expect(band == actor.rig.material.get_shader_parameter("tie")
+				and band == wet._figures[i].material.get_shader_parameter("tie"),
+				"The reflected sash shades the same fold")
+	port.start()
+
+
 func check_citrus(port) -> void:
 	var rig = port.get_node("Rigging")
 	var basket = port.tackle.get_node("Oranges")
@@ -388,8 +440,24 @@ func check_wake(port) -> void:
 					"Shift the airborne cast away from the dominant source")
 			people.alarm(Vector2.ZERO)
 			people.spill(people._owner.position)
+			var actor = people._owner
+			var stance
+			var skid_origin: Vector2
 			for n in rate:
 				people.update_scene(dt,people.clock + dt,false,port.car)
+				stance = actor.rig._stance
+				if n+1 == roundi(rate*.30):
+					expect(actor.action == "skid" and stance.soles[1].x > 55. and stance.lean < 0.,
+							"The boot slips ahead of the hips")
+					expect(actor.position.y == lane and absf(actor.rig.sole(1).y)<1.,
+							"The heel stays on the actor's lane")
+					expect((wake.heel_age < .2) == rain and wake.palm_age == INF,
+							"Only the heel throws water before the catch")
+					skid_origin = wake._heel
+					people.alarm(page.position)
+			expect(stance.kneel > .99 and stance.hands[0].y == -6., "One palm breaks the fall")
+			expect(actor.position.y == lane and wake._heel == skid_origin, "The spray stays on the paving")
+			expect((wake.palm_age < .4) == rain and wake.heel_age > .7, "Refire never repeats the skid")
 			var landing: Transform2D = page.transform
 			var shadow: Transform2D = page.cast_pose(lane, Vector4(1.,.8,0.,1.))
 			expect(landing.x.is_equal_approx(shadow.x) and landing.y.is_equal_approx(shadow.y),
@@ -412,4 +480,133 @@ func check_wake(port) -> void:
 				expect(not wake.visible,"Wake expires as the carrier runs")
 			port.start()
 			expect(not wake.visible and wake.impact == INF and wake.peel == INF,"Restart clears the print")
+			expect(wake.heel_age == INF and wake.palm_age == INF, "Restart clears both sprays")
 	page.wet = true
+
+
+func check_riding_light(port) -> void:
+	var harbor = port.harbor
+	var boat = harbor.dhow
+	var lamp = boat.lamp
+	var splash := Vector2.ZERO
+	var cues: Array[Vector2] = []
+	var collect := func(kind: String, at: Vector2):
+		if kind == "water": cues.append(at)
+	port.cue.connect(collect)
+	for rate in [30, 60, 120]:
+		port.start()
+		harbor.update_scene(.8, Vector2(.4,-.2))
+		expect(lamp.lit() and lamp.cut < 0., "Replay hoists an intact riding light")
+		var start: Vector2 = lamp.at
+		var link: Vector2 = lamp.HOOK.lerp(start,.4)
+		expect(port.shoot(boat.transform * link) == "rope", "Cut the swaying outboard chain")
+		expect(boat.hit(link) != "rope", "No floating chain pick")
+		for i in range(1,rate+1):
+			harbor.update_scene(.8+float(i)/rate,Vector2.ZERO)
+			if i == rate/3:
+				var key: Vector3 = harbor.sky.get_shader_parameter("riding_light")
+				var falling: Vector2 = lamp.at
+				expect(falling.y>start.y+20. and lamp.lit(), "Intact light slips overboard")
+				expect(Vector2(key.x,key.y)==falling and key.z>0., "Water follows the falling wick")
+				expect(not boat.lantern_on, "Gunwale blocks warm key to crew")
+				expect(boat.hit(falling)=="lamp" and boat.hit(start)!="lamp", "Pick follows the glass")
+				harbor.update_scene(.8+float(i)/rate,Vector2(.2,.3))
+				expect(lamp.at == falling, "Presenting while paused leaves the lamp still")
+		if rate==30: splash = lamp.at
+		expect(cues.size()==1, "A single splash cue plays on contact")
+		cues.clear()
+		expect(splash.distance_to(lamp.at)<.01 and splash.y==lamp.SEA, "One landing at every cadence")
+		expect(not lamp.lit() and harbor.sky.get_shader_parameter("riding_light").z==0.,
+				"Water quenches the outboard light")
+	port.start()
+	port.present(Vector2.ZERO)
+	expect(port.shoot(boat.transform*lamp.HOOK.lerp(lamp.at,.4))=="rope", "Chain restored")
+	harbor.update_scene(.29,Vector2.ZERO)
+	expect(harbor.strike(boat.transform*lamp.at)=="lamp", "Glass still breaks in flight")
+	expect(harbor.sky.get_shader_parameter("riding_light").z==0., "No stale water reflection on impact")
+	harbor.update_scene(.8,Vector2.ZERO)
+	expect(cues.is_empty(), "Shattered glass cannot play the intact splash later")
+	port.cue.disconnect(collect)
+	expect(not lamp.lit() and lamp.broken>=0., "Airborne break kills the flame immediately")
+
+
+func check_exchange(port) -> void:
+	var people = port.crowd
+	var giver = people._sender.rig
+	var buyer = people._receiver.rig
+	var shirt = buyer.material
+	var echo = port.get_node("Bounce")._wet._figures[1].material
+	for hz in [30, 60, 120]:
+		port.start()
+		var dt: float = 1. / hz
+		var shared := 0
+		for frame in 3 * hz:
+			var t: float = 5.5 + frame * dt
+			people.update_scene(dt, t, false, port.car)
+			if people.post._holders.size() == 2:
+				shared += 1
+				var spare: Vector2 = buyer._stance.hands[0]
+				var wrist: Vector2 = buyer.wrist * Vector2(-1.,1.)
+				expect(spare.distance_to(wrist) < 15., "Buyer braces the presenting wrist")
+				expect(people.target(people.letter) == people.actors.size(), "Hands leave the seal clear")
+			if frame == hz * 2:
+				port.present(Vector2(-.28,.16))
+				var arm: Vector4 = shirt.get_shader_parameter("sleeve")
+				expect(arm == echo.get_shader_parameter("sleeve"), "Arm shade matches in water")
+				expect(arm == buyer.sleeve_span(people._receiver.transform), "Arm shade follows buyer")
+		expect(shared > hz / 3, "Shared grip at %d Hz" % hz)
+		expect(giver._stance.hand_shape == giver.Motion.OPEN, "Free fingers after transfer")
+		expect(people.post._holders == [people._receiver], "Buyer takes the envelope")
+		port.start()
+		expect(buyer.exchange_phase < 0. and giver.exchange_phase < 0., "Replay clears the lift")
+
+
+func check_missed_seal(port) -> void:
+	var people = port.crowd
+	var torn = people.torn
+	for start in [7.2, 7.5]:
+		for hz in [30, 60, 120]:
+			port.start()
+			var dt: float = 1. / hz
+			people.update_scene(dt, start - .4, false, port.car)
+			for i in roundi(.4 * hz):
+				people.update_scene(dt, start - .4 + (i + 1) * dt, false, port.car)
+			port.present(Vector2.ZERO)
+			var owner = people._owner
+			var other = people._sender if owner == people._receiver else people._receiver
+			var lane: Vector2 = owner.position
+			expect(port.shoot(people.letter) == "paper", "Tear held by %s" % owner.role)
+			var prev: Vector2 = owner.hand_point()
+			var peak := 0.
+			for i in range(1, 2 * hz + 1):
+				people.update_scene(dt, start + i * dt, false, port.car)
+				var stance = owner.rig._stance
+				peak = maxf(peak, prev.distance_to(owner.hand_point()) * hz)
+				prev = owner.hand_point()
+				if i == hz / 5:
+					expect(stance.lean < -.15 and other.action == "recoil",
+							"Both hands release before the carrier reaches down")
+				if i == hz / 2:
+					# A later sound cannot rewind a tear or the release.
+					people.alarm(Vector2(795., 410.))
+					expect(other.action == "run", "The other actor has broken away")
+					var sample := Vector2(1010., 574.)
+					var warm: Color = torn.tint_at(sample)
+					port.tackle.strike(port.tackle.market_lamp.at)
+					port.present(Vector2.ZERO)
+					var cool: Color = torn.tint_at(sample)
+					expect(cool.r < warm.r and cool.b > warm.b, "Torn pieces lose the warm key")
+				if i == roundi(.8 * hz):
+					expect(absf(prev.y - lane.y + 8.) < 2., "Near hand reaches the paving")
+					var wrist: Vector2 = owner.rig.wrist.lerp(owner.rig.hand, .2)
+					expect(people.target(lane + wrist * owner.scale) == people.actors.find(owner),
+							"Outstretched cuff stays hittable")
+					var wax: Vector2 = torn._pivot[torn.WAX].origin
+					expect(prev.distance_to(wax) > 15., "The fingers miss the bouncing seal")
+			expect(owner.position == lane and peak < 640., "One fluid sweep on the same plane")
+			expect(owner.rig._stance.hand_shape == owner.rig.Motion.GRIP and prev.y < lane.y - 73.,
+					"The empty hand closes and comes back up")
+			for sheet in torn._pivot:
+				var vertical := Vector2(sheet.x.y, sheet.y.y)
+				expect(absf(vertical.length() - .38) < .01, "Every scrap lies flat after tumbling")
+	port.start()

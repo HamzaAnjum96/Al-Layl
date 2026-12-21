@@ -43,6 +43,11 @@ void fragment() {
 	float shop = smoothstep(19.,25.,y)*(1.-smoothstep(32.,44.,y));
 	body *= 1.-.14*shade*shop;
 	body += vec3(.16,.055,.012)*shop*shade;
+	// Light beyond the far windows drifts against the carriage. Mask to
+	// the amber back wall so the silhouettes actually occlude the sweep.
+	float far_row = smoothstep(28.,31.,y)*(1.-smoothstep(39.,42.,y));
+	float wash = 1.-smoothstep(3.,36.,abs(mod(x-motion.x*.08,121.)-58.));
+	body += shade * far_row * wash * vec3(.32,.28,.13);
 	body *= (1.-glass*(.21*pole+.075*block));
 	body += glass*(vec3(.105,.163,.23)*stripe+.16*reflected);
 	vec2 drops = (at+vec2(0.,-motion.z*11.))/vec2(4.6,21.);

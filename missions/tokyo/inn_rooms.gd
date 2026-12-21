@@ -339,6 +339,7 @@ func _lounge() -> void:
 	for x in [965, 1120, 1280, 1410]:
 		box("280f2b", x, 248, 3., 117)
 		box("ce3d5b8c", x + 3, 256, 1., 94)
+	_painted_silk()
 	_fans()
 	# The wall carries the colour behind each performer. Moving beams
 	# live in a separate layer above the furnishings.
@@ -392,30 +393,91 @@ func _lounge() -> void:
 		oval("401129", 1059, 250 + i * 3.4, .99, 1.1)
 
 
-# Inserted panels of lacquer and hammered brass. Alternating facets
-# put the folds in relief as the three moving lights cross the back wall.
+# Silk and gold leaf make one broad field behind the singer. Reserve
+# the clear patch between the plum branches for her face and microphone.
+func _painted_silk() -> void:
+	grad("3e0c32", "c13a48", 960, 255, 164, 81)
+	grad("85103700", "ff8747", 976, 262, 148, 57)
+	grad("fc7445", "521432", 976, 317, 148, 19)
+	glow(V(1075, 307), 78., "ffcf814d", .69)
+	# Mountains in the mist. The head moves across almost empty silk
+	# while narrow reflections below the horizon break up the wash.
+	g("84243a", "d9414a", [982,326, 982,312, 1003,300, 1024,308,
+		1035,307, 1064,321, 1080,325, 1095,319, 1123,309, 1123,327])
+	g("40122e", "971736", [956,326, 956,310, 994,306, 1018,317,
+		1045,322, 1051,326, 1082,327, 1114,316, 1124,314, 1124,330, 956,330])
+	grad("b03246", "3c0d2e", 966, 325, 158, 11)
+	for cloud in [[995,293,39],[1018,302,27],[1090,280,33],[979,275,45],[1008,318,43]]:
+		var x: int = cloud[0]
+		var y: int = cloud[1]
+		var w: int = cloud[2]
+		p("ffae6b69", [x,y, x+w*.83,y-1.4, x+w,y, x+w*.35,y+.7])
+		box("ffc17872", x+w*.3, y+1.6, w*.56, .55)
+	for i in 16:
+		var x := 1014. + fposmod(39.71*i, 87.)
+		box("ffb86673", x, 325.6 + fposmod(5.4*i, 8.), 17. - i*.7, .49)
+	for x in [997,1031,1065,1099]:
+		box("54112e7e", x, 255, 1., 80)
+		box("ffb4557f", x+1., 255, .54, 80)
+	# Lacquer bough with blossom sprays painted into the screen.
+	p("2a102c", [968,301, 992,285, 1013,278, 1027,259, 1020,278,
+		1045,275, 1037,278, 1013,281, 992,293, 975,312])
+	p("421432", [970,265, 995,269, 1008,281, 995,272, 970,271])
+	p("361125", [1123,256, 1109,271, 1101,271, 1082,287, 1102,274,
+		1113,274, 1123,268])
+	for twig in [[994,289,1001,291,1017,288],[1014,279,1034,283,1041,289],
+			[989,268,1007,270,1018,263],[1100,272,1097,265,1085,258],
+			[1117,268,1110,281,1112,289],[1110,274,1109,259,1104,256]]:
+		l("39132b", twig, .94)
+	for spray: Vector2 in [V(1003,290),V(1027,280),V(1012,266),V(1108,280),V(1095,267),V(1035,286)]:
+		for i in 5:
+			var angle := spray.x+2.39*i
+			var tip := spray + Vector2.from_angle(angle)*V(4.,2.9)*sqrt(float(i))
+			var hue := "ff976c" if i % 2 else "d52c4c"
+			# Taper each blossom and leave air between the petals.
+			for k in 5:
+				var axis := Vector2.from_angle(k*TAU*.2+angle)
+				var edge := tip + axis * (3.1 if i < 3 else 2.)
+				var mid := tip.lerp(edge, .65)
+				var half := axis.orthogonal() * 1.12
+				fill_shape(PackedVector2Array([tip, mid+half, edge, mid-half]),Color(hue))
+			oval("ffd19a", tip.x, tip.y, .72, .7)
+	# The mounting recess and brass pin remain after the painted
+	# folding fan comes down. Its leaves are drawn in front of this.
+	grad("3a0c28", "741633", 1172, 267, 106, 68)
+	for i in 13:
+		var x := 1172. + i * 8.
+		box("230c25", x, 267, 1.42, 68)
+		box("c5465099", x+1.4, 268, .72, 66)
+	for y in [267, 328]:
+		box("2e0a24", 1170, y, 108, 3.4)
+		box("e6864f99", 1170, y, 108, .87)
+	dot("3c0c22", 1223, 330, 3.)
+	dot("ffb264", 1223, 329.4, 1.15)
+
+
 func _fans() -> void:
-	for leaf: Vector2 in [V(1029,335), V(1232,335), V(1415,335)]:
-		var span := 64. if leaf.x == 1232 else 51.
-		var height := 55. if leaf.x == 1232 else 46.
-		var prior := leaf + V(-span,0.)
-		for i in range(1, 21):
-			var angle := PI + PI * i / 20.
-			var next := leaf + Vector2.from_angle(angle)*V(span,height)
-			var hue := "521336b8" if i % 2 == 0 else "250d2c9e"
-			g(hue, "f9775924", [prior.x,prior.y, next.x,next.y, leaf.x,leaf.y])
-			l("ed795487", [prior.x,prior.y, next.x,next.y], .87)
-			l("f7866995" if i % 2 else "d8455358", [leaf.x,leaf.y,next.x,next.y], .64)
-			for r: float in [.54, .82, .88]:
-				var a := leaf.lerp(prior, r)
-				var b := leaf.lerp(next, r)
-				l("f2845774", [a.x,a.y,b.x,b.y], .52)
-			var stud := leaf.lerp(prior, .94)
-			oval("ffbc6da1", stud.x, stud.y, .76, .7)
-			prior = next
-		oval("461031", leaf.x, leaf.y, 8., 7.)
-		oval("f4a554bc", leaf.x, leaf.y-1., 5., 4.)
-		oval("671633", leaf.x, leaf.y, 4., 3.)
+	var leaf := V(1415,335)
+	var span := 51.
+	var height := 46.
+	var prior := leaf + V(-span,0.)
+	for i in range(1, 21):
+		var angle := PI + PI * i / 20.
+		var next := leaf + Vector2.from_angle(angle)*V(span,height)
+		var hue := "521336b8" if i % 2 == 0 else "250d2c9e"
+		g(hue, "f9775924", [prior.x,prior.y, next.x,next.y, leaf.x,leaf.y])
+		l("ed795487", [prior.x,prior.y, next.x,next.y], .87)
+		l("f7866995" if i % 2 else "d8455358", [leaf.x,leaf.y,next.x,next.y], .64)
+		for r: float in [.54, .82, .88]:
+			var a := leaf.lerp(prior, r)
+			var b := leaf.lerp(next, r)
+			l("f2845774", [a.x,a.y,b.x,b.y], .52)
+		var stud := leaf.lerp(prior, .94)
+		oval("ffbc6da1", stud.x, stud.y, .76, .7)
+		prior = next
+	oval("461031", leaf.x, leaf.y, 8., 7.)
+	oval("f4a554bc", leaf.x, leaf.y-1., 5., 4.)
+	oval("671633", leaf.x, leaf.y, 4., 3.)
 
 
 func _velvet() -> void:

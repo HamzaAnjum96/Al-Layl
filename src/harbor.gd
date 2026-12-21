@@ -129,9 +129,14 @@ func update_scene(time:float, drift:Vector2) -> void:
 	# The sail's inverse shear also locates its image on the water.
 	var yard := dhow._rig().y
 	sky.set_shader_parameter("pitch",pitch)
-	sky.set_shader_parameter("deck_flame",dhow.deck_flame())
+	_deck_light()
 	sky.set_shader_parameter("yard",Vector2(-yard.x,1. / yard.y))
 	if startled < 0. or clock - startled < 3.:birds.queue_redraw()
+
+func _deck_light() -> void:
+	sky.set_shader_parameter("deck_light",dhow.lantern_on)
+	sky.set_shader_parameter("deck_flame",dhow.deck_flame())
+	sky.set_shader_parameter("riding_light",Vector3(dhow.lamp.at.x,dhow.lamp.at.y,dhow.lamp.flame()))
 
 func alarm(at: Vector2) -> void:
 	shutters.startle(clock, at - shore.position)
@@ -141,8 +146,8 @@ func alarm(at: Vector2) -> void:
 func reset() -> void:
 	shutters.reset()
 	startled = -1000.
-	sky.set_shader_parameter("deck_light",true)
 	dhow.reset()
+	_deck_light()
 	birds.queue_redraw()
 
 func boat_hit(point:Vector2) -> bool:
@@ -150,7 +155,7 @@ func boat_hit(point:Vector2) -> bool:
 
 func strike(point:Vector2) -> String:
 	var kind := dhow.strike(dhow.transform.affine_inverse()*point)
-	if kind=="lamp":sky.set_shader_parameter("deck_light",false)
+	if kind=="lamp": _deck_light()
 	return kind
 
 func _gulls() -> void:

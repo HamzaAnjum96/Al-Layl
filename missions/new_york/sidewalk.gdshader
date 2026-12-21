@@ -13,6 +13,9 @@ uniform bool reflection = false;
 // still over the carrier. Zero for anyone without an umbrella.
 uniform vec4 canopy = vec4(0.);
 uniform float covered = 0.;
+uniform vec4 fold = vec4(0.);
+uniform vec2 head;
+uniform vec4 forearm;
 varying vec2 xy;
 varying vec2 subject;
 varying float finish;
@@ -81,7 +84,44 @@ void fragment() {
 		// Dark silhouette under a brim. No facial marks.
 		shade *= .79+.21*smoothstep(.02,.19,luma);
 	}
-	if(finish>4.5 || (finish>.5 && finish<1.5)) {
+	if (finish > 5.5) {
+		// Compress hot cream highlights before the lens adds its bloom.
+		// The sleeve stays bright enough to read against the coat.
+		float key_gain = smoothstep(.37, 1., source);
+		vec3 excess = max(vec3(0.), shade - vec3(.64,.47,.34));
+		shade -= excess * vec3(.66,.69,.58) * key_gain;
+		if (finish > 6.5 && fold.x > 0.) {
+			// A moving reflection from the hotel crosses the crystal as
+			// the wrist rotates. This uses the actual cuff in either view.
+			vec2 axis = forearm.zw - forearm.xy;
+			vec2 dial = subject - forearm.xy - axis * .66;
+			float tilt = axis.y / max(1.,length(axis));
+			float line = dial.x + .47 * dial.y + 17. * (tilt + .52);
+			float crystal = 1. - smoothstep(1.6, 3.3, length(dial));
+			shade += incident.rgb * crystal * (1. - smoothstep(.2, 1.55, abs(line))) * .91;
+		}
+		if (finish < 6.5) {
+			// The forearm casts a curved contact shadow across the chest.
+			// Sample in the unmirrored coordinate frame so it follows the
+			// same moving joint on the pavement.
+			vec2 offset = subject - vec2(-bias * 4.,2.35);
+			vec2 q = offset - forearm.xy;
+			vec2 axis = forearm.zw - forearm.xy;
+			float u = clamp(dot(axis,q) / max(.01,dot(axis,axis)), 0., 1.);
+			float cuff = 1. - smoothstep(2.3,6.9,length(q - axis*u));
+			float collar = 1. - smoothstep(4.,12.,length(offset - head));
+			float news = 0.;
+			if (fold.x > 0.) {
+				vec2 spine = fold.zw - fold.xy;
+				vec2 local = offset - fold.xy;
+				float along = clamp(dot(local, spine) / max(.01, dot(spine, spine)), 0., 1.);
+				news = 1. - smoothstep(2., 9., length(local - along * spine));
+			}
+			float shade_cut = max(news, max(cuff,collar)) * (.45 + .55 * source);
+			shade *= 1. - shade_cut * vec3(.47,.55,.35);
+		}
+	}
+	if ((finish>4.5 && finish<5.5) || (finish>.5 && finish<1.5)) {
 		float wave = sin(subject.x*.13-subject.y*.044+clock*5.7);
 		float silk = smoothstep(.28,1.,wave);
 		shade += COLOR.rgb*silk*(.2+.13*source);

@@ -3,6 +3,11 @@ render_mode unshaded;
 
 // Alpha on the incident light describes its direction, from left to right.
 uniform vec4 lamps = vec4(1.);
+// Posed head and near elbow of a seated diner, in street coordinates.
+uniform vec4 huddle;
+uniform vec4 guard;
+// Elbow and wrist of the arm between the camera and the coat.
+uniform vec4 sleeve;
 uniform float pavement;
 uniform float covered;
 // Underside rim of a held canopy, tip to tip, in figure space. Clear vinyl
@@ -55,8 +60,89 @@ void fragment() {
 	float rim = (.121+.16*wet+.088*energy) * (.47+.53*height);
 	cloth += bounce * edge * rim * (.65+.35*light_wrap);
 	cloth += key * (luminance*.062+.006) * height;
+	if (sleeve.x > 0. && (part == 10. || part == 8.)) {
+		// The bent forearm casts a moving penumbra across the lapel
+		// and skirt. Drop it away from the active bay's key light.
+		vec2 offset = vec2((.5-lamps.a)*7., 3.2);
+		vec2 local = at - sleeve.xy - offset;
+		vec2 span = sleeve.zw - sleeve.xy;
+		float reach = clamp(dot(local,span)/max(1.,dot(span,span)),0.,1.);
+		vec2 gap = local - reach*span;
+		float shade = 1. - smoothstep(5.,97.,dot(gap,gap));
+		cloth *= vec3(1.) - vec3(.51,.46,.27)*shade*(.44+.56*energy);
+	}
+	if (huddle.x > 0. && part < 6.) {
+		// Most of the trousers are under the counter. The lap sits
+		// behind the jacket hem and the knee catches a line of lacquer.
+		float above_road = pavement - at.y;
+		float under_hem = smoothstep(32.,43.,above_road);
+		vec2 knuckle = at - sleeve.zw - vec2(0.,3.);
+		float fist = 1.-smoothstep(9.,85.,dot(knuckle,knuckle));
+		cloth *= 1.-vec3(.61,.58,.39)*max(under_hem,fist);
+		float glint = 1.-smoothstep(1.1,10.,abs(above_road-32.));
+		float exposed_edge = edge * (.33+.67*light_wrap) * (1.-fist);
+		cloth += key * energy * exposed_edge * (glint*.19 + .046*contact);
+	}
+	if (huddle.x > 0. && part == 10.) {
+		// The lamps above the pass cut a warm rim around each yoke.
+		// Break that rim under the chin, then roll the vest into a
+		// denser cool shadow where the arm folds across it.
+		vec2 chin = at - huddle.xy;
+		vec2 cuff = at - huddle.zw;
+		float nape = 1.-smoothstep(4.,18.,length(chin*vec2(1.,.56)));
+		float arm = 1.-smoothstep(3.,16.,length(cuff));
+		float lap = 1.-smoothstep(36.,48.,pavement-at.y);
+		float shade = max(arm,max(.64*nape,lap));
+		cloth *= 1.-vec3(.47,.49,.29)*shade;
+		float gold = smoothstep(47.,68.,pavement-at.y)*edge*(1.-shade);
+		cloth += vec3(1.,.52,.24)*gold*energy*.31;
+		// Reflected amber from the counter edge falls away as the
+		// shoulder rolls down. Only the stall’s live lamps feed it.
+		float band = 1.-smoothstep(2.,17.,abs(pavement-at.y-61.));
+		cloth += key * vec3(.123,.085,.039) * band * energy *
+				(.18+.82*light_wrap) * (1.-shade);
+	}
+	if (huddle.x > 0. && (part == 6. || part == 7. || part == 12. || part == 13.)) {
+		// The turned edge of a cuff skims the lit counter. Shade the
+		// inside of each elbow so that the linen reads as one sleeve.
+		float distance_up = abs(pavement - at.y - 62.);
+		float lacquer = 1. - smoothstep(1., 14., distance_up);
+		vec2 to_wrist = at - sleeve.zw;
+		float under_hand = 1. - smoothstep(6., 94., dot(to_wrist,to_wrist));
+		float piping = smoothstep(.43, .98, abs(normal));
+		float near_arm = step(12., part);
+		float roll = .21 + .79*light_wrap;
+		cloth += key * energy * vec3(.23,.14,.068)*lacquer*roll*(.23+.77*piping);
+		cloth *= 1.-(.13+.27*under_hand)*(1.-near_arm);
+	}
+	if (part == 11. && huddle.x > 0.) {
+		// Warm pass light on hair and cap, interrupted as forearms rise.
+		vec2 covered_side = at - huddle.zw;
+		float open = smoothstep(11.,27.,length(covered_side));
+		float crown = smoothstep(3.,11.,huddle.y-at.y);
+		cloth += vec3(.29,.13,.045)*energy*crown*open*(.32+.68*edge);
+	}
 	if (part == 11. && luminance < .12) {
 		cloth = mix(COLOR.rgb*.79,cloth,.45);
+	}
+	if (huddle.x > 0. && guard.x > 0.) {
+		if (part == 11.) {
+			// The pitch of the bill reveals a sliver of amber under
+			// the brim as he looks up. Keep the ambient blue in shadow.
+			vec2 shadow = vec2((.5-lamps.a)*12., 3.7);
+			vec2 span = guard.zw - guard.xy;
+			vec2 local = at - guard.xy - shadow;
+			float along = clamp(dot(local, span)/max(1.,dot(span,span)),0.,1.);
+			vec2 delta = local - span*along;
+			float reach = smoothstep(2.,9.,length(span));
+			float blocked = 1.-smoothstep(2.,55.,dot(delta,delta));
+			cloth *= vec3(1.) - vec3(.53,.49,.32)*energy*blocked*reach;
+		} else if (part == 9. || part == 18.) {
+			// The edge catching the pass light moves with the cloth.
+			float top = smoothstep(-8.,12.,huddle.y-at.y);
+			float shine = (.24+.76*light_wrap)*edge;
+			cloth += key * energy * (.08+.23*top) * shine;
+		}
 	}
 	if (part == 9. && enamel) {
 		// Warp runs from knot to tip, so the satin rolls with the folds
@@ -74,6 +160,12 @@ void fragment() {
 			cloth = COLOR.rgb*(.55+.16*energy+.16*exposed+.14*key);
 			float bevel = smoothstep(.31,.42,stripe) * (1.-smoothstep(.42,.45,stripe));
 			cloth += shine * (.016+.21*bevel)*COLOR.r*exposed;
+			// The front plane and recessed side turn past the lantern
+			// together. Keep the brass rail sharp at the join.
+			float raking = smoothstep(.51,.96,abs(axis.y)*3.2+.23*energy);
+			float brushed = smoothstep(16.,20.,surface.x);
+			cloth += shine*brushed*raking*energy*vec3(.29,.18,.12);
+			cloth += shine*(1.-brushed)*raking*luminance*.24;
 			// Crumpled lacquer reveals a crescent of brass. Shade in
 			// case space so the rim respects glass, cover and reflections.
 			for (int i = 0; i < punctures; i++) {

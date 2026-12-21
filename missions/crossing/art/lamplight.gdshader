@@ -9,6 +9,9 @@ uniform vec3 view;
 uniform vec3 emission;
 uniform float pan;
 uniform float coil;
+uniform vec4 fold;
+uniform vec4 brass;
+uniform float drawtube;
 varying vec2 lamp;
 
 void vertex() {
@@ -39,6 +42,39 @@ void fragment() {
 	vec3 warm = emission * (key*(.10+.58*lit+.61*metal)+coping*(.22*direct+.49*flare));
 	warm += emission*spec*flare*.58;
 	shade *= 1.-.19*coping*flare*emission.r;
+	// Only the operator's plane lies outside the barrel and above the
+	// parapet here. Project the sleeve away from the working lens,
+	// and keep a cold highlight on the raised shoulder in darkness.
+	if (abs(lamp.x)>37. && lamp.y<38.) {
+		vec2 span = fold.zw - fold.xy;
+		vec2 to_pixel = lamp - fold.xy;
+		float t = clamp(dot(to_pixel,span)/max(1.,dot(span,span)),0.,1.);
+		vec2 edge = to_pixel - t*span;
+		vec2 shadow_offset = vec2(11.*sign(fold.x),4.);
+		float occlusion = 1.-smoothstep(4.,12.,length(edge-shadow_offset));
+		warm *= 1.-.85*occlusion;
+		float silk = smoothstep(.04,.25,ink.b)*smoothstep(.12,.43,value);
+		float edge_light = 1.-smoothstep(0.,3.,abs(edge.y+6.));
+		float shoulder = 1.-smoothstep(6.,25.,length(edge));
+		shade += vec3(.11,.19,.31)*silk*edge_light*shoulder;
+		float band = abs(dot(to_pixel, vec2(.42*sign(fold.x),.87))+13.+pan*14.);
+		shade += vec3(.16,.23,.32)*silk*(1.-smoothstep(0.,4.8,band));
+	}
+	// The brass throws a short band of shade away from the lamp.
+	// Its blue glass reflects the sky even if this circuit is cut.
+	if (drawtube > .001 && lamp.y < 39.) {
+		vec2 tube = brass.zw-brass.xy;
+		vec2 hand = lamp-brass.xy;
+		float u = clamp(dot(hand,tube)/max(1.,dot(tube,tube)),-.42,1.);
+		vec2 delta = hand-u*tube;
+		float side = sign(fold.x);
+		float stripe = 1.-smoothstep(4.,10.,length(delta-vec2(7.*side,-8.)));
+		float lens = 1.-smoothstep(1.,10.,length(lamp-brass.zw));
+		float core = 1.-smoothstep(2.,6.,length(delta));
+		warm *= 1.-drawtube*(.56*stripe+.36*core);
+		shade += drawtube*lens*vec3(.07,.32,.47)*(.23+lit);
+		shade += emission*drawtube*metal*core*.3*smoothstep(.0,4.,delta.y);
+	}
 	shade += warm*(.24+.76*smoothstep(.05,.22,value));
 	// Heat stays inside the reflector and across the wet sill. No beam
 	// or projected light remains on the courier's plane.

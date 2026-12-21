@@ -203,6 +203,8 @@ func render_world(clock: float, _drift: Vector2) -> void:
 		fill.set_shader_parameter("source", light)
 		fill.set_shader_parameter("arch", gate_power * open)
 		fill.set_shader_parameter("stance", actor.position)
+		fill.set_shader_parameter("sleeve", actor.rig.sleeve_span(actor.transform))
+		fill.set_shader_parameter("tie", actor.rig.tie_span(actor.transform))
 		fill.set_shader_parameter("cabin", 1. - light.w if _crowd.board > 0. else 0.)
 		fill.set_shader_parameter("beam_a", _lenses[0])
 		fill.set_shader_parameter("beam_b", _lenses[1])
@@ -386,5 +388,19 @@ func draw_cast(canvas: Node2D) -> void:
 		var opacity := (.48 + .48 * light.x) * light.w
 		var ink := Color(1., light.x, clampf((at.y - 500.) / 300., 0., 1.)) * opacity
 		ink.a = 1.
+		if actor == _crowd._watch and _crowd.staff.visible:
+			# Keep the base registered to its own lane. When the pole
+			# falls, project its full length along the paving.
+			var staff = _crowd.staff
+			var floor_at := V(0.,staff.floor_y)
+			var plane := Transform2D(Vector2.RIGHT, V(-x,-y), floor_at)
+			var tilt := Transform2D(staff.rotation,staff.position-floor_at)
+			var shaft := plane*tilt
+			canvas.draw_set_transform(Vector2.ZERO)
+			canvas.draw_line(shaft.origin,shaft*V(0.,-194.),ink,3.5,true)
+			canvas.draw_colored_polygon(PackedVector2Array([
+				shaft*V(-7.,-196.),shaft*V(0.,-222.),
+				shaft*V(7.,-196.),shaft*V(0.,-186.)
+			]),ink)
 		actor.rig.draw_shadow(canvas, projected, ink)
 	canvas.draw_set_transform(Vector2.ZERO)

@@ -4,6 +4,7 @@ uniform float seconds;
 uniform float lip;
 uniform vec3 view;
 uniform sampler2D grit : repeat_enable, filter_linear;
+#include "res://missions/crossing/art/runner_ink.gdshaderinc"
 uniform sampler2D light_field : filter_linear, repeat_disable;
 uniform float floor_y = 690.;
 uniform float compression = .27;
@@ -31,6 +32,9 @@ void fragment() {
 	chop *= 1.-.43*smoothstep(.60,.97,crest)*smoothstep(2.,12.,depth);
 	float mask = 1.-smoothstep(6.,40.,depth);
 	mask *= smoothstep(-.8,1.,depth)*(1.-smoothstep(lip-2.,lip,at.x));
+	if (TEXTURE_PIXEL_SIZE.x < .001 && forearm.z > 0.) {
+		COLOR.rgb = coat_ink(COLOR.rgb, UV/TEXTURE_PIXEL_SIZE/6., source, light);
+	}
 	vec3 ink = COLOR.rgb*vec3(.46,.48,.57);
 	float brightness = dot(COLOR.rgb,vec3(.22,.62,.16));
 	ink += light*(.075+.44*brightness)*(.63+.60*edge.b);

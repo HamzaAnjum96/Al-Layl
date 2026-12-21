@@ -3,6 +3,8 @@ render_mode unshaded, blend_add;
 uniform vec4 bulbs[18];
 uniform int damage;
 uniform float powered;
+uniform vec2 wings;
+uniform float entry;
 uniform float clock;
 uniform float flash;
 varying vec2 plane;
@@ -36,6 +38,7 @@ void vertex(){
 		int bulb = (id<25) ? id-20 : id-25;
 		COLOR.a *= ((damage & (1 << bulb)) == 0) ? powered : 0.;
 		form = id==29 ? 1. : (id>24 ? 2. : 0.);
+		if(bulb==4) aim=1.;
 	}
 }
 
@@ -74,6 +77,10 @@ void fragment() {
 	} else if(form>.5){
 		vec2 q = street*vec2(.013,.044) + vec2(.32*clock,.12*sin(clock*.57));
 		amount = .32+.88*mist(q)+.18*mist(q*2.73);
+	}
+	if(form<1.5 && aim>.5){
+		float dx=street.x-entry;
+		COLOR.a *= mix(1.,dx<0.?wings.x:wings.y,smoothstep(21.,109.,abs(dx)));
 	}
 	float d=dot(p,p);
 	float fall = max(0.,1.-d);

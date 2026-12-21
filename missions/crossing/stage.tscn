@@ -1,6 +1,7 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://missions/crossing/route.gd" id="1"]
+[ext_resource type="Script" path="res://missions/crossing/art/courier.gd" id="12"]
 [ext_resource type="Script" path="res://missions/crossing/backdrop.gd" id="2"]
 [ext_resource type="Script" path="res://missions/crossing/watchlight.gd" id="3"]
 [ext_resource type="PackedScene" path="res://src/actors/person.tscn" id="4"]
@@ -101,6 +102,7 @@ station = NodePath("../Arch")
 sprint = 201.0
 
 [node name="Rig" parent="Courier" index="0"]
+script = ExtResource("12")
 material = SubResource("NightWatch")
 
 [node name="Effects" type="Node2D" parent="."]
