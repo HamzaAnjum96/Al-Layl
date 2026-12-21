@@ -19,6 +19,7 @@ const SCREENS := [
 const WIPERS := [[413, 44, 404, 31], [412, 41, 407, 28], [428, 44, 430, 32], [429, 40, 430, 28]]
 const BOARD := Rect2(396., 10., 33., 7.7)
 const HEADS := [Vector2(407, 53), Vector2(429, 53)]
+var riders := preload("res://missions/tokyo/viaduct_riders.gd").new()
 var _cracks := {}
 var serial := 0
 var holes := PackedVector2Array()
@@ -29,11 +30,15 @@ var _outline := PackedVector2Array()
 
 
 func _init() -> void:
+	riders.position.x = -223.
+	riders.use_parent_material = true
+	add_child(riders)
 	material = ShaderMaterial.new()
 	material.shader = preload("res://missions/tokyo/viaduct_coach.gdshader")
 
 
 func reset() -> void:
+	riders.reset()
 	dark = 0
 	extinguished.clear()
 	route_lit = true
@@ -48,6 +53,7 @@ func move(center: float, direction: float, clock: float, ambient := Vector2.ONE)
 		transform = Transform2D(Vector2(direction, 0), Vector2.DOWN, V(center, ROOF))
 		material.set_shader_parameter("motion", Vector3(center, direction, clock))
 		material.set_shader_parameter("spill", ambient)
+		riders.present(clock, serial, extinguished)
 
 
 # Whether a point in the parent's space lands on this carriage.
@@ -207,6 +213,9 @@ func strike(at: Vector2) -> String:
 	if not pane.is_empty():
 		_cracks[holes.size()] = _fracture(q, pane)
 		var x := _window_at(q.x)
+		if x >= 0:
+			riders.cracks[_cracks[holes.size()]] = x
+			riders.queue_redraw()
 		if x >= 0 and q.y >= 17. and q.y <= 24.:
 			extinguished[x] = true
 		if serial == 0 and BOARD.has_point(q):
@@ -216,6 +225,8 @@ func strike(at: Vector2) -> String:
 				dark |= 1 << j
 	holes.append(q)
 	queue_redraw()
+	if not pane.is_empty() and riders.strike(q):
+		return "body"
 	return "metal" if pane.is_empty() else "glass"
 
 
@@ -225,7 +236,9 @@ func _damage() -> void:
 		if _cracks.has(i):
 			_flush()
 			var x := _window_at(q.x)
-			var warm := q.x < 377. or x == 381
+			if x >= 0:
+				continue # The rider layer draws these on the near glass.
+			var warm := q.x < 377.
 			_cracks[i].paint(get_canvas_item(), float(warm and not extinguished.has(x)), .19)
 			continue
 		var u := q.x
@@ -346,8 +359,8 @@ func _pane(x: int) -> void:
 	# Opposite window, valance, notice, handles and cushions all darken
 	# together when their own ceiling strip is struck.
 	box("201336ad", x + 3., 29., 29., 13.)
-	box("362342ae", x + 4., 30., 27., 11.)
-	box("e8a8661d", x + 5., 30., 19., 8.)
+	box("ad5350" if lit else "362342ae", x + 4., 30., 27., 11.)
+	box("ffbe704c" if lit else "e8a8661d", x + 5., 30., 19., 8.)
 	box("29243f", x + 26., 30., .84, 12.)
 	box("302041", x + 3., 17., 31., 4.)
 	# Passing points of light are visible through the opposite windows.

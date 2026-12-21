@@ -248,6 +248,9 @@ func shoot(at: Vector2) -> String:
 			if body != 7 + i and case.hits[7 + i] == INF:
 				cast[7 + i].brace_at(at, clock)
 	case.report(body)
+	if body < 0 and kind == "body":
+		case.fact.emit("civilian")
+	rail.startle(clock + offset)
 	if kind == "cabinet" and pole.disconnected:
 		gallery.cut_feed()
 	if kind == "steam":
