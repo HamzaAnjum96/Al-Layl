@@ -3,16 +3,23 @@ extends "res://src/cast.gd"
 ## This courier has to read a sweeping beam. The quay courier shares the
 ## silhouette and IK, but has no equivalent sight line or wet-roof brace.
 
+const Dispatch := preload("res://missions/crossing/art/dispatch.gd")
+
 class RooftopMotion extends "res://src/rig/motion.gd":
 	var cue := ""
 	var gaze := 0.
 	var ready := 0.
 	var after_light := 0.
+	var launch_phase := 0.
+	var hold := 0.
+	var swing := 0.
 
 	func sample(role:String, action:String, t:float, p:float, phase:float,
 			span:=WALK_STEP, slope:=0.) -> void:
 		super(role, action, t, p, phase, span, slope)
 		cue = action
+		hold = 0.
+		swing = .044 * sin(t*3.)
 		match action:
 			"look":
 				# Check the upper gallery. Drop the wrist and gather over the
@@ -24,12 +31,29 @@ class RooftopMotion extends "res://src/rig/motion.gd":
 				hands[1] = hands[1].lerp(Vector2(13.,-187.), scan)
 				palms[1] = lerpf(palms[1], -2.61, scan)
 				hands[0] += Vector2(-30., -12.) * ready
-				hand_shape = OPEN
+				# Check the clasp on the way out of the doorway. The gaze
+				# drops first and returns to the tower ahead of the hand.
+				var check := smoothstep(.11,.52,launch_phase) - smoothstep(.62,.91,launch_phase)
+				nod += .77 * check
+				lean += .105 * check
+				var reach := smoothstep(.08,.61,launch_phase)
+				var free := smoothstep(.76,1.,launch_phase)
+				hold = reach - free
+				var latch := Dispatch.fastening(hip,lean) * Dispatch.STUD
+				var arc := sin(reach * PI)
+				# Keep the elbow outside the shoulder on the downward arc.
+				hands[1] = hands[1].lerp(latch,reach) + Vector2(43.,6.) * arc
+				palms[1] = lerp_angle(palms[1], 2.45, reach)
+				hands[1] = hands[1].lerp(hip + Vector2(19.,8.),free)
+				palms[1] = lerp_angle(palms[1], 1.23, free)
+				hands[0] += Vector2(-9., -13.) * check
+				hand_shape = OPEN if hold < .75 else PALM
 			"run":
 				# Counter-rotate the upper body as the lead boot comes down.
 				# Keep palms in shoulder space through the head turn.
 				var beat := TAU * p
 				var twist := sin(beat - .62)
+				swing = .29 + .19 * sin(beat - .97) - .115 * cos(2. * beat - .41)
 				var lean_delta := .075 + .047 * twist - .18 * gaze + .115 * after_light
 				var step := .5 + .5 * cos(2. * beat - 1.65)
 				var lift := (1. - step) * 2.1
@@ -49,6 +73,7 @@ class RooftopMotion extends "res://src/rig/motion.gd":
 			"duck":
 				# The fingers shield the brow before the hips sink. The
 				# second hand opens, sweeps forward and catches the weight.
+				swing = .12 + .46 * sin(PI * smoothstep(.02, .93, p))
 				var grab := smoothstep(.01,.30,p)
 				var low := smoothstep(.36,.90,p)
 				var brace := smoothstep(.30,.85,p)
@@ -66,6 +91,8 @@ class RooftopMotion extends "res://src/rig/motion.gd":
 
 	func blend_from(last:RefCounted, weight:float) -> void:
 		super(last, weight)
+		hold = lerpf(last.hold, hold, weight)
+		swing = lerpf(last.swing, swing, weight)
 		if cue != "run" or last.cue != "duck":
 			return
 		# On release the eyes lift first. Let the near elbow sweep down
@@ -79,6 +106,23 @@ class RooftopMotion extends "res://src/rig/motion.gd":
 		trim -= .155 * push
 
 var spring := 0.
+var dispatch := Dispatch.new()
+
+
+func _assemble(dt:float, velocity_x:float) -> void:
+	super(dt,velocity_x)
+	dispatch.pose(_hip, _stance.lean, _bone[_coat], _stance.swing, _stance.hold)
+
+
+# Insert the pouch over the skirt but behind the waist, arm and fingers.
+# The same draw slot serves the mirrored coat and both cast shadows.
+func _draw_coat(layer:Node2D, colors:PackedColorArray) -> void:
+	super(layer, colors)
+	dispatch.draw(layer, colors)
+
+
+func hit(local:Vector2) -> bool:
+	return super(local) or (_role == 0 and dispatch.hit(local * Vector2(_facing,1.)))
 
 
 func _init() -> void:
@@ -87,13 +131,14 @@ func _init() -> void:
 	_last = RooftopMotion.new()
 
 
-func respond(gaze:float, ready:float, launch:float) -> void:
+func respond(gaze:float, ready:float, launch:float, phase := 0.) -> void:
 	spring = launch
 	# The rig swaps the two buffers whenever a new action begins.
 	for sample in [_stance,_last]:
 		sample.gaze = gaze
 		sample.ready = ready
 		sample.after_light = launch
+		sample.launch_phase = phase
 
 
 func _wind(knot:Vector2,dt:float,velocity_x:float) -> void:

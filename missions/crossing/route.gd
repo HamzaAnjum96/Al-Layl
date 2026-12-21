@@ -242,7 +242,8 @@ func advance(dt: float) -> void:
 		_spring_at = clock
 	var release := clock - _spring_at
 	var spring := smoothstep(0.,.22,release) * (1. - smoothstep(.22,.72,release))
-	runner.rig.respond(_gaze,smoothstep(.65,1.,clock/maxf(.001,run_delay)),spring)
+	var start_phase := clock / maxf(.001, run_delay)
+	runner.rig.respond(_gaze,smoothstep(.65,1.,start_phase),spring,start_phase)
 	if _wound >= 0.:
 		_wound += dt
 		runner.pose("down", _wound * 1.74)
@@ -373,6 +374,11 @@ func _relight() -> void:
 	var arm: Vector4 = runner.rig.sleeve_span(runner.transform)
 	runner.rig.material.set_shader_parameter("forearm", arm)
 	$Rain._image.set_shader_parameter("forearm", arm)
+	var bag: Transform2D = runner.transform * runner.rig.dispatch.case
+	var middle := bag * Vector2(-10.,16.)
+	var shade := Vector4(middle.x, middle.y, bag.x.x, bag.x.y)
+	runner.rig.material.set_shader_parameter("satchel", shade)
+	$Rain._image.set_shader_parameter("satchel", shade)
 	runner.rig.material.set_shader_parameter("sole", at.y)
 	runner.rig.material.set_shader_parameter("incidence", beam)
 	runner.rig.material.set_shader_parameter("beam_side", side)

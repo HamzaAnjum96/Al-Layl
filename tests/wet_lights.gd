@@ -114,6 +114,54 @@ func headlamps() -> void:
 	stage.free()
 
 
+# The rooftop courier checks his clasp once on the way out. The cut of
+# the bag also defines its silhouette on the main, wet and shadow plates.
+func dispatch_check() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	var runner = stage.runner
+	var rig = runner.rig
+	var bag = rig.dispatch
+	for hz in [30,60,120]:
+		stage.start()
+		var held := 0
+		var gap := 0.
+		var speed := 0.
+		var swing := 0.
+		var visible := true
+		var corner := Vector2(-25.,16.)
+		for i in 3 * hz:
+			var palm: Vector2 = rig.hand
+			var strap: Vector2 = bag.case.x
+			stage.advance(1. / hz)
+			if stage.clock < .97:
+				speed = maxf(speed, palm.distance_to(rig.hand) * hz)
+			if rig._stance.hold == 1.:
+				held += 1
+				gap = maxf(gap, rig.hand.distance_to(bag.case * bag.STUD))
+			swing = maxf(swing, absf(strap.angle_to(bag.case.x)) * hz)
+			var edge: Vector2 = runner.transform * (bag.case * corner)
+			visible = visible and stage.sight(edge) == "body"
+		expect(held >= .12 * hz and gap < .01, "Glove checks the brass in place")
+		expect(speed < 426. and swing < 4.8, "Smooth clasp release and running swing")
+		expect(visible, "The leather is part of the moving costume")
+		var shade: Vector4 = rig.material.get_shader_parameter("satchel")
+		expect(shade == stage.get_node("Rain")._image.get_shader_parameter("satchel"),
+				"The moving fold reaches the wet image")
+		stage.start()
+		var miss: Vector2 = runner.transform * (bag.case * Vector2(-33., 10.))
+		expect(stage.sight(miss) == "", "Clear the space above the hem")
+		var point: Vector2 = runner.transform * (bag.case * corner)
+		expect(stage.shoot(point) == "body", "Strike the exposed gusset")
+		var bottom := -INF
+		for i in hz:
+			stage.advance(1. / hz)
+			for v in bag._edge:
+				bottom = maxf(bottom, (bag.case * v).y)
+		expect(bottom <= 0., "The dispatch case stays on the roof through a fall")
+	stage.free()
+
+
 func palm_catch() -> void:
 	stage = load("res://missions/crossing/stage.tscn").instantiate()
 	root.add_child(stage)
@@ -858,6 +906,7 @@ func run() -> void:
 	seed(97)
 	await ferry()
 	await headlamps()
+	dispatch_check()
 	palm_catch()
 	await crossing()
 	await merchant_silk()

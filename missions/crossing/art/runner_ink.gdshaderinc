@@ -1,6 +1,8 @@
 // The runner and his wet image sample the same tailoring. These coordinates
 // are local to the six-texel wardrobe, so stitches move with the actual mesh.
 uniform vec4 forearm;
+// Centre and local X direction of the dispatch pouch, in stage units.
+uniform vec4 satchel;
 
 vec3 coat_ink(vec3 dye, vec2 cell, vec2 world, vec3 light) {
 	vec3 gilt = mix(vec3(.88,.50,.19),vec3(1.,.89,.54),smoothstep(.07,.67,light.r));
@@ -23,6 +25,13 @@ vec3 coat_ink(vec3 dye, vec2 cell, vec2 world, vec3 light) {
 		float shadow = 1.-smoothstep(5.,16.,length(d));
 		dye *= 1. - shadow*vec3(.60,.50,.28);
 		if (cell.x >= 226.) {
+			// The pouch rides above the skirt. A soft occlusion extends
+			// past its bottom seam, taking the same turn as the leather.
+			vec2 behind = world - satchel.xy - vec2(-3.,5.);
+			vec2 local = vec2(dot(behind,satchel.zw), dot(behind,vec2(-satchel.w,satchel.z)));
+			vec2 outside = max(abs(local) - vec2(15.,13.),vec2(0.));
+			float contact = 1. - smoothstep(0.,7.,length(outside));
+			dye *= vec3(1.) - vec3(.64,.60,.44)*contact;
 			// A lozenge runs down the divided front panel. The gilt border
 			// narrows in the inside fold where the sleeve blocks the light.
 			vec2 p = cell - vec2(299.,53.);
