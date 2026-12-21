@@ -1,11 +1,12 @@
 extends Node2D
 ## A video screen on the face of the tower under the crane, across the bay.
-## Five painted programmes take turns: a rain forecast, a soda advert, a
+## Six painted programmes take turns: a rain forecast, a soda advert, a
 ## koi pond, a lucky cat beckoning in the passers-by for a pachinko
-## parlour and a rain radar whose loop marches the storm across the bay
-## towards the city. Each is a static plane, so a change is a cross-fade
-## of opacity; the cat's paw swings on a plane of its own and each frame
-## of the radar's loop is a plane, with a bright refresh line wiping down
+## parlour, a rain radar whose loop marches the storm across the bay
+## towards the city and a night aquarium where jellyfish hover and pulse.
+## Each is a static plane, so a change is a cross-fade of opacity; the
+## cat's paw swings on a plane of its own, each jellyfish is a plane and
+## each frame of the radar's loop is a plane, with a bright refresh line wiping down
 ## the panel as the next one comes up. Each programme carries its own spill of coloured light
 ## onto the facade and a bloom around the bezel. Through the scope the
 ## picture resolves into a grid of LEDs; at 1x the grid's mipmaps blend it
@@ -22,7 +23,7 @@ extends Node2D
 ## sticks on a single colour. It changes nothing in the contract.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
-const SHOWS := 5
+const SHOWS := 6
 const FADE := .55
 const SLOW := 1.6
 # One LED cell, in panel units.
@@ -157,6 +158,9 @@ func present(t: float, reduced: bool, since := INF) -> void:
 	var radar: Programme = programmes[Programme.RADAR]
 	if radar.visible:
 		radar.loop(t, reduced)
+	var tank: Programme = programmes[Programme.JELLY]
+	if tank.visible:
+		tank.drift(t)
 	var hit := surge(since)
 	var live := 1. - hit.y
 	if hit.y > 0.:
@@ -281,10 +285,17 @@ class Face:
 
 class Programme:
 	extends Face
-	enum { FORECAST, SODA, KOI, LUCKY, RADAR }
+	enum { FORECAST, SODA, KOI, LUCKY, RADAR, JELLY }
 	const SPILL := [
 		Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26), Color(1., .5, .26, .3),
-		Color(.3, .62, .9, .26)
+		Color(.3, .62, .9, .26), Color(.5, .45, 1., .28)
+	]
+	## The aquarium's name, クラゲ, as strokes in a cell 2.6 wide and 3.3
+	## tall, one list a character.
+	const KURAGE := [
+		[[1.1, 0., .2, 1.5], [.7, .55, 2.5, .55, 2.15, 1.9, .9, 3.3]],
+		[[.5, .1, 2.1, .1], [.1, 1.2, 2.5, 1.2, 2.2, 2.4, 1., 3.3]],
+		[[1., 0., .1, 1.7], [.55, .95, 2.6, .95], [1.75, .95, 1.75, 2., .75, 3.3], [2.55, -.35, 2.75, .2], [3., -.45, 3.2, .1]],
 	]
 	## The coast of the radar's map, the land below it and an island out in
 	## the bay, in panel space.
@@ -300,6 +311,8 @@ class Programme:
 	var paw: Paw = null
 	## The radar's loop, a plane a frame under the LED mask.
 	var echoes: Array[Echo] = []
+	## The aquarium's jellyfish, a plane each under the LED mask.
+	var jellies: Array[Jelly] = []
 
 	func _ready() -> void:
 		if kind == LUCKY:
@@ -313,6 +326,16 @@ class Programme:
 				echo.visible = frame == 0
 				echoes.append(echo)
 				add_child(echo)
+		if kind == JELLY:
+			for i in Jelly.SWARM.size():
+				var jelly := Jelly.new()
+				jelly.home = RECT.position + Jelly.SWARM[i][0]
+				jelly.size = Jelly.SWARM[i][1]
+				jelly.tint = Jelly.SWARM[i][2]
+				jelly.key = i * .37
+				jelly.position = jelly.home
+				jellies.append(jelly)
+				add_child(jelly)
 		# The LED mask lies over the picture and anything moving on it.
 		var mask := Mask.new()
 		mask.grid = grid
@@ -326,6 +349,11 @@ class Programme:
 		var curl := Paw.curl(t)
 		paw.rotation = .2 * curl - .05
 		paw.scale = Vector2(1., 1. - .3 * curl)
+
+	## Let the aquarium's jellyfish hover, beat and sway for a time.
+	func drift(t: float) -> void:
+		for jelly in jellies:
+			jelly.drift(t)
 
 	## Step the radar's loop on to the frame for a time. With reduced
 	## flashes it holds the latest frame.
@@ -353,7 +381,33 @@ class Programme:
 				_lucky()
 			RADAR:
 				_radar()
+			JELLY:
+				_tank()
 		place(Vector2.ZERO)
+
+	# A night aquarium: a deep blue tank under shafts of light, flecks
+	# hanging in the water, a dim floor and the name in pale neon. The
+	# jellyfish are planes of their own.
+	func _tank() -> void:
+		_rgb("0c3170", "020820")
+		glow(V(17., -1.), 18., Color(.45, .7, 1., .3), .55)
+		for i in 3:
+			var x := 2.5 + i * 11.
+			p(Color(.6, .82, 1., .08), [x, 0., x + 4.2, 0., x + 9.5, RECT.size.y, x + 2.4, RECT.size.y])
+		for i in 26:
+			var at := V(fposmod(i * 7.31, 33.) + .5, 2. + fposmod(i * 4.77, 21.))
+			dot(Color(.82, .92, 1., .22 + fposmod(i * .37, .3)), at.x, at.y, .1 + fposmod(i * .13, .12))
+		g("1a3a72", "081634", [0., 24.6, 34., 23.9, 34., 27., 0., 27.])
+		for i in 5:
+			var x := 1.5 + i * 7.3
+			l(Color("3b5fa8"), [x, 25.6, x + .4, 24.2 - fposmod(i * .7, .8), x + .9, 24.6], .3)
+		for pass_ink in [[Color(.3, .8, 1., .4), 1.15], [Color("e6fbff"), .48]]:
+			for k in KURAGE.size():
+				for stroke_at in KURAGE[k]:
+					var at := []
+					for i in range(0, stroke_at.size(), 2):
+						at.append_array([24.1 + k * 3. + stroke_at[i], 1.7 + stroke_at[i + 1]])
+					_stroke(pass_ink[0], at, pass_ink[1])
 
 	# A rain radar over the bay: the sea under a faint grid, the coast, an
 	# island and the city's mark, a header with the time and the scale of
@@ -596,6 +650,83 @@ class Paw:
 		_oval(pink, V(-2.6, -7.), .95, .8)
 		for toe in [V(-3.9, -8.4), V(-2.6, -9.), V(-1.3, -8.4)]:
 			dot(pink, toe.x, toe.y, .38)
+
+
+## A jellyfish on the aquarium's programme, painted once about its bell: a
+## glowing dome with four pale rings and a frilled rim, frilled oral arms
+## and long trailing tentacles. It hovers, beats and sways: only the
+## plane's place, squash and skew change, so it is never repainted.
+class Jelly:
+	extends Face
+	## Each jellyfish's bell on the panel, its size and its tint.
+	const SWARM := [
+		[Vector2(10., 10.5), 1., Color("ff7ad1")],
+		[Vector2(21.6, 12.8), .72, Color("6fe3ff")],
+		[Vector2(28.6, 18.), .5, Color("b394ff")],
+	]
+	## Beats a second.
+	const RATE := .55
+	var home := Vector2.ZERO
+	var size := 1.
+	var tint := Color.WHITE
+	var key := 0.
+
+	## How hard the bell is squeezed at a time: a quick beat and a slow
+	## release.
+	static func pulse(t: float, key: float) -> float:
+		var u := fposmod(t * RATE + key, 1.)
+		return smoothstep(0., .18, u) - smoothstep(.18, 1., u)
+
+	## Where the bell is, how it is squeezed and how far the tentacles
+	## lean, at a time: it rises a little on each beat and sinks back.
+	func drift(t: float) -> void:
+		var beat := pulse(t, key)
+		position = home + Vector2(.6 * sin(t * .23 + key * 5.), 1.1 * sin(t * .31 + key * 3.) - .9 * beat) * size
+		scale = Vector2(1. - .14 * beat, 1. + .1 * beat)
+		skew = .14 * sin(t * .9 + key * 4.)
+
+	func _paint_plane() -> void:
+		var s := size
+		var c := tint
+		glow(V(0., 2. * s), 8.5 * s, Color(c, .26), 1.25)
+		# Tentacles trail from the rim, thinning as they go.
+		for i in 7:
+			var root := V((i - 3.) * s * .95, .3 * s)
+			var path := []
+			for j in 9:
+				path.append_array([root.x + .5 * s * sin(j * .9 + i * 1.7), root.y + j * 1.4 * s])
+			l(Color(c.lightened(.35), .5 - .05 * absf(i - 3.)), path, .14 * s + .06)
+		# Oral arms, frilled and paler, hang from the middle.
+		for i in 3:
+			var path := []
+			for j in 7:
+				var wave := .45 * s * sin(j * 1.3 + i * 2.)
+				path.append_array([(i - 1.) * .7 * s + wave, .4 * s + j * .85 * s])
+			l(Color(c.lightened(.6), .55), path, .45 * s)
+		# The bell: brightest at the crown, with a scalloped rim.
+		var bell := PackedVector2Array()
+		var shades := PackedColorArray()
+		for k in 21:
+			var a := PI + PI * k / 20.
+			bell.append(V(cos(a) * 3.6 * s, sin(a) * 2.9 * s))
+			shades.append(Color(c.lightened(.35 + .4 * absf(sin(a))), .6 + .25 * absf(sin(a))))
+		for k in 9:
+			var x := (3.6 - k * .9) * s
+			bell.append(V(x - .45 * s, (.5 if k % 2 == 0 else .15) * s))
+			shades.append(Color(c, .7))
+		shade_shape(bell, shades)
+		# Four pale rings in the bell, and the rim catching the light.
+		for i in 4:
+			var at := V((i - 1.5) * 1.25 * s, -1.05 * s + absf(i - 1.5) * .35 * s)
+			var ring := PackedVector2Array()
+			for k in 13:
+				ring.append(at + Vector2.from_angle(TAU * k / 12.) * .45 * s)
+			stroke(ring, Color(1., .96, 1., .7), .16 * s)
+		var crown := PackedVector2Array()
+		for k in 21:
+			var a := PI + PI * k / 20.
+			crown.append(V(cos(a) * 3.6 * s, sin(a) * 2.9 * s))
+		stroke(crown, Color(c.lightened(.7), .8), .2 * s)
 
 
 ## One frame of the radar's loop: the band of echoes on the storm's front,

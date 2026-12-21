@@ -107,6 +107,7 @@ func run() -> void:
 	check_windows(game.stage)
 	check_screen_rain(game.stage)
 	check_marquee(game.stage)
+	check_skysigns(game.stage)
 	check_ticker(game.stage)
 	check_lift(game.stage)
 	check_surge(game.stage)
@@ -398,6 +399,53 @@ func check_stray_shapes(stray) -> void:
 		if not sit.mouth.is_empty():
 			gaping += int(Geometry2D.triangulate_polygon(sit.mouth).is_empty())
 	check(gaping == 0, "Every yawning outline triangulates, %d broken" % gaping)
+	# Now and then it washes: a paw comes up under the mouth for a few licks,
+	# then wipes up over the face, never through a shake, a yawn or a train.
+	var first: float = Stray.GROOM.x
+	var clash := 0
+	var washing := 0
+	for i in 8000:
+		var t := i * .05
+		if Stray.groom(t) < 0.:
+			continue
+		washing += 1
+		var train := fposmod(t, Stray.RAIL.PERIOD)
+		clash += int(Stray.shake(t) >= 0. or Stray.yawn(t) > 0. or train < 3.1)
+	check(
+		Stray.groom(first - .1) < 0. and Stray.groom(first + 1.) > 0. and Stray.groom(first + Stray.GROOM.z + .05) < 0.
+		and Stray.groom(first + Stray.GROOM.y + 1.) < 0. and Stray.groom(first + 2. * Stray.GROOM.y + 1.) > 0.,
+		"The stray washes on its timetable and skips a wash a shake would break into"
+	)
+	check(washing > 200 and clash == 0, "No wash runs through a shake, a yawn or a passing train (%d clashes)" % clash)
+	var licking: Dictionary = stray.sitting(first + .3 * Stray.GROOM.z)
+	var wiping: Dictionary = stray.sitting(first + .705 * Stray.GROOM.z)
+	var resting: Dictionary = stray.sitting(first - 1.)
+	var startled_wash: Dictionary = stray.sitting(first + .3 * Stray.GROOM.z, 1.)
+	var mouth_at: Vector2 = stray._posed(Vector2(-9.4, -15.1), 1., licking.nod, 0., licking.breath)
+	var eye_at: Vector2 = stray._posed(Vector2(-8.1, -16.9), 1., wiping.nod, 0., wiping.breath)
+	var near_mouth := INF
+	for v in licking.paw:
+		near_mouth = minf(near_mouth, v.distance_to(mouth_at))
+	var top := INF
+	for v in wiping.paw:
+		top = minf(top, v.y)
+	check(
+		licking.wash > .99 and near_mouth < 1.3 and licking.nod < resting.nod - .1
+		and resting.paw.is_empty() and startled_wash.paw.is_empty(),
+		"Washing, the stray bows its head to lick a paw held under its mouth, %.2f away" % near_mouth
+	)
+	check(top < eye_at.y - 1., "The wipe carries the paw up over the eye toward the ear")
+	var flicks := Vector2.ZERO
+	var scrubbed := 0
+	for i in 90:
+		var sit: Dictionary = stray.sitting(first + i * .05)
+		flicks.x = maxf(flicks.x, sit.tongue)
+		flicks.y += int(sit.tongue < .05 and sit.wash > .99)
+		for key in ["body", "tail", "paw"]:
+			if sit[key].size() > 0:
+				scrubbed += int(Geometry2D.triangulate_polygon(sit[key]).is_empty())
+	check(flicks.x > .9 and flicks.y > 10., "The tongue flicks out to the paw on each lick")
+	check(scrubbed == 0, "Every washing outline triangulates, %d broken" % scrubbed)
 
 
 func check_platform(s, stamps: Array) -> void:
@@ -924,6 +972,7 @@ func check_bay_life(s) -> void:
 			and each.y <= road.near.starts[first] + road.near.lengths[first] + .001 and each.y - each.x > 6.
 		)
 	check(boxed, "The first truck in each repeat of the near lane carries the screen's soda on a lit panel")
+	check_art_truck(road)
 	var towers = city._towers
 	var screen = towers.billboard
 	var Screen = screen.get_script()
@@ -949,9 +998,9 @@ func check_bay_life(s) -> void:
 		else:
 			blended += 1
 	check(
-		Screen.SHOWS == 5 and shown.all(func(n): return n > 100) and single and blended > 0
+		Screen.SHOWS == 6 and shown.all(func(n): return n > 100) and single and blended > 0
 		and blended < 15 * Screen.SHOWS,
-		"The screen holds each of its five programmes and cross-fades between them"
+		"The screen holds each of its six programmes and cross-fades between them"
 	)
 	# The radar's loop steps the storm's band across the bay towards the
 	# city, heavier frame by frame, and holds its loop_latest frame a moment;
@@ -991,7 +1040,7 @@ func check_bay_life(s) -> void:
 	for show in screen.programmes:
 		if show != lucky:
 			masked = masked and show.get_child(show.get_child_count() - 1).get_script() == Screen.Mask
-			masked = masked and show.get_child_count() == 1 + show.echoes.size()
+			masked = masked and show.get_child_count() == 1 + show.echoes.size() + show.jellies.size()
 	var swept := Rect2(paw.position, Vector2.ZERO)
 	var turns := []
 	for i in 120:
@@ -1002,6 +1051,31 @@ func check_bay_life(s) -> void:
 	check(
 		masked and turns.max() - turns.min() > .15 and rect.encloses(swept),
 		"The lucky cat beckons under the LED mask, and its paw stays on the panel"
+	)
+	# The aquarium's jellyfish hover and beat on the panel, clear of its name.
+	var tank = screen.programmes[screen.Programme.JELLY]
+	var name_at := Rect2(rect.position + Vector2(24., 1.2), Vector2(9.6, 3.9))
+	var afloat: bool = (
+		tank.jellies.size() == Screen.Jelly.SWARM.size()
+		and tank.get_child(tank.get_child_count() - 1).get_script() == Screen.Mask
+	)
+	var squeeze := Vector2(INF, -INF)
+	var hover := Vector2(INF, -INF)
+	for i in 300:
+		tank.drift(i * .07)
+		for jelly in tank.jellies:
+			var grown: float = jelly.size
+			var reach := Rect2(-3.6 * grown, -2.9 * grown, 7.2 * grown, 14.4 * grown)
+			var drawn := Rect2(jelly.transform * reach.position, Vector2.ZERO)
+			for corner in [Vector2(reach.end.x, reach.position.y), reach.end, Vector2(reach.position.x, reach.end.y)]:
+				drawn = drawn.expand(jelly.transform * corner)
+			afloat = afloat and rect.encloses(drawn) and not drawn.intersects(name_at)
+		var big = tank.jellies[0]
+		squeeze = Vector2(minf(squeeze.x, big.scale.x), maxf(squeeze.y, big.scale.x))
+		hover = Vector2(minf(hover.x, big.position.y), maxf(hover.y, big.position.y))
+	check(
+		afloat and squeeze.y - squeeze.x > .1 and hover.y - hover.x > 1.5,
+		"The aquarium's jellyfish hover and beat under the LED mask, on the panel and clear of its name"
 	)
 	screen.present(Screen.turn() - .2, true)
 	var steady: bool = not screen.scan.visible and screen.fault.modulate.a == 1.
@@ -1450,6 +1524,109 @@ func check_marquee(s) -> void:
 	check(hidden, "No lamp shows through the sign")
 
 
+func check_skysigns(s) -> void:
+	var far = s.rail._bay._bay
+	var signs = far.signs
+	var Signs = signs.get_script()
+	check(
+		signs.get_parent() == far and signs.get_index() > far.marquee.get_index()
+		and signs.get_index() < far.sparks.get_index(),
+		"The neon signs stand on the far plane, after the cinema's sign and under the sparks"
+	)
+	var footprints: Array = Signs.footprints()
+	var placed := true
+	for blade in Signs.BLADES:
+		var board: Rect2 = blade[0]
+		var on := false
+		for rect: Rect2 in far._solid:
+			on = on or (rect.size.y > 100. and rect.encloses(board))
+		placed = placed and on
+	var roofed := false
+	for rect: Rect2 in far._solid:
+		roofed = roofed or (
+			absf(rect.position.y - Signs.ROOF) < .5 and rect.position.x <= Signs.FACE.position.x
+			and rect.end.x >= Signs.FACE.end.x
+		)
+	var clear := true
+	for each: Rect2 in footprints:
+		for rect: Rect2 in far._solid.slice(far._solid.size() - 17):
+			clear = clear and not each.grow(2.).intersects(rect)
+		clear = clear and not each.grow(2.).intersects(far.marquee.FACE)
+	var away := true
+	for each: Rect2 in footprints:
+		for area: Rect2 in [Rect2(0., 0., 475., 100.), Rect2(0., 0., 245., 178.), Rect2(115., 175., 80., 130.), Rect2(0., 180., 200., 100.), Rect2(400., 300., 22., 50.), Rect2(441., 255., 34., 27.)]:
+			away = away and not each.grow(8.).intersects(area)
+		away = away and each.get_center().distance_to(Vector2(420., 177.)) > 80.
+	check(
+		placed and roofed and clear and away,
+		"The blades hang on far blocks' faces and the roof sign stands on a roof, clear of the tower, the cinema, the lantern, the signal, the screen, the moon and the HUD"
+	)
+	var inside := true
+	for sign in range(-1, Signs.BLADES.size()):
+		var count: int = Signs.WORD.size() if sign < 0 else Signs.BLADES[sign][2].size()
+		var holder: Rect2 = Signs.FACE if sign < 0 else Signs.BLADES[sign][0]
+		for k in count:
+			for line: PackedVector2Array in Signs.Shape.tubes(sign, k):
+				for at in line:
+					inside = inside and holder.grow(-.2).has_point(at)
+					inside = inside and Signs.letter_at(at) == Vector2i(sign, k)
+	check(inside, "Every tube lies on its own board, and each letter answers for its own tubes")
+	# The roof sign lights letter by letter, holds, blinks twice and goes dark.
+	var order := true
+	var lit_at := [-1., -1., -1.]
+	var blinks := 0
+	var dark := 0.
+	var was := false
+	for n in int(Signs.CYCLE * 100.):
+		var at_time: float = Signs.CYCLE * 3. + n * .01
+		var levels := []
+		for k in Signs.WORD.size():
+			levels.append(Signs.level(at_time, k))
+			if levels[k] == 1. and lit_at[k] < 0.:
+				lit_at[k] = n * .01
+		for k in range(1, Signs.WORD.size()):
+			order = order and (levels[k] == 0. or lit_at[k - 1] >= 0.)
+		var all_on: bool = levels.all(func(v): return v == 1.)
+		var all_off: bool = levels.all(func(v): return v == 0.)
+		if n * .01 > Signs.HOLD and all_on and not was:
+			blinks += 1
+		was = all_on
+		dark += .01 * int(all_off)
+	var staggered: bool = lit_at[0] < lit_at[1] and lit_at[1] < lit_at[2] and lit_at[2] < Signs.HOLD - 3.
+	var steady := true
+	for n in 300:
+		for k in Signs.WORD.size():
+			steady = steady and Signs.level(n * .07, k, true) == 1.
+	check(
+		order and staggered and blinks == 2 and dark > 2. and dark < 3.5 and steady,
+		"The roof sign lights letter by letter, holds, blinks twice and goes dark; reduced flashes hold it lit"
+	)
+	var stutters := 0
+	var strikes: float = Signs.CYCLE + Signs.DARK + Signs.STEP
+	for n in 30:
+		stutters += int(Signs.level(strikes + n * Signs.STRIKE / 30., 1) < 1.)
+	check(
+		Signs.level(strikes - .01, 1) == 0. and stutters > 0 and stutters < 30
+		and Signs.level(strikes + Signs.STRIKE + .01, 1) == 1.,
+		"Each tube stutters as it strikes, then burns steadily"
+	)
+	signs.present(Signs.CYCLE * 2. + 3., false, 1.)
+	var full: Color = signs.modulate
+	var spilled: float = signs.spill.modulate.a
+	signs.present(Signs.CYCLE * 2. + 3., false, .3)
+	var dipped: Color = signs.modulate
+	signs.present(Signs.CYCLE * 2. + .1, false, 1.)
+	check(
+		spilled == 1. and signs.spill.modulate.a == 0. and dipped.r < full.r * .7 and dipped.b < dipped.r,
+		"The roof sign's light comes and goes with its letters, and a strike on the tower dims the signs"
+	)
+	var hidden := true
+	for each in far.visible_lamps():
+		for rect: Rect2 in footprints:
+			hidden = hidden and not rect.has_point(each[0])
+	check(hidden and far.warnings[0].lamps.size() >= 15, "No lamp shows through the signs")
+
+
 func check_ticker(s) -> void:
 	var towers = s.rail._bay._towers
 	var screen = towers.billboard
@@ -1710,6 +1887,31 @@ func check_sky_hits(s) -> void:
 	for row in sign.bulbs:
 		sum += row.modulate.a
 	check(spill < clampf(sum / sign.PHASES * 1.6, 0., 1.) + .0001, "The sign throws a little less light")
+	# A round on a letter of the roof sign breaks its tube.
+	tick(60)
+	var signs = city._bay.signs
+	var Signs = signs.get_script()
+	var letter_at: Vector2 = Signs.Shape.cell(-1, 0).get_center()
+	check(
+		not towers.covered(Rect2(near.affine_inverse() * (far * letter_at), Vector2.ZERO).grow(.05), 0),
+		"Nothing on the near towers hides the roof sign's first letter"
+	)
+	var sent: float = s.clock + s.offset
+	var bursts: int = city._bay.sparks.bursts.size()
+	check(game.fire(far * letter_at) == "air" and game.result.is_empty(), "A round on the roof sign is a miss")
+	var early: bool = signs.broken(sent + city.FLIGHT - .05, -1, 0)
+	tick(int(city.FLIGHT / .05) + 2)
+	var later: float = s.clock + s.offset
+	var unlit := true
+	for i in 200:
+		signs.present(later + i * .05, false)
+		unlit = unlit and signs.letters[0].modulate.a == 0.
+	signs.present(later, false)
+	check(
+		not early and signs.broken(later, -1, 0) and not signs.broken(later, -1, 1) and unlit
+		and city._bay.sparks.bursts.size() == bursts + 1,
+		"The round breaks the letter's tube when it arrives: it sparks once and stays dark"
+	)
 	var Sparks = towers.sparks.get_script()
 	var flying := true
 	for i in Sparks.FRAGMENTS:
@@ -1742,8 +1944,9 @@ func check_sky_hits(s) -> void:
 	tick(1)
 	check(
 		hook.knocks.is_empty() and neon.broken == 0 and sign.pops.is_empty() and sign.dead(1e6) == 0
-		and towers.sparks.bursts.is_empty() and city._bay.sparks.bursts.is_empty() and cracks.cracks.is_empty(),
-		"A restart stills the hook, relights the sign, relamps the cinema and mends the spire"
+		and towers.sparks.bursts.is_empty() and city._bay.sparks.bursts.is_empty() and cracks.cracks.is_empty()
+		and signs.breaks.is_empty(),
+		"A restart stills the hook, relights the signs, relamps the cinema and mends the spire"
 	)
 	check_sky_hits_more(s)
 
@@ -2111,3 +2314,78 @@ func check_glints(s) -> void:
 		on_road and landed > 200 and spots.size() > 40,
 		"Splashes stay in their lamp's pool on the road, live a moment and land somewhere new"
 	)
+
+
+# The second truck in each repeat of the westbound lane is a decorated art
+# truck. Its marker lamps ride the lane on their own plane over its box and
+# cab, above the near parapet, and chase while reduced flashes hold them.
+func check_art_truck(road) -> void:
+	var Road = road.get_script()
+	var Chase = road.chase.get_script()
+	var near = road.near
+	var murals: Array = near.murals
+	var art: bool = (
+		murals.size() == 2 and road.far.murals.is_empty() and road.far.bulbs.is_empty()
+		and absf(murals[1].x - murals[0].x - Road.SPAN) < .001
+	)
+	var trucks := []
+	for copy in murals.size():
+		var seen := 0
+		var second := -1
+		for i in near.kinds.size():
+			var start: float = near.starts[i]
+			if near.kinds[i] == near.TRUCK and start >= Road.LEFT + copy * Road.SPAN and start < Road.LEFT + (copy + 1) * Road.SPAN:
+				seen += 1
+				if seen == 2:
+					second = i
+					break
+		var each: Vector2 = murals[copy]
+		art = (
+			art and second >= 0 and each.x > near.starts[second]
+			and each.y <= near.starts[second] + near.lengths[second] + .001 and each.y - each.x > 6.
+		)
+		if second >= 0:
+			trucks.append(Vector2(near.starts[second], near.starts[second] + near.lengths[second]))
+	check(art, "The second truck in each repeat of the near lane is the art truck, and only there")
+	var placed: bool = near.bulbs.size() > 40 and trucks.size() == 2
+	var rows := {}
+	for bulb: Vector4 in near.bulbs:
+		var on := false
+		for each: Vector2 in trucks:
+			on = on or (bulb.x >= each.x - .7 and bulb.x <= each.y)
+		var parapet: float = Road.level(bulb.x) - 1.75
+		placed = placed and on and bulb.y < parapet and bulb.y > parapet - 4.
+		rows[int(bulb.w)] = rows.get(int(bulb.w), 0) + 1
+	check(placed and rows.size() == 5, "The art truck's %d lamps sit on its cab and box, above the parapet" % near.bulbs.size())
+	check(
+		road.chase.get_parent() == near and road.front.get_index() > near.get_index()
+		and road.chase.material != null,
+		"The lamps ride the near lane on their own plane, under the parapet"
+	)
+	var flows := true
+	var swaps := true
+	var steady := true
+	var top := 0
+	for bulb: Vector4 in near.bulbs:
+		for t in [3.1, 17.45, 40.2]:
+			steady = steady and Chase.shine(t, bulb, true) == Chase.shine(t + 2.9, bulb, true)
+			steady = steady and Chase.shine(t, bulb, true).a >= .8
+		if int(bulb.w) == Chase.TOP and int(bulb.z) > 0:
+			top += 1
+			var before := Vector4(bulb.x, bulb.y, bulb.z - 1., bulb.w)
+			for t in [3.1, 17.45, 40.2]:
+				flows = flows and Chase.shine(t + 1. / Chase.FLOW, bulb) == Chase.shine(t, before)
+				flows = flows and Chase.shine(t + .5 / Chase.FLOW, bulb) != Chase.shine(t + 1.5 / Chase.FLOW, bulb)
+		if int(bulb.w) == Chase.SILL:
+			for t in [3.1, 17.45, 40.2]:
+				swaps = swaps and Chase.shine(t, bulb).a != Chase.shine(t + Chase.SWAP, bulb).a
+	check(flows and top > 10, "The roof row's colours flow back from the cab toward the tail")
+	check(swaps, "The belt's lamps wig-wag")
+	check(steady, "With reduced flashes every lamp holds a steady glow")
+	road.present(10.6, Vector2.ZERO, 0.)
+	var shift: float = Road.slide(10.6, Road.NEAR_SPEED)
+	check(
+		absf(road.chase._from - (Road.LEFT - 60. - shift)) < .001 and absf(road.chase._to - (Road.RIGHT + 60. - shift)) < .001,
+		"Only the lamps over the deck in view draw"
+	)
+

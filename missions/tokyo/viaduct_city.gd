@@ -3,6 +3,7 @@ extends Node2D
 const GRAIN = preload("res://missions/new_york/street_avenue.gd")
 const Storm := preload("res://missions/tokyo/storm.gd")
 const Marquee := preload("res://missions/tokyo/marquee.gd")
+const Skysigns := preload("res://missions/tokyo/skysigns.gd")
 const Sparks := preload("res://missions/tokyo/sparks.gd")
 ## Seconds a stray round takes to cross the bay.
 const FLIGHT := .7
@@ -62,6 +63,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_bay.pulse(t, reduced)
 	_bay.tower.present(t, reduced)
 	_bay.marquee.present(t, reduced, _bay.tower.dim)
+	_bay.signs.present(t, reduced, _bay.tower.dim)
 	# The blocks round the tower share its supply, so their windows dip with
 	# its floodlights. The obstruction lamps, on their own planes, stay lit.
 	var district := lerpf(1., _bay.tower.dim, .4)
@@ -82,9 +84,9 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 ## lamp on the expressway or ring off its steel. On the near towers it can strike
 ## the crane's hook, a rooftop cooling tower, the hotel sign, the video
 ## screen, its ticker, a red lamp, the glass towers or the crane's steel. Behind them, where no tower
-## hides it, it can strike a red lamp, the cinema's sign or the lattice
-## tower's steel. Each throws sparks when the round arrives. It changes
-## nothing in the contract.
+## hides it, it can strike a red lamp, the cinema's sign, a letter of the
+## neon signs or the lattice tower's steel. Each throws sparks when the
+## round arrives. It changes nothing in the contract.
 func pierce(at: Vector2, t: float) -> void:
 	var arrive := t + FLIGHT
 	# The expressway is nearest: its lamps and steel take a round, and its
@@ -118,6 +120,7 @@ func mend() -> void:
 	_towers.sparks.clear()
 	_towers.relight()
 	_bay.marquee.mend()
+	_bay.signs.mend()
 	_bay.sparks.clear()
 	_bay.relight()
 	expressway.mend()
@@ -384,6 +387,9 @@ class Distance:
 	var tower := Tower.new()
 	## A cinema's rooftop sign with chasing bulbs, left of the tower.
 	var marquee := Marquee.new()
+	## Blade signs on two corners and a roof sign that lights letter by
+	## letter, right of the tower.
+	var signs := Skysigns.new()
 	## Sparks from rounds that reach the sign.
 	var sparks := Sparks.new()
 
@@ -392,6 +398,7 @@ class Distance:
 		add_child(tower)
 		move_child(tower, 0)
 		add_child(marquee)
+		add_child(signs)
 		sparks.material = _additive()
 		sparks.size = 1.8
 		add_child(sparks)
@@ -400,13 +407,15 @@ class Distance:
 		return [Vector2(2., .02), Vector2(1.91, .71)]
 
 	## A stray round reaching the far blocks, and when it arrives: the tint
-	## of its sparks if it strikes a red lamp, the cinema's sign or the
-	## lattice tower's steel, or none.
+	## of its sparks if it strikes a red lamp, the cinema's sign, a neon
+	## letter or the lattice tower's steel, or none.
 	func pierce(at: Vector2, arrive: float) -> Color:
 		if pierce_lamp(at, arrive):
 			return LAMP
 		if marquee.pierce(at, arrive):
 			return BULB
+		if signs.pierce(at, arrive):
+			return TUBE
 		if Tower.struck(at):
 			return STEEL
 		return Color.TRANSPARENT
@@ -449,6 +458,9 @@ class Distance:
 		# The cinema's sign hides the lamps behind it.
 		var sign_at := Marquee.FACE.grow(.6)
 		solid(sign_at.position.x, sign_at.position.y, sign_at.size.x, sign_at.size.y)
+		# So do the neon signs.
+		for each: Rect2 in Skysigns.footprints():
+			solid(each.position.x, each.position.y, each.size.x, each.size.y)
 		glow(V(308, 312), 234., "697ee97f", .49)
 		# The lattice hides the lamps of the blocks behind it.
 		solid(308., 151., 6., 60.)

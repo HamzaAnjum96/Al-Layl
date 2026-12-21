@@ -38,6 +38,20 @@ const HINGE := Vector2(-7.6, -15.1)
 const GAPE := .95
 const MOUTH := Color(.5, .16, .24)
 const TONGUE := Color(.86, .42, .5)
+## When it washes: first, every and for how long. It licks a raised paw,
+## then wipes it up over its face to the ear and puts it down.
+const GROOM := Vector3(20., 56., 4.2)
+## Where the near foreleg meets the chest, and the lengths of the upper
+## arm and of the forearm with its paw.
+const SHOULDER := Vector2(-5.6, -9.6)
+const ARM := Vector2(4.4, 5.8)
+## The paw's tip at rest on the lid, and where it is held under the mouth
+## to be licked, in the head's own space.
+const TOE := Vector2(-8., -.3)
+const LICK := Vector2(-9.95, -14.25)
+## The wipe's arc in the head's space: over the nose and the brow to the
+## root of the near ear.
+const WIPE := [Vector2(-10.5, -17.3), Vector2(-7.4, -19.3)]
 # Seated in profile, facing the street: one closed outline from the front
 # toe up the chest, over the face and both ears, down the back and haunch
 # and back along the lid past the hind paw. Points 8 to 20 are the head,
@@ -225,6 +239,49 @@ static func yawn(t: float) -> float:
 	return smoothstep(0., .35, u) * (1. - smoothstep(.78, .96, u))
 
 
+## How far through a wash the cat is at a time, from 0 to 1, or -1 when it
+## is not washing. It skips a wash that a shake or a yawn would break into.
+static func groom(t: float) -> float:
+	if t < GROOM.x:
+		return -1.
+	var age := fposmod(t - GROOM.x, GROOM.y)
+	if age >= GROOM.z:
+		return -1.
+	var start := t - age - .5
+	var end := t - age + GROOM.z + .5
+	for each: Vector3 in [SHAKE, YAWN]:
+		# The first of these to end after the wash starts.
+		var k := maxi(floori((start - each.z - each.x) / each.y) + 1, 0)
+		if each.x + k * each.y < end:
+			return -1.
+	return age / GROOM.z
+
+
+## The near foreleg reaching from the shoulder to the paw's tip, as one
+## outline: the elbow bends down and forward, the way a cat's does.
+static func foreleg(shoulder: Vector2, tip: Vector2) -> PackedVector2Array:
+	var reach := tip - shoulder
+	var d := clampf(reach.length(), absf(ARM.x - ARM.y) + .05, ARM.x + ARM.y - .05)
+	var bend := acos(clampf((ARM.x * ARM.x + d * d - ARM.y * ARM.y) / (2. * ARM.x * d), -1., 1.))
+	var along := reach.normalized()
+	var one := shoulder + along.rotated(bend) * ARM.x
+	var other := shoulder + along.rotated(-bend) * ARM.x
+	var elbow := one if one.y > other.y else other
+	var paw := elbow + (tip - elbow).normalized() * ARM.y
+	return _union(_limb(shoulder, elbow, 1.25, .95), _limb(elbow, paw, .86, .8))
+
+
+# A tapered capsule between two points.
+static func _limb(a: Vector2, b: Vector2, from: float, to: float) -> PackedVector2Array:
+	var dir := (b - a).normalized()
+	var shape := PackedVector2Array()
+	for k in 9:
+		shape.append(b + dir.rotated(-PI * .5 + PI * k / 8.) * to)
+	for k in 9:
+		shape.append(a + dir.rotated(PI * .5 + PI * k / 8.) * from)
+	return shape
+
+
 # A point of the lower jaw dropped open about the hinge.
 static func _jaw(v: Vector2, open: float) -> Vector2:
 	return HINGE + (v - HINGE).rotated(-GAPE * open)
@@ -253,7 +310,22 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	# A yawn tips the head back and drops the jaw. A wet or frightened cat
 	# doesn't yawn.
 	var gape := yawn(t) * (1. - fear) * (1. - crouch) * (1. if wet < 0. else 0.)
-	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver + .2 * gape
+	# Now and then it washes: a paw comes up under the mouth for a few
+	# licks, wipes up over the face to the ear and goes back down. The head
+	# bows to meet it and the street goes unwatched. A fright drops the paw.
+	var wash := groom(t)
+	var raise := 0.
+	var licks := 0.
+	var wipe := 0.
+	if wash >= 0.:
+		raise = smoothstep(0., .12, wash) * (1. - smoothstep(.86, 1., wash)) * (1. - fear) * (1. - crouch)
+		licks = sin(TAU * 3. * clampf((wash - .12) / .43, 0., 1.))
+		wipe = sin(PI * clampf((wash - .55) / .31, 0., 1.))
+	look *= 1. - raise
+	var nod := (
+		.15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver + .2 * gape
+		- raise * (.2 + .05 * licks + .16 * wipe)
+	)
 	var flick := maxf(1. - smoothstep(0., .14, fposmod(t, 4.3)), flat)
 	var outline := []
 	for i in SITTING.size():
@@ -286,9 +358,24 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	if gape > 0.:
 		for v in [V(-9.75, -15.75), V(-8.6, -15.45), HINGE, _jaw(V(-8.6, -15.1), gape), _jaw(V(-9.5, -15.15), gape)]:
 			mouth.append(_posed(v, 1., nod, crouch, breath))
+	# The paw's tip, from its rest on the lid to under the mouth and along
+	# the wipe, carried with the bowed head.
+	var paw := PackedVector2Array()
+	var tongue := 0.
+	if raise > .02:
+		var held: Vector2 = LICK + Vector2(0., .2 * licks)
+		var u := wipe
+		held = held * (1. - u) * (1. - u) + WIPE[0] * 2. * (1. - u) * u + WIPE[1] * u * u
+		var rest := _posed(TOE, 0., nod, crouch, breath)
+		var toe := rest.lerp(_posed(held, 1., nod, crouch, breath), raise)
+		paw = foreleg(_posed(SHOULDER, 0., nod, crouch, breath), toe)
+		# The tongue flicks out to the paw on each lick.
+		if wash > .12 and wash < .55:
+			tongue = raise * smoothstep(.2, .7, licks)
 	return {
 		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick,
-		"shiver": flat, "fear": fear, "crouch": crouch, "gape": gape, "mouth": mouth
+		"shiver": flat, "fear": fear, "crouch": crouch, "gape": gape, "mouth": mouth,
+		"wash": raise, "paw": paw, "tongue": tongue
 	}
 
 
@@ -375,6 +462,17 @@ func _seated(crouch: float) -> void:
 	var muzzle := _posed(V(-9.4, -15.3), 1., nod, crouch, breath)
 	for end in [V(-3.9, -.8), V(-4.2, .2), V(-3.6, 1.3)]:
 		draw_line(muzzle, muzzle + end, Color(1., .86, .7, .22 + .3 * warm), .3, true)
+	# A paw raised to wash, in front of the chest and the face, lit on its
+	# own edge; the tongue meets it on each lick.
+	var paw: PackedVector2Array = pose.paw
+	if paw.size() > 2:
+		draw_colored_polygon(paw, INK)
+		_rim(paw, lights, [], 0., .38)
+		var tongue: float = pose.tongue
+		if tongue > .02:
+			var lick := _posed(V(-10.05, -14.75), 1., nod, crouch, breath)
+			var lit := .35 + .65 * maxf(warm, cabinet)
+			draw_colored_polygon(_oval(lick, Vector2(.42, .2)), Color(TONGUE * lit, tongue))
 	# Shaken drops catch the lantern on one side and the sky on the other.
 	if crouch == 0.:
 		var drop := SKY.lerp(WARM, .55 * warm)

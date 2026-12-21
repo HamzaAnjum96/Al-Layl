@@ -7,7 +7,8 @@ extends Node2D
 ## standards and sign gantry in front of it. On the wet road every vehicle
 ## trails a lamp-lit mist of spray, red behind its tail lamps, and the far
 ## lane's lamps streak the asphalt under it. Rain glints as it falls
-## through each lamp's light and splashes in its pool on the road.
+## through each lamp's light and splashes in its pool on the road. A
+## decorated art truck runs west with its lamps chasing along its box.
 ## Lightning flashes in the wet road and along the parapet's top. Everything follows the stage clock, so
 ## a pause, a seek or a replay shows the same traffic. A stray round that
 ## crosses under the truss between trains can put out a lamp, which takes
@@ -45,6 +46,8 @@ var front := Parapet.new()
 var glints := Glints.new()
 var splashes := Splashes.new()
 var sparks := Sparks.new()
+## The art truck's marker lamps, on their own plane riding the near lane.
+var chase := Chase.new()
 ## Each lamp a stray round put out: its place along the deck and when the
 ## round arrives.
 var outages: Array[Vector2] = []
@@ -62,6 +65,7 @@ func _ready() -> void:
 	far.seed = 70213
 	near.seed = 51871
 	near.advert = 0
+	near.art = 1
 	scale = Vector2(SIZE, SIZE)
 	gleam.near = true
 	var add := CanvasItemMaterial.new()
@@ -69,9 +73,12 @@ func _ready() -> void:
 	sparks.material = add
 	glints.material = add
 	splashes.material = add
+	chase.material = add
+	chase.lane = near
 	for part in [deck, sheen, splashes, far, near, front, glints, sparks, gleam]:
 		part.visible = part != sheen and part != gleam
 		add_child(part)
+	near.add_child(chase)
 
 
 ## Height of the near parapet's foot at a point along the deck.
@@ -170,6 +177,7 @@ func present(t: float, drift: Vector2, flash := 0., reduced := false) -> void:
 		lit.modulate.a = clampf(flash, 0., 1.)
 	var west := slide(t, NEAR_SPEED)
 	near.position = Vector2(west, west * SLOPE)
+	chase.present(t, reduced, west)
 	var east := -SPAN - slide(t, FAR_SPEED)
 	far.position = Vector2(east, east * SLOPE)
 
@@ -396,6 +404,14 @@ class Lane:
 	var advert := -1
 	## Where each advertising truck's panel starts and ends, for the tests.
 	var panels: Array[Vector2] = []
+	## Which truck in each repeat is a decorated art truck, or -1. It runs
+	## only in the westbound lane, its cab leading.
+	var art := -1
+	## The art truck's marker lamps in the lane's space: where each one is,
+	## its place along its row and which row, for the Chase plane.
+	var bulbs: Array[Vector4] = []
+	## Where each art truck's box starts and ends, for the tests.
+	var murals: Array[Vector2] = []
 	## Height of the wheels above the parapet foot.
 	var wheels := .3
 	var dim := 1.
@@ -430,6 +446,8 @@ class Lane:
 		starts.clear()
 		lengths.clear()
 		panels.clear()
+		bulbs.clear()
+		murals.clear()
 		for copy in 2:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed
@@ -450,7 +468,7 @@ class Lane:
 				kinds.append(kind)
 				starts.append(x)
 				lengths.append(length)
-				_vehicle(kind, x, length, rng, kind == TRUCK and trucks == advert)
+				_vehicle(kind, x, length, rng, kind == TRUCK and trucks == advert, kind == TRUCK and trucks == art)
 				if kind == TRUCK:
 					trucks += 1
 				x += length + rng.randf_range(15., 96.)
@@ -462,7 +480,7 @@ class Lane:
 		for each in _cores:
 			lamp_core(each[0], each[1], each[2])
 
-	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false) -> void:
+	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false, decorated := false) -> void:
 		var base := level(x + length * .5) - wheels
 		var nose := x if heading < 0. else x + length
 		var tail := x + length if heading < 0. else x
@@ -504,13 +522,16 @@ class Lane:
 				var cab_x := x if heading < 0. else x + length - cab_len
 				var box_x := x + cab_len + .35 if heading < 0. else x
 				var box_len := length - cab_len - .35
-				box(_dim(Color("2f3d74")), cab_x, base - 3.7, cab_len, 3.7)
-				var screen := cab_x + (.3 if heading < 0. else cab_len - 1.5)
-				box(Color(.55, .68, 1., .5 * dim), screen, base - 3.4, 1.2, 1.)
 				var side := Color("5a6da4") if rng.randf() < .6 else Color("8a6a5c")
+				if decorated:
+					_dekotora(cab_x, cab_len, box_x, box_len, base)
+				else:
+					box(_dim(Color("2f3d74")), cab_x, base - 3.7, cab_len, 3.7)
+					var screen := cab_x + (.3 if heading < 0. else cab_len - 1.5)
+					box(Color(.55, .68, 1., .5 * dim), screen, base - 3.4, 1.2, 1.)
 				if lit_panel:
 					_advert(box_x, base, box_len)
-				else:
+				elif not decorated:
 					g(_dim(side.lightened(.12)), _dim(side.darkened(.35)), [box_x, base - 4.9, box_x + box_len, base - 4.9, box_x + box_len, base - .7, box_x, base - .7])
 					box(Color(.72, .82, 1., .55 * dim), box_x, base - 4.9, box_len, .36)
 				box(_dim(Color("141a3c")), box_x, base - .7, box_len, .7)
@@ -521,10 +542,11 @@ class Lane:
 					var u := box_x + .9 + i * (box_len - 1.8) / maxf(1., count - 1.)
 					_cores.append([V(u, base - .95), Color(1., .7, .26, dim), .24])
 					_glows.append([V(u, base - .95), 1.3, Color(1., .6, .2, .32 * dim), 1.])
-				var top_front := box_x if heading < 0. else box_x + box_len
-				var top_back := box_x + box_len if heading < 0. else box_x
-				_cores.append([V(top_front + heading * .3, base - 4.75), Color(1., .74, .3, dim), .26])
-				_cores.append([V(top_back - heading * .3, base - 4.75), Color(1., .2, .24, dim), .26])
+				if not decorated:
+					var top_front := box_x if heading < 0. else box_x + box_len
+					var top_back := box_x + box_len if heading < 0. else box_x
+					_cores.append([V(top_front + heading * .3, base - 4.75), Color(1., .74, .3, dim), .26])
+					_cores.append([V(top_back - heading * .3, base - 4.75), Color(1., .2, .24, dim), .26])
 				lamp_h = 1.5
 			TAXI:
 				# A saloon with its lamp on the roof, and the red vacancy sign
@@ -612,6 +634,143 @@ class Lane:
 		box("ffffffc8", x + .9, top + 1.85, length * .28, .42)
 		_glows.append([V(x + length * .5, base - 2.8), length * .72, Color(1., .38, .6, .32 * dim), .42])
 		_glows.append([V(x + length * .5, base - 2.8), length * .4, Color(1., .5, .55, .22 * dim), .7])
+
+	# The art truck, a dekotora, cab leading west: lacquered red under a
+	# chrome visor, its lit name board on the roof and chrome stacks
+	# behind, and a box painted with a great wave under the moon in a
+	# chrome frame. Its marker lamps go to the Chase plane.
+	func _dekotora(cab_x: float, cab_len: float, x: float, length: float, base: float) -> void:
+		murals.append(Vector2(x, x + length))
+		var top := base - 4.9
+		var bottom := base - .7
+		g("1d2d78", "0b1438", [x, top, x + length, top, x + length, bottom, x, bottom])
+		# The moon in its halo with a band of cloud across it.
+		var moon := V(x + length * .7, base - 3.5)
+		glow(moon, 2.4, Color(1., .86, .5, .42))
+		dot("ffe7a1", moon.x, moon.y, .95)
+		dot("fff6d8", moon.x - .28, moon.y - .26, .42)
+		box("1d2d78", moon.x - 1.55, moon.y + .22, 2.5, .24)
+		box("24358a", moon.x - .35, moon.y - .5, 1.9, .18)
+		# Petals drift across the sky.
+		for i in 7:
+			var at := V(x + .7 + fposmod(i * 2.37, length * .5), top + .65 + fposmod(i * 1.21, 1.6))
+			dot("ffb8d8", at.x, at.y, .06 + fposmod(i * .05, .06))
+		# A great wave rolls along the foot, its crest curling over in foam.
+		var crest := PackedVector2Array()
+		for i in 25:
+			var u := length * i / 24.
+			crest.append(V(x + u, base - 2.3 - .42 * sin(u * 1.35) - .22 * sin(u * 3.1 + 1.)))
+		var swell := crest.duplicate()
+		swell.append(V(x + length, bottom))
+		swell.append(V(x, bottom))
+		fill_shape(swell, Color("2b66c0"))
+		stroke(crest, Color("e9f4ff"), .2)
+		for i in 3:
+			var curl := V(x + length * (.16 + .31 * i), base - 2.92 + .08 * i)
+			var claw := PackedVector2Array()
+			for j in 10:
+				claw.append(curl + Vector2.from_angle(-PI * .5 + PI * 1.3 * j / 9.) * (.42 - .016 * j))
+			stroke(claw, Color("f4faff"), .15)
+			dot("f4faff", claw[claw.size() - 1].x, claw[claw.size() - 1].y, .1)
+		# The chrome frame and the belt that carries the sill lamps.
+		box("e6eeff", x, top, length, .18)
+		box("98a8cc", x, top + .18, length, .08)
+		box("e6eeff", x, top, .16, bottom - top)
+		box("e6eeff", x + length - .16, top, .16, bottom - top)
+		box("dfe7f7", x, base - 1.8, length, .22)
+		# The cab: lacquer, a gold pinstripe, the windscreen and the visor.
+		g("b32a4e", "4f0b1f", [cab_x, base - 3.7, cab_x + cab_len, base - 3.7, cab_x + cab_len, bottom, cab_x, bottom])
+		box("f3d27a", cab_x, base - 2.25, cab_len, .14)
+		box(Color(.55, .68, 1., .5), cab_x + .3, base - 3.4, 1.2, 1.)
+		p("c9d6f0", [cab_x - .6, base - 3.98, cab_x + 2.3, base - 3.98, cab_x + 2.3, base - 3.72, cab_x - .3, base - 3.58])
+		box("ffffff", cab_x - .6, base - 3.98, 2.9, .07)
+		# The name board, lit amber with dark strokes for its characters.
+		box("2a160c", cab_x + .45, base - 4.95, 2.2, 1.)
+		box("ffb840", cab_x + .55, base - 4.85, 2., .8)
+		for i in 3:
+			box("7a2c0c", cab_x + .78 + i * .6, base - 4.75, .13, .6)
+			box("7a2c0c", cab_x + .67 + i * .6, base - 4.52, .35, .1)
+		_glows.append([V(cab_x + 1.55, base - 4.45), 2.6, Color(1., .72, .3, .4), .55])
+		# Chrome stacks rise behind the cab.
+		for i in 2:
+			var stack := cab_x + cab_len - .52 + i * .28
+			box("9fb0d0", stack, base - 5.9 + i * .25, .2, 2.3)
+			box("f2f6ff", stack + .04, base - 5.9 + i * .25, .06, 2.3)
+		# Marker lamps: a row along the roof edge, a row on the belt, a
+		# column down the tail, a row under the visor and three over the
+		# name board.
+		var n := floori(length / .8)
+		for i in n:
+			bulbs.append(Vector4(x + .3 + i * (length - .6) / (n - 1), top - .02, i, Chase.TOP))
+		var m := floori(length / 1.05)
+		for i in m:
+			bulbs.append(Vector4(x + .45 + i * (length - .9) / (m - 1), base - 1.69, i, Chase.SILL))
+		for i in 4:
+			bulbs.append(Vector4(x + length - .34, base - 4.35 + i * .7, i, Chase.TAIL))
+		for i in 5:
+			bulbs.append(Vector4(cab_x - .35 + i * .6, base - 3.62, i, Chase.VISOR))
+		for i in 3:
+			bulbs.append(Vector4(cab_x + .9 + i * .6, base - 5.02, i, Chase.CROWN))
+		# Their light hangs in the spray round the truck.
+		_glows.append([V(x + length * .5, base - 2.6), length * .8, Color(.9, .55, 1., .2), .45])
+		_glows.append([V(cab_x + cab_len * .5, base - 3.2), 4.2, Color(1., .66, .3, .2), .6])
+
+
+## The art truck's marker lamps, on their own plane riding the westbound
+## lane so the lane stays painted once. The roof row's colours flow back
+## from the cab to the tail, the belt's lamps wig-wag amber and green, the
+## tail column burns red, the visor amber and the name board's crown
+## green. With reduced flashes every lamp holds a steady glow.
+class Chase:
+	extends "res://src/ink.gd"
+	enum { TOP, SILL, TAIL, VISOR, CROWN }
+	const COLOURS := [Color(1., .7, .24), Color(.36, 1., .52), Color(1., .34, .64), Color(.38, .7, 1.)]
+	## Colour steps a second along the roof row.
+	const FLOW := 2.6
+	## Seconds between the belt's swaps.
+	const SWAP := .45
+	var lane: Lane = null
+	var _t := 0.
+	var _reduced := false
+	var _from := 0.
+	var _to := 0.
+
+	## Light the lamps for a time; only those over the deck in view draw.
+	func present(t: float, reduced: bool, shift: float) -> void:
+		_t = t
+		_reduced = reduced
+		_from = LEFT - 60. - shift
+		_to = RIGHT + 60. - shift
+		queue_redraw()
+
+	## A lamp's colour at a time, with its brightness in the alpha.
+	static func shine(t: float, bulb: Vector4, reduced := false) -> Color:
+		var k := int(bulb.z)
+		match int(bulb.w):
+			TOP:
+				var step := k if reduced else k - floori(t * FLOW)
+				return COLOURS[posmod(step, COLOURS.size())]
+			SILL:
+				var colour: Color = COLOURS[k % 2]
+				if reduced:
+					return Color(colour, .8)
+				return Color(colour, 1. if posmod(k + floori(t / SWAP), 2) == 0 else .22)
+			TAIL:
+				return Color(1., .2, .22)
+			VISOR:
+				return COLOURS[0]
+		return COLOURS[1]
+
+	func _draw() -> void:
+		if lane == null:
+			return
+		for bulb in lane.bulbs:
+			if bulb.x < _from or bulb.x > _to:
+				continue
+			var c := shine(_t, bulb, _reduced)
+			var at := Vector2(bulb.x, bulb.y)
+			glow(at, 1.05, Color(c, .62 * c.a))
+			draw_circle(at, .14, Color(c.lightened(.25), c.a))
 
 
 ## The near parapet, deck fascia and piers, the lamp standards and a sign
