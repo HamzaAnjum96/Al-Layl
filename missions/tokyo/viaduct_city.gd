@@ -49,10 +49,15 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_bay.pulse(t, reduced)
 	_bay.tower.present(t, reduced)
 	_bay.marquee.present(t, reduced, _bay.tower.dim)
+	# The blocks round the tower share its supply, so their windows dip with
+	# its floodlights. The obstruction lamps, on their own planes, stay lit.
+	var district := lerpf(1., _bay.tower.dim, .4)
+	_bay.self_modulate = Color(district, district, district)
 	_towers.pulse(t, reduced)
-	_towers.billboard.present(t, reduced)
+	_towers.billboard.present(t, reduced, _bay.tower.since)
 	_towers.windows.present(t, reduced)
-	_towers.rooftops.present(t, storm.flash)
+	_towers.rooftops.present(t, storm.flash, reduced)
+	_towers.lift.present(t)
 
 
 class City:
@@ -351,6 +356,9 @@ class Tower:
 	## The floodlights' level after a strike. The cinema's sign next door
 	## is on the same supply.
 	var dim := 1.
+	## Seconds since a strike on the mast, or INF. The video screen across
+	## the bay is on the same grid.
+	var since := INF
 	## Lamps along the steel that light as the wave passes, one plane per
 	## storey and one for the mast's collars. Off between waves.
 	var glints: Array[Glint] = []
@@ -412,6 +420,7 @@ class Tower:
 		if Storm.on_tower(k) and not reduced:
 			age = t - Storm.strike_time(k)
 		dim = brownout(age)
+		since = age
 		var spark := Storm.bolt_level(age)
 		corona.visible = spark > .004
 		corona.modulate.a = minf(1., spark * 1.15)
@@ -749,13 +758,19 @@ class Blocks:
 	## Televisions and lights going on and off in the towers' rooms, under
 	## the lamps, the screen and the steam.
 	var windows := preload("res://missions/tokyo/windows.gd").new()
+	## The lift in the glass spire's core, over the rooms.
+	var lift := preload("res://missions/tokyo/lift.gd").new()
+	# How many silhouettes had been painted when the spire was done.
+	var _spire_after := 0
 
 	func _init() -> void:
 		super()
 		add_child(billboard)
 		add_child(rooftops)
 		add_child(windows)
+		add_child(lift)
 		move_child(windows, 0)
+		move_child(lift, 1)
 
 	# Hand the rooms nothing later covers to the windows.
 	func _publish() -> void:
@@ -764,7 +779,17 @@ class Blocks:
 		for each in dark:
 			if not covered(each[0], each[5]):
 				open.append(each)
-		windows.choose(open, billboard.RECT)
+		windows.choose(open, billboard.RECT.merge(billboard.BAND))
+		# The lift stops only where nothing in front of the spire hides the
+		# cab or the light it throws down the shaft.
+		var lowest: float = lift.TOP
+		var y: float = lift.TOP
+		while y + lift.CAB.y <= windows.VIEW.end.y:
+			if covered(Rect2(lift.X - 1.9, y - 1., 3.8, lift.CAB.y + 10.), _spire_after):
+				break
+			lowest = y + lift.CAB.y
+			y += lift.STOREY
+		lift.setup(lowest)
 
 	func _paint_plane() -> void:
 		rng.seed = 24908
@@ -853,8 +878,7 @@ class Blocks:
 		l("324179", [-64, -25, 2, -36], .76)
 		l("324179", [2, -36, 28, -26], .91)
 		l("324179", [2, -36, -34, -26], .56)
-		box("172762", -28, -23, .69, 17.1)
-		box("263969", -29, -7, 3, 3)
+		# The hook hangs from the trolley on rooftops' plane, in the wind.
 		for u in [-64, 2, 27]:
 			var y := -37 if u == 2 else -26
 			glow(V(u, y), 6., "fd32507f")
@@ -884,6 +908,7 @@ class Blocks:
 				if lit and i % 5 == 1:
 					c = "ff9b5fc3"
 				box(c, a * (.23 * j - .91), y + 1., a * .144, 1.29)
+			_shaft(anchor, y)
 			g("9ae5ff0a", "a7e4ff37", [a * .19, y, a * .68, y, b * .68, y + 5., b * .19, y + 5.], 0)
 			l("7296ce", [a, y, b, y + 5.1], .48)
 			for j in 4:
@@ -901,6 +926,22 @@ class Blocks:
 		glow(V(-19., 96.), 31., "f060922f", 1.95)
 		glow(V(4., 48.), 13., "7ecfff58", 3.)
 		place(Vector2.ZERO)
+		_spire_after = _solid.size()
+
+	# The lift shaft in the spire's core, a storey at a time behind the
+	# glass, with the machine room over it.
+	func _shaft(anchor: Vector2, y: float) -> void:
+		var x: float = lift.X - anchor.x
+		var top: float = lift.TOP - anchor.y - 2.5
+		if y + 5.1 <= top:
+			return
+		var from := maxf(y, top)
+		box("0a1233a8", x - 1.9, from, 3.8, y + 5.1 - from)
+		box("3d5aa038", x - 1.9, from, .3, y + 5.1 - from)
+		box("3d5aa038", x + 1.6, from, .3, y + 5.1 - from)
+		if from > y:
+			box("141f4a", x - 2.3, from - 2., 4.6, 2.)
+			box("ff9b5f90", x - 1.2, from - 1.3, 2.4, .5)
 
 	# The two prongs catch different reflections of the moon.
 	func _setbacks(anchor: Vector2) -> void:

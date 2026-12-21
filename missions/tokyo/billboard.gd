@@ -1,24 +1,37 @@
 extends Node2D
 ## A video screen on the face of the tower under the crane, across the bay.
-## Three painted programmes take turns: a rain forecast, a soda advert and
-## a koi pond. Each is a static plane, so a change is a cross-fade of
-## opacity, with a bright refresh line wiping down the panel as the next
+## Four painted programmes take turns: a rain forecast, a soda advert, a
+## koi pond and a lucky cat beckoning in the passers-by for a pachinko
+## parlour. Each is a static plane, so a change is a cross-fade of
+## opacity, and the cat's paw swings on a plane of its own, with a bright refresh line wiping down the panel as the next
 ## one comes up. Each programme carries its own spill of coloured light
 ## onto the facade and a bloom around the bezel. Through the scope the
 ## picture resolves into a grid of LEDs; at 1x the grid's mipmaps blend it
 ## into an even tint instead of stripes. The rotation follows the stage
 ## clock. With reduced flashes the fades are slower and there is no
 ## refresh line. Rain runs down the glass and drips off the bezel, and the
-## rain falling in front of the panel catches its light.
+## rain falling in front of the panel catches its light. An amber news
+## ticker runs along a band under the panel. The tower is on the lattice
+## tower's grid: when lightning strikes the mast the picture tears, the
+## panel and its ticker go dark, and the refresh line brings the picture
+## back. With reduced flashes the screen rides the strike out.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
+const SHOWS := 4
 const FADE := .55
 const SLOW := 1.6
 # One LED cell, in panel units.
 const PITCH := .75
+## The news ticker's band under the panel.
+const BAND := Rect2(438., 288.2, 40., 4.16)
 var programmes: Array = []
+## The panel with no picture, under the programmes, and the tear across
+## the picture as the supply surges.
+var unlit := Unlit.new()
+var tear := Tear.new()
 var scan := Scan.new()
 var glass := Glass.new()
+var ticker := Ticker.new()
 var neon := Neon.new()
 var fault := Neon.new()
 var _frame := Frame.new()
@@ -27,8 +40,9 @@ var _frame := Frame.new()
 func _ready() -> void:
 	# Haze across the bay mutes the panel a little.
 	modulate = Color(.9, .92, 1.)
+	add_child(unlit)
 	var grid := Face.led_grid()
-	for kind in 3:
+	for kind in SHOWS:
 		var show := Programme.new()
 		show.kind = kind
 		show.grid = grid
@@ -36,7 +50,10 @@ func _ready() -> void:
 		show.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		programmes.append(show)
 		add_child(show)
+	tear.visible = false
+	add_child(tear)
 	add_child(_frame)
+	add_child(ticker)
 	add_child(scan)
 	add_child(glass)
 	fault.faulty = true
@@ -48,17 +65,33 @@ static func turn() -> float:
 	return HOLD + FADE
 
 
+## How hard a strike's surge tears the picture, and how far the panel has
+## gone dark, by the seconds since the strike.
+static func surge(since: float) -> Vector2:
+	if since < 0. or since > 2.:
+		return Vector2.ZERO
+	var torn := smoothstep(.02, .05, since) * (1. - smoothstep(.14, .2, since))
+	var out := smoothstep(.12, .2, since) * (1. - smoothstep(.95, 1.45, since))
+	return Vector2(torn, out)
+
+
+static func hashed(n: float) -> float:
+	return fposmod(sin(n * 12.9898 + 78.233) * 43758.5453, 1.)
+
+
 ## The programme on screen, the one coming up and how far the change has got.
 static func schedule(t: float, reduced := false) -> Vector3:
-	var u := fposmod(t, turn() * 3.)
+	var u := fposmod(t, turn() * SHOWS)
 	var k := floori(u / turn())
 	var into := u - k * turn()
 	var lead := SLOW if reduced else FADE
 	var change := smoothstep(turn() - lead, turn(), into)
-	return Vector3(k, (k + 1) % 3, change)
+	return Vector3(k, (k + 1) % SHOWS, change)
 
 
-func present(t: float, reduced: bool) -> void:
+## Seconds since lightning struck the lattice tower's mast, or INF; never
+## a strike with reduced flashes.
+func present(t: float, reduced: bool, since := INF) -> void:
 	var now := schedule(t, reduced)
 	var k := int(now.x)
 	var next := int(now.y)
@@ -73,16 +106,37 @@ func present(t: float, reduced: bool) -> void:
 			programmes[next].modulate.a = change
 		else:
 			programmes[k].modulate.a = 1. - change
+	var lucky: Programme = programmes[Programme.LUCKY]
+	if lucky.visible:
+		lucky.beckon(t)
+	var hit := surge(since)
+	var live := 1. - hit.y
+	if hit.y > 0.:
+		for show in programmes:
+			show.modulate.a *= live
+	ticker.modulate.a = live
+	tear.visible = hit.x > .01
+	if tear.visible:
+		tear.modulate.a = hit.x
+		tear.position.y = (hashed(floorf(t * 30.)) - .5) * 5.
 	fault.modulate.a = 1. if reduced else Neon.flicker(t)
 	scan.visible = not reduced and change > 0. and change < 1.
 	if scan.visible:
 		scan.position.y = change * RECT.size.y
 		scan.modulate.a = sin(PI * change)
+	# Back from the surge behind the refresh line.
+	var back := smoothstep(.95, 1.45, since)
+	if since > .95 and back < 1.:
+		scan.visible = true
+		scan.position.y = back * RECT.size.y
+		scan.modulate.a = sin(PI * back)
 	# The water takes its light from whatever is on screen.
 	var spill: Color = Programme.SPILL[k].lerp(Programme.SPILL[next], change)
+	spill = spill.lerp(Color(.16, .2, .36), hit.y)
 	glass.tint = Color(spill, 1.)
 	glass.t = t
 	glass.queue_redraw()
+	ticker.present(t)
 
 
 class Face:
@@ -143,12 +197,52 @@ class Face:
 		for i in range(0, points.size() - 2, 2):
 			l(c, [points[i], points[i + 1], points[i + 2], points[i + 3]], width)
 
+	# A hard-edged ellipse, so a shape keeps its edge under the LED mask.
+	func _oval(c: Variant, at: Vector2, rx: float, ry: float) -> void:
+		var rim := PackedVector2Array()
+		for i in 28:
+			rim.append(at + Vector2.from_angle(TAU * i / 28.) * Vector2(rx, ry))
+		fill_shape(rim, paint(c))
+
+	# A rounded bar from one end to the other.
+	func _capsule(c: Variant, a: Vector2, b: Vector2, r: float) -> void:
+		var along := (b - a).angle()
+		var rim := PackedVector2Array()
+		for i in 13:
+			rim.append(b + Vector2.from_angle(along - PI * .5 + PI * i / 12.) * r)
+		for i in 13:
+			rim.append(a + Vector2.from_angle(along + PI * .5 + PI * i / 12.) * r)
+		fill_shape(rim, paint(c))
+
 
 class Programme:
 	extends Face
-	enum { FORECAST, SODA, KOI }
-	const SPILL := [Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26)]
+	enum { FORECAST, SODA, KOI, LUCKY }
+	const SPILL := [
+		Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26), Color(1., .5, .26, .3)
+	]
 	var kind := FORECAST
+	## The lucky cat's raised paw, on its own plane under the LED mask.
+	var paw: Paw = null
+
+	func _ready() -> void:
+		if kind == LUCKY:
+			paw = Paw.new()
+			paw.position = RECT.position + Paw.ELBOW
+			add_child(paw)
+		# The LED mask lies over the picture and anything moving on it.
+		var mask := Mask.new()
+		mask.grid = grid
+		add_child(mask)
+
+	## Curl the paw forward and lift it back, foreshortened as it tips
+	## towards the street.
+	func beckon(t: float) -> void:
+		if paw == null:
+			return
+		var curl := Paw.curl(t)
+		paw.rotation = .2 * curl - .05
+		paw.scale = Vector2(1., 1. - .3 * curl)
 
 	func _paint_plane() -> void:
 		var middle := RECT.get_center()
@@ -165,8 +259,8 @@ class Programme:
 				_soda()
 			KOI:
 				_koi()
-		_falloff(.14)
-		_leds(.36)
+			LUCKY:
+				_lucky()
 		place(Vector2.ZERO)
 
 	# The weather: an umbrella and the character for rain over a ticker.
@@ -263,6 +357,129 @@ class Programme:
 		dot(patch, -4., -.2, .7)
 		dot("1a0d10", 5.6, -.8, .3)
 		place(RECT.position)
+
+	# A calico lucky cat on crimson, a gold coin against its chest, the
+	# character for fortune and a stack of coins beside it. Its raised
+	# paw is the Paw plane.
+	func _lucky() -> void:
+		_rgb("c8182f", "5a0517")
+		glow(V(13.5, 15.), 16., Color(1., .78, .32, .5))
+		glow(V(28., 21.), 9., Color(1., .84, .4, .3))
+		var fur := Color("fbf6ee")
+		var shade := Color("e8dbc6")
+		var pink := Color("ff9fb4")
+		var ink := Color("2a1717")
+		var gold := Color("ffd54a")
+		var rim := Color("a8700f")
+		# The body sits on the bottom of the frame, round as a bean.
+		_oval(fur, V(13.5, 22.4), 7.4, 6.3)
+		p(shade, [18.2, 17.8, 20.9, 22.4, 19.6, 26.9, 16.8, 27.6])
+		_oval("f2a03f", V(9.4, 23.6), 1.9, 1.5)
+		_oval("2e2424", V(11.6, 20.6), 1.1, .8)
+		_oval(fur, V(10.5, 26.5), 2.2, 1.)
+		_oval(fur, V(16.5, 26.5), 2.2, 1.)
+		for toe in [9.8, 11.2, 15.8, 17.2]:
+			l(shade, [toe, 26., toe, 27.], .3)
+		# A gold koban against the chest, the other paw over it.
+		_oval(rim, V(18.4, 21.3), 2.7, 3.9)
+		_oval(gold, V(18.4, 21.3), 2.25, 3.45)
+		for i in 3:
+			box("d9a321", 17., 19.6 + i * 1.3, 2.8, .32)
+		box("fff4b8", 17.2, 18.5, .55, 1.5)
+		_oval(fur, V(16.2, 24.4), 1.5, 1.25)
+		# Ears, then the head over them.
+		p(fur, [7.5, 9.8, 8.2, 3.3, 12.1, 6.6])
+		p(fur, [14.9, 6.6, 18.8, 3.3, 19.5, 9.8])
+		p(pink, [8.6, 8.6, 9., 4.8, 11.1, 6.9])
+		p(pink, [15.9, 6.9, 18., 4.8, 18.4, 8.6])
+		_oval(fur, V(13.5, 11.3), 6.9, 5.5)
+		_oval("f2a03f", V(17.1, 7.9), 2.1, 1.4)
+		_oval("f2a03f", V(9.6, 7.4), 1.2, .8)
+		# Round gold eyes with slit pupils, a pink nose and a small mouth.
+		for eye in [V(11., 10.9), V(16., 10.9)]:
+			_oval(ink, eye, 1.45, 1.5)
+			_oval(gold, eye, 1.05, 1.1)
+			box(ink, eye.x - .22, eye.y - .95, .44, 1.9)
+			dot("ffffff", eye.x + .45, eye.y - .5, .28)
+		p("ff7f99", [12.9, 12.5, 14.1, 12.5, 13.5, 13.2])
+		_stroke(ink, [12.3, 13.5, 12.9, 14.1, 13.5, 13.6, 14.1, 14.1, 14.7, 13.5], .38)
+		dot(Color(1., .55, .66, .55), 9.7, 13.2, .75)
+		dot(Color(1., .55, .66, .55), 17.3, 13.2, .75)
+		# A red collar and its bell.
+		p("d61a2c", [7.7, 15.7, 19.3, 15.7, 18.8, 17.2, 13.5, 17.8, 8.2, 17.2])
+		_oval(rim, V(13.5, 18.1), 1.45, 1.35)
+		_oval(gold, V(13.5, 18.), 1.2, 1.1)
+		box("8a5a00", 12.9, 18.3, 1.2, .3)
+		dot("fff6c0", 13.1, 17.6, .3)
+		# Fortune, in gold.
+		var fortune := [
+			[1.5, 0., 2.2, 1.],
+			[.2, 2.5, 3.2, 2.5, .6, 6.2],
+			[1.9, 4.6, 1.9, 10.8],
+			[2.2, 5.8, 3.4, 7.],
+			[4.4, .3, 9.2, .3],
+			[5.1, 1.6, 5.1, 4.],
+			[5.1, 1.6, 8.5, 1.6, 8.5, 4.],
+			[5.1, 4., 8.5, 4.],
+			[4.5, 5.2, 4.5, 10.8],
+			[4.5, 5.2, 9.2, 5.2, 9.2, 10.8],
+			[4.5, 8., 9.2, 8.],
+			[6.85, 5.2, 6.85, 10.8],
+			[4.5, 10.8, 9.2, 10.8],
+		]
+		for pass_ink in [[Color("4a0412"), 1.35], [gold, .8]]:
+			for stroke_at in fortune:
+				var at := []
+				for i in range(0, stroke_at.size(), 2):
+					at.append_array([23.2 + stroke_at[i], 3.2 + stroke_at[i + 1]])
+				_stroke(pass_ink[0], at, pass_ink[1])
+		# A stack of coins.
+		for i in 3:
+			var y := 24.7 - i * 1.5
+			_oval(rim, V(28., y), 3.7, 1.35)
+			_oval(gold, V(28., y - .15), 3.3, 1.)
+			box("fff4b8", 26.2, y - .5, 1.6, .25)
+		star("fff6c8", 22.4, 16.3, .9)
+		star("fff6c8", 32.3, 17.8, .7)
+		star("fff6c8", 3.2, 23., .8)
+		star("fff6c8", 2.4, 3.2, .6)
+
+
+## The lucky cat's raised paw, painted about its elbow. Only the plane's
+## turn and squash change as it beckons, so it is never repainted.
+class Paw:
+	extends Face
+	const ELBOW := Vector2(8.6, 16.5)
+	## Beckons a little more than once a second.
+	const RATE := 1.15
+
+	## How far the paw has curled: forward quickly, back slowly.
+	static func curl(t: float) -> float:
+		var u := fposmod(t * RATE, 1.)
+		return smoothstep(0., .32, u) - smoothstep(.32, 1., u)
+
+	func _paint_plane() -> void:
+		var fur := Color("fbf6ee")
+		var pink := Color("ff9fb4")
+		_capsule(fur, V(0., 0.), V(-2.4, -6.6), 1.75)
+		l("e6d8c3", [-1.3, -.4, -2.9, -5.2], .45)
+		_oval(fur, V(-2.6, -7.5), 2.2, 2.)
+		# The pads face the street.
+		_oval(pink, V(-2.6, -7.), .95, .8)
+		for toe in [V(-3.9, -8.4), V(-2.6, -9.), V(-1.3, -8.4)]:
+			dot(pink, toe.x, toe.y, .38)
+
+
+## The LED mask and the backlight's falloff, over a programme and anything
+## that moves on it.
+class Mask:
+	extends Face
+
+	func _paint_plane() -> void:
+		place(RECT.position)
+		_falloff(.14)
+		_leds(.36)
+		place(Vector2.ZERO)
 
 
 ## The panel's black bezel and a faint reflection across its glass.
@@ -465,6 +682,122 @@ class Glass:
 		draw_circle(at, r * 1.25, Color(0., 0., .05, .5 * amount), true, -1., true)
 		draw_circle(at + Vector2(0., .22 * r), r * .74, Color(lit, .62 * amount), true, -1., true)
 		draw_circle(at - Vector2(.32, .4) * r, r * .26, Color(1., 1., 1., .8 * amount), true, -1., true)
+
+
+## An amber news ticker along a band under the panel, as on the LED news
+## bands of Tokyo's towers: a heavy rain warning, a warning of lightning and
+## word that the last trains are running. The glyphs are strokes drawn on
+## dot centres of an eleven-dot grid, rasterised once when the scene loads
+## into a strip that loops. The band steps along it a whole column at a
+## time, as an LED band does, and only redraws when it steps.
+class Ticker:
+	extends "res://src/ink.gd"
+	const TEXT := "大雨ケイホウ・カミナリニチュウイ・シュウデンウンテンチュウ・   "
+	# A glyph's cell is eleven dots and a dot of space round it.
+	const CELL := 13
+	const DOTS := 11
+	const SPEED := 28.
+	const AMBER := Color(1., .63, .18)
+	const GLYPHS := {
+		"大": [[0, 3, 10, 3], [5, 0, 5, 4, 1, 10], [6, 5, 10, 10]],
+		"雨": [[0, 0, 10, 0], [5, 0, 5, 9], [1, 2, 1, 10], [1, 2, 9, 2, 9, 10], [3, 4, 3, 5], [3, 7, 3, 8], [7, 4, 7, 5], [7, 7, 7, 8]],
+		"ケ": [[4, 0, 1, 5], [3, 3, 10, 3], [7, 3, 7, 6, 3, 10]],
+		"イ": [[9, 0, 1, 6], [6, 3, 6, 10]],
+		"ホ": [[0, 3, 10, 3], [5, 0, 5, 10], [3, 6, 1, 9], [7, 6, 9, 9]],
+		"ウ": [[5, 0, 5, 1], [1, 2, 1, 5], [1, 2, 9, 2, 9, 5, 5, 10]],
+		"カ": [[0, 3, 9, 3, 9, 9, 7, 10], [5, 0, 5, 4, 1, 10]],
+		"ミ": [[2, 0, 8, 2], [3, 4, 7, 5], [1, 7, 9, 10]],
+		"ナ": [[0, 4, 10, 4], [6, 0, 6, 6, 2, 10]],
+		"リ": [[2, 1, 2, 6], [8, 0, 8, 6, 4, 10]],
+		"ニ": [[2, 2, 8, 2], [0, 9, 10, 9]],
+		"チ": [[8, 0, 2, 2], [0, 5, 10, 5], [5, 1, 5, 7, 2, 10]],
+		"ュ": [[2, 5, 7, 5, 7, 9], [1, 9, 9, 9]],
+		"シ": [[1, 1, 3, 2], [0, 4, 2, 5], [1, 10, 10, 3]],
+		"テ": [[1, 1, 9, 1], [0, 4, 10, 4], [5, 4, 5, 7, 2, 10]],
+		"デ": [[0, 2, 7, 2], [0, 5, 8, 5], [4, 5, 4, 7, 1, 10], [8, 0, 8, 1], [10, 0, 10, 1]],
+		"ン": [[1, 1, 3, 3], [1, 10, 10, 2]],
+		"・": [[5, 5, 5, 5]],
+		" ": [],
+	}
+	var strip: ImageTexture
+	var column := -1
+
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+
+	## Whether a glyph's strokes light the dot at a column and row.
+	static func lit(strokes: Array, c: int, r: int) -> bool:
+		var at := Vector2(c, r)
+		for each in strokes:
+			for i in range(0, maxi(each.size() - 2, 1), 2):
+				var a := Vector2(each[i], each[i + 1])
+				var ab := Vector2(each[mini(i + 2, each.size() - 2)], each[mini(i + 3, each.size() - 1)]) - a
+				var u := clampf((at - a).dot(ab) / maxf(ab.length_squared(), .0001), 0., 1.)
+				if at.distance_to(a + ab * u) < .68:
+					return true
+		return false
+
+	## The whole message as one row of glyph cells, white where a dot is lit.
+	static func dots() -> Image:
+		var image := Image.create(TEXT.length() * CELL, CELL, false, Image.FORMAT_RGBA8)
+		for k in TEXT.length():
+			var strokes: Array = GLYPHS[TEXT[k]]
+			for r in DOTS:
+				for c in DOTS:
+					if lit(strokes, c, r):
+						image.set_pixel(k * CELL + 1 + c, 1 + r, Color.WHITE)
+		image.generate_mipmaps()
+		return image
+
+	## The first column in view: whole steps, looping round the message.
+	static func step(at_time: float) -> int:
+		return posmod(floori(at_time * SPEED), TEXT.length() * CELL)
+
+	func present(at_time: float) -> void:
+		var now := step(at_time)
+		if now != column:
+			column = now
+			queue_redraw()
+
+	func _draw() -> void:
+		if strip == null:
+			strip = ImageTexture.create_from_image(dots())
+		# The band's light on the wet facade, its dark housing, then the dots.
+		glow(BAND.get_center(), 26., Color(1., .55, .16, .13), .2)
+		box(Color(.05, .03, .05, .94), BAND.position.x - .5, BAND.position.y - .45, BAND.size.x + 1., BAND.size.y + .9)
+		var shown := Rect2(maxi(column, 0), 0., BAND.size.x / BAND.size.y * CELL, CELL)
+		draw_texture_rect_region(strip, BAND, shown, AMBER)
+		box(Color(.36, .26, .3, .6), BAND.position.x - .5, BAND.position.y - .45, BAND.size.x + 1., .18)
+
+
+## The panel with no picture: dark LEDs behind wet glass.
+class Unlit:
+	extends Face
+
+	func _paint_plane() -> void:
+		place(RECT.position)
+		_rgb("070a18", "04050d")
+		place(Vector2.ZERO)
+
+
+## The picture tearing as the supply surges: torn bands of colour and a
+## slice of the picture's light, jolted up and down from frame to frame.
+class Tear:
+	extends Face
+
+	func _paint_plane() -> void:
+		place(RECT.position)
+		var w := RECT.size.x
+		for band in [[4., 1.6, "6ff4ff"], [9.5, .6, "ffffff"], [13., 3.2, "ff4fd2"], [19.5, 1., "fff1a6"], [22.5, .5, "7d9bff"]]:
+			var y: float = band[0]
+			var h: float = band[1]
+			box(Color(band[2], .85), 0., y, w, h)
+			box(Color(band[2], .35), w * .3, y - .6, w * .7, .6)
+		for i in 26:
+			var at := V(fposmod(i * 7.31, w), 3. + fposmod(i * 5.17, RECT.size.y - 6.))
+			box(Color(1., 1., 1., .5), at.x, at.y, .6, .35)
+		place(Vector2.ZERO)
 
 
 ## The refresh line that runs down the panel between programmes.

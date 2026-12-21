@@ -146,8 +146,10 @@ class Sheen:
 ## One carriageway of traffic, painted over two repeats of the span.
 class Lane:
 	extends Strip
-	enum { CAR, WAGON, VAN, TRUCK, BUS }
+	enum { CAR, WAGON, VAN, TRUCK, BUS, TAXI }
 	const BODIES := ["10173a", "1c2140", "2b3150", "3d4462", "151b44", "262040"]
+	# Taxis: the deep indigo of the newer cabs, black and a fleet's yellow.
+	const CABS := ["1f2a5c", "121521", "b8932e"]
 	var heading := -1.
 	## Height of the wheels above the parapet foot.
 	var wheels := .3
@@ -155,21 +157,33 @@ class Lane:
 	var seed := 0
 	var _glows := []
 	var _cores := []
+	## What was painted and where, in order, for the tests.
+	var kinds: Array[int] = []
+	var starts: Array[float] = []
 
 	func _paint_plane() -> void:
 		_glows.clear()
 		_cores.clear()
+		kinds.clear()
+		starts.clear()
 		for copy in 2:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed
 			var x := LEFT + copy * SPAN + rng.randf_range(6., 40.)
 			var end := LEFT + (copy + 1) * SPAN - 14.
+			var saloons := 0
 			while true:
 				var roll := rng.randf()
 				var kind := CAR if roll < .5 else WAGON if roll < .64 else VAN if roll < .76 else TRUCK if roll < .92 else BUS
-				var length: float = [rng.randf_range(6.2, 7.6), 7., 5.6, rng.randf_range(12., 17.), 16.5][kind]
+				# Every third saloon is a taxi.
+				if kind == CAR:
+					kind = TAXI if saloons % 3 == 1 else CAR
+					saloons += 1
+				var length: float = [rng.randf_range(6.2, 7.6), 7., 5.6, rng.randf_range(12., 17.), 16.5, 6.8][kind]
 				if x + length > end:
 					break
+				kinds.append(kind)
+				starts.append(x)
 				_vehicle(kind, x, length, rng)
 				x += length + rng.randf_range(15., 96.)
 		# Bodies first, then every lamp's halo in one run of the texture,
@@ -241,6 +255,24 @@ class Lane:
 				_cores.append([V(top_front + heading * .3, base - 4.75), Color(1., .74, .3, dim), .26])
 				_cores.append([V(top_back - heading * .3, base - 4.75), Color(1., .2, .24, dim), .26])
 				lamp_h = 1.5
+			TAXI:
+				# A saloon with its lamp on the roof, and the red vacancy sign
+				# glowing behind the windscreen when it is free.
+				var paint := Color(CABS[rng.randi() % CABS.size()])
+				box(_dim(paint), x, base - 2.1, length, 2.1)
+				var cab := x + length * (.3 if heading < 0. else .2)
+				var roof_len := length * .5
+				box(_dim(paint.darkened(.35)), cab, base - 3.1, roof_len, 1.05)
+				box(lit, cab + .25, base - 3.1, roof_len - .5, .32)
+				box(Color(.5, .62, .95, .3 * dim), x, base - 2.1, length, .3)
+				var andon := V(cab + roof_len * .5, base - 3.45)
+				box(_dim(Color("2a2a3a")), andon.x - .7, andon.y + .2, 1.4, .25)
+				_cores.append([andon, Color(1., .93, .72, dim), .34])
+				_glows.append([andon, 1.6, Color(1., .86, .55, .45 * dim), .55])
+				if (int(x * 7.) % 3) != 0:
+					var screen := V(cab + (.35 if heading < 0. else roof_len - .35), base - 2.55)
+					_cores.append([screen, Color(1., .24, .2, dim), .2])
+					_glows.append([screen, 1.1, Color(1., .2, .18, .5 * dim), 1.])
 			BUS:
 				box(_dim(Color("8a98c6")), x, base - 4.3, length, 4.3)
 				box(lit, x, base - 4.3, length, .4)

@@ -5,7 +5,9 @@ extends Node2D
 ## follow the stage clock and the storm, so a replay shows the same sky.
 ## The steam is a dozen billowy puffs redrawn each frame from a sprite
 ## baked when the scene loads; the glare is painted once and only changes
-## opacity.
+## opacity. The steam bends with the same gusts that slant the rain, and
+## a gust climbs the column as a kink. The crane's hook swings on its rope
+## in the same gusts. With reduced flashes the wind holds steady.
 ## Roof, height of the plume, its rate in rises a second and its seed.
 const PLUMES := [
 	[Vector2(505., 291.), 44., .085, 2.3],
@@ -16,36 +18,82 @@ const PUFFS := 12
 const BODY := Color(.6, .62, .78)
 const UNDER := Color(1., .72, .62)
 const OVER := Color(.84, .9, 1.)
+const Breeze := preload("res://src/air/breeze.gd")
 var glare := Glare.new()
+var hook := Hook.new()
 var _steam := Steam.new()
 
 
 func _ready() -> void:
 	_steam.sprites = Steam.billows()
 	add_child(_steam)
+	add_child(hook)
 	add_child(glare)
 
 
-func present(t: float, flash: float) -> void:
+func present(t: float, flash: float, reduced := false) -> void:
 	_steam.t = t
+	_steam.steady = reduced
 	_steam.queue_redraw()
+	hook.t = t
+	hook.steady = reduced
+	hook.queue_redraw()
 	glare.modulate.a = clampf(flash, 0., 1.)
+
+
+## The crane's hook on its rope under the trolley. The gusts push it
+## downwind and it sways back at its own slow beat.
+class Hook:
+	extends "res://src/ink.gd"
+	const TROLLEY := Vector2(425.35, 229.)
+	const ROPE := 17.1
+	var t := 0.
+	var steady := false
+
+	## The rope's angle from plumb; positive swings the hook downwind.
+	static func swing(at_time: float, still := false) -> float:
+		if still:
+			return 0.
+		return (Steam.push(at_time - .6, TROLLEY.x) - 1.) * .26 + .035 * sin(at_time * TAU / 3.3)
+
+	## Where the hook block hangs.
+	static func block(at_time: float, still := false) -> Vector2:
+		return TROLLEY + Vector2.DOWN.rotated(swing(at_time, still)) * ROPE
+
+	func _draw() -> void:
+		var end := block(t, steady)
+		draw_line(TROLLEY, end, Color("172762"), .69, true)
+		var tilt := swing(t, steady)
+		draw_set_transform(end, tilt)
+		box(Color("263969"), -1.5, -.4, 3., 3.)
+		box(Color("1b2a5c"), -.4, 2.6, .8, .7)
+		draw_set_transform(Vector2.ZERO)
 
 
 class Steam:
 	extends "res://src/ink.gd"
 	var t := 0.
+	var steady := false
 	var sprites: Array[ImageTexture] = []
 
+	## How hard the wind has blown over the last moment, against the
+	## average: more than one in a gust, less in a lull.
+	static func push(at_time: float, x: float) -> float:
+		return Breeze.displacement(at_time, 1.2, x) / (-.75 * 1.2)
+
 	## Where a puff is, how big and how dense, by plume and puff.
-	static func puff(at_time: float, plume: int, i: int) -> Array:
+	static func puff(at_time: float, plume: int, i: int, steady := false) -> Array:
 		var spec: Array = PLUMES[plume]
 		var base: Vector2 = spec[0]
 		var height: float = spec[1]
 		var p := fposmod(at_time * spec[2] + i / float(PUFFS) + spec[3], 1.)
 		var rise := p * height
-		# The wind shears the column more the higher it climbs.
-		var lean := -rise * .22 - rise * rise * .006 + 1.6 * sin(p * 5.3 + i * 1.7 + spec[3])
+		# The wind shears the column more the higher it climbs, and more
+		# in a gust.
+		# Older puffs felt the wind a little earlier, so a gust kinks the
+		# column and the kink climbs it.
+		var gust := 1. if steady else lerpf(1., push(at_time - p / spec[2] * .35, base.x), .85)
+		var lean := (-rise * .22 - rise * rise * .006) * gust + 1.6 * sin(p * 5.3 + i * 1.7 + spec[3])
 		# Dense where it leaves the stack, thinning as it spreads.
 		var radius := 3.5 + 15. * sqrt(p)
 		var alpha := .78 * smoothstep(0., .06, p) * pow(1. - p, 1.6)
@@ -80,7 +128,7 @@ class Steam:
 			box(Color(.26, .27, .4), base.x - 5.5, base.y - 2.2, 11., .9)
 			glow(base + V(0., -2.), 4., Color(UNDER, .35), .5)
 			for i in PUFFS:
-				var each := puff(t, j, i)
+				var each := puff(t, j, i, steady)
 				var at: Vector2 = each[0]
 				var r: float = each[1]
 				var a: float = each[2]
