@@ -47,6 +47,8 @@ var _retreat := PackedFloat64Array()
 var _last_train := -1
 var _last_call := -1
 var _cawed := false
+## Strikes across the bay still to be heard: [time, cue, where].
+var _echoes: Array = []
 
 
 func _ready() -> void:
@@ -125,6 +127,7 @@ func start() -> void:
 	_last_train = -1
 	_last_call = -1
 	_cawed = false
+	_echoes.clear()
 	crows.reset()
 	stray.reset()
 	case.reset(previous)
@@ -156,6 +159,9 @@ func advance(dt: float) -> void:
 	if not _cawed and now >= crows.launched + .12:
 		_cawed = true
 		cue.emit("crows", PERCH)
+	while not _echoes.is_empty() and now >= _echoes[0][0]:
+		var echo: Array = _echoes.pop_front()
+		cue.emit(echo[1], echo[2])
 	fx.update_scene(dt, clock + offset)
 
 
@@ -238,7 +244,10 @@ func shoot(at: Vector2) -> String:
 			kind = rail.strike(at)
 		if kind.is_empty():
 			kind = "air"
-			rail.pierce_sky(at, clock + offset)
+			var echo := rail.pierce_sky(at, clock + offset)
+			if not echo.is_empty():
+				_echoes.append([echo["at"], echo["cue"], at])
+				_echoes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	if case.alarm == INF:
 		for id in FORE:
 			_retreat[id] = clock + .09 + .051 * (id % 4)

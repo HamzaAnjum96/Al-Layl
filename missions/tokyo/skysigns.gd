@@ -8,8 +8,11 @@ extends Node2D
 ## static plane, the blades' light another and each letter of the roof sign
 ## a plane of its own, so the sign only changes opacity. The signs share the
 ## district's brownout when lightning strikes the tower. With reduced
-## flashes the roof sign stays lit. A stray round that reaches a letter
-## breaks its tube, and the letter stays dark. It follows the stage clock.
+## flashes the roof sign stays lit. Rain falling through each sign's light
+## catches its colour, and on the roof sign follows the letters. A stray
+## round that reaches a letter breaks its tube, and the letter stays dark
+## and lights no rain. It follows the stage clock.
+const Breeze := preload("res://src/air/breeze.gd")
 
 ## The roof sign's face and the roof its legs stand on.
 const FACE := Rect2(338., 271., 18., 6.7)
@@ -51,6 +54,7 @@ var board := Board.new()
 var light := Light.new()
 var spill := Spill.new()
 var letters: Array[Letter] = []
+var glints := Glints.new()
 ## Each letter a stray round broke: the sign (-1 for the roof, else the
 ## blade), the letter and when the round arrives.
 var breaks: Array[Vector3] = []
@@ -69,6 +73,8 @@ func _init() -> void:
 		letter.k = k
 		letters.append(letter)
 		add_child(letter)
+	# The rain falls in front of the tubes.
+	add_child(glints)
 
 
 ## What each sign hides of the blocks behind it: the roof sign's face and
@@ -155,11 +161,14 @@ func present(t: float, reduced: bool, dim := 1.) -> void:
 		light.broken = now
 		light.queue_redraw()
 	var sum := 0.
+	var lit := PackedFloat32Array()
 	for letter in letters:
 		var whole := not _broken.has(Vector2i(-1, letter.k))
 		letter.modulate.a = level(t, letter.k, reduced) if whole else 0.
 		sum += letter.modulate.a
+		lit.append(letter.modulate.a)
 	spill.modulate.a = sum / WORD.size()
+	glints.present(t, reduced, lit, _broken)
 	# Haze across the bay mutes the signs, as it does the cinema's.
 	modulate = Color(.88, .9, 1.) * sag(dim)
 
@@ -278,3 +287,100 @@ class Spill:
 		var middle := FACE.get_center()
 		glow(middle, 18., Color(.45, .8, 1., .1), .55)
 		glow(Vector2(middle.x, ROOF), 11., Color(.5, .85, 1., .16), .25)
+
+
+## Rain falling through each sign's light catches its colour: short streaks
+## in the sign's tint that slant with the street's rain and lean further in
+## a gust. On the roof sign they follow the letters as they light and go
+## dark, and a broken letter lights no rain.
+class Glints:
+	extends "res://src/ink.gd"
+	## Drops falling through the roof sign, then through each blade.
+	const DROPS := [11, 8, 6]
+	## How far above and below a sign its drops fall, how fast, and how far
+	## a letter's light reaches into the rain.
+	const MARGIN := 5.
+	const SPEED := 16.
+	const REACH := 2.6
+	const STREAK := 1.5
+	## The street's rain, which leans left as it falls.
+	const WIND := -.31
+	var lit := PackedFloat32Array([0., 0., 0.])
+	var broken := {}
+	var _t := 0.
+	var _reduced := false
+
+	func present(t: float, reduced: bool, letters_lit: PackedFloat32Array, now_broken: Dictionary) -> void:
+		_t = t
+		_reduced = reduced
+		lit = letters_lit
+		broken = now_broken
+		queue_redraw()
+
+	static func mix(n: float) -> float:
+		return fposmod(sin(n * 12.9898 + 78.233) * 43758.5453, 1.)
+
+	## Where a sign's light falls: the roof sign's face or a blade's board.
+	static func zone(sign: int) -> Rect2:
+		return FACE if sign < 0 else BLADES[sign][0]
+
+	## How far the rain leans across for each unit it falls. The gust
+	## reaches each sign at its own place along the bay.
+	static func lean(t: float, x: float, reduced := false) -> float:
+		if reduced:
+			return WIND
+		return -WIND * Breeze.flow(t, x) / .75
+
+	## Drop k through a sign at a time: its foot in the far blocks' space.
+	## Each fall takes a new line.
+	static func drop(t: float, sign: int, k: int, slant: float) -> Vector2:
+		var area := zone(sign)
+		var span := area.size.y + 2. * MARGIN
+		var key := (sign + 2) * 13.7 + k * 2.31
+		var u := t * SPEED * (.85 + .3 * mix(key + 4.1)) / span + mix(key)
+		var cycle := floorf(u)
+		var fall := (u - cycle) * span
+		var x := area.position.x - 2. + (area.size.x + 4.) * mix(key + cycle * 3.71)
+		# The drop crosses its line half way down.
+		return Vector2(x + slant * (fall - span * .5), area.position.y - MARGIN + fall)
+
+	## How much light a lit letter throws on a drop: all of it over the
+	## letter, fading into the rain round it.
+	static func catch(at: Vector2, sign: int, k: int) -> float:
+		var cell := Shape.cell(sign, k)
+		var gap := Vector2(
+			maxf(0., maxf(cell.position.x - at.x, at.x - cell.end.x)),
+			maxf(0., maxf(cell.position.y - at.y, at.y - cell.end.y))
+		)
+		return exp(-gap.length_squared() / (REACH * REACH))
+
+	## How much light a drop catches from a sign: from each roof letter by
+	## how brightly it burns, from each blade letter a round has not broken.
+	static func shine(at: Vector2, sign: int, letters_lit: PackedFloat32Array, now_broken: Dictionary) -> float:
+		var light := 0.
+		if sign < 0:
+			for k in WORD.size():
+				light += letters_lit[k] * catch(at, sign, k)
+		else:
+			for k in BLADES[sign][2].size():
+				if not now_broken.has(Vector2i(sign, k)):
+					light += catch(at, sign, k)
+		return minf(light, 1.)
+
+	func _draw() -> void:
+		for sign in range(-1, BLADES.size()):
+			var area := zone(sign)
+			var slant := lean(_t, area.get_center().x, _reduced)
+			var streak := Vector2(slant, 1.).normalized() * STREAK
+			var tint := Color(.62, .92, 1.) if sign < 0 else (BLADES[sign][1] as Color).lightened(.35)
+			for d in DROPS[sign + 1]:
+				var at := drop(_t, sign, d, slant)
+				var light := shine(at, sign, lit, broken)
+				if light < .03:
+					continue
+				# Bright at the drop, fading up its trail.
+				draw_polyline_colors(
+					PackedVector2Array([at - streak, at - streak * .45, at]),
+					PackedColorArray([Color(tint, 0.), Color(tint, .5 * light), Color(tint, .9 * light)]),
+					.17, true
+				)

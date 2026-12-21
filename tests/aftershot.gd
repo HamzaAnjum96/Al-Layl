@@ -108,10 +108,13 @@ func run() -> void:
 	check_screen_rain(game.stage)
 	check_marquee(game.stage)
 	check_skysigns(game.stage)
+	check_searchlights(game.stage)
+	check_airship(game.stage)
 	check_ticker(game.stage)
 	check_lift(game.stage)
 	check_surge(game.stage)
 	check_screen_shot(game.stage)
+	check_sky_sounds(game.stage)
 	game.queue_free()
 	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
 	await create_timer(.55).timeout
@@ -350,6 +353,12 @@ func check_stray_shapes(stray) -> void:
 	var Storm = Stray.STORM
 	var roll: float = Storm.strike_time(0) + Storm.delay(0)
 	check(Stray.cower(roll - .05) == 0. and Stray.cower(roll + 3.2) == 0., "Stray calm between rolls")
+	# A tail curled round the paws after a wash stays curled through a
+	# fright, so measure the tail on a roll that comes while it hangs.
+	var hung := 0
+	while Stray.settle(roll + .3) > 0. or Stray.settle(roll + 5.5) > 0.:
+		hung += 1
+		roll = Storm.strike_time(hung) + Storm.delay(hung)
 	var scared: Dictionary = stray.sitting(roll + .3)
 	var calm: Dictionary = stray.sitting(roll + 5.5)
 	check(
@@ -446,6 +455,58 @@ func check_stray_shapes(stray) -> void:
 				scrubbed += int(Geometry2D.triangulate_polygon(sit[key]).is_empty())
 	check(flicks.x > .9 and flicks.y > 10., "The tongue flicks out to the paw on each lick")
 	check(scrubbed == 0, "Every washing outline triangulates, %d broken" % scrubbed)
+	# As it settles after a wash it curls its tail round its paws, holds it
+	# and lets it go long before the next. A wash it skips brings no curl.
+	var ends: float = first + Stray.GROOM.z
+	var curl_on := INF
+	var curl_off := -INF
+	var curl_most := 0.
+	for i in 1600:
+		var t: float = first + i * .01
+		var amount: float = Stray.settle(t)
+		if amount > 0.:
+			curl_on = minf(curl_on, t)
+			curl_off = maxf(curl_off, t)
+		curl_most = maxf(curl_most, amount)
+	check(
+		curl_on >= ends - .5 and curl_on <= ends + .1 and curl_most == 1. and curl_off - curl_on > 9.
+		and curl_off < first + Stray.GROOM.y - 30. and Stray.settle(first - .5) == 0.,
+		"After a wash the stray curls its tail round its paws for a while, then lets it go"
+	)
+	var skipped := 1
+	while skipped < 40 and Stray.groom(Stray.GROOM.x + skipped * Stray.GROOM.y + Stray.GROOM.z * .5) >= 0.:
+		skipped += 1
+	check(
+		skipped < 40 and Stray.settle(Stray.GROOM.x + skipped * Stray.GROOM.y + Stray.GROOM.z + 2.) == 0.,
+		"A wash it skips brings no curl"
+	)
+	var lowest := func(shape: PackedVector2Array) -> float:
+		var low := -INF
+		for v in shape:
+			low = maxf(low, v.y)
+		return low
+	var wrapped: Dictionary = stray.sitting(ends + 4.)
+	var ahead := INF
+	for v in wrapped.tail:
+		ahead = minf(ahead, v.x)
+	check(
+		wrapped.curl == 1. and lowest.call(wrapped.tail) < .15 and ahead < -9.
+		and resting.curl == 0. and lowest.call(resting.tail) > 10.,
+		"Curled, the tail lies on the lid round the front paws instead of hanging over the glass"
+	)
+	var coiled := 0
+	for i in 600:
+		coiled += int(Geometry2D.triangulate_polygon(stray.sitting(ends - .5 + i * .02).tail).is_empty())
+	check(coiled == 0, "Every curling tail outline triangulates, %d broken" % coiled)
+	var tucked := {}
+	for k in 12:
+		var thunder: float = Stray.STORM.strike_time(k) + Stray.STORM.delay(k) + .3
+		if tucked.is_empty() and Stray.settle(thunder) == 1. and Stray.cower(thunder) > .9:
+			tucked = stray.sitting(thunder)
+	check(
+		not tucked.is_empty() and tucked.fear > .9 and lowest.call(tucked.tail) < .15,
+		"Curled up, the stray keeps its tail curled through a roll of thunder"
+	)
 
 
 func check_platform(s, stamps: Array) -> void:
@@ -727,9 +788,9 @@ func check_warning_lamps(s) -> void:
 	var Scud = scud.get_script()
 	var squall = city.squall
 	check(
-		squall.get_index() == city._beacon.get_index() + 1 and scud.get_index() == squall.get_index() + 1
-		and scud.get_index() == city._towers.get_index() - 1,
-		"Rain curtains and scud pass in front of the far city and the tower top, behind the near towers"
+		city.airship.get_index() == city._beacon.get_index() + 1 and squall.get_index() == city.airship.get_index() + 1
+		and scud.get_index() == squall.get_index() + 1 and scud.get_index() == city._towers.get_index() - 1,
+		"Rain curtains and scud pass in front of the far city, the tower top and the airship, behind the near towers"
 	)
 	var lap: float = Scud.SPAN / Scud.SPEED
 	var seam := absf(Scud.slide(3.7) - Scud.slide(3.7 + lap)) < .01
@@ -1524,6 +1585,183 @@ func check_marquee(s) -> void:
 	check(hidden, "No lamp shows through the sign")
 
 
+func check_airship(s) -> void:
+	# An advertising airship cruises out from behind the inn, comes about
+	# short of the lattice tower and cruises back, its LED panel scrolling
+	# an original harbour company's name.
+	var ship = s.rail._bay.airship
+	var Ship = ship.get_script()
+	var hidden: bool = not Ship.flying(0.) and not Ship.flying(Ship.LEG.x - .1) and Ship.flying(Ship.LEG.x + .1)
+	var gone: float = Ship.LEG.x + Ship.LEG.y + Ship.LEG.z + Ship.LEG.w
+	hidden = hidden and Ship.flying(gone - .1) and not Ship.flying(gone + .1) and Ship.flying(Ship.LEG.x + Ship.PERIOD + .1)
+	# The inn's roof begins at x 527.5: the airship's tail and nose, wherever
+	# the scope's drift carries it, start and end their run behind it.
+	var start: Vector3 = Ship.route(Ship.LEG.x)
+	var end: Vector3 = Ship.route(gone - .01)
+	hidden = hidden and start.x - Ship.SIZE.x * .5 - 20. > 527.5 and end.x - Ship.SIZE.x * .5 - 20. > 527.5
+	check(hidden, "The airship comes out from behind the inn and goes back behind it between runs")
+	var smooth := true
+	var out := true
+	var back := true
+	var low := INF
+	var clear := true
+	var areas: Array[Rect2] = [
+		Rect2(0., 0., 475., 100.), Rect2(0., 0., 245., 178.), Rect2(115., 175., 80., 130.),
+		Rect2(0., 180., 200., 100.), Rect2(400., 300., 22., 50.), Rect2(441., 255., 34., 27.)
+	]
+	var envelope: PackedVector2Array = Ship.Hull.envelope()
+	var last: Vector3 = Ship.route(0.)
+	for n in 9600:
+		var t := n * .05
+		var at: Vector3 = Ship.route(t)
+		if Ship.flying(t) and Ship.flying(t - .05):
+			smooth = smooth and Vector2(at.x - last.x, at.y - last.y).length() < .25 and absf(at.z - last.z) < .02
+		last = at
+		var u := fposmod(t - Ship.LEG.x, Ship.PERIOD)
+		if Ship.flying(t) and u < Ship.LEG.y:
+			out = out and at.z == 1.
+		if Ship.flying(t) and u > Ship.LEG.y + Ship.LEG.z:
+			back = back and at.z == -1.
+		if not Ship.flying(t):
+			continue
+		var shape := Transform2D(0., Vector2(Ship.width(at.z), 1.), 0., Vector2(at.x, at.y + .5)) * envelope
+		for v in shape:
+			low = minf(low, v.distance_to(Vector2(420., 177.)))
+		var box := Rect2(at.x - Ship.SIZE.x * .5 - 20., at.y - Ship.SIZE.y * .5 - 7.2, Ship.SIZE.x + 40., Ship.SIZE.y + 16.6)
+		for area in areas:
+			clear = clear and not box.intersects(area)
+	check(smooth and out and back, "It cruises slowly, nose first both ways, and comes about smoothly")
+	check(clear and low > 30., "It passes under the moon and clear of the HUD, the lantern, the signal and the screen (%.0f)" % low)
+	check(
+		is_equal_approx(Ship.width(1.), 1.) and is_equal_approx(Ship.width(-1.), -1.) and is_equal_approx(Ship.width(0.), Ship.ROUND)
+		and absf(Ship.width(.5)) > Ship.ROUND and absf(Ship.width(.5)) < 1.,
+		"Nose or tail on, it narrows to its round section"
+	)
+	var Board = Ship.Board
+	var lettered := true
+	for letter in Board.TEXT:
+		lettered = lettered and not Board.strokes(letter).is_empty() or letter == " "
+	var image: Image = Board.dots()
+	var cells := 0
+	for k in Board.TEXT.length():
+		var on := 0
+		for x in Ship.Ticker.CELL:
+			for y in Ship.Ticker.CELL:
+				on += int(image.get_pixel(k * Ship.Ticker.CELL + x, y).a > .5)
+		cells += int(on > 0)
+	var steps: bool = Board.step(10.) != Board.step(10.2) and Board.step(10.) == Board.step(10.01)
+	check(lettered and cells == Board.TEXT.length() and steps, "Its panel scrolls the company's name a whole column at a time")
+	var reads := []
+	for t in [Ship.LEG.x + 20., Ship.LEG.x + Ship.LEG.y + Ship.LEG.z + 20.]:
+		ship.present(t, false)
+		reads.append(ship.panel.get_global_transform().x.x > 0. and ship.hull.get_global_transform().x.x * (1. if t < 50. else -1.) > 0.)
+	ship.present(Ship.LEG.x + Ship.LEG.y + Ship.LEG.z * .5, false)
+	var turned: bool = ship.panel.modulate.a == 0.
+	check(reads == [true, true] and turned, "Its text reads the right way on both legs, and the panel turns away as it comes about")
+	var beats := Vector2(INF, -INF)
+	var steady := true
+	for n in 400:
+		var level: float = Ship.Lights.beat(n * .01, false)
+		beats = Vector2(minf(beats.x, level), maxf(beats.y, level))
+		steady = steady and Ship.Lights.beat(n * .01, true) == Ship.Lights.beat(0., true)
+	check(beats.x < .2 and beats.y > .95 and steady, "Its beacons beat, and glow steadily with reduced flashes")
+	check(
+		Ship.Lights.side(1.) == Ship.PORT and Ship.Lights.side(-1.) == Ship.STARBOARD,
+		"It shows its red light flying left and its green light flying right"
+	)
+	ship.present(Ship.LEG.x + 20., false, 1.)
+	var flashed: Color = ship.hull.modulate
+	ship.present(Ship.LEG.x + 20., false, 0.)
+	check(flashed.r > 1.5 and ship.hull.modulate == Color.WHITE, "Lightning lights its envelope")
+	var shown: float = Ship.LEG.x + 20.
+	for t in [1., 2., shown, shown]:
+		ship.present(t, false, 0., Vector2(4., 1.))
+	var where: Vector3 = Ship.route(shown)
+	check(
+		ship.position.is_equal_approx(Vector2(where.x + 4., where.y + 1. + .5 * sin(shown * .7))),
+		"The scope's drift carries it without adding up while it waits"
+	)
+
+
+func check_searchlights(s) -> void:
+	# Two searchlights on the cinema's roof sweep slow, crossing arcs up to
+	# the cloud base, behind the lattice tower.
+	var far = s.rail._bay._bay
+	var lights = far.searchlights
+	var Lights = lights.get_script()
+	check(
+		lights.get_parent() == far and lights.get_index() < far.tower.get_index()
+		and lights.material is CanvasItemMaterial and lights.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD,
+		"The searchlights shine on the far plane, behind the lattice tower"
+	)
+	var roofed := true
+	for lamp in Lights.LAMPS:
+		var at: Vector2 = lamp[0]
+		var on := false
+		for rect: Rect2 in far._solid:
+			on = on or (absf(rect.position.y - far.marquee.ROOF) < .3 and rect.position.x < at.x - .8 and rect.end.x > at.x + .8)
+		roofed = roofed and on and at.y < far.marquee.ROOF and at.y > far.marquee.ROOF - 1.
+		roofed = roofed and at.x > far.marquee.FACE.end.x + 1.
+	check(roofed, "Both lamps stand on the cinema's roof, beside its sign")
+	var slow := true
+	var crossed := Vector2.ZERO
+	var clear := true
+	var moon := INF
+	var areas: Array[Rect2] = [
+		Rect2(0., 0., 475., 100.), Rect2(0., 0., 245., 178.), Rect2(115., 175., 80., 130.),
+		Rect2(0., 180., 200., 100.), Rect2(400., 300., 22., 50.), Rect2(441., 255., 34., 27.)
+	]
+	for n in 1600:
+		var t := n * .25
+		for i in Lights.LAMPS.size():
+			slow = slow and absf(Lights.aim(t + .1, i) - Lights.aim(t, i)) < .02
+			var shape: PackedVector2Array = Lights.outline(t, i, 2.6)
+			var top: Vector2 = Lights.reach(t, i)
+			var patch := Rect2(top - Vector2(15., 5.), Vector2(30., 10.))
+			for area in areas:
+				var corners := PackedVector2Array([area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)])
+				clear = clear and Geometry2D.intersect_polygons(shape, corners).is_empty() and not patch.intersects(area)
+			var from: Vector2 = Lights.LAMPS[i][0]
+			for k in 21:
+				moon = minf(moon, from.lerp(top, k / 20.).distance_to(Vector2(420., 177.)))
+		var gap: float = Lights.aim(t, 0) - Lights.aim(t, 1)
+		crossed = Vector2(maxf(crossed.x, gap), minf(crossed.y, gap))
+	check(slow and crossed.x > .05 and crossed.y < -.05, "The beams sweep slowly and cross now and then")
+	check(clear and moon > 60., "The beams and the patches they light stay clear of the HUD, the lantern, the signal, the screen and the moon (%.0f)" % moon)
+	var from: Vector2 = Lights.LAMPS[0][0]
+	var t0 := 50.
+	var top: Vector2 = Lights.reach(t0, 0)
+	check(
+		Lights.light(t0, 0, from.lerp(top, .02)) > .95 and Lights.light(t0, 0, from.lerp(top, .5)) < .8
+		and Lights.light(t0, 0, from.lerp(top, .5)) > .5 and Lights.light(t0, 0, from.lerp(top, .5) + Vector2(12., 0.)) == 0.
+		and Lights.light(t0, 0, top + Vector2(0., -2.)) == 0. and Lights.light(t0, 0, from + Vector2(0., 2.)) == 0.,
+		"A beam is brightest by its lamp, fades as it climbs and ends at the cloud base"
+	)
+	lights.present(10., false, 1., 0.)
+	var full: Color = lights.modulate
+	lights.present(10., false, .3, 0.)
+	var sagged: Color = lights.modulate
+	lights.present(10., false, 1., 1.)
+	var drowned: Color = lights.modulate
+	lights.present(10., false, 1., 0.)
+	check(
+		full == Color.WHITE and sagged.r < .5 and drowned.a < .5,
+		"The beams share the tower's brownout, and a flash drowns them"
+	)
+	var lit := 0
+	var falling := true
+	for n in 200:
+		var t := n * .05
+		for k in Lights.DROPS:
+			var at: Vector2 = Lights.drop(t, k, Lights.WIND)
+			var after: Vector2 = Lights.drop(t + .01, k, Lights.WIND)
+			if after.y > at.y:
+				falling = falling and absf((after.x - at.x) / (after.y - at.y) - Lights.WIND) < .001
+			if Lights.light(t, 0, at) + Lights.light(t, 1, at) > .04:
+				lit += 1
+	check(falling and lit > 200, "Rain glints where it falls through a beam (%d lit)" % lit)
+
+
 func check_skysigns(s) -> void:
 	var far = s.rail._bay._bay
 	var signs = far.signs
@@ -1625,6 +1863,62 @@ func check_skysigns(s) -> void:
 		for rect: Rect2 in footprints:
 			hidden = hidden and not rect.has_point(each[0])
 	check(hidden and far.warnings[0].lamps.size() >= 15, "No lamp shows through the signs")
+	# Rain falling through each sign's light catches its colour.
+	var Glints = signs.glints.get_script()
+	check(signs.glints.get_index() == signs.get_child_count() - 1, "The lit rain falls in front of the tubes")
+	var falling := true
+	var near_sign := true
+	var fresh := 0
+	var caught := [0., 0., 0.]
+	var all_lit := PackedFloat32Array([1., 1., 1.])
+	for sign in range(-1, Signs.BLADES.size()):
+		var area: Rect2 = Glints.zone(sign)
+		var reach: float = area.size.x * .5 + 2. + absf(Glints.WIND) * (area.size.y * .5 + Glints.MARGIN) + .01
+		for k in Glints.DROPS[sign + 1]:
+			var last := Vector2.INF
+			for i in 300:
+				var at: Vector2 = Glints.drop(i * .05, sign, k, Glints.WIND)
+				near_sign = (
+					near_sign and at.y >= area.position.y - Glints.MARGIN - .01
+					and at.y <= area.end.y + Glints.MARGIN + .01 and absf(at.x - area.get_center().x) < reach
+				)
+				if last != Vector2.INF:
+					if at.y > last.y:
+						falling = falling and absf((at.x - last.x) / (at.y - last.y) - Glints.WIND) < .001
+					else:
+						fresh += 1
+				last = at
+				caught[sign + 1] = maxf(caught[sign + 1], Glints.shine(at, sign, all_lit, {}))
+	check(near_sign and falling and fresh > 20, "Drops fall through each sign on the rain's slant, each fall on a new line")
+	check(caught[0] > .9 and caught[1] > .9 and caught[2] > .9, "Each sign lights the rain falling through it")
+	var none := PackedFloat32Array([0., 0., 0.])
+	var middle := PackedFloat32Array([0., 1., 0.])
+	var spot: Vector2 = Signs.Shape.cell(-1, 1).get_center()
+	check(
+		Glints.shine(spot, -1, none, {}) == 0. and Glints.shine(spot, -1, middle, {}) > .99
+		and Glints.shine(Signs.Shape.cell(-1, 0).get_center(), -1, middle, {}) < .25,
+		"On the roof sign the rain catches the light of the letters that burn"
+	)
+	var blade_spot: Vector2 = Signs.Shape.cell(0, 2).get_center()
+	var smashed := {}
+	for k in Signs.BLADES[0][2].size():
+		smashed[Vector2i(0, k)] = true
+	check(
+		Glints.shine(blade_spot, 0, none, {}) > .99 and Glints.shine(blade_spot, 0, none, smashed) == 0.,
+		"A blade lights its rain until its tubes are broken"
+	)
+	var least := 1.
+	var most := -1.
+	var still := true
+	for i in 1200:
+		var slant: float = Glints.lean(i * .05, 300.)
+		least = minf(least, slant)
+		most = maxf(most, slant)
+		still = still and Glints.lean(i * .05, 300., true) == Glints.WIND
+	check(
+		most < 0. and least < Glints.WIND - .03 and most > Glints.WIND + .03 and still,
+		"The lit rain leans left, further in a gust, and keeps the street's slant with reduced flashes"
+	)
 
 
 func check_ticker(s) -> void:
@@ -2013,6 +2307,81 @@ func check_sky_hits_more(s) -> void:
 		"A restart relights the ticker and the lamps"
 	)
 	check_vent_hits(s)
+
+
+func check_sky_sounds(s) -> void:
+	# A stray round that strikes the skyline is heard a moment after its
+	# sparks: a faint ring off steel, a pop off glass, tubes, panels, bulbs
+	# and lamps, later from further off. A round into open sky is silent.
+	var city = s.rail._bay
+	var City = city.get_script()
+	var steel: Dictionary = City.heard(City.STEEL, 10., 0)
+	var tube: Dictionary = City.heard(City.TUBE, 10., 2)
+	check(
+		steel.cue == "tink" and is_equal_approx(steel.at, 10. + City.HEARD[0])
+		and tube.cue == "pop" and is_equal_approx(tube.at, 10. + City.HEARD[2])
+		and City.heard(City.PANEL, 0., 1).cue == "pop" and City.heard(City.LAMP, 0., 1).cue == "pop"
+		and City.heard(City.BULB, 0., 2).cue == "pop"
+		and City.heard(city.expressway.STEEL, 0., 0).cue == "tink" and City.heard(city.expressway.GLASS, 0., 0).cue == "pop",
+		"Steel rings across the bay, and glass, tubes, panels, bulbs and lamps break"
+	)
+	check(
+		City.HEARD[0] > 0. and City.HEARD[0] < City.HEARD[1] and City.HEARD[1] < City.HEARD[2] and City.HEARD[2] < 2.,
+		"A strike is heard after its sparks, later from further off"
+	)
+	var cues: Dictionary = game.sound.CUES
+	check(
+		cues.has("tink") and cues.has("pop") and cues["tink"].get_length() < 2. and cues["pop"].get_length() < 2.,
+		"Both distant strikes are short sounds"
+	)
+	game.reset()
+	tick(4)
+	var towers = city._towers
+	var bay = city._bay
+	var near: Transform2D = s.get_global_transform().affine_inverse() * towers.get_global_transform()
+	var far: Transform2D = s.get_global_transform().affine_inverse() * bay.get_global_transform()
+	var heard: Array = []
+	var listen := func(kind: String, at: Vector2) -> void:
+		if kind in ["tink", "pop"]:
+			heard.append([kind, at, s.clock + s.offset])
+	s.cue.connect(listen)
+	var jib: Vector2 = near * (towers.CRANE + Vector2(-50., -24.))
+	var fired: float = s.clock + s.offset
+	check(game.fire(jib) == "air" and game.result.is_empty(), "A round on the crane is still a miss")
+	var due: float = fired + city.FLIGHT + City.HEARD[1]
+	var early := 0
+	while s.clock + s.offset < due - .06:
+		tick(1)
+		early += heard.size()
+	tick(3)
+	check(
+		early == 0 and heard.size() == 1 and heard[0][0] == "tink" and heard[0][1].is_equal_approx(jib)
+		and heard[0][2] >= due - .001 and heard[0][2] < due + .06,
+		"The crane rings across the bay a moment after its sparks, panned to the strike"
+	)
+	tick(20)
+	var letter: Vector2 = far * bay.signs.get_script().Shape.cell(-1, 0).get_center()
+	fired = s.clock + s.offset
+	check(game.fire(letter) == "air" and game.result.is_empty(), "A round on the roof sign is still a miss")
+	tick(int((city.FLIGHT + City.HEARD[2]) / .05) + 3)
+	check(
+		heard.size() == 2 and heard[1][0] == "pop" and heard[1][1].is_equal_approx(letter)
+		and heard[1][2] >= fired + city.FLIGHT + City.HEARD[2] - .001,
+		"The far sign's tube pops later still"
+	)
+	tick(20)
+	var sky := Vector2(470., 110.)
+	check(city.pierce(sky, s.clock + s.offset).is_empty(), "Nothing across the bay stands in the open sky")
+	check(game.fire(sky) == "air" and game.result.is_empty(), "A round into open sky is a miss")
+	tick(int((city.FLIGHT + City.HEARD[2]) / .05) + 6)
+	check(heard.size() == 2, "A round into open sky makes no sound across the bay")
+	game.reset()
+	tick(4)
+	check(game.fire(jib) == "air", "Another round on the crane")
+	game.reset()
+	tick(int((city.FLIGHT + City.HEARD[1]) / .05) + 6)
+	check(heard.size() == 2, "A restart silences a strike still crossing the bay")
+	s.cue.disconnect(listen)
 
 
 func check_vent_hits(s) -> void:

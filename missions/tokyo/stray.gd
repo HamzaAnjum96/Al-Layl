@@ -52,6 +52,16 @@ const LICK := Vector2(-9.95, -14.25)
 ## The wipe's arc in the head's space: over the nose and the brow to the
 ## root of the near ear.
 const WIPE := [Vector2(-10.5, -17.3), Vector2(-7.4, -19.3)]
+## After a wash it settles with its tail curled round its paws: from just
+## before the wash ends, it sweeps the tail in, holds it, then lets it go,
+## in seconds.
+const CURL := Vector4(-.3, 1.3, 8.5, 1.6)
+## The tail curled round the paws: from its root along the lid in front of
+## the hind and fore paws, the tip turned up in front of them.
+const CURLED := [
+	Vector2(8.2, -1.6), Vector2(7.7, -1.16), Vector2(4.6, -1.22), Vector2(.6, -1.3),
+	Vector2(-3.3, -1.12), Vector2(-7.1, -1.05), Vector2(-9.2, -2.75)
+]
 # Seated in profile, facing the street: one closed outline from the front
 # toe up the chest, over the face and both ears, down the back and haunch
 # and back along the lid past the hind paw. Points 8 to 20 are the head,
@@ -257,6 +267,31 @@ static func groom(t: float) -> float:
 	return age / GROOM.z
 
 
+## How far the tail is curled round the paws at a time, from 0 to 1. It
+## curls only as it settles after a wash it really had.
+static func settle(t: float) -> float:
+	if t < GROOM.x:
+		return 0.
+	var wash := GROOM.x + floorf((t - GROOM.x) / GROOM.y) * GROOM.y
+	if groom(wash + GROOM.z * .5) < 0.:
+		return 0.
+	var age := t - wash - GROOM.z - CURL.x
+	var held := CURL.y + CURL.z
+	if age < 0. or age >= held + CURL.w:
+		return 0.
+	return smoothstep(0., CURL.y, age) * (1. - smoothstep(held, held + CURL.w, age))
+
+
+## A tail point swung about the root from where it hangs to where it lies
+## curled, so the tail sweeps forward and up rather than cutting across.
+static func _sweep(hang: Vector2, curl: Vector2, curl_amount: float, roots: Array) -> Vector2:
+	var from: Vector2 = hang - roots[0]
+	var to: Vector2 = curl - roots[1]
+	var turn := wrapf(to.angle() - from.angle(), -PI, PI)
+	var root: Vector2 = (roots[0] as Vector2).lerp(roots[1], curl_amount)
+	return root + Vector2.from_angle(from.angle() + turn * curl_amount) * lerpf(from.length(), to.length(), curl_amount)
+
+
 ## The near foreleg reaching from the shoulder to the paw's tip, as one
 ## outline: the elbow bends down and forward, the way a cat's does.
 static func foreleg(shoulder: Vector2, tip: Vector2) -> PackedVector2Array:
@@ -345,13 +380,27 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	var sway := sin(t * 1.9) * calm
 	var tip := sin(t * 4.6 + 1.) * calm
 	var hang := 1. - .5 * fear
-	var tail := _ribbon(_spline([
+	var hanging := [
 		V(7.2, -1.8), V(8.6, -.3), V(8.8 - .4 * fear, 2.4 * hang),
 		V(8.3 + .3 * sway - .9 * fear, 5.9 * hang),
 		V(7.8 + .9 * sway - 1.6 * fear, 9.4 * hang),
 		V(7.6 + 1.5 * sway + .3 * tip - 2.2 * fear, 12.5 * hang),
 		V(8.6 + 1.8 * sway + .7 * tip - 3.4 * fear, 14.3 * hang)
-	], false), 1.2, .8)
+	]
+	# As it settles after a wash it sweeps the tail forward off the edge and
+	# lays it round its paws, the tip twitching now and then, and later
+	# lets it slide back over. Curled up, it stays curled through a fright.
+	var curl := settle(t)
+	var path := hanging
+	if curl > 0.:
+		var twitch := pow(maxf(0., sin(t * 2.3 + .4)), 6.)
+		var curled: Array = CURLED.duplicate()
+		curled[6] = curled[6] + V(.2, -.5) * twitch
+		var roots := [hanging[0], curled[0]]
+		path = []
+		for i in hanging.size():
+			path.append(_sweep(hanging[i], curled[i], curl, roots))
+	var tail := _ribbon(_spline(path, false), 1.2, .8)
 	# The open mouth between the jaws, from under the nose to the hinge and
 	# out along the dropped lower lip.
 	var mouth := PackedVector2Array()
@@ -375,7 +424,7 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	return {
 		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick,
 		"shiver": flat, "fear": fear, "crouch": crouch, "gape": gape, "mouth": mouth,
-		"wash": raise, "paw": paw, "tongue": tongue
+		"wash": raise, "paw": paw, "tongue": tongue, "curl": curl, "root": path[0]
 	}
 
 
@@ -413,14 +462,28 @@ func _seated(crouch: float) -> void:
 	var flick: float = pose.flick
 	# Contact shadow on the bright lid.
 	draw_colored_polygon(_oval(Vector2(.5, .4), Vector2(10., 1.5)), Color(0., .02, .05, .42))
-	draw_colored_polygon(pose.tail, INK)
+	# Curled round the paws, the tail lies in front of them.
+	var wrapped: bool = pose.curl > .5
+	if not wrapped:
+		draw_colored_polygon(pose.tail, INK)
 	draw_colored_polygon(pose.body, INK)
 	# Against the glass the tail needs no help; the lantern finds its root.
-	_rim(pose.tail, [lights[0]], [pose.body], 0., .34)
+	if not wrapped:
+		_rim(pose.tail, [lights[0]], [pose.body], 0., .34)
 	# No rim light across an open mouth.
 	var mouth: PackedVector2Array = pose.mouth
 	var gap: Array = [] if mouth.is_empty() else Geometry2D.offset_polygon(mouth, .4)
 	_rim(pose.body, lights, gap)
+	if wrapped:
+		# Its root stays in the haunch's shadow, and the light along it is
+		# softer than on the outline.
+		draw_colored_polygon(pose.tail, INK)
+		var soft := []
+		for source in lights:
+			var each: Array = source.duplicate()
+			each[2] = each[2] * .7
+			soft.append(each)
+		_rim(pose.tail, soft, [_oval(pose.root, Vector2(1.7, 1.7))], 0., .3)
 	var warm: float = lights[0][2]
 	var cabinet: float = lights[2][2]
 	# Lantern light through the near ear, eyeshine and whiskers.

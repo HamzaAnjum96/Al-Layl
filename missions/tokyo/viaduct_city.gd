@@ -4,12 +4,16 @@ const GRAIN = preload("res://missions/new_york/street_avenue.gd")
 const Storm := preload("res://missions/tokyo/storm.gd")
 const Marquee := preload("res://missions/tokyo/marquee.gd")
 const Skysigns := preload("res://missions/tokyo/skysigns.gd")
+const Searchlights := preload("res://missions/tokyo/searchlights.gd")
 const Sparks := preload("res://missions/tokyo/sparks.gd")
 ## Seconds a stray round takes to cross the bay.
 const FLIGHT := .7
 ## The sparks a round throws off steel, a neon tube, the screen's glass and
 ## a bulb.
 const STEEL := Color(1., .74, .42)
+## How long after the round arrives its strike is heard: on the expressway,
+## the near towers and the far blocks.
+const HEARD := [.3, .65, 1.1]
 const TUBE := Color(1., .42, .78)
 const PANEL := Color(.72, .86, 1.)
 const BULB := Color(1., .86, .62)
@@ -20,6 +24,7 @@ var _towers := Blocks.new()
 var _beacon := Beacon.new()
 var storm := Storm.new()
 var airliner := preload("res://missions/tokyo/airliner.gd").new()
+var airship := preload("res://missions/tokyo/airship.gd").new()
 var scud := Scud.new()
 var squall := preload("res://missions/tokyo/squall.gd").new()
 var expressway := preload("res://missions/tokyo/expressway.gd").new()
@@ -33,12 +38,13 @@ func _ready() -> void:
 	cover.shader = preload("res://missions/tokyo/viaduct_sky.gdshader")
 	cover.set_shader_parameter("weather", GRAIN.aggregate())
 	_cloud.material = cover
-	# The airliner flies above the far ridge and behind the near towers.
-	# Curtains of rain sweep across in front of the far city, the tower's
-	# top and the aircraft. Low scud and rain shafts pass in front of them,
-	# and behind the near towers. The expressway crosses in front of the
+	# The airliner flies above the far ridge and behind the near towers,
+	# and the airship cruises nearer, behind the near towers too. Curtains
+	# of rain sweep across in front of the far city, the tower's top and
+	# the aircraft. Low scud and rain shafts pass in front of them, and
+	# behind the near towers. The expressway crosses in front of the
 	# waterfront, seen under the viaduct between trains.
-	for layer in [_cloud, storm, _bay, airliner, _beacon, squall, scud, _towers, expressway]:
+	for layer in [_cloud, storm, _bay, airliner, _beacon, airship, squall, scud, _towers, expressway]:
 		add_child(layer)
 
 
@@ -51,6 +57,9 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	storm.present(t, reduced)
 	airliner.position = _bay.position
 	airliner.present(t, reduced)
+	# The airship is nearer than the far city, so the scope's drift moves it
+	# a little less.
+	airship.present(t, reduced, storm.flash, drift * Vector2(20, 6.7))
 	_beacon.position = _bay.position
 	squall.position = drift * Vector2(19, 6.5)
 	squall.present(t, storm.flash, reduced)
@@ -64,6 +73,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_bay.tower.present(t, reduced)
 	_bay.marquee.present(t, reduced, _bay.tower.dim)
 	_bay.signs.present(t, reduced, _bay.tower.dim)
+	_bay.searchlights.present(t, reduced, _bay.tower.dim, storm.flash)
 	# The blocks round the tower share its supply, so their windows dip with
 	# its floodlights. The obstruction lamps, on their own planes, stay lit.
 	var district := lerpf(1., _bay.tower.dim, .4)
@@ -86,8 +96,9 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 ## screen, its ticker, a red lamp, the glass towers or the crane's steel. Behind them, where no tower
 ## hides it, it can strike a red lamp, the cinema's sign, a letter of the
 ## neon signs or the lattice tower's steel. Each throws sparks when the
-## round arrives. It changes nothing in the contract.
-func pierce(at: Vector2, t: float) -> void:
+## round arrives. It changes nothing in the contract. Answers the sound of
+## the strike, {"cue", "at"} with the time it is heard, or {} for none.
+func pierce(at: Vector2, t: float) -> Dictionary:
 	var arrive := t + FLIGHT
 	# The expressway is nearest: its lamps and steel take a round, and its
 	# deck and traffic stop one.
@@ -95,20 +106,29 @@ func pierce(at: Vector2, t: float) -> void:
 	var struck: Color = expressway.pierce(road, arrive)
 	if struck.a > 0.:
 		expressway.sparks.burst(road, arrive, struck)
-		return
+		return heard(struck, arrive, 0)
 	if expressway.covers(road, arrive):
-		return
+		return {}
 	var near := (transform * _towers.transform).affine_inverse() * at
 	var tint: Color = _towers.pierce(near, t, arrive)
 	if tint.a > 0.:
 		_towers.sparks.burst(near, arrive, tint)
-		return
+		return heard(tint, arrive, 1)
 	if _towers.covered(Rect2(near, Vector2.ZERO).grow(.05), 0):
-		return
+		return {}
 	var far := (transform * _bay.transform).affine_inverse() * at
 	tint = _bay.pierce(far, arrive)
 	if tint.a > 0.:
 		_bay.sparks.burst(far, arrive, tint)
+		return heard(tint, arrive, 2)
+	return {}
+
+
+## The sound of a strike, by the tint of its sparks: steel rings, and glass,
+## tubes, bulbs, panels and lamps break. Sound crosses the bay more slowly
+## than the round, so it comes after the sparks, later from further off.
+static func heard(tint: Color, arrive: float, plane: int) -> Dictionary:
+	return {"cue": "tink" if tint == STEEL else "pop", "at": arrive + HEARD[plane]}
 
 
 ## Whole signs, whole glass, whole cooling towers, every lamp lit and a
@@ -384,6 +404,8 @@ class City:
 
 class Distance:
 	extends City
+	## Two searchlights on the cinema's roof, behind the tower.
+	var searchlights := Searchlights.new()
 	var tower := Tower.new()
 	## A cinema's rooftop sign with chasing bulbs, left of the tower.
 	var marquee := Marquee.new()
@@ -397,6 +419,9 @@ class Distance:
 		super()
 		add_child(tower)
 		move_child(tower, 0)
+		searchlights.material = _additive()
+		add_child(searchlights)
+		move_child(searchlights, 0)
 		add_child(marquee)
 		add_child(signs)
 		sparks.material = _additive()

@@ -1,7 +1,7 @@
 """Rebuild the mechanical Tokyo cues with python3 -m tools.tokyo_street.
 
 Pass cue names to rebuild only those, for example
-python3 -m tools.tokyo_street crows chimes thunder jet.
+python3 -m tools.tokyo_street crows chimes thunder jet tink pop.
 """
 import sys
 import numpy as np
@@ -171,8 +171,61 @@ def jet():
     save("tokyo_jet", soft, -19., -36., wrap=1.5)
 
 
+def distant(seed):
+    """Band-limited noise from its own seed, so building the distant strikes
+    never shifts the noise of the other cues."""
+    rng = np.random.default_rng(seed)
+
+    def band(t, low, high):
+        filt = signal.butter(2, (low, high), btype="bandpass", fs=RATE, output="sos")
+        wave = signal.sosfilt(filt, rng.normal(size=len(t)))
+        return wave / wave.std()
+    return rng, band
+
+
+def partial(freq, decay):
+    t = clock(decay * 6)
+    return np.sin(TAU * freq * t) * np.exp(-t / decay)
+
+
+def across(x, returns, length):
+    """Returns off the towers across the water, then distance and rain take
+    the top off."""
+    head = x[:round(length * RATE)].mean(axis=1)
+    for delay, gain, pan in returns:
+        add(x, delay, head, gain, pan)
+
+
+def tink():
+    """A stray round ringing off steel across the bay: a short, high ping,
+    quickly damped, with a faint return off the towers."""
+    rng, band = distant(7311)
+    x = blank(1.5)
+    add(x, 0, band(clock(.02), 1800, 7000) * np.exp(-clock(.02) / .004), .5)
+    for freq, decay, level in ((1240, .16, .35), (1870, .09, .7), (2940, .06, .45), (4410, .035, .3)):
+        add(x, .004, partial(freq * rng.uniform(.99, 1.01), decay), level)
+    across(x, ((.21, .22, -.3), (.37, .14, .35), (.58, .08, -.15)), .3)
+    soft = signal.sosfilt(signal.butter(4, 3200, fs=RATE, output="sos"), x, axis=0)
+    save("tokyo_tink", soft, -24., -44.)
+
+
+def pop():
+    """A stray round breaking glass across the bay: a dull crack and a few
+    shards a moment later, with a faint return off the towers."""
+    rng, band = distant(5179)
+    x = blank(1.4)
+    add(x, 0, band(clock(.16), 1100, 4800) * np.exp(-clock(.16) / .03), 1.)
+    add(x, .002, band(clock(.1), 300, 1200) * np.exp(-clock(.1) / .02), .45)
+    # The pane lets go a beat later and its pieces fall.
+    for at in np.sort(rng.uniform(.04, .5, 11)):
+        add(x, at, partial(rng.uniform(2200, 4600), rng.uniform(.012, .03)), rng.uniform(.25, .55), rng.uniform(-.3, .3))
+    across(x, ((.19, .22, .3), (.34, .13, -.3)), .3)
+    soft = signal.sosfilt(signal.butter(4, 3800, fs=RATE, output="sos"), x, axis=0)
+    save("tokyo_pop", soft, -20., -38.)
+
+
 if __name__ == "__main__":
     cues = {"vent": pipe, "broth": broth, "crows": crows, "chimes": chimes, "thunder": thunder,
-            "jet": jet}
+            "jet": jet, "tink": tink, "pop": pop}
     for key in sys.argv[1:] or ["vent", "broth"]:
         cues[key]()

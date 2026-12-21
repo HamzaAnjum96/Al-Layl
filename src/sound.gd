@@ -35,6 +35,9 @@ const CUES := {
 	"chime_a": preload("res://audio/tokyo_chime_a.ogg"),
 	"chime_b": preload("res://audio/tokyo_chime_b.ogg"),
 	"thunder": preload("res://audio/tokyo_thunder.ogg"),
+	# A stray round landing across the bay: steel rings, glass breaks.
+	"tink": preload("res://audio/tokyo_tink.ogg"),
+	"pop": preload("res://audio/tokyo_pop.ogg"),
 	"crossing": preload("res://audio/crossing.ogg"),
 	"hounds": preload("res://audio/hounds.ogg"),
 	"pigeons": preload("res://audio/pigeons.ogg"),
@@ -482,7 +485,7 @@ func play(cue: String, pan := 0.) -> void:
 		return
 	if _ended and cue in [
 		"hounds", "pigeons", "crows", "prop_case", "prop_news", "prop_tea",
-		"radiator", "wicker", "orange", "spill"
+		"radiator", "wicker", "orange", "spill", "tink", "pop"
 	]:
 		return
 	if cue == "shot":
