@@ -1544,3 +1544,67 @@ func check_sky_hits(s) -> void:
 		and towers.sparks.bursts.is_empty() and city._bay.sparks.bursts.is_empty() and cracks.cracks.is_empty(),
 		"A restart stills the hook, relights the sign, relamps the cinema and mends the spire"
 	)
+	check_sky_hits_more(s)
+
+
+func check_sky_hits_more(s) -> void:
+	# The news ticker, the red lamps and the steel of the crane and the
+	# lattice tower answer stray rounds too.
+	game.reset()
+	tick(4)
+	var city = s.rail._bay
+	var towers = city._towers
+	var bay = city._bay
+	var near: Transform2D = s.get_global_transform().affine_inverse() * towers.get_global_transform()
+	var far: Transform2D = s.get_global_transform().affine_inverse() * bay.get_global_transform()
+	var ticker = towers.billboard.ticker
+	var band: Rect2 = towers.billboard.BAND
+	var aimed: float = s.clock + s.offset
+	check(game.fire(near * band.get_center()) == "air" and game.result.is_empty(), "A round on the news ticker is a miss")
+	var before: int = ticker.killed(aimed + city.FLIGHT - .01)
+	tick(int(city.FLIGHT / .05) + 2)
+	check(before == 0 and ticker.dead.size() == 1 and ticker._killed == 1, "The ticker loses a stretch of dots when the round arrives")
+	check(towers.sparks.bursts.size() == 1 and towers.sparks.bursts[0][2] == city.PANEL, "The ticker throws the panel's sparks")
+	tick(40)
+	var jib: Vector2 = towers.CRANE + Vector2(-50., -24.)
+	check(towers.crane(jib) and not towers.crane(jib + Vector2(0., 8.)), "The crane's jib and mast take a round, the air under them does not")
+	check(game.fire(near * jib) == "air" and game.result.is_empty(), "A round on the crane is a miss")
+	check(towers.sparks.bursts.size() == 2 and towers.sparks.bursts[1][2] == city.STEEL, "The crane throws steel sparks")
+	tick(40)
+	var Tower = bay.tower.get_script()
+	var steel := Vector2.INF
+	for y in range(240, 350, 6):
+		var spot := Vector2(311., y)
+		var seen: Vector2 = near.affine_inverse() * (far * spot)
+		if Tower.struck(spot) and not towers.covered(Rect2(seen, Vector2.ZERO).grow(.05), 0) and bay.lamp_at(spot) == Vector2.INF:
+			steel = spot
+			break
+	check(steel != Vector2.INF and not Tower.struck(Vector2(311. + Tower.half(300.) + 2., 300.)), "Some of the lattice shows, and rounds pass beside it")
+	check(game.fire(far * steel) == "air" and game.result.is_empty(), "A round on the lattice tower is a miss")
+	check(bay.sparks.bursts.size() == 1 and bay.sparks.bursts[0][2] == city.STEEL, "The lattice throws steel sparks")
+	# A red lamp that shows goes out once its round arrives, and only it.
+	var lamps: Array = towers.warnings[0].lamps
+	var spot: Vector2 = lamps[0][0]
+	var now: float = s.clock + s.offset
+	city.pierce(near * spot, now)
+	check(towers.outages.size() == 1, "A round on a red lamp is bound for it")
+	towers.pulse(now + city.FLIGHT - .05, false)
+	var lit_before: bool = not towers.warnings[0].out.has(spot)
+	towers.pulse(now + city.FLIGHT + .05, false)
+	check(lit_before and towers.warnings[0].out.has(spot) and towers.warnings[0].out.size() == 1, "The lamp goes out when the round arrives, and only it")
+	var hidden := Vector2.INF
+	for lamp in bay.warnings[0].lamps + bay.warnings[1].lamps:
+		var seen: Vector2 = near.affine_inverse() * (far * lamp[0])
+		if towers.covered(Rect2(seen, Vector2.ZERO).grow(.05), 0):
+			hidden = lamp[0]
+			break
+	check(hidden != Vector2.INF, "Some far lamps stand behind the near towers")
+	city.pierce(far * hidden, now)
+	check(bay.outages.is_empty(), "A far lamp behind a near tower cannot be put out")
+	game.reset()
+	tick(1)
+	check(
+		ticker.dead.is_empty() and towers.outages.is_empty() and towers.warnings[0].out.is_empty()
+		and bay.outages.is_empty() and towers.sparks.bursts.is_empty() and bay.sparks.bursts.is_empty(),
+		"A restart relights the ticker and the lamps"
+	)

@@ -12,6 +12,7 @@ const STEEL := Color(1., .74, .42)
 const TUBE := Color(1., .42, .78)
 const PANEL := Color(.72, .86, 1.)
 const BULB := Color(1., .86, .62)
+const LAMP := Color(1., .3, .3)
 var _cloud := ColorRect.new()
 var _bay := Distance.new()
 var _towers := Blocks.new()
@@ -73,10 +74,12 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 
 
 ## A round that missed everything near may cross the bay, wherever the
-## scope's drift has carried each plane, and strike the crane's hook, the
-## hotel sign, the video screen or the glass spire on the near towers, or
-## the cinema's sign behind them where no tower hides it. Each throws
-## sparks when the round arrives. It changes nothing in the contract.
+## scope's drift has carried each plane. On the near towers it can strike
+## the crane's hook, the hotel sign, the video screen, its ticker, a red
+## lamp, the glass spire or the crane's steel. Behind them, where no tower
+## hides it, it can strike a red lamp, the cinema's sign or the lattice
+## tower's steel. Each throws sparks when the round arrives. It changes
+## nothing in the contract.
 func pierce(at: Vector2, t: float) -> void:
 	var arrive := t + FLIGHT
 	var near := (transform * _towers.transform).affine_inverse() * at
@@ -87,18 +90,22 @@ func pierce(at: Vector2, t: float) -> void:
 	if _towers.covered(Rect2(near, Vector2.ZERO).grow(.05), 0):
 		return
 	var far := (transform * _bay.transform).affine_inverse() * at
-	if _bay.marquee.pierce(far, arrive):
-		_bay.sparks.burst(far, arrive, BULB)
+	tint = _bay.pierce(far, arrive)
+	if tint.a > 0.:
+		_bay.sparks.burst(far, arrive, tint)
 
 
-## Whole signs, whole glass and a still hook for a new attempt.
+## Whole signs, whole glass, every lamp lit and a still hook for a new
+## attempt.
 func mend() -> void:
 	_towers.billboard.mend()
 	_towers.cracks.clear()
 	_towers.rooftops.hook.calm()
 	_towers.sparks.clear()
+	_towers.relight()
 	_bay.marquee.mend()
 	_bay.sparks.clear()
+	_bay.relight()
 
 
 class City:
@@ -117,6 +124,9 @@ class City:
 	## was painted over it and how many silhouettes had been painted.
 	var dark: Array = []
 	var _layer := 0
+	## Lamps put out by stray rounds: where, and when each round arrives.
+	var outages: Array[Vector3] = []
+	var _out := 0
 
 	## Light added over what lies behind, for sparks and glows.
 	static func _additive() -> CanvasItemMaterial:
@@ -146,6 +156,40 @@ class City:
 	func pulse(t: float, reduced: bool) -> void:
 		for lamps in warnings:
 			lamps.modulate.a = .5 if reduced else Warning.flash(t, lamps.clock)
+		var n := 0
+		for each in outages:
+			n += int(each.z <= t)
+		if n != _out:
+			_out = n
+			var gone := {}
+			for each in outages:
+				if each.z <= t:
+					gone[Vector2(each.x, each.y)] = true
+			for lamps in warnings:
+				lamps.out = gone
+				lamps.queue_redraw()
+
+	## The red lamp that shows at a point, or INF.
+	func lamp_at(at: Vector2) -> Vector2:
+		for lamps in warnings:
+			for each in lamps.lamps:
+				var spot: Vector2 = each[0]
+				if spot.distance_to(at) < 1.1 + .3 * each[1]:
+					return spot
+		return Vector2.INF
+
+	## A stray round reaching this plane, and when it arrives: whether it
+	## puts out a red lamp that shows.
+	func pierce_lamp(at: Vector2, arrive: float) -> bool:
+		var spot := lamp_at(at)
+		if spot == Vector2.INF:
+			return false
+		outages.append(Vector3(spot.x, spot.y, arrive))
+		return true
+
+	func relight() -> void:
+		outages.clear()
+		_out = -1
 
 	## Fixed per building and independent of the paint generator, so the
 	## skyline itself does not change.
@@ -334,10 +378,23 @@ class Distance:
 		move_child(tower, 0)
 		add_child(marquee)
 		sparks.material = _additive()
+		sparks.size = 1.8
 		add_child(sparks)
 
 	func beats() -> Array[Vector2]:
 		return [Vector2(2., .02), Vector2(1.91, .71)]
+
+	## A stray round reaching the far blocks, and when it arrives: the tint
+	## of its sparks if it strikes a red lamp, the cinema's sign or the
+	## lattice tower's steel, or none.
+	func pierce(at: Vector2, arrive: float) -> Color:
+		if pierce_lamp(at, arrive):
+			return LAMP
+		if marquee.pierce(at, arrive):
+			return BULB
+		if Tower.struck(at):
+			return STEEL
+		return Color.TRANSPARENT
 
 	func _paint_plane() -> void:
 		rng.seed = 38062
@@ -464,6 +521,10 @@ class Tower:
 		if y < 211.:
 			return 2.2
 		return 3.17 + pow(minf(y - 211., 147.) / 137.2, 2.45) * 36.
+
+	## Whether a point in the far blocks' space falls on the steel.
+	static func struck(at: Vector2) -> bool:
+		return at.y >= Storm.MAST.y and at.y <= FOOT and absf(at.x - Storm.MAST.x) < half(at.y) * .9
 
 	func present(t: float, reduced: bool) -> void:
 		var k := Storm.latest(t)
@@ -780,6 +841,8 @@ class Warning:
 	extends "res://src/batch/plane.gd"
 	var lamps: Array = []
 	var clock := Vector2(2., 0.)
+	## Lamps a stray round put out, by where they stand.
+	var out := {}
 
 	## About thirty flashes a minute, as medium-intensity red lamps flash.
 	## Each one swells, holds and fades instead of snapping on and off.
@@ -788,19 +851,22 @@ class Warning:
 		return smoothstep(0., .2, u) * (1. - smoothstep(.55, 1.05, u))
 
 	func _paint_plane() -> void:
+		var lit := lamps.filter(func(each): return not out.has(each[0]))
 		# All the halos first, so they draw as two runs of one texture.
-		for each in lamps:
+		for each in lit:
 			glow(each[0], 13. * each[1], Color(1., .1, .19, .5))
-		for each in lamps:
+		for each in lit:
 			glow(each[0], 4.2 * each[1], Color(1., .27, .27, .96))
 		_flush()
-		for each in lamps:
+		for each in lit:
 			var at: Vector2 = each[0]
 			dot(Color(1., .86, .8), at.x, at.y, .86 * each[1])
 
 
 class Blocks:
 	extends City
+	## Where the crane's mast meets the roof.
+	const CRANE := Vector2(453., 252.)
 	## The video screen on the tower under the crane, in front of the
 	## tower's own lamps.
 	var billboard := preload("res://missions/tokyo/billboard.gd").new()
@@ -834,7 +900,8 @@ class Blocks:
 
 	## A stray round reaching the towers, fired at a time and arriving at
 	## another: the tint of its sparks if it strikes the crane's hook, the
-	## hotel sign, the video screen or the spire's glass, or none.
+	## hotel sign, the video screen, its ticker, a red lamp, the spire's
+	## glass or the crane's steel, or none.
 	func pierce(at: Vector2, fired: float, arrive: float) -> Color:
 		if rooftops.hook.pierce(at, fired, arrive):
 			return STEEL
@@ -843,9 +910,22 @@ class Blocks:
 		if billboard.RECT.has_point(at):
 			billboard.pierce(at - billboard.RECT.position, arrive)
 			return PANEL
+		if billboard.pierce_ticker(at, arrive):
+			return PANEL
+		if pierce_lamp(at, arrive):
+			return LAMP
 		if cracks.pierce(at, arrive):
 			return PANEL
+		if crane(at):
+			return STEEL
 		return Color.TRANSPARENT
+
+	## Whether a point falls on the crane's mast or jib.
+	static func crane(at: Vector2) -> bool:
+		return (
+			Rect2(CRANE.x, CRANE.y - 37., 3.9, 75.).has_point(at)
+			or Rect2(CRANE.x - 66., CRANE.y - 26., 95., 4.3).has_point(at)
+		)
 
 	# Hand the rooms nothing later covers to the windows.
 	func _publish() -> void:
@@ -880,7 +960,7 @@ class Blocks:
 		glow(V(319, 338), 195., "608cf747", .69)
 		glow(V(227, 288), 124., "6986e055", .52)
 		glow(V(-46, 303), 142., "e07cad59", .37)
-		_crane(V(453, 252))
+		_crane(CRANE)
 		for b in [V(95, 228), V(211, 279), V(360, 289), V(437, 243), V(-209, 209)]:
 			slab(b.x, b.y, 42., Color("1a316a"), 1.12, 1.)
 		_glass_spire(V(222, 224))

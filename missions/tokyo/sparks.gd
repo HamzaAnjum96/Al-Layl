@@ -8,14 +8,17 @@ const LIFE := .9
 const FLASH := .12
 const GRAVITY := 46.
 const FRAGMENTS := 7
-## [where, when it starts, tint, seed] for each burst.
+## [where, when it starts, tint, seed, size] for each burst.
 var bursts: Array = []
+## How large this plane's bursts are: the far blocks sit behind the haze
+## and the scope's soft focus, so their sparks are bigger to read at all.
+var size := 1.
 var _t := 0.
 var _alive := false
 
 
 func burst(at: Vector2, start: float, tint: Color) -> void:
-	bursts.append([at, start, tint, at.x * 1.37 + at.y * 2.11 + bursts.size() * 5.3])
+	bursts.append([at, start, tint, at.x * 1.37 + at.y * 2.11 + bursts.size() * 5.3, size])
 
 
 func clear() -> void:
@@ -67,16 +70,17 @@ func _draw() -> void:
 			continue
 		var at: Vector2 = each[0]
 		var tint: Color = each[2]
+		var big: float = each[4]
 		if age < FLASH:
 			var f := 1. - age / FLASH
-			glow(at, 2.8, Color(tint, .55 * f))
-			draw_circle(at, .2 + .35 * f, Color(tint.lerp(Color.WHITE, .6), f))
+			glow(at, 2.8 * big, Color(tint, .55 * f))
+			draw_circle(at, (.2 + .35 * f) * big, Color(tint.lerp(Color.WHITE, .6), f))
 		for i in FRAGMENTS:
 			var life := lifetime(each[3], i)
 			if age >= life:
 				continue
 			var heat := 1. - age / life
 			var hot := Color(1., .3 + .55 * heat, .08 + .5 * heat * heat)
-			var tail := fragment(at, each[3], i, maxf(age - .07, 0.))
-			var head := fragment(at, each[3], i, age)
-			draw_line(tail, head, Color(hot.lerp(tint, .35), heat * heat), .2, true)
+			var tail := at + (fragment(at, each[3], i, maxf(age - .07, 0.)) - at) * big
+			var head := at + (fragment(at, each[3], i, age) - at) * big
+			draw_line(tail, head, Color(hot.lerp(tint, .35), heat * heat), .2 * big, true)

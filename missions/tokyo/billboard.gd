@@ -104,10 +104,22 @@ func pierce_neon(at: Vector2, arrive: float) -> bool:
 	return true
 
 
-## A fresh panel and sign for a new attempt.
+## A stray round reaching the news ticker, and when it arrives: whether it
+## kills a stretch of its dots.
+func pierce_ticker(at: Vector2, arrive: float) -> bool:
+	if not BAND.grow(.4).has_point(at):
+		return false
+	ticker.dead.append(Vector2(clampf(at.x, BAND.position.x, BAND.end.x), arrive))
+	ticker.queue_redraw()
+	return true
+
+
+## A fresh panel, ticker and sign for a new attempt.
 func mend() -> void:
 	scar.clear()
 	breaks.clear()
+	ticker.dead.clear()
+	ticker.queue_redraw()
 
 
 ## The programme on screen, the one coming up and how far the change has got.
@@ -766,8 +778,15 @@ class Ticker:
 		"・": [[5, 5, 5, 5]],
 		" ": [],
 	}
+	## A stretch a stray round killed: the dots across it stay dark as the
+	## text scrolls through, but for a few stuck on.
+	const DEAD := 3.2
 	var strip: ImageTexture
 	var column := -1
+	## Each stretch killed by a stray round: where, and when it arrives.
+	var dead: Array[Vector2] = []
+	var _now := 0.
+	var _killed := 0
 
 	func _init() -> void:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
@@ -801,10 +820,20 @@ class Ticker:
 	static func step(at_time: float) -> int:
 		return posmod(floori(at_time * SPEED), TEXT.length() * CELL)
 
+	## How many stretches are dead by a time.
+	func killed(at_time: float) -> int:
+		var n := 0
+		for each in dead:
+			n += int(each.y <= at_time)
+		return n
+
 	func present(at_time: float) -> void:
+		_now = at_time
 		var now := step(at_time)
-		if now != column:
+		var n := killed(at_time)
+		if now != column or n != _killed:
 			column = now
+			_killed = n
 			queue_redraw()
 
 	func _draw() -> void:
@@ -815,6 +844,18 @@ class Ticker:
 		box(Color(.05, .03, .05, .94), BAND.position.x - .5, BAND.position.y - .45, BAND.size.x + 1., BAND.size.y + .9)
 		var shown := Rect2(maxi(column, 0), 0., BAND.size.x / BAND.size.y * CELL, CELL)
 		draw_texture_rect_region(strip, BAND, shown, AMBER)
+		var dot := BAND.size.y / CELL
+		for k in dead.size():
+			if dead[k].y > _now:
+				continue
+			var x := dead[k].x
+			var wide := DEAD * (.75 + .5 * Glass.hashed(x * 3.1 + k))
+			var gap := Rect2(x - wide * .5, BAND.position.y, wide, BAND.size.y).intersection(BAND)
+			box(Color(.05, .03, .05, .97), gap.position.x, gap.position.y, gap.size.x, gap.size.y)
+			for i in 3:
+				var c := floorf((gap.position.x - BAND.position.x) / dot + Glass.hashed(x + i * 7.3) * gap.size.x / dot)
+				var r := 1. + floorf(Glass.hashed(x * 1.7 + i * 2.9) * DOTS)
+				box(AMBER, BAND.position.x + c * dot + dot * .15, BAND.position.y + r * dot + dot * .15, dot * .7, dot * .7)
 		box(Color(.36, .26, .3, .6), BAND.position.x - .5, BAND.position.y - .45, BAND.size.x + 1., .18)
 
 
