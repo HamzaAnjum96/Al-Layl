@@ -113,8 +113,50 @@ func rooms() -> void:
 	inn.present(1.5, Vector2.ZERO, false)
 	var replay := await frame()
 	expect(changes(lit, replay, Rect2i(1120, 251, 374, 133)) == 0, "Replay restores stage")
+	await fan_drop(inn)
 	inn.front.free()
 	inn.free()
+
+
+func fan_drop(inn) -> void:
+	var fan = inn.fan
+	var pivot: Vector2 = fan.PIVOT
+	var sun := Rect2i(1043, 292, 68, 37)
+	var face := Rect2i(1187, 285, 59, 47)
+	inn.reset()
+	inn.present(.6, Vector2.ZERO, true)
+	var open := await frame()
+	expect(inn.strike(Vector2(1059, 251)) == "glass", "Cut the lantern cord")
+	var shade := await frame()
+	expect(changes(open, shade, sun) > 1700, "The plum screen loses the lantern")
+	# The left edge of the glass still picks up the hanging lamp.
+	expect(changes(open, shade, Rect2i(1240, 292, 13, 25)) == 0,
+			"Far side of the fan is lit by the stage circuit")
+	expect(inn.strike(Vector2(1324, 344)) == "glass", "Cut centre stage")
+	var dim := await frame()
+	expect(changes(shade, dim, face) > 1600, "The fan and its trim dim with the stage")
+	for side in [-1., 1.]:
+		inn.reset()
+		inn.present(1., Vector2(.67, -.47), false)
+		var mark: Vector2 = pivot + Vector2(side * 29., -33.) + inn._room.position
+		expect(inn.strike(mark) == "glass", "Fold through the window")
+		expect(fan.position == pivot and inn.power == Vector3.ONE, "Only the mount breaks")
+		inn.present(1.27, Vector2.ZERO, false)
+		var hold: Transform2D = fan.transform
+		var leaf: float = fan._blades[0].rotation
+		expect(hold.origin.y > pivot.y and hold.x.y * side < 0., "Folds away from the hit")
+		expect(inn.strike(mark) == "glass", "Second round lets the pane go")
+		inn.present(1.27, Vector2(-.6, .5), false)
+		expect(fan.transform == hold and fan._blades[0].rotation == leaf,
+				"No new fold on a second strike or paused pan")
+		inn.present(2., Vector2.ZERO, false)
+		expect(absf(fan.position.y - 375.) < .01, "Pin lands on the stage")
+		var angle: float = fan._blades[-1].rotation - fan._blades[0].rotation
+		expect(angle < .1 and angle > .05, "Leaves close without inverting")
+		expect(inn.strike(mark) == "wood", "Exposed timber behind the fan")
+	inn.reset()
+	inn.present(.6, Vector2.ZERO, true)
+	expect(changes(open, await frame(), face) == 0, "Restart reopens every pleat")
 
 
 func run() -> void:
