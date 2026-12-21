@@ -5,6 +5,7 @@ render_mode unshaded;
 uniform vec4 lamps = vec4(1.);
 // Posed head and near elbow of a seated diner, in street coordinates.
 uniform vec4 huddle;
+uniform vec4 guard;
 // Elbow and wrist of the arm between the camera and the coat.
 uniform vec4 sleeve;
 uniform float pavement;
@@ -110,6 +111,25 @@ void fragment() {
 	}
 	if (part == 11. && luminance < .12) {
 		cloth = mix(COLOR.rgb*.79,cloth,.45);
+	}
+	if (huddle.x > 0. && guard.x > 0.) {
+		if (part == 11.) {
+			// The pitch of the bill reveals a sliver of amber under
+			// the brim as he looks up. Keep the ambient blue in shadow.
+			vec2 shadow = vec2((.5-lamps.a)*12., 3.7);
+			vec2 span = guard.zw - guard.xy;
+			vec2 local = at - guard.xy - shadow;
+			float along = clamp(dot(local, span)/max(1.,dot(span,span)),0.,1.);
+			vec2 delta = local - span*along;
+			float reach = smoothstep(2.,9.,length(span));
+			float blocked = 1.-smoothstep(2.,55.,dot(delta,delta));
+			cloth *= vec3(1.) - vec3(.53,.49,.32)*energy*blocked*reach;
+		} else if (part == 9. || part == 18.) {
+			// The edge catching the pass light moves with the cloth.
+			float top = smoothstep(-8.,12.,huddle.y-at.y);
+			float shine = (.24+.76*light_wrap)*edge;
+			cloth += key * energy * (.08+.23*top) * shine;
+		}
 	}
 	if (part == 9. && enamel) {
 		// Warp runs from knot to tip, so the satin rolls with the folds

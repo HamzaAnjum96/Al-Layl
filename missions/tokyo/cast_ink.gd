@@ -4,7 +4,7 @@ extends RefCounted
 enum { COURIER, BUYER, HOSTESS, SINGER, TRADER, WORKER, FAN, GUEST, CLERK, PILOT, CHEF,
 	LADY, STUDENT, COMMUTER, WALKER }
 enum { BACK_LEG, BACK_CALF, BACK_BOOT, LEG, CALF, BOOT, BACK_ARM, BACK_SLEEVE,
-	TAILS, SILK, COAT, PROFILE, ARM, SLEEVE, PROP, GLOVE, FINGERS, UTENSIL, COUNT }
+	TAILS, SILK, COAT, PROFILE, ARM, SLEEVE, PROP, GLOVE, FINGERS, UTENSIL, SHIELD, COUNT }
 const BLACK := "06091d"
 const INK := "110e26"
 const IVORY := "fff1c4"
@@ -27,6 +27,7 @@ var indices := PackedInt32Array()
 var paint := PackedColorArray()
 var finish := PackedVector2Array()
 var table_vertex := 0
+var table_end := 0
 var first_prop := 0
 var last_prop := 0
 var id: int
@@ -43,9 +44,11 @@ func _init(who: int) -> void:
 	_coat = JACKETS[id]
 	_dark = SHADES[id]
 	var utensil_start := 0
+	var shield_start := 0
 	var glove_start := 0
 	var far_start := 0
 	var coat_start := 0
+	var hat_start := 0
 	var head_start := 0
 	var arm_start := 0
 	for i in COUNT:
@@ -63,6 +66,9 @@ func _init(who: int) -> void:
 			TAILS: _tails()
 			SILK:
 				if id == COURIER: _ribbon()
+				elif id == PILOT:
+					hat_start = indices.size()
+					_work_cap()
 				elif id == GUEST:
 					# A short hanging end and a longer loose end. Keep the
 					# folded hem readable beyond the elbow when she braces.
@@ -124,7 +130,12 @@ func _init(who: int) -> void:
 					_microphone()
 				else:
 					_tableware()
-	var utensil := indices.slice(utensil_start)
+			SHIELD:
+				shield_start = indices.size()
+				table_end = paint.size()
+				if id == GUEST:
+					_shield()
+	var utensil := indices.slice(utensil_start, shield_start)
 	if id == SINGER:
 		# The hand covers the handle. A visible knuckle still counts as a person.
 		indices = indices.slice(0, far_start) + utensil + indices.slice(far_start, utensil_start)
@@ -135,9 +146,14 @@ func _init(who: int) -> void:
 		# hand wraps the utensil and the near sleeve crosses the chest.
 		var legs := indices.slice(0, far_start)
 		var far := indices.slice(far_start, coat_start)
+		if id == GUEST:
+			far.append_array(indices.slice(shield_start))
 		var back := indices.slice(coat_start, head_start)
 		var head := indices.slice(head_start, arm_start)
 		var near := indices.slice(arm_start, utensil_start)
+		if id == PILOT:
+			far = indices.slice(far_start, hat_start)
+			head.append_array(indices.slice(hat_start, coat_start))
 		if id == CLERK:
 			indices = legs + head + back + utensil + far + near
 		else:
@@ -417,6 +433,19 @@ func _sleeve(front: bool) -> void:
 		_cut(BLACK, [-2.3,29, 2.5,29, 4,33, 4,37, 3,37, 2,34, 2,40,
 			.8,41, -2.5,39, -3.2,34], .9)
 		_p("6b4455", [2.4,29, 4,33, 4,36, 3,33])
+
+
+# The dark glove opens edge-on. Separate the tips with negative space
+# and keep the thumb distinct even against the illuminated pass.
+func _shield() -> void:
+	_cut("442039", [-3,1, -4,-4, -4,-11, -3,-11.6, -2.2,-7, -2.4,-14,
+		-1,-14.7, -.4,-8, .5,-15.6, 2,-15.5, 1.8,-8, 3.9,-13.6, 5,-13,
+		3.4,-5, 6.4,-8.1, 7.2,-7.1, 5.6,-3, 2,1], .5, BLACK)
+	_p("a14336", [3,0, 2,-4, 6.3,-8, 7.2,-7.1, 5,-2])
+	_p("ffbb6a", [5,-13, 4,-13.5, 3.2,-10.2, 4,-10.4])
+	_p("ffe29b", [.5,-15.6, 2,-15.5, 1.9,-11.2, 1.4,-14])
+	_p("e07447", [-1,-14.7, -.6,-10, -2.4,-14])
+	_p("ffd789", [7.2,-7.1, 6.4,-8.1, 4.6,-6.2, 6,-6.7])
 
 
 func _hand() -> void:
@@ -874,6 +903,26 @@ func _head() -> void:
 			_p("c2eaff", [-19,-17, -9,-18, 3,-19, -7,-17])
 
 
+func _work_cap() -> void:
+	# A tall, indigo work cap with a dark visor. Leave the back panel
+	# unlit so the pale leather fingers can cross it when he ducks.
+	_cut("162243", [-14,-12, -14,-21, -11,-26, -4,-30, 8,-30,
+		13,-26, 15,-17, 13,-13], 2.2, "100e26")
+	_p("243354", [-13,-21, -10,-26, -4,-30, 4,-30, -2,-27, -5,-20])
+	_p("765068", [4,-30, 8,-30, 13,-26, 15,-18, 11,-18, 9,-26])
+	_p("de8153", [3,-30, 9,-30, 14,-26, 15,-18, 12,-25, 8,-28])
+	_p("150f24", [-14,-17, 14,-21, 16,-14, -13,-11])
+	_p("ffbe6c", [-6,-18, 11,-22, 15,-21, 15,-17, 9,-18, -6,-14])
+	# The bill must still project beyond the cheek as the crown dips.
+	_cut("130f26", [-5,-15, 11,-19, 20,-19, 26,-15, 23,-12, 11,-14,
+		1,-11], 1.1, "080b20")
+	_p("ffca72", [7,-19, 18,-20, 26,-15, 21,-16, 16,-18, 9,-17])
+	_p("6b3842", [14,-15, 22,-13, 26,-15, 23,-12, 20,-12])
+	_p("ffd385", [-12,-25, -5,-30, 8,-30, 0,-29, -5,-28])
+	_p("1a1328", [-4,-29, -1,-32, 3,-32, 4,-29])
+	_p("f9aa63", [-3,-30, -1,-32, 3,-32, 1,-31])
+
+
 func _seated_head() -> void:
 	if id == CLERK:
 		_cut("211632", [-9,-13, -7,-21, -3,-24, 9,-23, 12,-18, 12,-13,
@@ -897,23 +946,6 @@ func _seated_head() -> void:
 	_p("ffbd72", [11,-20, 12,-14, 15,-10, 13,-11, 11,-14])
 	_p("925254", [9,-5, 6,-4, 5,-1, 5,-5])
 	if id == PILOT:
-		# A tall, indigo work cap with a dark visor. Leave the back panel
-		# unlit so the pale leather fingers can cross it when he ducks.
-		_cut("162243", [-14,-12, -14,-21, -11,-26, -4,-30, 8,-30,
-			13,-26, 15,-17, 13,-13], 2.2, "100e26")
-		_p("243354", [-13,-21, -10,-26, -4,-30, 4,-30, -2,-27, -5,-20])
-		_p("765068", [4,-30, 8,-30, 13,-26, 15,-18, 11,-18, 9,-26])
-		_p("de8153", [3,-30, 9,-30, 14,-26, 15,-18, 12,-25, 8,-28])
-		_p("150f24", [-14,-17, 14,-21, 16,-14, -13,-11])
-		_p("ffbe6c", [-6,-18, 11,-22, 15,-21, 15,-17, 9,-18, -6,-14])
-		# The bill must still project beyond the cheek as the crown dips.
-		_cut("130f26", [-5,-15, 11,-19, 20,-19, 26,-15, 23,-12, 11,-14,
-			1,-11], 1.1, "080b20")
-		_p("ffca72", [7,-19, 18,-20, 26,-15, 21,-16, 16,-18, 9,-17])
-		_p("6b3842", [14,-15, 22,-13, 26,-15, 23,-12, 20,-12])
-		_p("ffd385", [-12,-25, -5,-30, 8,-30, 0,-29, -5,-28])
-		_p("1a1328", [-4,-29, -1,-32, 3,-32, 4,-29])
-		_p("f9aa63", [-3,-30, -1,-32, 3,-32, 1,-31])
 		_p("652d30", [-9,-10, -5,-13, -2,-11, -4,-8, -6,-7])
 	else:
 		_cut("21142c", [-10,-9, -15,-17, -13,-23, -7,-28, 5,-29, 13,-25, 15,-21,

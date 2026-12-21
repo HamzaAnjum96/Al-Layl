@@ -70,6 +70,7 @@ func run() -> void:
 	_steam()
 	_costumes()
 	_pavement()
+	_passengers()
 	print("Tokyo street checks: ", checks, " failed: ", failed)
 	game.queue_free()
 	for frame in 4:
@@ -1135,6 +1136,10 @@ func _low_brace() -> void:
 	var guest = stage.cast[Cel.GUEST]
 	var worker = stage.cast[Cel.PILOT]
 	var anchor := Vector2(1008., 725.)
+	var shield_gap := 0.
+	var cap_gap := 0.
+	var pitch := Vector2(INF, -INF)
+	var clearance := INF
 	var high := 0.
 	var low := 0.
 	var gap := 0.
@@ -1148,7 +1153,22 @@ func _low_brace() -> void:
 		var wrist: Vector2 = worker._bones[Cel.GLOVE].origin
 		high = maxf(high, wrist.distance_to(worker._bones[Cel.PROFILE] * Vector2(-14., -10.)))
 		low = maxf(low, hand.distance_to(anchor))
+		var palm: Transform2D = guest._bones[Cel.SHIELD]
+		var brim: Transform2D = worker._bones[Cel.SILK]
+		var crown: Transform2D = worker._bones[Cel.PROFILE]
+		shield_gap = maxf(shield_gap, palm.origin.distance_to(
+				guest._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)))
+		cap_gap = maxf(cap_gap, wrist.distance_to(brim * Vector2(-14., -10.)))
+		var tilt := crown.x.angle_to(brim.x)
+		pitch = Vector2(minf(pitch.x, tilt), maxf(pitch.y, tilt))
+		if n == 47:
+			expect(guest.pick(palm * Vector2(1., -11.)) == "body", "Raised fingers take a hit")
+			expect(worker.pick(brim * Vector2(20., -16.)) == "body", "Visor takes a hit")
+		var chin: Vector2 = guest._bones[Cel.PROFILE] * Vector2(11., -7.)
+		clearance = minf(clearance, stage.DINERS[0].x + 35. - chin.x)
 		gap = maxf(gap, hand.distance_to(guest._bones[Cel.SLEEVE] * Vector2(0., 30.)))
+	expect(shield_gap < .01 and clearance > 18., "Shield stays on the wrist and clear of the bowl")
+	expect(cap_gap < .1 and pitch.y - pitch.x > .15, "Visor pivots under the planted glove")
 	expect(low < .6, "Palm stays over the stool welt through a flinch and peek")
 	expect(high < .1, "Opposite glove follows the cap through a second report")
 	expect(gap < .01, "The sleeve meets the planted palm")
@@ -1253,3 +1273,38 @@ func _lap_and_collar() -> void:
 			expect(wrist.distance_to(nape) < 10., "Thumb reaches the collar")
 		expect(clerk.pick(wrist) == "body", "The visible wrist takes the hit")
 	game.reset()
+
+
+func _passengers() -> void:
+	var rail = stage.rail
+	var cab = rail.coaches[0]
+	var people = cab.riders
+	var head := Vector2(47., 31.) - Vector2(223., 0.)
+	var strip := Vector2(47., 19.) - Vector2(223., 0.)
+	for broken in [false, true]:
+		game.reset()
+		stage.offset = 2.4
+		game.refresh()
+		expect(people.hits.is_empty() and people.alarm == INF, "Fresh passengers")
+		if broken:
+			expect(rail.strike(cab.transform * strip) == "glass", "Break the tube first")
+			game.refresh()
+			expect(cab.extinguished.has(39), "Passenger loses their key light")
+		var at: Vector2 = cab.transform * head
+		expect(game.fire(at) == "body", "A clear or cracked window allows a hit at %s" % at)
+		expect(people.hits.has(0) and people.alarm < INF, "Hit and alarm precede outcome")
+		expect(game.result == "innocent", "Passenger is a civilian")
+		expect(people.cracks.size() == (2 if broken else 1), "Each shot fractures near glass")
+		var first: float = people.hits.get(0, INF)
+		rail.present(2.44, Vector2.ZERO, false)
+		expect(rail.strike(cab.transform * head) == "body", "A falling body remains hittable")
+		expect(first == people.hits.get(0), "Repeat hit cannot replay the fall")
+		rail.present(2.76, Vector2.ZERO, false)
+		expect(not people._forms.has(0) and not people._forms.is_empty(), "Hit falls first")
+		rail.startle(2.76)
+		rail.present(3.13, Vector2.ZERO, false)
+		expect(people._forms.is_empty(), "Others duck below the sill without restarting")
+		expect(rail.strike(cab.transform * head) == "glass", "Covered passenger cannot be hit")
+		rail.present(15.75, Vector2.ZERO, false)
+		expect(people.alarm == INF and people.hits.is_empty(), "New passengers on return")
+		expect(rail.strike(cab.transform * head) == "body", "Reverse travel mirrors the pick")
