@@ -378,6 +378,26 @@ func check_stray_shapes(stray) -> void:
 		for key in ["body", "tail"]:
 			torn += int(Geometry2D.triangulate_polygon(sit[key]).is_empty())
 	check(torn == 0, "Every cowering outline triangulates, %d broken" % torn)
+	# Now and then it yawns: the head tips back and the jaw drops open.
+	var mid: float = Stray.YAWN.x + Stray.YAWN.z * .55
+	var open: Dictionary = stray.sitting(mid)
+	var again: Dictionary = stray.sitting(mid + Stray.YAWN.y)
+	var shut: Dictionary = stray.sitting(mid - 3.)
+	var jumpy: Dictionary = stray.sitting(mid, 1.)
+	check(
+		Stray.yawn(Stray.YAWN.x - .1) == 0. and Stray.yawn(mid) > .95
+		and Stray.yawn(Stray.YAWN.x + Stray.YAWN.z + .05) == 0. and open.gape > .9 and again.gape > .9
+		and shut.gape == 0. and jumpy.gape == 0. and shut.mouth.is_empty() and open.nod > shut.nod + .1,
+		"The stray yawns now and then, tipping its head back, but never when startled"
+	)
+	var gaping := 0
+	for i in 100:
+		var sit: Dictionary = stray.sitting(Stray.YAWN.x + i * .02)
+		for key in ["body", "tail"]:
+			gaping += int(Geometry2D.triangulate_polygon(sit[key]).is_empty())
+		if not sit.mouth.is_empty():
+			gaping += int(Geometry2D.triangulate_polygon(sit.mouth).is_empty())
+	check(gaping == 0, "Every yawning outline triangulates, %d broken" % gaping)
 
 
 func check_platform(s, stamps: Array) -> void:
@@ -888,6 +908,22 @@ func check_bay_life(s) -> void:
 		cabs = cabs and taxis >= 2 and taxis * 4 >= saloons and taxis * 2 <= saloons
 		cabs = cabs and lane.kinds.slice(0, half) == lane.kinds.slice(half)
 	check(cabs, "Taxis with their roof lamps run in both directions, the same in each repeat")
+	var panels: Array = road.near.panels
+	var boxed: bool = panels.size() == 2 and road.far.panels.is_empty() and absf(panels[1].x - panels[0].x - Road.SPAN) < .001
+	for copy in panels.size():
+		# The first truck that starts in this repeat carries the panel.
+		var first := -1
+		for i in road.near.kinds.size():
+			var start: float = road.near.starts[i]
+			if road.near.kinds[i] == road.near.TRUCK and start >= Road.LEFT + copy * Road.SPAN and start < Road.LEFT + (copy + 1) * Road.SPAN:
+				first = i
+				break
+		var each: Vector2 = panels[copy]
+		boxed = (
+			boxed and first >= 0 and each.x > road.near.starts[first]
+			and each.y <= road.near.starts[first] + road.near.lengths[first] + .001 and each.y - each.x > 6.
+		)
+	check(boxed, "The first truck in each repeat of the near lane carries the screen's soda on a lit panel")
 	var towers = city._towers
 	var screen = towers.billboard
 	var Screen = screen.get_script()
@@ -1895,3 +1931,183 @@ func check_setback_hits(s) -> void:
 	game.reset()
 	tick(1)
 	check(cracks.cracks.is_empty(), "A restart mends the setback towers")
+	check_road_hits(s)
+
+
+## Sets the stage clock to a moment between trains, when the expressway
+## shows under the truss.
+func between_trains(s) -> void:
+	game.reset()
+	tick(4)
+	s.offset = 35.6 - s.clock
+	tick(1)
+
+
+func check_road_hits(s) -> void:
+	# Between trains a stray round can put out one of the expressway's
+	# lamps, which takes its pool on the wet road with it, or ring off a
+	# lamp standard or the sign gantry. The deck, its piers and the traffic
+	# stop any other round. It stays a miss.
+	between_trains(s)
+	var city = s.rail._bay
+	var road = city.expressway
+	var Road = road.get_script()
+	var lamp := 13
+	var x: float = Road.LAMPS[lamp]
+	var foot: float = Road.level(x) - 1.75
+	var head := Vector2(x - 3.15, foot - 11.72)
+	var standard := Vector2(x, foot - 6.)
+	var gantry := Vector2(Road.GANTRY + 2., Road.level(Road.GANTRY) - 1.75 - 11.)
+	check(
+		road.pierce(head, 0.) == Road.GLASS and road.pierce(head, 1.) == Road.STEEL
+		and road.pierce(standard, 0.) == Road.STEEL and road.pierce(gantry, 0.) == Road.STEEL
+		and road.pierce(head + Vector2(0., -3.), 0.) == Color.TRANSPARENT
+		and road.pierce(head + Vector2(6., 0.), 0.) == Color.TRANSPARENT
+		and road.outages.size() == 1 and road.dark(0.) == 1 << lamp and road.dark(-.1) == 0,
+		"A lamp's glass goes out once, and its standard and the sign gantry ring like steel"
+	)
+	road.mend()
+	var beside := x - 24.
+	var pier: float = Road.PIERS[10]
+	var solid: bool = (
+		road.covers(Vector2(beside, Road.level(beside) - 3.), 0.)
+		and road.covers(Vector2(beside, Road.level(beside) + 2.), 0.)
+		and road.covers(Vector2(pier + 1., 20.), 0.)
+		and not road.covers(Vector2(pier + 23., 20.), 0.)
+		and not road.covers(Vector2(beside, Road.level(beside) - 9.), 0.)
+		and not road.covers(Vector2(Road.RIGHT + 80., 0.), 0.)
+	)
+	var above := Vector2(260., Road.level(260.) - 6.5)
+	var blocked := 0
+	for k in 400:
+		if road.covers(above, k * .1):
+			blocked += 1
+	check(solid and blocked > 4 and blocked < 120, "The deck and its piers stop a round, and tall traffic only while it passes")
+	var world: Transform2D = s.get_global_transform().affine_inverse() * road.get_global_transform()
+	var aimed: float = s.clock + s.offset
+	check(game.fire(world * head) == "air" and game.result.is_empty(), "A round on an expressway lamp is a miss")
+	check(
+		road.outages.size() == 1 and int(road.outages[0].x) == lamp
+		and absf(road.outages[0].y - aimed - city.FLIGHT) < .06
+		and road.sparks.bursts.size() == 1 and road.sparks.bursts[0][2] == Road.GLASS
+		and road.front.dark == 0,
+		"The round puts the lamp out when it arrives, with the glass's sparks"
+	)
+	tick(int(city.FLIGHT / .05) + 2)
+	check(
+		road.front.dark == 1 << lamp and road.deck.dark == 1 << lamp and road.glints.dark == 1 << lamp
+		and road.splashes.dark == 1 << lamp and road.sparks._alive,
+		"Its lantern, its pool on the wet road and the rain in its light go dark"
+	)
+	game.reset()
+	tick(1)
+	check(
+		road.outages.is_empty() and road.sparks.bursts.is_empty() and road.front.dark == 0 and road.deck.dark == 0
+		and road.glints.dark == 0 and road.splashes.dark == 0,
+		"A restart relights the expressway"
+	)
+	between_trains(s)
+	var before: int = city._towers.sparks.bursts.size() + city._bay.sparks.bursts.size()
+	check(
+		game.fire(world * Vector2(beside, Road.level(beside) - 3.)) == "air"
+		and road.sparks.bursts.is_empty() and road.outages.is_empty()
+		and city._towers.sparks.bursts.size() + city._bay.sparks.bursts.size() == before,
+		"The deck stops a round without a mark"
+	)
+	var beam := Vector2(Road.GANTRY + 2., Road.level(Road.GANTRY) - 1.75 - 14.2)
+	var shots := 0
+	for i in Road.HOLES + 3:
+		if road.pierce(gantry + Vector2(i * .9 - 4., 0.), 1.) == Road.STEEL:
+			shots += 1
+	check(
+		road.pierce(beam, 0.) == Road.STEEL and shots == Road.HOLES + 3 and road.holes.size() == Road.HOLES
+		and road.holes[0].z == 1. and road.outages.is_empty(),
+		"A round holes the sign's face, a few times at most, and only rings off the beam above it"
+	)
+	road.mend()
+	check(road.holes.is_empty(), "Mending patches the sign")
+	between_trains(s)
+	check(
+		game.fire(world * gantry) == "air" and road.outages.is_empty()
+		and road.sparks.bursts.size() == 1 and road.sparks.bursts[0][2] == Road.STEEL
+		and road.holes.size() == 1 and road.front.holes.is_empty(),
+		"The sign gantry throws steel sparks"
+	)
+	tick(int(city.FLIGHT / .05) + 2)
+	check(road.front.holes.size() == 1, "The hole shows in the sign when the round arrives")
+	game.reset()
+	tick(1)
+	check_glints(s)
+
+
+func check_glints(s) -> void:
+	# Rain glints as it falls through each expressway lamp's light, slanted
+	# with the street's rain and leaning further in a gust.
+	var road = s.rail._bay.expressway
+	var Glints = road.glints.get_script()
+	check(
+		road.glints.get_index() == road.front.get_index() + 1 and road.sparks.get_index() == road.glints.get_index() + 1
+		and road.glints.material != null,
+		"The rain in the lamps' light falls in front of the parapet and under the sparks"
+	)
+	var inside := true
+	var falling := 0
+	var lit := 0
+	var fresh := 0
+	var falls := 0
+	for lamp in 4:
+		for k in Glints.DROPS:
+			var last: Vector3 = Glints.drop(10., lamp, k, -.3)
+			for i in range(1, 160):
+				var t := 10. + i * .02
+				var each: Vector3 = Glints.drop(t, lamp, k, -.3)
+				var spread: float = .45 + .5 * each.y
+				inside = (
+					inside and each.y >= .9 - .001 and each.y <= Glints.DEPTH + .001 and each.z >= 0. and each.z <= 1.
+					and absf(each.x + .3 * each.y) <= spread + .001
+				)
+				if each.y > last.y:
+					falling += 1
+				else:
+					falls += 1
+					if absf((each.x + .3 * each.y) / (.45 + .5 * each.y) - (last.x + .3 * last.y) / (.45 + .5 * last.y)) > .05:
+						fresh += 1
+				if each.z > .03:
+					lit += 1
+				last = each
+	check(inside and lit > 1000, "Each drop stays in its lamp's cone between the lantern and the road")
+	check(falling > 30 * falls and falls > 40 and fresh > falls * .8, "Drops fall through the light, each time on a new line")
+	var gusts: Array[float] = []
+	for i in 200:
+		gusts.append(Glints.lean(i * .37, 300.))
+	var steady := true
+	for i in 20:
+		steady = steady and Glints.lean(i * 1.3, 300., true) == Glints.WIND
+	check(
+		gusts.min() < Glints.WIND - .05 and gusts.max() > Glints.WIND + .05 and gusts.max() < 0. and steady,
+		"The rain leans left, further in a gust, and holds its slant with reduced flashes"
+	)
+	var Splashes = road.splashes.get_script()
+	check(
+		road.splashes.get_index() == road.sheen.get_index() + 1 and road.splashes.get_index() < road.far.get_index()
+		and road.splashes.material != null,
+		"Splashes land on the wet road under the traffic"
+	)
+	var on_road := true
+	var landed := 0
+	var spots := {}
+	for lamp in 3:
+		for k in Splashes.SPOTS:
+			for i in 300:
+				var each: Vector4 = Splashes.splash(20. + i * .013, lamp, k)
+				on_road = (
+					on_road and absf(each.x) <= Splashes.REACH and each.y >= Splashes.FAR and each.y <= Splashes.NEAR
+					and each.z >= 0. and each.w >= 0. and each.w <= 1. and (each.z < 1. or each.w == 0.)
+				)
+				if each.w > .03:
+					landed += 1
+					spots[Vector2i(roundi(each.x * 10.), roundi(each.y * 10.))] = true
+	check(
+		on_road and landed > 200 and spots.size() > 40,
+		"Splashes stay in their lamp's pool on the road, live a moment and land somewhere new"
+	)

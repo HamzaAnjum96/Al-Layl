@@ -6,9 +6,14 @@ extends Node2D
 ## transforms. The carriageway sits behind the traffic, the parapet, lamp
 ## standards and sign gantry in front of it. On the wet road every vehicle
 ## trails a lamp-lit mist of spray, red behind its tail lamps, and the far
-## lane's lamps streak the asphalt under it. Lightning flashes in the wet
-## road and along the parapet's top. Everything follows the stage clock, so
-## a pause, a seek or a replay shows the same traffic.
+## lane's lamps streak the asphalt under it. Rain glints as it falls
+## through each lamp's light and splashes in its pool on the road.
+## Lightning flashes in the wet road and along the parapet's top. Everything follows the stage clock, so
+## a pause, a seek or a replay shows the same traffic. A stray round that
+## crosses under the truss between trains can put out a lamp, which takes
+## its pool on the wet road with it, or ring off a lamp standard or the
+## sign gantry, where it holes the sign. The deck, the parapet, the piers and the traffic stop any
+## other round. It changes nothing in the contract.
 const SLOPE := -.012
 ## The deck is drawn in its own units with the near parapet's foot at
 ## height zero at the origin, then scaled onto the stage.
@@ -26,12 +31,28 @@ const PIERS := [-276., -230., -184., -138., -92., -46., 0., 46., 92., 138., 184.
 const GANTRY := 148.
 ## Where the piers vanish behind the viaduct's parapet.
 const FOOT := 36.
+const Sparks := preload("res://missions/tokyo/sparks.gd")
+const Breeze := preload("res://src/air/breeze.gd")
+## Sparks off a lamp's glass and off steel.
+const GLASS := Color(.86, .93, 1.)
+const STEEL := Color(1., .74, .42)
 var deck := Carriageway.new()
 var sheen := Sheen.new()
 var gleam := Sheen.new()
 var far := Lane.new()
 var near := Lane.new()
 var front := Parapet.new()
+var glints := Glints.new()
+var splashes := Splashes.new()
+var sparks := Sparks.new()
+## Each lamp a stray round put out: its place along the deck and when the
+## round arrives.
+var outages: Array[Vector2] = []
+## Each hole a round punched in the sign: where, and when it arrives.
+var holes: Array[Vector3] = []
+const HOLES := 6
+var _dark := 0
+var _holed := 0
 
 
 func _ready() -> void:
@@ -40,9 +61,15 @@ func _ready() -> void:
 	far.dim = .8
 	far.seed = 70213
 	near.seed = 51871
+	near.advert = 0
 	scale = Vector2(SIZE, SIZE)
 	gleam.near = true
-	for part in [deck, sheen, far, near, front, gleam]:
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	sparks.material = add
+	glints.material = add
+	splashes.material = add
+	for part in [deck, sheen, splashes, far, near, front, glints, sparks, gleam]:
 		part.visible = part != sheen and part != gleam
 		add_child(part)
 
@@ -57,8 +84,87 @@ static func slide(t: float, speed: float) -> float:
 	return -fposmod(t * speed, SPAN)
 
 
-func present(t: float, drift: Vector2, flash := 0.) -> void:
+## The lamps a stray round has put out by a time, one bit a lamp.
+func dark(t: float) -> int:
+	var out := 0
+	for each in outages:
+		if each.y <= t:
+			out |= 1 << int(each.x)
+	return out
+
+
+## A stray round reaching the expressway, in its own units, and when it
+## arrives: the tint of its sparks if it strikes a lamp's head, a lamp
+## standard or the sign gantry, or none. A lamp already out rings like
+## steel.
+func pierce(at: Vector2, arrive: float) -> Color:
+	for i in LAMPS.size():
+		var x: float = LAMPS[i]
+		var foot := level(x) - 1.75
+		if Rect2(x - 4.25, foot - 12.4, 2.2, 1.35).has_point(at):
+			if outages.any(func(each: Vector2) -> bool: return int(each.x) == i):
+				return STEEL
+			outages.append(Vector2(i, arrive))
+			return GLASS
+		var pole := absf(at.x - x) < .45 and at.y > foot - 11.4 and at.y < foot
+		var arm := at.x > x - 3.3 and at.x < x + .3 and absf(at.y - (foot - 11.45)) < .4
+		if pole or arm:
+			return STEEL
+	var base := level(GANTRY) - 1.75
+	if Rect2(GANTRY - 7., base - 13.4, 14., 5.2).has_point(at):
+		if holes.size() < HOLES:
+			holes.append(Vector3(at.x, at.y, arrive))
+		return STEEL
+	var span := Rect2(GANTRY - 9.9, base - 14.8, 19.8, 6.8).has_point(at)
+	var legs := absf(absf(at.x - GANTRY) - 9.) < .5 and at.y > base - 14.6 and at.y < base
+	return STEEL if span or legs else Color.TRANSPARENT
+
+
+## Whether the deck, the parapet, the piers or the traffic stop a round
+## arriving at a time.
+func covers(at: Vector2, arrive: float) -> bool:
+	if at.x < LEFT - 60. or at.x > RIGHT + 60.:
+		return false
+	var height := level(at.x) - at.y
+	if height <= 5.1 and height >= -4.4:
+		return true
+	for x: float in PIERS:
+		var top := level(x) + 4.3
+		if (absf(at.x - x) <= 2.3 and at.y >= top) or (absf(at.x - x) <= 3.7 and at.y >= top and at.y <= top + 1.8):
+			return true
+	return near.covers(at, slide(arrive, NEAR_SPEED)) or far.covers(at, -SPAN - slide(arrive, FAR_SPEED))
+
+
+## Every lamp lit and no sparks for a new attempt.
+func mend() -> void:
+	outages.clear()
+	holes.clear()
+	sparks.clear()
+	_dark = -1
+	_holed = -1
+
+
+func present(t: float, drift: Vector2, flash := 0., reduced := false) -> void:
 	position = ORIGIN + drift * Vector2(8., 3.)
+	var out := dark(t)
+	if out != _dark:
+		_dark = out
+		for part in [deck, front]:
+			part.dark = out
+			part.queue_redraw()
+		glints.dark = out
+		splashes.dark = out
+	var shown: Array[Vector2] = []
+	for each in holes:
+		if each.z <= t:
+			shown.append(Vector2(each.x, each.y))
+	if shown.size() != _holed:
+		_holed = shown.size()
+		front.holes = shown
+		front.queue_redraw()
+	glints.present(t, reduced)
+	splashes.present(t)
+	sparks.present(t, reduced)
 	for lit in [sheen, gleam]:
 		lit.visible = flash > .002
 		lit.modulate.a = clampf(flash, 0., 1.)
@@ -68,8 +174,140 @@ func present(t: float, drift: Vector2, flash := 0.) -> void:
 	far.position = Vector2(east, east * SLOPE)
 
 
+## Rain falling through each lamp's light. A drop catches the light as a
+## short streak that crosses the cone, brightest near the lamp, slanted
+## with the rain and leaning further in a gust. Each fall takes a new line
+## through the cone, so the pattern never repeats. A lamp a round has put
+## out shows none. With reduced flashes the slant holds steady.
+class Glints:
+	extends "res://src/ink.gd"
+	const DROPS := 13
+	## Seconds a drop takes from the lamp's head to the wet road.
+	const FALL := .78
+	const DEPTH := 10.4
+	const STREAK := 1.5
+	## The street's rain, which leans left as it falls.
+	const WIND := -.31
+	const TINT := Color(.86, .93, 1.)
+	var dark := 0
+	var _t := 0.
+	var _reduced := false
+
+	func present(t: float, reduced: bool) -> void:
+		_t = t
+		_reduced = reduced
+		queue_redraw()
+
+	## How far the rain leans across the cone for each unit it falls.
+	static func lean(t: float, x: float, reduced := false) -> float:
+		if reduced:
+			return WIND
+		return -WIND * Breeze.flow(t, x) / .75
+
+	## Where a lamp's drop is below its head at a time, and how brightly it
+	## catches the light: zero outside the cone's fall.
+	static func drop(t: float, lamp: int, k: int, slant: float) -> Vector3:
+		var key := lamp * 7.31 + k * 1.93
+		var period := FALL * (.85 + .3 * Sparks.hashed(key + 2.2))
+		var run := t / period + Sparks.hashed(key)
+		var phase := run - floorf(run)
+		var u := Sparks.hashed(key + floorf(run) * 5.37) * 2. - 1.
+		# Drops start just under the lantern, clear of its glare.
+		var fall := .9 + phase * (DEPTH - .9)
+		var spread := .45 + .5 * fall
+		var light := (1. - u * u) / (1. + fall * fall / 40.) * smoothstep(0., .06, phase) * (1. - smoothstep(.82, 1., phase))
+		return Vector3(u * spread + slant * fall, fall, light)
+
+	func _draw() -> void:
+		for i in LAMPS.size():
+			if dark & 1 << i:
+				continue
+			var x: float = LAMPS[i]
+			var head := Vector2(x - 3.15, LEVEL + SLOPE * x - 13.35)
+			# The gust reaches each lamp at its own place along the stage.
+			var slant := lean(_t, ORIGIN.x + SIZE * x, _reduced)
+			var streak := Vector2(slant, 1.).normalized() * STREAK
+			for k in DROPS:
+				var each := drop(_t, i, k, slant)
+				if each.z < .03:
+					continue
+				var at := head + Vector2(each.x, each.y)
+				# Bright at the drop, fading up its trail.
+				var lit := Color(TINT, each.z)
+				draw_polyline_colors(
+					PackedVector2Array([at - streak, at - streak * .45, at]),
+					PackedColorArray([Color(TINT, 0.), Color(TINT, .55 * each.z), lit]),
+					.15, true
+				)
+
+
+## Rain splashing on the wet carriageway in each lamp's pool, under the
+## traffic: a crown that flares and spreads in a sixth of a second and
+## throws up two beads, brightest at the pool's heart. Each splash lands
+## somewhere new. A lamp a round has put out lights none.
+class Splashes:
+	extends "res://src/ink.gd"
+	const SPOTS := 9
+	const LIFE := .16
+	## How far the pool reaches along the road from its heart, and the
+	## strip of road in view between the far parapet and the near one.
+	const REACH := 6.
+	const FAR := -4.2
+	const NEAR := -1.9
+	const TINT := Color(.86, .93, 1.)
+	var dark := 0
+	var _t := 0.
+
+	func present(t: float) -> void:
+		_t = t
+		queue_redraw()
+
+	## Where a lamp's splash lands, along the road from the pool's heart
+	## and in height above the parapet's foot, how far through its life it
+	## is, and how brightly the pool lights it: zero once it has died.
+	static func splash(t: float, lamp: int, k: int) -> Vector4:
+		var key := lamp * 5.17 + k * 3.41 + 11.
+		var period := .38 + .34 * Sparks.hashed(key)
+		var run := t / period + Sparks.hashed(key + 1.7)
+		var n := floorf(run)
+		var age := (run - n) * period
+		var u := Sparks.hashed(key + n * 2.93) * 2. - 1.
+		var v := Sparks.hashed(key + n * 4.11)
+		var light := (1. - u * u) * (1. - .55 * absf(v - .5))
+		return Vector4(u * REACH, lerpf(FAR, NEAR, v), age / LIFE, light if age < LIFE else 0.)
+
+	func _draw() -> void:
+		for i in LAMPS.size():
+			if dark & 1 << i:
+				continue
+			var x: float = LAMPS[i]
+			var heart := Vector2(x - 3., LEVEL + SLOPE * x)
+			for k in SPOTS:
+				var each := splash(_t, i, k)
+				if each.w < .03:
+					continue
+				var at := heart + Vector2(each.x, each.y + SLOPE * each.x)
+				var grown := each.z
+				var fade := each.w * (1. - grown) * (1. - grown)
+				var wide := .2 + .9 * grown
+				var crown := .38 * sin(PI * grown)
+				# The drop's own flash as it lands, then the ring spreading.
+				if grown < .35:
+					draw_circle(at, .2, Color(TINT, .7 * each.w * (1. - grown / .35)))
+				draw_line(at - Vector2(wide, 0.), at + Vector2(wide, 0.), Color(TINT, fade), .16, true)
+				for side: float in [-1., 1.]:
+					draw_line(
+						at + Vector2(side * wide * .7, 0.), at + Vector2(side * wide, -crown),
+						Color(TINT, .85 * fade), .12, true
+					)
+					var bead := at + Vector2(side * (.25 + .8 * grown), -1.7 * grown + 1.5 * grown * grown)
+					draw_circle(bead, .085, Color(TINT, .8 * fade))
+
+
 class Strip:
 	extends "res://src/batch/plane.gd"
+	## The lamps that are out, one bit a lamp.
+	var dark := 0
 
 	# These cores are 0.2 to 0.5 units in radius. Eight spokes preserve
 	# the soft rim at 4×. Scale both rings by sqrt(PI / (2 * sqrt(2)))
@@ -122,7 +360,10 @@ class Carriageway:
 		_flush()
 		# The lamps shine on the wet asphalt, and the traffic lights a thin
 		# haze over the deck.
-		for x: float in LAMPS:
+		for i in LAMPS.size():
+			if dark & 1 << i:
+				continue
+			var x: float = LAMPS[i]
 			glow(V(x - 3., level(x) - 2.9), 6., Color(.78, .87, 1., .32), .3)
 		for i in 20:
 			var x := LEFT + i * 45.
@@ -151,6 +392,10 @@ class Lane:
 	# Taxis: the deep indigo of the newer cabs, black and a fleet's yellow.
 	const CABS := ["1f2a5c", "121521", "b8932e"]
 	var heading := -1.
+	## Which truck in each repeat carries a lit advertising panel, or -1.
+	var advert := -1
+	## Where each advertising truck's panel starts and ends, for the tests.
+	var panels: Array[Vector2] = []
 	## Height of the wheels above the parapet foot.
 	var wheels := .3
 	var dim := 1.
@@ -160,18 +405,38 @@ class Lane:
 	## What was painted and where, in order, for the tests.
 	var kinds: Array[int] = []
 	var starts: Array[float] = []
+	var lengths: Array[float] = []
+	## How tall each kind stands above its wheels, roof lamp and all.
+	const HEIGHTS := [3.1, 3.55, 3.1, 4.9, 4.3, 3.8]
+
+	## Whether a vehicle stands at a point on the deck when the lane has
+	## slid along it by a shift.
+	func covers(at: Vector2, shift: float) -> bool:
+		var x := at.x - shift
+		for i in kinds.size():
+			var start: float = starts[i]
+			var length: float = lengths[i]
+			if x < start or x > start + length:
+				continue
+			var base := level(start + length * .5) - wheels + shift * SLOPE
+			if at.y <= base and at.y >= base - HEIGHTS[kinds[i]]:
+				return true
+		return false
 
 	func _paint_plane() -> void:
 		_glows.clear()
 		_cores.clear()
 		kinds.clear()
 		starts.clear()
+		lengths.clear()
+		panels.clear()
 		for copy in 2:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed
 			var x := LEFT + copy * SPAN + rng.randf_range(6., 40.)
 			var end := LEFT + (copy + 1) * SPAN - 14.
 			var saloons := 0
+			var trucks := 0
 			while true:
 				var roll := rng.randf()
 				var kind := CAR if roll < .5 else WAGON if roll < .64 else VAN if roll < .76 else TRUCK if roll < .92 else BUS
@@ -184,7 +449,10 @@ class Lane:
 					break
 				kinds.append(kind)
 				starts.append(x)
-				_vehicle(kind, x, length, rng)
+				lengths.append(length)
+				_vehicle(kind, x, length, rng, kind == TRUCK and trucks == advert)
+				if kind == TRUCK:
+					trucks += 1
 				x += length + rng.randf_range(15., 96.)
 		# Bodies first, then every lamp's halo in one run of the texture,
 		# then the bright cores.
@@ -194,7 +462,7 @@ class Lane:
 		for each in _cores:
 			lamp_core(each[0], each[1], each[2])
 
-	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator) -> void:
+	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false) -> void:
 		var base := level(x + length * .5) - wheels
 		var nose := x if heading < 0. else x + length
 		var tail := x + length if heading < 0. else x
@@ -240,8 +508,11 @@ class Lane:
 				var screen := cab_x + (.3 if heading < 0. else cab_len - 1.5)
 				box(Color(.55, .68, 1., .5 * dim), screen, base - 3.4, 1.2, 1.)
 				var side := Color("5a6da4") if rng.randf() < .6 else Color("8a6a5c")
-				g(_dim(side.lightened(.12)), _dim(side.darkened(.35)), [box_x, base - 4.9, box_x + box_len, base - 4.9, box_x + box_len, base - .7, box_x, base - .7])
-				box(Color(.72, .82, 1., .55 * dim), box_x, base - 4.9, box_len, .36)
+				if lit_panel:
+					_advert(box_x, base, box_len)
+				else:
+					g(_dim(side.lightened(.12)), _dim(side.darkened(.35)), [box_x, base - 4.9, box_x + box_len, base - 4.9, box_x + box_len, base - .7, box_x, base - .7])
+					box(Color(.72, .82, 1., .55 * dim), box_x, base - 4.9, box_len, .36)
 				box(_dim(Color("141a3c")), box_x, base - .7, box_len, .7)
 				# Side marker lamps along the sill, and clearance lamps at the
 				# top corners: amber ahead, red behind.
@@ -310,11 +581,45 @@ class Lane:
 	func _dim(c: Color) -> Color:
 		return Color(c.darkened(1. - dim), c.a)
 
+	# An advertising truck's box: a lit panel with the soda from the video
+	# screen, its can on a hot magenta to orange sweep, its name and a line
+	# of copy, framed in light. It glows into the spray round it.
+	func _advert(x: float, base: float, length: float) -> void:
+		var top := base - 4.9
+		var bottom := base - .7
+		panels.append(Vector2(x, x + length))
+		var hot := Color("ff3d8b")
+		var warm := Color("ff9a3d")
+		shade_shape(
+			PackedVector2Array([V(x, top), V(x + length, top), V(x + length, bottom), V(x, bottom)]),
+			PackedColorArray([hot, warm, warm, hot])
+		)
+		box("ffd0e4", x, top, length, .24)
+		box("ffd0e4", x, top, .24, bottom - top)
+		box("ffd0e4", x + length - .24, top, .24, bottom - top)
+		# Sparkles over the sweep, as on the screen.
+		for i in 5:
+			var at := V(x + length * (.12 + .17 * i), top + .9 + fposmod(i * 1.37, 1.6))
+			dot(Color(1., 1., 1., .45), at.x, at.y, .16 + fposmod(i * .23, .14))
+		var can := x + length * .7
+		box("f1f5fc", can, top + .55, 1.25, 2.6)
+		box("c7d2ea", can, top + .55, 1.25, .3)
+		box("e8264d", can, top + 1.35, 1.25, .85)
+		box("ffd84a", can + .32, top + 1.5, .6, .55)
+		box("ffffffa0", can + .2, top + .9, .22, 2.)
+		box("ffffff", x + .9, top + .75, length * .42, .62)
+		box("8c1446", x + .9, top + 1.37, length * .42, .12)
+		box("ffffffc8", x + .9, top + 1.85, length * .28, .42)
+		_glows.append([V(x + length * .5, base - 2.8), length * .72, Color(1., .38, .6, .32 * dim), .42])
+		_glows.append([V(x + length * .5, base - 2.8), length * .4, Color(1., .5, .55, .22 * dim), .7])
+
 
 ## The near parapet, deck fascia and piers, the lamp standards and a sign
 ## gantry, all in front of the traffic.
 class Parapet:
 	extends Strip
+	## Holes punched in the sign, each ringed with bare metal.
+	var holes: Array[Vector2] = []
 
 	func _paint_plane() -> void:
 		for x: float in PIERS:
@@ -332,14 +637,27 @@ class Parapet:
 			box("24336a", x, level(x) - 1.75, .28, 1.75)
 		for x: float in PIERS:
 			box("121b48", x - .2, level(x), .4, 4.4)
-		for x: float in LAMPS:
+		for i in LAMPS.size():
+			var x: float = LAMPS[i]
 			var foot := level(x) - 1.75
 			l("2a3a74", [x, foot, x, foot - 11.2], .58)
 			l("2a3a74", [x + .2, foot - 11.2, x - 3.1, foot - 11.7], .46)
-			box("dde9ff", x - 3.95, foot - 12., 1.6, .55)
+			# A lamp put out keeps its broken, dark lantern.
+			box("39456e" if dark & 1 << i else "dde9ff", x - 3.95, foot - 12., 1.6, .55)
 		_gantry(GANTRY)
+		for each in holes:
+			# Bare metal where the paint flaked off round the hole, with a
+			# chip or two torn out of the rim.
+			dot(Color("bccbc5", .9), each.x, each.y, .25)
+			for k in 2:
+				var chip := Vector2.from_angle(TAU * Sparks.hashed(each.x * 3.1 + each.y * 1.7 + k * 4.3))
+				dot(Color("bccbc5", .75), each.x + chip.x * .27, each.y + chip.y * .27, .08)
+			dot("040b08", each.x + .02, each.y + .02, .15)
 		_flush()
-		for x: float in LAMPS:
+		for i in LAMPS.size():
+			if dark & 1 << i:
+				continue
+			var x: float = LAMPS[i]
 			var head := V(x - 3.15, level(x) - 1.75 - 11.6)
 			glow(head, 5.2, Color(.86, .93, 1., .75))
 			glow(head + V(0., 8.5), 11., Color(.7, .82, 1., .17), .55)

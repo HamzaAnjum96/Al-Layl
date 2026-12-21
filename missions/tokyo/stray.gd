@@ -31,6 +31,13 @@ const STORM := preload("res://missions/tokyo/storm.gd")
 # the period and length of each, in seconds.
 const SHAKE := Vector3(9., 23., .5)
 const SHAKE_DROPS := 7
+# Now and then it yawns: first yawn, then the period and length of each.
+const YAWN := Vector3(17., 41., 1.7)
+# The jaw's hinge, and how far it drops at the widest.
+const HINGE := Vector2(-7.6, -15.1)
+const GAPE := .95
+const MOUTH := Color(.5, .16, .24)
+const TONGUE := Color(.86, .42, .5)
 # Seated in profile, facing the street: one closed outline from the front
 # toe up the chest, over the face and both ears, down the back and haunch
 # and back along the lid past the hind paw. Points 8 to 20 are the head,
@@ -208,6 +215,21 @@ static func cower(t: float) -> float:
 	return fear
 
 
+## How wide the cat's jaw is open at a time, from 0 to 1: it opens slowly,
+## holds and snaps shut.
+static func yawn(t: float) -> float:
+	var age := fposmod(t - YAWN.x, YAWN.y)
+	if t < YAWN.x or age >= YAWN.z:
+		return 0.
+	var u := age / YAWN.z
+	return smoothstep(0., .35, u) * (1. - smoothstep(.78, .96, u))
+
+
+# A point of the lower jaw dropped open about the hinge.
+static func _jaw(v: Vector2, open: float) -> Vector2:
+	return HINGE + (v - HINGE).rotated(-GAPE * open)
+
+
 # The seated silhouette at a time, startled into a crouch from 0 to 1:
 # the closed body and tail outlines and how the head is carried.
 func sitting(t: float, crouch := 0.) -> Dictionary:
@@ -228,11 +250,16 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	if wet >= 0.:
 		flat = maxf(flat, sin(PI * wet / SHAKE.z) * (1. - crouch))
 		shiver = .3 * flat * sin(wet * TAU * 8.5)
-	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver
+	# A yawn tips the head back and drops the jaw. A wet or frightened cat
+	# doesn't yawn.
+	var gape := yawn(t) * (1. - fear) * (1. - crouch) * (1. if wet < 0. else 0.)
+	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver + .2 * gape
 	var flick := maxf(1. - smoothstep(0., .14, fposmod(t, 4.3)), flat)
 	var outline := []
 	for i in SITTING.size():
 		var v: Vector2 = SITTING[i]
+		if i >= 8 and i <= 10:
+			v = _jaw(v, gape * (.25 if i == 8 else 1.))
 		if i == 15:
 			v += Vector2(.5 * flick + 1.3 * crouch + .9 * flat, .7 * flick + 1.5 * crouch + 1.2 * flat)
 		elif i == 18:
@@ -253,9 +280,15 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 		V(7.6 + 1.5 * sway + .3 * tip - 2.2 * fear, 12.5 * hang),
 		V(8.6 + 1.8 * sway + .7 * tip - 3.4 * fear, 14.3 * hang)
 	], false), 1.2, .8)
+	# The open mouth between the jaws, from under the nose to the hinge and
+	# out along the dropped lower lip.
+	var mouth := PackedVector2Array()
+	if gape > 0.:
+		for v in [V(-9.75, -15.75), V(-8.6, -15.45), HINGE, _jaw(V(-8.6, -15.1), gape), _jaw(V(-9.5, -15.15), gape)]:
+			mouth.append(_posed(v, 1., nod, crouch, breath))
 	return {
 		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick,
-		"shiver": flat, "fear": fear, "crouch": crouch
+		"shiver": flat, "fear": fear, "crouch": crouch, "gape": gape, "mouth": mouth
 	}
 
 
@@ -297,7 +330,10 @@ func _seated(crouch: float) -> void:
 	draw_colored_polygon(pose.body, INK)
 	# Against the glass the tail needs no help; the lantern finds its root.
 	_rim(pose.tail, [lights[0]], [pose.body], 0., .34)
-	_rim(pose.body, lights)
+	# No rim light across an open mouth.
+	var mouth: PackedVector2Array = pose.mouth
+	var gap: Array = [] if mouth.is_empty() else Geometry2D.offset_polygon(mouth, .4)
+	_rim(pose.body, lights, gap)
 	var warm: float = lights[0][2]
 	var cabinet: float = lights[2][2]
 	# Lantern light through the near ear, eyeshine and whiskers.
@@ -305,10 +341,33 @@ func _seated(crouch: float) -> void:
 	for v in [V(-7.6, -19.3), V(-7.4 + .4 * flick, -21.2 + .6 * flick), V(-6.4, -19.9)]:
 		ear.append(_posed(v + V(1.3, 1.5) * crouch, 1., nod, crouch, breath))
 	draw_colored_polygon(ear, Color(1., .5, .36, .3 * warm))
+	var gape: float = pose.gape
+	if gape > .05:
+		# The open mouth, the tongue along the lower jaw and a fang at the
+		# front of each jaw, lit faintly by the lantern and the glass.
+		var lit := .35 + .65 * maxf(warm, cabinet)
+		var shown := minf(1., gape * 2.5)
+		draw_colored_polygon(mouth, Color(MOUTH * lit, shown))
+		var tongue := PackedVector2Array()
+		for v in [V(-9.25, -15.25), V(-7.9, -15.2), V(-8.2, -14.95), V(-9.2, -15.)]:
+			tongue.append(_posed(_jaw(v, gape), 1., nod, crouch, breath))
+		draw_colored_polygon(tongue, Color(TONGUE * lit, shown))
+		var tooth := Color(.92, .93, 1., shown * (.45 + .5 * lit))
+		draw_colored_polygon(PackedVector2Array([
+			_posed(V(-9.7, -15.72), 1., nod, crouch, breath),
+			_posed(V(-9.35, -15.64), 1., nod, crouch, breath),
+			_posed(V(-9.55, -15.22), 1., nod, crouch, breath)
+		]), tooth)
+		draw_colored_polygon(PackedVector2Array([
+			_posed(_jaw(V(-9.45, -15.17), gape), 1., nod, crouch, breath),
+			_posed(_jaw(V(-9.1, -15.15), gape), 1., nod, crouch, breath),
+			_posed(_jaw(V(-9.3, -15.58), gape), 1., nod, crouch, breath)
+		]), tooth)
 	var eye := _posed(V(-8.1, -16.9), 1., nod, crouch, breath)
 	var shine := .4 + .55 * maxf(warm, cabinet)
 	var shiver: float = pose.shiver
-	if fposmod(_t + 1.3, 5.7) > .13 and shiver < .3:
+	# The eyes screw shut at the height of a yawn.
+	if fposmod(_t + 1.3, 5.7) > .13 and shiver < .3 and gape < .55:
 		draw_colored_polygon(PackedVector2Array([
 			eye + V(-.75, .1), eye + V(0., -.32), eye + V(.68, -.05), eye + V(0., .33)
 		]), Color(EYES, shine))

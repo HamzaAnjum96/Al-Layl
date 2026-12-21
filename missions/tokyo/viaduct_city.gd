@@ -58,7 +58,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	scud.modulate = Color(1. + .5 * storm.flash, 1. + .5 * storm.flash, 1. + .7 * storm.flash, 1. + 2.4 * storm.flash)
 	_beacon.modulate.a = .63 if reduced else .26 + .74 * pow(.5 + .5 * cos(t * 3.4), 6.)
 	_towers.position = drift * Vector2(11, 4)
-	expressway.present(t, drift, storm.flash)
+	expressway.present(t, drift, storm.flash, reduced)
 	_bay.pulse(t, reduced)
 	_bay.tower.present(t, reduced)
 	_bay.marquee.present(t, reduced, _bay.tower.dim)
@@ -78,7 +78,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 
 
 ## A round that missed everything near may cross the bay, wherever the
-## scope's drift has carried each plane. On the near towers it can strike
+## scope's drift has carried each plane. Between trains it can put out a
+## lamp on the expressway or ring off its steel. On the near towers it can strike
 ## the crane's hook, a rooftop cooling tower, the hotel sign, the video
 ## screen, its ticker, a red lamp, the glass towers or the crane's steel. Behind them, where no tower
 ## hides it, it can strike a red lamp, the cinema's sign or the lattice
@@ -86,6 +87,15 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 ## nothing in the contract.
 func pierce(at: Vector2, t: float) -> void:
 	var arrive := t + FLIGHT
+	# The expressway is nearest: its lamps and steel take a round, and its
+	# deck and traffic stop one.
+	var road := (transform * expressway.transform).affine_inverse() * at
+	var struck: Color = expressway.pierce(road, arrive)
+	if struck.a > 0.:
+		expressway.sparks.burst(road, arrive, struck)
+		return
+	if expressway.covers(road, arrive):
+		return
 	var near := (transform * _towers.transform).affine_inverse() * at
 	var tint: Color = _towers.pierce(near, t, arrive)
 	if tint.a > 0.:
@@ -110,6 +120,7 @@ func mend() -> void:
 	_bay.marquee.mend()
 	_bay.sparks.clear()
 	_bay.relight()
+	expressway.mend()
 
 
 class City:
