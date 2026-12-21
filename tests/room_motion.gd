@@ -469,7 +469,53 @@ func test_grey_acting() -> void:
 				"Match, grip and silk freeze together")
 	check(lean - strike > .31, "Lean away on ignition, then shelter the flame")
 	check(high - low > .65, "Pinned tie catches the draught")
+	var then := room.reveal_at + 5.25
+	room.present(then - 1./120., then - 1./120., false, 0., 0.)
+	var tips := PackedVector2Array()
+	for joint in [actor.L_HAND, actor.R_HAND]:
+		tips.append(actor._joint[joint] * Vector2(-1., 4.4))
+	room.present(then + .0001, then + .0001, false, 0., 0.)
+	for joint in [actor.R_HAND, actor.L_HAND]:
+		var tip: Vector2 = actor._joint[joint] * Vector2(-1., 4.4)
+		check(tip.distance_to(tips[-1]) < .1, "Keep fingers steady as the spent match falls")
+		tips.resize(tips.size()-1)
 	room.free()
+
+
+func test_match_shadow() -> void:
+	for index in [3, 8, 12, 15]:
+		var room := Room.new()
+		root.add_child(room)
+		room.furnish(index, "suite", "target")
+		room.draw_out(0., "match")
+		var actor = room.mark
+		var at := room.reveal_at + 2.25 + 1.78
+		var first := Transform2D.IDENTITY
+		for shift in [Vector2(.6, -.34), Vector2(-.6, .34)]:
+			room.present(at, at, false, 0., 0., shift)
+			var head: Transform2D = actor.transform * actor._reflect * actor._joint[actor.HEAD]
+			var origin := head.origin + room._cast_layer.position
+			var pose: Vector4 = room.interior.material.get_shader_parameter("profile")
+			check(pose.is_equal_approx(Vector4(origin.x, origin.y, head.x.x, head.x.y)),
+					"Shadow registers to tilted head as the lens moves")
+			var hand: Transform2D = actor._screen_hand()
+			check(actor._shield > .99, "Open palm shelters the flame")
+			if shift.x > 0.:
+				first = hand
+			else:
+				check(first == hand, "Lens shift cannot change the grip")
+			var finger: Vector2 = actor._reflect * hand * Vector2(.64, 6.41)
+			var point: Vector2 = actor.transform * finger + room._cast_layer.position
+			check(room.is_visible_at(actor, point), "Open fingers cover the lit paper")
+			check(room._contact(actor, room.glass.flame) == "ash", "Match head stays exposed")
+		room.react(at, true)
+		room.present(at, at, false, 0., 0.)
+		check(first.is_equal_approx(actor._screen_hand()), "Interrupted grip survives first frame")
+		check(room.interior.material.get_shader_parameter("profile") == Vector4.ZERO,
+				"The dropped match cannot leave his shadow on the wall")
+		room.present(at + .28, at + .28, false, 0., 0.)
+		check(actor._shield == 0., "His fingers curl in before the exit")
+		room.free()
 
 
 func test_at_the_vanity() -> void:
@@ -533,6 +579,7 @@ func run() -> void:
 	test_at_the_vanity()
 	test_room_service()
 	test_grey_acting()
+	test_match_shadow()
 	test_last_drag()
 	test_sash()
 	test_handset()

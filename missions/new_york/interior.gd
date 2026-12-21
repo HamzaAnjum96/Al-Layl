@@ -294,8 +294,9 @@ func break_cage() -> void:
 	queue_redraw()
 
 
-func reflect_flame(point: Vector2) -> void:
+func reflect_flame(point: Vector2, profile: Vector4) -> void:
 	_light.set_shader_parameter("flame", point)
+	_light.set_shader_parameter("profile", profile)
 
 
 func present(

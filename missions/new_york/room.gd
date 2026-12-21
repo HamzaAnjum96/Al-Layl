@@ -464,7 +464,12 @@ func present(
 	if _flare > 0.:
 		var flame: Vector2 = ember.tip if ember.visible else mark.ignition_point()
 		flame += _cast_layer.position
-		interior.reflect_flame(flame)
+		# A loose ember can light the furnishings but cannot light the
+		# whole guest from below the sill. Clear the occluder on release.
+		var profile := Vector4.ZERO
+		if not ember.visible and mark._action == "match":
+			profile = mark.profile_pose(_cast_layer.position)
+		interior.reflect_flame(flame, profile)
 		glass.flame = flame
 	interior.present(t, mains, not broken, flash, sweep, _flare, level)
 	drape.present(t, self, flash, sweep)

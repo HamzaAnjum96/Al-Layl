@@ -83,6 +83,14 @@ var _silk_start := 0
 var _silk_end := 0
 var _swing := 0.
 var _match := 0.
+# Four tapered fingers unfolding from the near hand. Use the same
+# polygon for contact, even while the lit hand covers the cigarette.
+const PALM := [-1.05, .1, -1.85, 3.6, -1.62, 5.92, -1.22, 6.1,
+		-.89, 4.7, -.8, 7.07, -.23, 7.34, .06, 5.52, .41, 7.9,
+		1.03, 7.46, .99, 5.01, 1.7, 6.95, 2.15, 6.48, 1.46, 3.65,
+		2.34, 4.02, 2.76, 3.69, 1.54, 1.64, .9, .13]
+var _shield := 0.
+var _last_shield := 0.
 var _breath := 0.
 var draft := 0.
 var _puff := 0.
@@ -1275,6 +1283,7 @@ func present(
 			_last_pose = _time
 			_last_body = _joint[COAT]
 			_last_guard = _guard_weight
+			_last_shield = _shield
 			_last_shoulder = 6.36 - (_last_body.affine_inverse() * _joint[R_SLEEVE].origin).x
 			_last_angle = _joint[HEAD].get_rotation()
 			_last_left = _joint[L_HAND]
@@ -1302,6 +1311,7 @@ func present(
 	_action = action
 	var u := _progress
 	_match = match_light(u) if action == "match" else 0.
+	_shield = 0.
 	_shade_wardrobe(light)
 	# A long pause at either end of each small daily gesture. Offsets and
 	# durations differ, so neighbouring residents never perform in unison.
@@ -1357,7 +1367,7 @@ func present(
 		# Follow the hand through the transfer from match to cigarette.
 		nod = lerpf(.08, nod + .112 * _puff - .184 * release, take)
 		lean = lerpf(.033, .032 + .013 * sin(phase * .97) + .027 * _puff - .015 * release, take)
-		rise -= (.61 * _puff - .33 * release) * take
+		rise = (rise - .61 * _puff + .33 * release) * take
 	# A wrist and an elbow support the cloche. The other hand takes
 	# the knob first, then lifts the lid clear and turns it to one side.
 	_grasp = 0.
@@ -1392,10 +1402,14 @@ func present(
 		cup = smoothstep(.275, .52, u) * (1. - smoothstep(.695, .96, u))
 		var blink := smoothstep(.197, .251, u) * (1. - smoothstep(.251, .367, u))
 		var study := 1. - smoothstep(.11, .28, u)
-		lean = .033 + .092 * study - .128 * blink + .115 * cup
-		nod = .08 + .24 * study - .19 * blink + .143 * cup
-		rise = .85 * study - 1.45 * blink + 1.27 * cup
-		shoulder = .96 * cup - 1.36 * scrape
+		# The shoulder leads the strike. He folds around the light,
+		# draws a breath, then straightens to shake the match out.
+		var drag := smoothstep(.48,.63,u) * (1. - smoothstep(.68,.81,u))
+		var back := smoothstep(.69,.84,u) * (1. - smoothstep(.84,1.,u))
+		lean = .033 + .092 * study - .145 * blink + .093 * cup - .08 * back
+		nod = .08 + .24 * study - .21 * blink + .17 * cup - .17 * back - .053 * drag
+		rise = .85 * study - 1.45 * blink + 1.27 * cup - 1.1 * drag
+		shoulder = 1.56 * cup - 1.82 * scrape + .45 * drag
 	elif action == "idle":
 		if _look in [READER, EDITOR, USHER, TROUPE]:
 			nod = .22 + .16 * _activity
@@ -1595,10 +1609,14 @@ func present(
 		_tip = mouth + V(7.2, 1.35)
 		_spark = start.lerp(_tip + V(.1, 1.29), lift)
 		_spark.x += 3.6 * sin(PI * lift)
+		var shake := smoothstep(.741,.84,u) - smoothstep(.84,.965,u)
+		_spark += V(6., 3.1) * shake
 		wrist_r = _spark + V(.96 + 1.23 * lift, 5.62)
 		var shield := smoothstep(.24, .455, u) * (1. - smoothstep(.754, 1., u))
+		_shield = smoothstep(.18, .81, shield)
 		var palm := body * V(2.69 + 2.5 * prepare, -7.1 - 2.4 * prepare)
-		wrist_l = palm.lerp(_spark + V(-4.8, 3.5), shield)
+		wrist_l = palm.lerp(_spark + V(-5., 4.75), shield)
+		wrist_l += V(-2.9, -2.) * sin(PI * shield)
 		_breath = smoothstep(.46, .57, u)
 		_puff = _breath
 	elif action == "smoke":
@@ -1674,6 +1692,9 @@ func present(
 		var goal := desk - frame.basis_xform(GRIP)
 		var hand := _return_grip.lerp(goal, dock) - V(0., 3.6 * sin(PI * dock))
 		wrist_l = (frame.affine_inverse() * hand).lerp(wrist_l, smoothstep(DOCK, RELEASE, returning))
+	# Hold the open palm through an interrupted strike. Fold the fingers
+	# into the hand as the shoulders recoil or he turns for the door.
+	_shield = lerpf(_last_shield, _shield, turn)
 	_guard_weight = lerpf(_last_guard, guard, turn)
 	_arm(R_SLEEVE, shoulder_r, wrist_r, _guard_weight)
 	_arm(L_SLEEVE, shoulder_l, wrist_l, _guard_weight)
@@ -1682,9 +1703,19 @@ func present(
 		# stays at his lips until the hand has reached the cigarette.
 		var grip := _tip - Vector2.from_angle(_cigarette_angle) * lerpf(5.93, 4.96, _puff)
 		_bone(R_HAND, wrist_r, wrist_r + (grip - wrist_r).limit_length(4.27), 3.21)
+		if take < 1.:
+			# Carry the final match grips through the handoff. The wrist
+			# positions already ease out, but both palms must turn too.
+			var free := _joint[L_HAND]
+			var holding := _joint[R_HAND]
+			_bone(L_HAND, wrist_l, wrist_l + V(1.53, -2.86), 3.1)
+			_bone(R_HAND, wrist_r, wrist_r + V(-.96, -3.86), 3.29)
+			_joint[L_HAND] = _joint[L_HAND].interpolate_with(free, take)
+			_joint[R_HAND] = _joint[R_HAND].interpolate_with(holding, take)
 	elif action == "match":
 		_bone(R_HAND, wrist_r, _spark + V(0., 1.76), 3.29)
-		_bone(L_HAND, wrist_l, wrist_l + V(1.53, -2.86), 3.1)
+		var fingers := V(1.53, -2.86).rotated(-.29 * _shield)
+		_bone(L_HAND, wrist_l, wrist_l + fingers, 3.1)
 	elif phone and _look == SMOKER:
 		var unfold := smoothstep(.286,.427,u) * (1. - smoothstep(.52,.729,u))
 		_bone(R_HAND, wrist_r, wrist_r + V(1.95, -.8).rotated(-1.04 + 1.13 * unfold), 2.1)
@@ -1813,6 +1844,14 @@ func shadow_anchor() -> Vector2:
 	return transform * (_reflect * (_joint[HEAD] * V(.5, -4.)))
 
 
+# Register the cast silhouette to the nape, with both nonuniform room
+# scales in the basis. The flame and the actor are on separate planes.
+func profile_pose(offset: Vector2) -> Vector4:
+	var head := transform * _reflect * _joint[HEAD]
+	var origin := head.origin + offset
+	return Vector4(origin.x, origin.y, head.x.x, head.x.y)
+
+
 func ignition_point() -> Vector2:
 	return transform * (_spark if _action == "match" else _tip)
 
@@ -1855,6 +1894,10 @@ func contact(local: Vector2) -> String:
 		for poly in _collision[i]:
 			if Geometry2D.is_point_in_polygon(q, poly):
 				return "body"
+	if _shield > 0. and Geometry2D.is_point_in_polygon(
+		_screen_hand().affine_inverse() * point, pts(PALM)
+	):
+		return "body"
 	# Match and cigarette are only exposed after all the finger cuts have
 	# been ruled out. The surrounding smoke and halo are never solid.
 	if _action in ["match", "smoke"]:
@@ -1892,6 +1935,8 @@ func _draw() -> void:
 	draw_set_transform_matrix(_reflect)
 	if smoking:
 		_cigarette()
+	if _shield > 0.:
+		_cup_light()
 	if off_hook():
 		_telephone()
 	draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -1951,6 +1996,23 @@ func filter_end() -> Vector2:
 	if _action == "match":
 		return _joint[HEAD] * V(4.1, -2.45)
 	return _tip - Vector2.from_angle(_cigarette_angle) * lerpf(8., 7.32, _puff)
+
+
+func _screen_hand() -> Transform2D:
+	return _joint[L_HAND].scaled_local(V(1.,.33 + .67 * _shield))
+
+
+func _cup_light() -> void:
+	draw_set_transform_matrix(_reflect * _screen_hand())
+	var amber := Color("25142b").lerp(Color("b14429"), _match)
+	var trim := Color("5c4e66").lerp(Color("ffce68"), _match)
+	g(amber, DARK, PALM, 0)
+	p(trim, [-1.85,3.6, -1.62,5.92, -1.22,6.1, -1.32,4.24])
+	p(trim, [-.8,7.07, -.23,7.34, -.31,6.01])
+	p(trim, [.41,7.9, 1.03,7.46, .54,6.36])
+	p(amber, [1.7,6.95, 2.15,6.48, 1.42,4.47])
+	l(amber, [.13,1.4, -.44,3.1, -.31,4.86], .33)
+	draw_set_transform_matrix(_reflect)
 
 
 func _cigarette() -> void:
@@ -2015,7 +2077,7 @@ func _light_match() -> void:
 	var bend := 1.09 * gust + .68 - 1.8 * draft
 	var st := Transform2D(.1 + .096 * gust, _spark)
 	st.x *= sqrt(_match) * (1. + .42 * catch)
-	st.y *= _match * (1. + .35 * catch + .09 * sin(t * 27.))
+	st.y *= _match * (1. + .35 * catch + .09 * sin(t * 27.)) * (1. - .27 * _shield)
 	draw_set_transform_matrix(_reflect * st)
 	g(
 		"f84111a1",
