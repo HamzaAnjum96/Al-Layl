@@ -376,6 +376,11 @@ func update_scene(dt: float,t: float,gate_shut: bool,car) -> void:
 				# Keep driving through the result beat so the plume and
 				# long cast shadow sweep clear after the bumper exits.
 				if not escaped or riding: _escape(dt,gate_shut,car)
+			elif torn.held_by(actor) and actor.reaction < actor.reflex + .28:
+				# The courier and buyer both felt the tear. Let the other
+				# hand recoil until its normal run starts on the same clock.
+				actor.speed = 0.
+				actor.pose("recoil", torn.age + dt)
 			else:
 				actor.flee()
 	_finish_step(dt)
@@ -432,7 +437,11 @@ func _slip(dt: float) -> void:
 
 func _escape(dt: float,gate_shut: bool,car) -> void:
 	if not visible_letter:
-		_owner.pose("duck",minf(1.,panic*2.7))
+		if torn.held_by(_owner):
+			# Age from the tear even if another report started the chase.
+			_owner.pose("miss", torn.age + dt)
+		else:
+			_owner.pose("duck",minf(1.,panic*2.7))
 		return
 	if riding:
 		if not car.disabled:

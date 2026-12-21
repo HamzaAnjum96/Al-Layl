@@ -213,6 +213,10 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 				hand_shape = PINCH
 		"duck":
 			_cover(p,air,sin(breath-.43))
+		"recoil":
+			_release_edge(p)
+		"miss":
+			_missed_seal(p,air)
 		"skid":
 			_skid(p,air)
 		"retrieve":
@@ -325,6 +329,73 @@ func _at_post(role:String, p:float, air:float) -> void:
 	if reach > .18: hand_shape = PALM if porter else OPEN
 	hands[0] += Vector2(-21.,13.)*brace
 	palms[0] += 1.48*brace
+
+
+# The passing hand flies open as the edge slips through it. The free
+# arm trails the recoil and the coat carries through into the turn.
+func _release_edge(age:float) -> void:
+	var back := smoothstep(.02,.24,age)
+	var block := smoothstep(.1,.32,age)
+	var plant := smoothstep(.08,.35,age)
+	hip += Vector2(-12.,8.) * back
+	lean -= .24 * back
+	nod += .17 * block
+	trim += .24 * block
+	gust = back
+	flutter = -.7 * block
+	soles[0] += Vector2(-23. * plant,-9. * sin(PI * plant))
+	soles[1].x += 4.
+	hands[1] = Vector2(80.,-123.).lerp(Vector2(17.,-166.),block)
+	hands[1].y -= 14. * sin(PI * block)
+	palms[1] = -.23 - 1.44 * block
+	hands[0] = Vector2(-12.,-103.).lerp(Vector2(-110.,-121.),back)
+	palms[0] = .15 + 2.74 * back
+	hand_shape = OPEN
+	rear_shape = OPEN
+
+
+# The carrier rocks back, tries to intercept the falling seal and
+# braces on the wet ground when it bounces past. This is a single beat
+# in seconds from the torn page, including the short slow-motion hold.
+func _missed_seal(age:float,air:float) -> void:
+	var kick := smoothstep(.0,.21,age)
+	var look := smoothstep(.18,.45,age)
+	var step := smoothstep(.08,.37,age)
+	var sink := smoothstep(.24,.75,age)
+	var buckle := sin(PI * smoothstep(.64,.91,age))
+	var brace := smoothstep(.76,1.29,age)
+	var check := smoothstep(.98,1.51,age)
+	var rise := smoothstep(1.29,1.78,age)
+	hip = Vector2(-11.*kick,-96.+5.*kick).lerp(Vector2(-6.,-45.+air),sink)
+	hip += Vector2(4.,4.)*buckle + Vector2(-11.,-5.)*brace
+	lean = -.23*kick + 1.36*sink + .075*buckle - .32*brace
+	nod = -.10*kick + .71*look + .75*sink + .08*buckle - .62*check
+	trim += .32*step - .69*sink + .13*brace
+	skirt = Vector2(1.-.29*sink,1.-.53*sink)
+	fold = sink
+	kneel = sink
+	flutter = .44*step - .74*sink
+	rolls[0] = .91*sink
+	soles[0] = Vector2(-17.,-6.).lerp(Vector2(-62.,-20.),step)
+	soles[0].y -= 7.*sin(PI*step)
+	soles[1].x = 21.
+	# The first arm drops in a long arc, then draws back empty. Keep
+	# the bracing palm still while the shoulder settles onto the elbow.
+	var reach := smoothstep(.21,.72,age)
+	hands[1] = Vector2(76.,-129.).lerp(Vector2(34.,-162.),kick)
+	hands[1] = hands[1].lerp(Vector2(105.,-7.),reach)
+	hands[1].x += 18.*sin(PI*reach)
+	hands[1] = hands[1].lerp(Vector2(67.,-57.),brace)
+	hands[1].x += 7.*sin(PI*brace)
+	hands[1] += Vector2(-8.,-21.)*rise
+	palms[1] = -.27 - .94*kick + 1.84*reach - 1.57*brace - .46*rise
+	hand_shape = OPEN if brace < .89 else GRIP
+	var catch := smoothstep(.22,.69,age)
+	hands[0] = Vector2(42.,-110.).lerp(Vector2(-31.,-97.),kick)
+	hands[0] = hands[0].lerp(Vector2(49.,-5.),catch)
+	hands[0].y += 11.*sin(PI*catch)
+	palms[0] = -.2 + 1.53*kick - .52*catch
+	rear_shape = PALM
 
 
 func _skid(p:float,air:float) -> void:

@@ -84,6 +84,7 @@ func run() -> void:
 	check_seal(port)
 	check_wake(port)
 	check_tear(port)
+	check_missed_seal(port)
 	check_brass(port)
 	check_riding_light(port)
 	check_watch(port)
@@ -558,3 +559,54 @@ func check_exchange(port) -> void:
 		expect(people.post._holders == [people._receiver], "Buyer takes the envelope")
 		port.start()
 		expect(buyer.exchange_phase < 0. and giver.exchange_phase < 0., "Replay clears the lift")
+
+
+func check_missed_seal(port) -> void:
+	var people = port.crowd
+	var torn = people.torn
+	for start in [7.2, 7.5]:
+		for hz in [30, 60, 120]:
+			port.start()
+			var dt: float = 1. / hz
+			people.update_scene(dt, start - .4, false, port.car)
+			for i in roundi(.4 * hz):
+				people.update_scene(dt, start - .4 + (i + 1) * dt, false, port.car)
+			port.present(Vector2.ZERO)
+			var owner = people._owner
+			var other = people._sender if owner == people._receiver else people._receiver
+			var lane: Vector2 = owner.position
+			expect(port.shoot(people.letter) == "paper", "Tear held by %s" % owner.role)
+			var prev: Vector2 = owner.hand_point()
+			var peak := 0.
+			for i in range(1, 2 * hz + 1):
+				people.update_scene(dt, start + i * dt, false, port.car)
+				var stance = owner.rig._stance
+				peak = maxf(peak, prev.distance_to(owner.hand_point()) * hz)
+				prev = owner.hand_point()
+				if i == hz / 5:
+					expect(stance.lean < -.15 and other.action == "recoil",
+							"Both hands release before the carrier reaches down")
+				if i == hz / 2:
+					# A later sound cannot rewind a tear or the release.
+					people.alarm(Vector2(795., 410.))
+					expect(other.action == "run", "The other actor has broken away")
+					var sample := Vector2(1010., 574.)
+					var warm: Color = torn.tint_at(sample)
+					port.tackle.strike(port.tackle.market_lamp.at)
+					port.present(Vector2.ZERO)
+					var cool: Color = torn.tint_at(sample)
+					expect(cool.r < warm.r and cool.b > warm.b, "Torn pieces lose the warm key")
+				if i == roundi(.8 * hz):
+					expect(absf(prev.y - lane.y + 8.) < 2., "Near hand reaches the paving")
+					var wrist: Vector2 = owner.rig.wrist.lerp(owner.rig.hand, .2)
+					expect(people.target(lane + wrist * owner.scale) == people.actors.find(owner),
+							"Outstretched cuff stays hittable")
+					var wax: Vector2 = torn._pivot[torn.WAX].origin
+					expect(prev.distance_to(wax) > 15., "The fingers miss the bouncing seal")
+			expect(owner.position == lane and peak < 640., "One fluid sweep on the same plane")
+			expect(owner.rig._stance.hand_shape == owner.rig.Motion.GRIP and prev.y < lane.y - 73.,
+					"The empty hand closes and comes back up")
+			for sheet in torn._pivot:
+				var vertical := Vector2(sheet.x.y, sheet.y.y)
+				expect(absf(vertical.length() - .38) < .01, "Every scrap lies flat after tumbling")
+	port.start()
