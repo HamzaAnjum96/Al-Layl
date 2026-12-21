@@ -26,6 +26,7 @@ const SKY := Color(.55, .66, 1.)
 const SODA := Color(.42, .93, 1.)
 const EYES := Color(.72, 1., .6)
 const RAIL := preload("res://missions/tokyo/viaduct.gd")
+const STORM := preload("res://missions/tokyo/storm.gd")
 # Every so often the cat shakes the rain off its head: first shake, then
 # the period and length of each, in seconds.
 const SHAKE := Vector3(9., 23., .5)
@@ -118,7 +119,7 @@ func present(t: float, lamp: Color, fixtures := Vector4.ONE) -> void:
 	# Sitting, nothing moves faster than a slow tail: twenty frames a second
 	# is plenty. Running or shaking off the rain, every frame.
 	var frame := floori(t * 20.)
-	if age >= 0. or frame != _frame or shake(t) >= 0.:
+	if age >= 0. or frame != _frame or shake(t) >= 0. or cower(t) > 0.:
 		_frame = frame
 		queue_redraw()
 
@@ -193,6 +194,20 @@ static func shake(t: float) -> float:
 	return age if t >= SHAKE.x and age < SHAKE.z else -1.
 
 
+## How hard the cat cowers at a time, from 0 to 1. Thunder flattens its ears
+## and drops it into a crouch with the tail drawn in: fast as the roll
+## reaches it, slow to let go. The muffled roll from inside the cloud
+## frightens it less.
+static func cower(t: float) -> float:
+	var fear := 0.
+	for k in range(maxi(0, STORM.latest(t - 4.)), STORM.latest(t) + 1):
+		var age := t - STORM.strike_time(k) - STORM.delay(k)
+		if age >= 0. and age < 3.:
+			var strength := .6 if k % 3 == 2 else 1.
+			fear = maxf(fear, strength * smoothstep(0., .07, age) * (1. - smoothstep(.6, 2.6, age)))
+	return fear
+
+
 # The seated silhouette at a time, startled into a crouch from 0 to 1:
 # the closed body and tail outlines and how the head is carried.
 func sitting(t: float, crouch := 0.) -> Dictionary:
@@ -203,12 +218,15 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	var look := smoothstep(4.6, 5.3, cycle) * (1. - smoothstep(6.4, 7.1, cycle))
 	var train := fposmod(t, RAIL.PERIOD)
 	look = maxf(look, smoothstep(.25, .75, train) * (1. - smoothstep(2.3, 3., train)))
+	# Thunder drops it low with its ears pinned until the roll has passed.
+	var fear := cower(t) * (1. - crouch)
+	crouch = maxf(crouch, .62 * fear)
 	# A quick shiver of the head, fastest in the middle, ears flattened.
 	var wet := shake(t)
 	var shiver := 0.
-	var flat := 0.
+	var flat := fear
 	if wet >= 0.:
-		flat = sin(PI * wet / SHAKE.z) * (1. - crouch)
+		flat = maxf(flat, sin(PI * wet / SHAKE.z) * (1. - crouch))
 		shiver = .3 * flat * sin(wet * TAU * 8.5)
 	var nod := .15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver
 	var flick := maxf(1. - smoothstep(0., .14, fposmod(t, 4.3)), flat)
@@ -222,17 +240,22 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 		var weight := 1. if i >= 8 and i <= 20 else (.5 if i == 7 or i == 21 else 0.)
 		outline.append(_posed(v, weight, nod, crouch, breath))
 	# The tail hangs over the front of the lid, in front of the lit glass,
-	# and swings slowly with a lazy flick at the tip.
-	var sway := sin(t * 1.9)
-	var tip := sin(t * 4.6 + 1.)
+	# and swings slowly with a lazy flick at the tip. A frightened cat draws
+	# it in against the lid and holds it still.
+	var calm := 1. - fear
+	var sway := sin(t * 1.9) * calm
+	var tip := sin(t * 4.6 + 1.) * calm
+	var hang := 1. - .5 * fear
 	var tail := _ribbon(_spline([
-		V(7.2, -1.8), V(8.6, -.3), V(8.8, 2.4), V(8.3 + .3 * sway, 5.9),
-		V(7.8 + .9 * sway, 9.4), V(7.6 + 1.5 * sway + .3 * tip, 12.5),
-		V(8.6 + 1.8 * sway + .7 * tip, 14.3)
+		V(7.2, -1.8), V(8.6, -.3), V(8.8 - .4 * fear, 2.4 * hang),
+		V(8.3 + .3 * sway - .9 * fear, 5.9 * hang),
+		V(7.8 + .9 * sway - 1.6 * fear, 9.4 * hang),
+		V(7.6 + 1.5 * sway + .3 * tip - 2.2 * fear, 12.5 * hang),
+		V(8.6 + 1.8 * sway + .7 * tip - 3.4 * fear, 14.3 * hang)
 	], false), 1.2, .8)
 	return {
 		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick,
-		"shiver": flat
+		"shiver": flat, "fear": fear, "crouch": crouch
 	}
 
 
@@ -263,6 +286,8 @@ func flung(t: float, nod: float, breath: float) -> Array:
 func _seated(crouch: float) -> void:
 	var lights := _lights(Vector2.ZERO, 1.)
 	var pose := sitting(_t, crouch)
+	# Thunder may have dropped it lower than the startle has.
+	crouch = pose.crouch
 	var nod: float = pose.nod
 	var breath: float = pose.breath
 	var flick: float = pose.flick

@@ -1,10 +1,12 @@
 extends Node2D
 ## A video screen on the face of the tower under the crane, across the bay.
-## Four painted programmes take turns: a rain forecast, a soda advert, a
-## koi pond and a lucky cat beckoning in the passers-by for a pachinko
-## parlour. Each is a static plane, so a change is a cross-fade of
-## opacity, and the cat's paw swings on a plane of its own, with a bright refresh line wiping down the panel as the next
-## one comes up. Each programme carries its own spill of coloured light
+## Five painted programmes take turns: a rain forecast, a soda advert, a
+## koi pond, a lucky cat beckoning in the passers-by for a pachinko
+## parlour and a rain radar whose loop marches the storm across the bay
+## towards the city. Each is a static plane, so a change is a cross-fade
+## of opacity; the cat's paw swings on a plane of its own and each frame
+## of the radar's loop is a plane, with a bright refresh line wiping down
+## the panel as the next one comes up. Each programme carries its own spill of coloured light
 ## onto the facade and a bloom around the bezel. Through the scope the
 ## picture resolves into a grid of LEDs; at 1x the grid's mipmaps blend it
 ## into an even tint instead of stripes. The rotation follows the stage
@@ -20,7 +22,7 @@ extends Node2D
 ## sticks on a single colour. It changes nothing in the contract.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
-const SHOWS := 4
+const SHOWS := 5
 const FADE := .55
 const SLOW := 1.6
 # One LED cell, in panel units.
@@ -152,6 +154,9 @@ func present(t: float, reduced: bool, since := INF) -> void:
 	var lucky: Programme = programmes[Programme.LUCKY]
 	if lucky.visible:
 		lucky.beckon(t)
+	var radar: Programme = programmes[Programme.RADAR]
+	if radar.visible:
+		radar.loop(t, reduced)
 	var hit := surge(since)
 	var live := 1. - hit.y
 	if hit.y > 0.:
@@ -276,19 +281,38 @@ class Face:
 
 class Programme:
 	extends Face
-	enum { FORECAST, SODA, KOI, LUCKY }
+	enum { FORECAST, SODA, KOI, LUCKY, RADAR }
 	const SPILL := [
-		Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26), Color(1., .5, .26, .3)
+		Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26), Color(1., .5, .26, .3),
+		Color(.3, .62, .9, .26)
 	]
+	## The coast of the radar's map, the land below it and an island out in
+	## the bay, in panel space.
+	const COAST := [
+		0., 4., 6.5, 4., 7.2, 5.6, 6.2, 7.4, 7.8, 9.6, 10.6, 11.2, 12.2, 13.8, 15.6, 15.2,
+		19.4, 17.6, 24.2, 18.2, 28.6, 20.4, 34., 20.8,
+	]
+	const ISLAND := [25.5, 8.2, 27.8, 7.6, 29.2, 8.8, 27.6, 10.1, 25.8, 9.7]
+	## Where the city is on the radar's map.
+	const HOME := Vector2(12.2, 16.4)
 	var kind := FORECAST
 	## The lucky cat's raised paw, on its own plane under the LED mask.
 	var paw: Paw = null
+	## The radar's loop, a plane a frame under the LED mask.
+	var echoes: Array[Echo] = []
 
 	func _ready() -> void:
 		if kind == LUCKY:
 			paw = Paw.new()
 			paw.position = RECT.position + Paw.ELBOW
 			add_child(paw)
+		if kind == RADAR:
+			for frame in Echo.FRAMES:
+				var echo := Echo.new()
+				echo.frame = frame
+				echo.visible = frame == 0
+				echoes.append(echo)
+				add_child(echo)
 		# The LED mask lies over the picture and anything moving on it.
 		var mask := Mask.new()
 		mask.grid = grid
@@ -302,6 +326,13 @@ class Programme:
 		var curl := Paw.curl(t)
 		paw.rotation = .2 * curl - .05
 		paw.scale = Vector2(1., 1. - .3 * curl)
+
+	## Step the radar's loop on to the frame for a time. With reduced
+	## flashes it holds the latest frame.
+	func loop(t: float, reduced := false) -> void:
+		var shown := Echo.FRAMES - 1 if reduced else Echo.frame_at(t)
+		for i in echoes.size():
+			echoes[i].visible = i == shown
 
 	func _paint_plane() -> void:
 		var middle := RECT.get_center()
@@ -320,7 +351,45 @@ class Programme:
 				_koi()
 			LUCKY:
 				_lucky()
+			RADAR:
+				_radar()
 		place(Vector2.ZERO)
+
+	# A rain radar over the bay: the sea under a faint grid, the coast, an
+	# island and the city's mark, a header with the time and the scale of
+	# rain along the foot. The echoes and the time are the Echo planes.
+	func _radar() -> void:
+		_rgb("0c2a5e", "071a40")
+		for x in range(6, 34, 7):
+			box("ffffff12", x, Echo.MAP.position.y, .25, Echo.MAP.size.y)
+		for y: float in [9., 15., 21.]:
+			box("ffffff12", 0., y, RECT.size.x, .25)
+		var land := pts(COAST)
+		land.append(V(RECT.size.x, Echo.MAP.end.y))
+		land.append(V(0., Echo.MAP.end.y))
+		fill_shape(land, Color("1d3b3c"))
+		stroke(pts(COAST), Color("5d86b8"), .35)
+		var island := pts(ISLAND)
+		fill_shape(island, Color("1d3b3c"))
+		island.append(island[0])
+		stroke(island, Color("5d86b8"), .3)
+		dot("ffffff", HOME.x, HOME.y, .95)
+		dot("ff3355", HOME.x, HOME.y, .6)
+		box("050c26", 0., 0., RECT.size.x, Echo.MAP.position.y)
+		box("6a86c4", 0., Echo.MAP.position.y - .3, RECT.size.x, .3)
+		# A cloud with a falling drop, and the programme's title.
+		dot("eaf1ff", 2.1, 2.2, .95)
+		dot("eaf1ff", 3.4, 1.8, 1.2)
+		box("eaf1ff", 1.5, 2.1, 3.2, 1.05)
+		dot("4aa8ff", 5.7, 2.6, .55)
+		p("4aa8ff", [5.7, 1.2, 6.25, 2.5, 5.15, 2.5])
+		for i in 3:
+			box("c9d6f5", 7.6 + i * 3.4, 1.5, 2.6, .9)
+		box("050c26", 0., Echo.MAP.end.y, RECT.size.x, RECT.size.y - Echo.MAP.end.y)
+		for i in Echo.RAIN.size():
+			box(Echo.RAIN[i], 1. + i * 3.9, 24.4, 3.5, 1.5)
+		box("c9d6f5", 21.8, 24.7, 4.2, .8)
+		box("c9d6f5", 27., 24.7, 5.4, .8)
 
 	# The weather: an umbrella and the character for rain over a ticker.
 	func _forecast() -> void:
@@ -527,6 +596,112 @@ class Paw:
 		_oval(pink, V(-2.6, -7.), .95, .8)
 		for toe in [V(-3.9, -8.4), V(-2.6, -9.), V(-1.3, -8.4)]:
 			dot(pink, toe.x, toe.y, .38)
+
+
+## One frame of the radar's loop: the band of echoes on the storm's front,
+## heavier at its heart, with showers ahead of it and behind, all clipped
+## to the map, and the time it was taken. Frame by frame the band crosses
+## the bay from the open sea to the city and its heart grows heavier; the
+## loop holds the latest frame a moment before it starts again.
+class Echo:
+	extends Face
+	const FRAMES := 6
+	const STEP := .55
+	const LAST := 1.3
+	## How far the band's heart moves from frame to frame: off the open sea
+	## and over the city by the last.
+	const STRIDE := Vector2(-3.6, 1.55)
+	## The map, between the header and the scale, in panel space.
+	const MAP := Rect2(0., 4., 34., 19.6)
+	## Rain from light to torrential, as the radar paints it.
+	const RAIN := [Color("a0d2ff"), Color("2f62ff"), Color("faf000"), Color("ff9900"), Color("ff2800")]
+	## The segments of each digit, top first and clockwise, then the bar.
+	const STROKES := ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abfgcd"]
+	var frame := 0
+
+	## The frame on screen at a time.
+	static func frame_at(t: float) -> int:
+		var u := fposmod(t, FRAMES * STEP + LAST)
+		return mini(floori(u / STEP), FRAMES - 1)
+
+	## Where the band's heart is in a frame, and the way it travels.
+	static func heart(f: int) -> Vector2:
+		return Vector2(30.5, 8.5) + STRIDE * f
+
+	static func heading() -> Vector2:
+		return STRIDE.normalized()
+
+	## The rain a frame shows at a point of the map: nought where it is dry,
+	## up to the heaviest of the scale.
+	static func level(f: int, at: Vector2) -> int:
+		var heaviest := -1
+		for each in bands(f):
+			if Geometry2D.is_point_in_polygon(at, each[0]):
+				heaviest = maxi(heaviest, each[1])
+		return heaviest
+
+	## Each echo a frame shows, unclipped: its outline and its level.
+	static func bands(f: int) -> Array:
+		var made := []
+		var across := heading().orthogonal()
+		var depth := 3 + mini(f, 2)
+		for k in depth:
+			var size: float = [1., .72, .45, .28, .14][k]
+			made.append([_blob(heart(f) + heading() * k * .35, across, 8.5 * size, 2.8 * size + .3, k + f * 1.3), k])
+		for k in 3:
+			var shower := heart(f) + heading() * (5. - k * 4.5) + across * (k * 3. - 4.)
+			made.append([_blob(shower, across, 1.6, 1.1, f + k * 2.1), 0])
+		return made
+
+	static func _blob(at: Vector2, along: Vector2, length: float, width: float, key: float) -> PackedVector2Array:
+		var rim := PackedVector2Array()
+		var side := along.orthogonal()
+		for i in 24:
+			var a := TAU * i / 24.
+			var wobble := 1. + .16 * sin(3. * a + key) + .1 * sin(5. * a + 2. * key)
+			rim.append(at + (along * cos(a) * length + side * sin(a) * width) * wobble)
+		return rim
+
+	func _paint_plane() -> void:
+		place(RECT.position)
+		var map := PackedVector2Array([MAP.position, V(MAP.end.x, MAP.position.y), MAP.end, V(MAP.position.x, MAP.end.y)])
+		for each in bands(frame):
+			for piece in Geometry2D.intersect_polygons(each[0], map):
+				fill_shape(piece, Color(RAIN[each[1]], .88))
+		# The time each frame was taken, five minutes apart.
+		var minutes := 15 + 5 * frame
+		var x := 20.2
+		for n in [2, 3, -1, minutes / 10, minutes % 10]:
+			if n < 0:
+				box("eaf1ff", x + .1, 1., .5, .5)
+				box("eaf1ff", x + .1, 2.5, .5, .5)
+				x += .9
+				continue
+			_digit(n, x, .5)
+			x += 2.6
+		place(Vector2.ZERO)
+
+	func _digit(n: int, x: float, y: float) -> void:
+		var w := 1.9
+		var h := 3.
+		var bar := .5
+		var ink := Color("eaf1ff")
+		for segment in STROKES[n]:
+			match segment:
+				"a":
+					box(ink, x, y, w, bar)
+				"b":
+					box(ink, x + w - bar, y, bar, h * .5 + bar * .5)
+				"c":
+					box(ink, x + w - bar, y + h * .5 - bar * .5, bar, h * .5 + bar * .5)
+				"d":
+					box(ink, x, y + h - bar, w, bar)
+				"e":
+					box(ink, x, y + h * .5 - bar * .5, bar, h * .5 + bar * .5)
+				"f":
+					box(ink, x, y, bar, h * .5 + bar * .5)
+				"g":
+					box(ink, x, y + h * .5 - bar * .5, w, bar)
 
 
 ## The LED mask and the backlight's falloff, over a programme and anything

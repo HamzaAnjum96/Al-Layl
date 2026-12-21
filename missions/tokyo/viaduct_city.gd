@@ -20,6 +20,7 @@ var _beacon := Beacon.new()
 var storm := Storm.new()
 var airliner := preload("res://missions/tokyo/airliner.gd").new()
 var scud := Scud.new()
+var squall := preload("res://missions/tokyo/squall.gd").new()
 var expressway := preload("res://missions/tokyo/expressway.gd").new()
 
 
@@ -32,11 +33,11 @@ func _ready() -> void:
 	cover.set_shader_parameter("weather", GRAIN.aggregate())
 	_cloud.material = cover
 	# The airliner flies above the far ridge and behind the near towers.
-	# Low scud and rain shafts pass in front of the far city, the tower's
-	# top and the aircraft, and behind the near towers. The expressway
-	# crosses in front of the waterfront, seen under the viaduct between
-	# trains.
-	for layer in [_cloud, storm, _bay, airliner, _beacon, scud, _towers, expressway]:
+	# Curtains of rain sweep across in front of the far city, the tower's
+	# top and the aircraft. Low scud and rain shafts pass in front of them,
+	# and behind the near towers. The expressway crosses in front of the
+	# waterfront, seen under the viaduct between trains.
+	for layer in [_cloud, storm, _bay, airliner, _beacon, squall, scud, _towers, expressway]:
 		add_child(layer)
 
 
@@ -50,6 +51,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	airliner.position = _bay.position
 	airliner.present(t, reduced)
 	_beacon.position = _bay.position
+	squall.position = drift * Vector2(19, 6.5)
+	squall.present(t, storm.flash, reduced)
 	scud.position = drift * Vector2(17, 6) + Vector2(Scud.slide(time), 0.)
 	# Lightning lights the scud from behind.
 	scud.modulate = Color(1. + .5 * storm.flash, 1. + .5 * storm.flash, 1. + .7 * storm.flash, 1. + 2.4 * storm.flash)
@@ -66,7 +69,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.pulse(t, reduced)
 	_towers.billboard.present(t, reduced, _bay.tower.since)
 	_towers.windows.present(t, reduced)
-	_towers.rooftops.present(t, storm.flash, reduced)
+	# The steam glows on the side that faces the strike.
+	_towers.rooftops.present(t, storm.flash, reduced, storm.centre() - _towers.position)
 	_towers.lift.present(t)
 	_towers.cracks.present(t)
 	_towers.sparks.present(t, reduced)
@@ -75,8 +79,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 
 ## A round that missed everything near may cross the bay, wherever the
 ## scope's drift has carried each plane. On the near towers it can strike
-## the crane's hook, the hotel sign, the video screen, its ticker, a red
-## lamp, the glass spire or the crane's steel. Behind them, where no tower
+## the crane's hook, a rooftop cooling tower, the hotel sign, the video
+## screen, its ticker, a red lamp, the glass towers or the crane's steel. Behind them, where no tower
 ## hides it, it can strike a red lamp, the cinema's sign or the lattice
 ## tower's steel. Each throws sparks when the round arrives. It changes
 ## nothing in the contract.
@@ -95,12 +99,12 @@ func pierce(at: Vector2, t: float) -> void:
 		_bay.sparks.burst(far, arrive, tint)
 
 
-## Whole signs, whole glass, every lamp lit and a still hook for a new
-## attempt.
+## Whole signs, whole glass, whole cooling towers, every lamp lit and a
+## still hook for a new attempt.
 func mend() -> void:
 	_towers.billboard.mend()
 	_towers.cracks.clear()
-	_towers.rooftops.hook.calm()
+	_towers.rooftops.mend()
 	_towers.sparks.clear()
 	_towers.relight()
 	_bay.marquee.mend()
@@ -881,8 +885,10 @@ class Blocks:
 	var cracks := preload("res://missions/tokyo/cracks.gd").new()
 	## Sparks from stray rounds, over everything on the towers.
 	var sparks := Sparks.new()
-	# How many silhouettes had been painted when the spire was done.
+	# How many silhouettes had been painted when the spire was done, and
+	# when the setback towers were.
 	var _spire_after := 0
+	var _setbacks_after := 0
 
 	func _init() -> void:
 		super()
@@ -896,14 +902,18 @@ class Blocks:
 		move_child(cracks, 2)
 		sparks.material = _additive()
 		add_child(sparks)
-		cracks.occluded = func(rect: Rect2) -> bool: return covered(rect, _spire_after)
+		cracks.occluded = func(rect: Rect2, glass: int) -> bool:
+			return covered(rect, _spire_after if glass == 0 else _setbacks_after)
 
 	## A stray round reaching the towers, fired at a time and arriving at
-	## another: the tint of its sparks if it strikes the crane's hook, the
-	## hotel sign, the video screen, its ticker, a red lamp, the spire's
-	## glass or the crane's steel, or none.
+	## another: the tint of its sparks if it strikes the crane's hook, a
+	## cooling tower, the hotel sign, the video screen, its ticker, a red
+	## lamp, the glass of the spire or the setback towers or the crane's
+	## steel, or none.
 	func pierce(at: Vector2, fired: float, arrive: float) -> Color:
 		if rooftops.hook.pierce(at, fired, arrive):
+			return STEEL
+		if rooftops.pierce(at, arrive):
 			return STEEL
 		if billboard.pierce_neon(at, arrive):
 			return TUBE
@@ -1136,6 +1146,7 @@ class Blocks:
 		box("ffb584", 16., 42., 24., 1.23)
 		glow(V(25., 42.), 19., "ff705b6c", .39)
 		place(Vector2.ZERO)
+		_setbacks_after = _solid.size()
 
 	func _site(anchor: Vector2) -> void:
 		solid(anchor.x, anchor.y - 15., 42., 17.)

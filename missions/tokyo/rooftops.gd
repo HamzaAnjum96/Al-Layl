@@ -9,6 +9,11 @@ extends Node2D
 ## a gust climbs the column as a kink. The crane's hook swings on its rope
 ## in the same gusts, and a stray round that strikes its block sets it
 ## swinging hard. With reduced flashes the wind holds steady.
+## A lightning flash shines through the steam: the plume goes cold white,
+## the street's warm light on its belly drowns, and each puff glows on the
+## side that faces the strike. A stray round that holes a cooling tower's
+## housing sets steam jetting from the hole, out of the side it struck,
+## while the plume above thins; the jet dies away as the tower bleeds down.
 ## Roof, height of the plume, its rate in rises a second and its seed.
 const PLUMES := [
 	[Vector2(505., 291.), 44., .085, 2.3],
@@ -19,6 +24,15 @@ const PUFFS := 12
 const BODY := Color(.6, .62, .78)
 const UNDER := Color(1., .72, .62)
 const OVER := Color(.84, .9, 1.)
+## A flash's light through the vapour.
+const COLD := Color(.9, .94, 1.)
+## A cooling tower's housing round each plume's foot, fan stack and all,
+## where a round can hole it; the most holes one shows; puffs in a jet;
+## and seconds a holed tower takes to bleed down to a third.
+const HOUSING := Rect2(-5.5, -3.4, 11., 5.9)
+const HOLES := 4
+const JETS := 16
+const BLEED := 14.
 const Breeze := preload("res://src/air/breeze.gd")
 var glare := Glare.new()
 var hook := Hook.new()
@@ -32,12 +46,35 @@ func _ready() -> void:
 	add_child(glare)
 
 
-func present(t: float, flash: float, reduced := false) -> void:
+## The stage time, how bright the storm is, whether flashes are reduced
+## and where the storm's light comes from, on the towers' plane.
+func present(t: float, flash: float, reduced := false, source := Vector2(300., 130.)) -> void:
 	_steam.t = t
 	_steam.steady = reduced
+	_steam.flash = clampf(flash, 0., 1.)
+	_steam.source = source
 	_steam.queue_redraw()
 	hook.present(t, reduced)
 	glare.modulate.a = clampf(flash, 0., 1.)
+
+
+## A stray round reaching the near roofs, arriving at a time: whether it
+## holes a cooling tower. Steam jets from the hole once the round arrives.
+## It changes nothing in the contract.
+func pierce(at: Vector2, arrive: float) -> bool:
+	for j in PLUMES.size():
+		var off: Vector2 = at - PLUMES[j][0]
+		if HOUSING.has_point(off):
+			if _steam.holes.size() < HOLES:
+				_steam.holes.append([j, off, arrive])
+			return true
+	return false
+
+
+## Whole towers and a still hook for a new attempt.
+func mend() -> void:
+	hook.calm()
+	_steam.holes.clear()
 
 
 ## The crane's hook on its rope under the trolley. The gusts push it
@@ -129,7 +166,47 @@ class Steam:
 	extends "res://src/ink.gd"
 	var t := 0.
 	var steady := false
+	## How bright the storm is, from nought to one, and where it lights
+	## from.
+	var flash := 0.
+	var source := Vector2(300., 130.)
+	## Each hole a round has made: its plume, where it is from the plume's
+	## foot and when the round arrived.
+	var holes: Array = []
 	var sprites: Array[ImageTexture] = []
+
+	## How hard a hole blows at an age after the round arrives, from one
+	## to nought as the tower bleeds down.
+	static func pressure(age: float) -> float:
+		if age < 0.:
+			return 0.
+		return exp(-age / BLEED) * (1. - smoothstep(40., 55., age))
+
+	## Where a jet's puff is, how big and how dense. It leaves the hole the
+	## way the housing's face turns there, a round near the middle holing
+	## the face toward us, so its jet is short; then it slows, swells and
+	## rises, bent downwind.
+	static func jet(at_time: float, base: Vector2, off: Vector2, arrive: float, i: int, still := false) -> Array:
+		var age := at_time - arrive
+		var force := pressure(age)
+		var p := fposmod(age * 1.7 + i / float(JETS), 1.)
+		var side := clampf(off.x / 4., -1., 1.)
+		var reach := (3. + 13. * force) * (.25 + .75 * absf(side))
+		var out := 1. - (1. - p) * (1. - p)
+		var gust := 1. if still else push(at_time, base.x)
+		var at := base + off + Vector2(signf(side) * reach * out - p * p * (4. + 4. * gust), -p * p * 7. - out * 1.2)
+		var radius := .8 + (1.6 + 4. * force) * pow(p, .8)
+		var alpha := .8 * force * smoothstep(0., .03, p) * pow(1. - p, 1.2)
+		return [at, radius, alpha, p]
+
+	## How much of a plume still leaves by the top, its holes bleeding the
+	## rest.
+	func vent(j: int, at_time: float) -> float:
+		var lost := 0.
+		for hole in holes:
+			if hole[0] == j:
+				lost = maxf(lost, pressure(at_time - hole[2]))
+		return 1. - .55 * lost
 
 	## How hard the wind has blown over the last moment, against the
 	## average: more than one in a gust, less in a lull.
@@ -154,6 +231,17 @@ class Steam:
 		var alpha := .78 * smoothstep(0., .06, p) * pow(1. - p, 1.6)
 		return [base + Vector2(lean, -rise), radius, alpha, p]
 
+	## A puff's body, its belly's share of the street's warm light, and its
+	## lit side's colour and share of its density, at a flash's brightness.
+	## A flash shines through the vapour and drowns the street's glow.
+	static func shade(lit: float) -> Array:
+		return [BODY.lerp(COLD, .75 * lit), 1. - .8 * lit, OVER.lerp(Color.WHITE, lit), .42 + .5 * lit]
+
+	## Where a puff's lit side sits from its middle: the sky's light on its
+	## top, swinging round to face the strike as a flash takes over.
+	static func rim(at: Vector2, r: float, lit: float, from: Vector2) -> Vector2:
+		return Vector2(-.12, -.34).lerp((from - at).normalized() * .36, lit) * r
+
 	## Soft, lumpy balls of vapour: a flat middle with a broken edge.
 	static func billows() -> Array[ImageTexture]:
 		var made: Array[ImageTexture] = []
@@ -176,17 +264,30 @@ class Steam:
 	func _draw() -> void:
 		if sprites.is_empty():
 			sprites = billows()
+		var look := shade(flash)
+		var body: Color = look[0]
+		var over: Color = look[2]
 		for j in PLUMES.size():
 			var base: Vector2 = PLUMES[j][0]
-			# The vent: a squat cooling tower with a lit fan deck.
+			# The vent: a squat cooling tower louvred down its face, with a
+			# fan stack on top and a lit fan deck.
 			box(Color(.11, .12, .2), base.x - 5., base.y - 1.5, 10., 4.)
-			box(Color(.26, .27, .4), base.x - 5.5, base.y - 2.2, 11., .9)
+			for k in 5:
+				box(Color(.17, .19, .31), base.x - 4.3 + k * 1.9, base.y - 1., .9, 3.)
+			box(Color(.26, .27, .4).lerp(COLD, .4 * flash), base.x - 5.5, base.y - 2.2, 11., .9)
+			box(Color(.15, .16, .26), base.x - 3., base.y - 3.1, 6., 1.)
+			box(Color(.3, .31, .45).lerp(COLD, .4 * flash), base.x - 3.2, base.y - 3.4, 6.4, .45)
 			glow(base + V(0., -2.), 4., Color(UNDER, .35), .5)
+			for hole in holes:
+				if hole[0] == j and t >= hole[2]:
+					var off: Vector2 = hole[1]
+					dot(Color(.03, .03, .07), base.x + off.x, base.y + off.y, .45)
+			var bled := vent(j, t)
 			for i in PUFFS:
 				var each := puff(t, j, i, steady)
 				var at: Vector2 = each[0]
 				var r: float = each[1]
-				var a: float = each[2]
+				var a: float = each[2] * bled
 				var p: float = each[3]
 				if a < .004:
 					continue
@@ -194,14 +295,45 @@ class Steam:
 				# Each puff churns as it climbs and stretches on the wind.
 				var turn := i * 1.9 + p * (2.4 if i % 2 else -2.)
 				var stretch := Vector2(1. + .35 * p, 1. - .12 * p)
+				var rect := Rect2(-r, -r, 2. * r, 2. * r)
+				# A flash shows up the thin, fading top of the column.
 				draw_set_transform(at, turn, stretch)
-				draw_texture_rect(sprite, Rect2(-r, -r, 2. * r, 2. * r), false, Color(BODY, a))
+				draw_texture_rect(sprite, rect, false, Color(body, minf(1., a * (1. + .8 * flash * p))))
 				draw_set_transform(at + V(0., .3 * r), turn, stretch * .8)
-				var under := Color(UNDER, a * .55 * (1. - p))
-				draw_texture_rect(sprite, Rect2(-r, -r, 2. * r, 2. * r), false, under)
-				draw_set_transform(at + V(-.12 * r, -.34 * r), turn, stretch * .62)
-				draw_texture_rect(sprite, Rect2(-r, -r, 2. * r, 2. * r), false, Color(OVER, a * .42))
+				var under := Color(UNDER, a * .55 * (1. - p) * look[1])
+				draw_texture_rect(sprite, rect, false, under)
+				draw_set_transform(at + rim(at, r, flash, source), turn, stretch * .62)
+				draw_texture_rect(sprite, rect, false, Color(over, a * look[3]))
+			_jets(j, base, body, over, look[3])
 		draw_set_transform(Vector2.ZERO)
+
+	# Steam jetting from each hole in a plume's tower, over the plume, with
+	# a burst as the round goes in.
+	func _jets(j: int, base: Vector2, body: Color, over: Color, lit: float) -> void:
+		for hole in holes:
+			var arrive: float = hole[2]
+			if hole[0] != j or t < arrive:
+				continue
+			var off: Vector2 = hole[1]
+			var age := t - arrive
+			if age < .8:
+				var r := 1.5 + 6. * smoothstep(0., .8, age)
+				draw_set_transform(base + off + V(clampf(off.x / 4., -1., 1.) * 3. * age, -3. * age), age * 2.)
+				draw_texture_rect(sprites[0], Rect2(-r, -r, 2. * r, 2. * r), false, Color(body, .8 * (1. - smoothstep(.1, .8, age))))
+			for i in JETS:
+				var each := jet(t, base, off, arrive, i, steady)
+				var a: float = each[2]
+				if a < .004:
+					continue
+				var at: Vector2 = each[0]
+				var r: float = each[1]
+				var p: float = each[3]
+				var rect := Rect2(-r, -r, 2. * r, 2. * r)
+				var sprite := sprites[(i + 1) % sprites.size()]
+				draw_set_transform(at, i * 2.3 + p * 2., Vector2(1. + .5 * (1. - p), 1.))
+				draw_texture_rect(sprite, rect, false, Color(body, a))
+				draw_set_transform(at + rim(at, r, flash, source), i * 2.3, Vector2(.7, .7))
+				draw_texture_rect(sprite, rect, false, Color(over, a * lit))
 
 
 ## Cold streaks down the glass towers, shown only by lightning.

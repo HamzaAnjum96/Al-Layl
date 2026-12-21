@@ -344,6 +344,40 @@ func check_stray_shapes(stray) -> void:
 	var watching: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 3. + 1.5)
 	var idle: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 3. + 8.)
 	check(watching.nod > idle.nod + .07, "Stray lifts its head to watch the train go over")
+	# Thunder pins its ears and drops it low with the tail drawn in, then it
+	# settles. The muffled roll from inside the cloud frightens it less.
+	var Storm = Stray.STORM
+	var roll: float = Storm.strike_time(0) + Storm.delay(0)
+	check(Stray.cower(roll - .05) == 0. and Stray.cower(roll + 3.2) == 0., "Stray calm between rolls")
+	var scared: Dictionary = stray.sitting(roll + .3)
+	var calm: Dictionary = stray.sitting(roll + 5.5)
+	check(
+		scared.fear > .9 and scared.crouch > .5 and scared.shiver > .9 and calm.fear == 0.,
+		"Thunder drops the stray low with its ears pinned"
+	)
+	var heights := []
+	for pose in [scared, calm]:
+		var top := INF
+		for v in pose.body:
+			top = minf(top, v.y)
+		var hang := -INF
+		for v in pose.tail:
+			hang = maxf(hang, v.y)
+		heights.append(Vector2(top, hang))
+	check(
+		heights[0].x > heights[1].x + 1.5 and heights[0].y < heights[1].y - 4.,
+		"Cowering, the stray sits %.1f lower and draws its tail in by %.1f" % [
+			heights[0].x - heights[1].x, heights[1].y - heights[0].y
+		]
+	)
+	var muffled: float = Stray.cower(Storm.strike_time(2) + Storm.delay(2) + .3)
+	check(muffled > .4 and muffled < .7, "The roll from inside the cloud frightens it less")
+	var torn := 0
+	for i in 160:
+		var sit: Dictionary = stray.sitting(roll + i * .02)
+		for key in ["body", "tail"]:
+			torn += int(Geometry2D.triangulate_polygon(sit[key]).is_empty())
+	check(torn == 0, "Every cowering outline triangulates, %d broken" % torn)
 
 
 func check_platform(s, stamps: Array) -> void:
@@ -372,8 +406,15 @@ func check_storm(s, stamps: Array) -> void:
 	stamps.clear()
 	tick(1)
 	check(storm.flash > .3 and storm._k == 0, "Lightning lights the bay")
+	var towers = s.rail._bay._towers
+	var steam = towers.rooftops._steam
+	check(
+		is_equal_approx(steam.flash, minf(storm.flash, 1.))
+		and steam.source.is_equal_approx(storm.centre() - towers.position),
+		"The strike shines through the rooftop steam, from where it struck"
+	)
 	tick(30)
-	check(storm.flash < .002, "Flash settles")
+	check(storm.flash < .002 and steam.flash < .002, "Flash settles")
 	s.offset = strike + Storm.delay(0) - .5 - s.clock
 	tick(20)
 	var thunder := stamps.filter(func(e): return e[0] == "thunder")
@@ -616,9 +657,11 @@ func check_warning_lamps(s) -> void:
 	city._bay.pulse(.1, false)
 	var scud = city.scud
 	var Scud = scud.get_script()
+	var squall = city.squall
 	check(
-		scud.get_index() == city._beacon.get_index() + 1 and scud.get_index() == city._towers.get_index() - 1,
-		"Scud passes in front of the far city and the tower top, behind the near towers"
+		squall.get_index() == city._beacon.get_index() + 1 and scud.get_index() == squall.get_index() + 1
+		and scud.get_index() == city._towers.get_index() - 1,
+		"Rain curtains and scud pass in front of the far city and the tower top, behind the near towers"
 	)
 	var lap: float = Scud.SPAN / Scud.SPEED
 	var seam := absf(Scud.slide(3.7) - Scud.slide(3.7 + lap)) < .01
@@ -627,6 +670,69 @@ func check_warning_lamps(s) -> void:
 		var shift: float = Scud.slide(i * lap / 200.)
 		covered = covered and Scud.LEFT + shift < -460. and Scud.LEFT + 2. * Scud.SPAN + shift > 900.
 	check(seam and covered, "Scud repeats seamlessly and always covers the widest view")
+	check_squall(squall)
+
+
+# Curtains of rain cross the bay from the right on the wind, thicken and
+# lean in the gusts, light up in a flash and leave clear spells between.
+func check_squall(squall) -> void:
+	var Squall = squall.get_script()
+	var first: float = Squall.middle(0., 0)
+	var later: float = Squall.middle(60., 0)
+	check(
+		first > 300. and first < 700. and first - later > 400. and first - later < 700.,
+		"A rain curtain crosses the bay in the first minute"
+	)
+	# The curtains only come round where nobody can see them, and the view
+	# is now veiled and now clear.
+	var hidden_round := true
+	var veiled := 0
+	var clear := 0
+	var steps := 6000
+	for i in steps:
+		var t := i * .1
+		var any := false
+		for k in Squall.CURTAINS.size():
+			var half: float = Squall.CURTAINS[k][0] * .5
+			var x: float = Squall.middle(t, k)
+			var next: float = Squall.middle(t + .1, k)
+			if next > x:
+				hidden_round = hidden_round and x + half < -60. and next - half > 640.
+			any = any or (x + half > 0. and x - half < 530.)
+		veiled += int(any)
+		clear += int(not any)
+	check(
+		hidden_round and veiled > steps * .5 and clear > steps * .05,
+		"Curtains come round out of sight, and the bay clears between them"
+	)
+	# Gusts lean and thicken them; a flash lights them; reduced flashes hold
+	# them still and steady.
+	var lean := []
+	var thick := []
+	for i in 80:
+		squall.present(i * .25, 0., false)
+		lean.append(squall.curtains[0].skew)
+		thick.append(squall.curtains[0].modulate.a)
+	squall.present(20., 1., false)
+	var flashed: Color = squall.curtains[0].modulate
+	squall.present(20., 0., false)
+	var dark: Color = squall.curtains[0].modulate
+	squall.present(5., 0., true)
+	var held: Vector2 = squall.curtains[0].position
+	var held_lean: float = squall.curtains[0].skew
+	squall.present(25., 0., true)
+	var still: bool = squall.curtains[0].position == held and squall.curtains[0].skew == held_lean
+	squall.present(0., 0., false)
+	check(
+		lean.max() - lean.min() > .05 and lean.min() > 0. and thick.max() - thick.min() > .3
+		and flashed.b > dark.b + .5 and flashed.a > dark.a and still
+		and is_equal_approx(held_lean, Squall.LEAN),
+		"Gusts lean and thicken the curtains, a flash lights them, reduced flashes hold them"
+	)
+	var painted := true
+	for curtain in squall.curtains:
+		painted = painted and curtain.across(0.) == 1. and curtain.across(1.) == 0. and curtain.down(0.) == 0.
+	check(painted, "Each curtain fades out at its edges and under the cloud base")
 
 
 func check_airliner(s) -> void:
@@ -791,11 +897,14 @@ func check_bay_life(s) -> void:
 		and rect.position.x > 437. and rect.end.x < 479. and rect.position.y > 243. and rect.end.y < 296.,
 		"The video screen hangs on the face of the tower under the crane"
 	)
-	var shown := [0, 0, 0, 0]
+	var shown := []
+	shown.resize(Screen.SHOWS)
+	shown.fill(0)
 	var single := true
 	var blended := 0
-	for i in 500:
-		var t: float = i * Screen.turn() * Screen.SHOWS / 500.
+	var samples: int = 125 * Screen.SHOWS
+	for i in samples:
+		var t: float = i * Screen.turn() * Screen.SHOWS / samples
 		screen.present(t, false)
 		var lit: Array = screen.programmes.filter(func(p): return p.visible)
 		if lit.size() == 1:
@@ -804,8 +913,38 @@ func check_bay_life(s) -> void:
 		else:
 			blended += 1
 	check(
-		shown.all(func(n): return n > 100) and single and blended > 0 and blended < 60,
-		"The screen holds each programme and cross-fades between them"
+		Screen.SHOWS == 5 and shown.all(func(n): return n > 100) and single and blended > 0
+		and blended < 15 * Screen.SHOWS,
+		"The screen holds each of its five programmes and cross-fades between them"
+	)
+	# The radar's loop steps the storm's band across the bay towards the
+	# city, heavier frame by frame, and holds its loop_latest frame a moment;
+	# reduced flashes hold the loop_latest frame.
+	var radar = screen.programmes[screen.Programme.RADAR]
+	var Echo = Screen.Echo
+	var loop_frames: Array = []
+	for i in 200:
+		loop_frames.append(Echo.frame_at(i * .05))
+	var loop_steps := true
+	for i in range(1, loop_frames.size()):
+		loop_steps = loop_steps and (loop_frames[i] == loop_frames[i - 1] or loop_frames[i] == (loop_frames[i - 1] + 1) % Echo.FRAMES)
+	var loop_holds: bool = loop_frames.count(Echo.FRAMES - 1) > loop_frames.count(0)
+	var loop_marches: bool = Echo.heart(Echo.FRAMES - 1).distance_to(screen.Programme.HOME) < 3.5
+	var loop_arrives: bool = (
+		Echo.level(0, screen.Programme.HOME) < 0 and Echo.level(Echo.FRAMES - 1, screen.Programme.HOME) >= 2
+		and Echo.level(Echo.FRAMES - 1, Echo.heart(Echo.FRAMES - 1)) > Echo.level(0, Echo.heart(0))
+	)
+	var loop_single := true
+	for t in [.1, .7, 1.3, 3.5]:
+		radar.loop(t)
+		loop_single = loop_single and radar.echoes.filter(func(e): return e.visible).size() == 1
+		loop_single = loop_single and radar.echoes[Echo.frame_at(t)].visible
+	radar.loop(.1, true)
+	var loop_latest: bool = radar.echoes[Echo.FRAMES - 1].visible and not radar.echoes[0].visible
+	check(
+		radar.echoes.size() == Echo.FRAMES and loop_steps and loop_holds and loop_marches and loop_arrives and loop_single and loop_latest
+		and radar.get_child(radar.get_child_count() - 1).get_script() == Screen.Mask,
+		"The radar loop marches the storm over the bay to the city, under the LED mask"
 	)
 	var lucky = screen.programmes[screen.Programme.LUCKY]
 	var paw = lucky.paw
@@ -815,7 +954,8 @@ func check_bay_life(s) -> void:
 	)
 	for show in screen.programmes:
 		if show != lucky:
-			masked = masked and show.get_child_count() == 1 and show.get_child(0).get_script() == Screen.Mask
+			masked = masked and show.get_child(show.get_child_count() - 1).get_script() == Screen.Mask
+			masked = masked and show.get_child_count() == 1 + show.echoes.size()
 	var swept := Rect2(paw.position, Vector2.ZERO)
 	var turns := []
 	for i in 120:
@@ -868,6 +1008,31 @@ func check_bay_life(s) -> void:
 	check(
 		furthest < -2.5 and straightest > 2.5 and held and not roofs._steam.steady,
 		"The steam bends with the gusts, and holds steady with reduced flashes"
+	)
+	# A flash shines through the steam: brighter and colder, the street's
+	# glow on its belly drowned, and each puff lit on the side that faces
+	# the strike. Between flashes it keeps the sky's light on its top.
+	var calm_look: Array = Steam.shade(0.)
+	var lit_look: Array = Steam.shade(1.)
+	var lit_body: Color = lit_look[0]
+	var plain: bool = (
+		calm_look[0] == roofs.BODY and calm_look[2] == roofs.OVER
+		and is_equal_approx(calm_look[1], 1.) and is_equal_approx(calm_look[3], .42)
+	)
+	var whiter: bool = lit_body.get_luminance() > roofs.BODY.get_luminance() + .15 and lit_body.b >= lit_body.r
+	var drowned: bool = lit_look[1] < .3 and lit_look[3] > calm_look[3] + .3
+	var middle := Vector2(505., 270.)
+	var topside: Vector2 = Steam.rim(middle, 10., 0., Vector2(900., 100.))
+	var westward: Vector2 = Steam.rim(middle, 10., 1., Vector2(250., 150.))
+	var eastward: Vector2 = Steam.rim(middle, 10., 1., Vector2(700., 40.))
+	roofs.present(30., 2.4, false, Vector2(250., 150.))
+	var capped: bool = is_equal_approx(roofs._steam.flash, 1.) and roofs._steam.source == Vector2(250., 150.)
+	roofs.present(30., 0., false)
+	check(
+		plain and whiter and drowned and capped and topside.y < -3. and absf(topside.x) < 2.
+		and westward.x < -2.5 and eastward.x > 1.5 and westward.y < 0. and eastward.y < 0.
+		and roofs._steam.flash == 0.,
+		"A flash shines through the steam and lights each puff on the side facing the strike"
 	)
 	var Hook = roofs.Hook
 	var left := 999.
@@ -1608,3 +1773,125 @@ func check_sky_hits_more(s) -> void:
 		and bay.outages.is_empty() and towers.sparks.bursts.is_empty() and bay.sparks.bursts.is_empty(),
 		"A restart relights the ticker and the lamps"
 	)
+	check_vent_hits(s)
+
+
+func check_vent_hits(s) -> void:
+	# A round that holes a rooftop cooling tower sets steam jetting from
+	# the hole, out of the side it struck, and thins the plume above. The
+	# jet dies away as the tower bleeds down. It stays a miss.
+	game.reset()
+	tick(4)
+	var city = s.rail._bay
+	var towers = city._towers
+	var roofs = towers.rooftops
+	var Rooftops = roofs.get_script()
+	var Steam = roofs.Steam
+	var near: Transform2D = s.get_global_transform().affine_inverse() * towers.get_global_transform()
+	var base: Vector2 = Rooftops.PLUMES[0][0]
+	var left := Vector2(-3.4, .5)
+	check(
+		Steam.pressure(-.1) == 0. and Steam.pressure(0.) == 1. and absf(Steam.pressure(Rooftops.BLEED) - exp(-1.)) < .001
+		and Steam.pressure(60.) == 0.,
+		"A holed tower blows hard at first and bleeds down within the minute"
+	)
+	check(
+		not roofs.pierce(base + Vector2(0., -12.), 0.) and not roofs.pierce(base + Vector2(8., 0.), 0.)
+		and roofs._steam.holes.is_empty(),
+		"Rounds through the plume or past the housing hole nothing"
+	)
+	var aimed: float = s.clock + s.offset
+	check(game.fire(near * (base + left)) == "air" and game.result.is_empty(), "A round on a cooling tower is a miss")
+	var holes: Array = roofs._steam.holes
+	check(
+		holes.size() == 1 and holes[0][0] == 0 and holes[0][1].is_equal_approx(left)
+		and absf(holes[0][2] - aimed - city.FLIGHT) < .06,
+		"The round holes the housing where it struck, when it arrives"
+	)
+	check(
+		towers.sparks.bursts.size() == 1 and towers.sparks.bursts[0][2] == city.STEEL,
+		"The housing throws steel sparks"
+	)
+	var arrive: float = holes[0][2]
+	var quiet := true
+	var furthest := 0.
+	var rising := true
+	for i in Rooftops.JETS:
+		quiet = quiet and Steam.jet(arrive - .05, base, left, arrive, i)[2] == 0.
+		for k in 30:
+			var puff: Array = Steam.jet(arrive + .5 + k * .1, base, left, arrive, i)
+			if puff[2] > .02:
+				furthest = minf(furthest, puff[0].x - (base.x + left.x))
+				rising = rising and puff[0].y <= base.y + left.y + .01
+	var right := Vector2(3.6, 0.)
+	var reach := 0.
+	for i in Rooftops.JETS:
+		var puff: Array = Steam.jet(arrive + 1., base, right, arrive, i, true)
+		if puff[2] > .02:
+			reach = maxf(reach, puff[0].x - (base.x + right.x))
+	check(quiet and furthest < -8. and reach > 6. and rising, "Steam jets out of the side the round struck, and rises")
+	var early: float = 0.
+	var late: float = 0.
+	for i in Rooftops.JETS:
+		early = maxf(early, Steam.jet(arrive + 2., base, left, arrive, i)[2])
+		late = maxf(late, Steam.jet(arrive + 30., base, left, arrive, i)[2])
+	check(
+		early > .3 and late < early * .2 and roofs._steam.vent(0, arrive + 1.) < .55
+		and roofs._steam.vent(0, arrive - .1) == 1. and roofs._steam.vent(0, arrive + 80.) == 1.,
+		"The jet dies away, and the plume above thins while it blows"
+	)
+	for i in 6:
+		roofs.pierce(base + Vector2(-4. + i * 1.5, 0.), arrive)
+	check(roofs._steam.holes.size() == Rooftops.HOLES, "A tower shows a few holes at most")
+	game.reset()
+	tick(1)
+	check(roofs._steam.holes.is_empty() and towers.sparks.bursts.is_empty(), "A restart mends the cooling tower")
+	check_setback_hits(s)
+
+
+func check_setback_hits(s) -> void:
+	# The twin setback towers' curtain walls crack like the spire's glass,
+	# pane by pane between their mullions and spandrels.
+	game.reset()
+	tick(4)
+	var city = s.rail._bay
+	var towers = city._towers
+	var cracks = towers.cracks
+	var Cracks = cracks.get_script()
+	var near: Transform2D = s.get_global_transform().affine_inverse() * towers.get_global_transform()
+	var left := Vector2(361.5, 273.5)
+	var right := Vector2(389.3, 281.)
+	var glass: Rect2 = Cracks.pane(left)
+	var framed: bool = (
+		glass.has_area() and Cracks.tower(left) == 1 and Cracks.pane(right).has_area()
+		and glass.position.x > Cracks.SETBACKS.x + 2.6 and glass.end.x < Cracks.SETBACKS.x + 6.1
+		and glass.position.y > Cracks.SETBACKS.y + 5.5 and glass.end.y < Cracks.SETBACKS.y + 11.5
+		and Cracks.tower(Cracks.ANCHOR + Vector2(0., 62.5)) == 0
+	)
+	var bars: bool = (
+		not Cracks.pane(Cracks.SETBACKS + Vector2(6.425, 8.)).has_area()
+		and not Cracks.pane(Cracks.SETBACKS + Vector2(8., 12.195)).has_area()
+		and not Cracks.pane(Cracks.SETBACKS + Vector2(20., 8.)).has_area()
+		and not Cracks.pane(Cracks.SETBACKS + Vector2(8., 40.)).has_area()
+	)
+	check(framed and bars, "The setback towers' glass breaks pane by pane, never on a mullion, a spandrel or the podium")
+	var panes := 0
+	for i in 2:
+		for x in range(2, 15):
+			for y in range(-2, 27):
+				var spot: Vector2 = Cracks.SETBACKS + Vector2(i * Cracks.PRONG + x + .5, y + .5)
+				if Cracks.pane(spot).has_area():
+					panes += 1
+					assert(Cracks.pane(spot).has_point(spot))
+	check(panes > 400 and towers._setbacks_after > towers._spire_after, "Most of both curtain walls is glass, judged by its own nearer blocks")
+	var aimed: float = s.clock + s.offset
+	check(game.fire(near * left) == "air" and game.result.is_empty(), "A round on a setback tower is a miss")
+	tick(int(city.FLIGHT / .05) + 2)
+	check(
+		cracks.cracks.size() == 1 and cracks._shown == 1 and cracks.arrived(aimed + city.FLIGHT - .02) == 0
+		and towers.sparks.bursts.size() == 1 and towers.sparks.bursts[0][2] == city.PANEL,
+		"The setback tower's pane cracks when the round arrives, with the glass's sparks"
+	)
+	game.reset()
+	tick(1)
+	check(cracks.cracks.is_empty(), "A restart mends the setback towers")

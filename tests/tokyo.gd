@@ -250,6 +250,7 @@ func main() -> void:
 	check(s.lens.distance == s.lens.SKY, "Tower in focus")
 	await snap("tower")
 	await check_railway_focus()
+	await check_roof_focus()
 	replay()
 	# At the start of this gust the ivory coat covers the old aim point.
 	# A visible hem takes a hit. Its reflection on the wet road cannot.
@@ -395,6 +396,53 @@ func check_railway_focus() -> void:
 	g.aim = Vector2(200., wire)
 	step(.05)
 	check(s.lens.subject == s.lens.TRAIN, "Bare contact wire takes focus")
+	g.power = 1
+	step(.9)
+
+
+# The ridges and the roof pine share the top floor's depth through the scope,
+# so the trunk and the needle pads stay sharp with the rooms. The sky above
+# them, and between the pads, keeps the sky's. Aiming into a gap between
+# the pads holds the roof instead of hunting.
+func check_roof_focus() -> void:
+	var roofline = s.lens.Roofline
+	g.power = 4
+	g.aim = Vector2(1000., 90.)
+	step(1.)
+	check(s.lens.subject == s.lens.SHOP and s.lens.distance == s.lens.SHOP, "Top floor takes focus")
+	for frame in 2:
+		await RenderingServer.frame_post_draw
+	var plate: Image = s.lens.get_texture().get_image()
+	var roof := {
+		"needle pad": Vector2(1044., 44.),
+		"far pad": Vector2(1083., 52.),
+		"trunk": Vector2(966., 66.),
+		"ridge": Vector2(1110., 22.),
+		"stair house roof": Vector2(880., 95.),
+	}
+	for name in roof:
+		check(roofline.covers(roof[name]), "Roofline covers the %s" % name)
+		var depth := plate_depth(plate, roof[name])
+		check(absf(depth - s.lens.SHOP) < .03, "Roof depth on the %s: %.3f" % [name, depth])
+	var sky := {
+		"sky above the pine": Vector2(1000., 4.),
+		"gap under the pads": Vector2(900., 52.),
+		"gap by the trunk": Vector2(958., 50.),
+	}
+	for name in sky:
+		check(not roofline.covers(sky[name]), "Roofline leaves the %s open" % name)
+		var depth := plate_depth(plate, sky[name])
+		check(absf(depth - s.lens.SKY) < .03, "Sky depth in the %s: %.3f" % [name, depth])
+	g.aim = sky["gap under the pads"]
+	step(.2)
+	check(s.lens.subject == s.lens.SHOP, "A gap between the pads holds the roof")
+	g.aim = sky["sky above the pine"]
+	step(.2)
+	check(s.lens.subject == s.lens.SKY, "Sky above the pine takes focus")
+	for outline in [roofline.TOP] + roofline.GAPS:
+		var points: PackedVector2Array = roofline.points(outline)
+		var triangles := Geometry2D.triangulate_polygon(points)
+		check(triangles.size() == (points.size() - 2) * 3, "Roofline outline triangulates")
 	g.power = 1
 	step(.9)
 
