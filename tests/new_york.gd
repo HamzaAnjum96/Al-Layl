@@ -1422,6 +1422,7 @@ func check_sidewalk_motion(s) -> void:
 	var walk = s.sidewalk
 	var cuts = walk.Cuts
 	check_street_gestures(walk)
+	check_reader_watch(walk)
 	# Catch a lifted suitcase, a lowered paper and an umbrella mid-step.
 	for i in 3:
 		var start: float = [1.58, 1.58, 3.2][i]
@@ -1530,6 +1531,49 @@ func check_street_gestures(walk) -> void:
 		walk.scare(reader.anchor)
 		walk.present(2.03, true, .9)
 		check(hand == reader.bones[cuts.HAND].origin, "Refire leaves the raised glove in place")
+	walk.reset()
+
+
+func check_reader_watch(walk) -> void:
+	var cuts = walk.Cuts
+	var reader = walk.people[cuts.READER]
+	walk.reset()
+	walk.present(2.25, true, 0.)
+	var last: Vector2 = reader.bones[cuts.HAND].origin
+	var step := 0.
+	var clear := true
+	for frame in range(1, 49):
+		walk.present(2.25 + frame / 30., true, 0.)
+		var here: Vector2 = reader.bones[cuts.HAND].origin
+		step = maxf(step, last.distance_to(here))
+		clear = clear and reader.pick(walk.prop(cuts.READER)) == 1
+		last = here
+	check(step < 3.5 and clear, "Smooth wrist arc and a hittable front page through both turns")
+	walk.reset()
+	walk.present(3., true, 0.)
+	var paper: Transform2D = reader.bones[cuts.OBJECT]
+	var hand: Transform2D = reader.bones[cuts.HAND]
+	var back: Vector2 = reader.bones[cuts.FAR_CUFF] * Vector2(0., 15.)
+	var dial: Vector2 = reader.bones[cuts.CUFF] * Vector2(0., 9.8)
+	check(
+		back.distance_to(paper * Vector2(-6., -4.)) < .001
+		and hand.origin.y < back.y - 20.,
+		"The far glove carries the edition as the other checks the time"
+	)
+	check(walk.visible_at(dial) == cuts.READER, "Exposed watch is part of the reader's wrist")
+	for layer in [reader.paper, reader.glass]:
+		var edge: Vector4 = layer.material.get_shader_parameter("fold")
+		check(
+			Vector2(edge.x, edge.y).distance_to(paper * Vector2(-7., -26.)) < .001,
+			"Moving paper shadow follows the same print in both views"
+		)
+	check(walk.strike(walk.prop(cuts.READER)) == "paper", "Can hit the slung newspaper")
+	walk.present(3., false, .9)
+	check(
+		hand.is_equal_approx(reader.bones[cuts.HAND])
+		and paper.is_equal_approx(reader.bones[cuts.OBJECT]),
+		"Flash on release preserves the independent wrist and folded edition"
+	)
 	walk.reset()
 
 

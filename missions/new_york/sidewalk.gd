@@ -35,6 +35,7 @@ class Person:
 	var stopped := 0.
 	var direction := 1.
 	var drop_pose := Transform2D.IDENTITY
+	var grip_angle := 0.
 	# Sleeve and cuff vectors at release, relative to the two shoulders.
 	var grip := PackedVector2Array()
 	var gust := 0.
@@ -135,7 +136,16 @@ class Person:
 		var head := bones[Cuts.HEAD] * Vector2(0., -2.)
 		var elbow := bones[Cuts.CUFF].origin
 		var arm := Vector4(elbow.x, elbow.y, bones[Cuts.HAND].origin.x, bones[Cuts.HAND].origin.y)
+		# Two endpoints on the live masthead cast the edge of the paper
+		# across his lapel. Keep the same penumbra in the wet pavement.
+		var edge := Vector4.ZERO
+		if art.person == Cuts.READER:
+			var top := bones[Cuts.OBJECT] * Vector2(-7., -26.)
+			var foot := bones[Cuts.OBJECT] * Vector2(0., 7.)
+			edge = Vector4(top.x, top.y, foot.x, foot.y)
 		for layer in [glass, paper]:
+			if art.person == Cuts.READER:
+				layer.material.set_shader_parameter("fold", edge)
 			layer.material.set_shader_parameter("head", head)
 			layer.material.set_shader_parameter("forearm", arm)
 			layer.material.set_shader_parameter("covered", covered)
@@ -162,6 +172,7 @@ class Person:
 	func detach(now: float) -> void:
 		if released == NEXT:
 			drop_pose = bones[Cuts.OBJECT]
+			grip_angle = bones[Cuts.HAND].get_rotation()
 			grip.clear()
 			for arm in [Cuts.FAR_ARM, Cuts.ARM]:
 				grip.append(bones[arm].y * 17.)
@@ -212,6 +223,7 @@ class Person:
 				point.y = lerpf(point.y, ground - 1.45, u)
 				var angle := lerpf(initial, .02, u) + sin(u * PI * 4.) * (1. - u)
 				var scale_y := .16 + .84 * absf(cos(PI * u * 2.5))
+				scale_y *= lerpf(drop_pose.y.length(), 1., smoothstep(0., .36, elapsed))
 				bones[Cuts.OBJECT] = (
 					Transform2D(angle, point)
 					* Transform2D(Vector2.RIGHT, Vector2.DOWN * scale_y, Vector2.ZERO)
@@ -618,6 +630,10 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var lower := smoothstep(2.57, 3.15, read) * (1. - smoothstep(4.45, 5.05, read)) * idle
 	# A small preparatory fold precedes the full page shake.
 	var pinch := smoothstep(.88, 1.22, read) * (1. - smoothstep(1.33, 1.85, read)) * idle
+	# A quick time check between looking down the street and snapping
+	# the damp pages straight. The eyes arrive before the wrist.
+	var watch := smoothstep(3.08, 3.53, read) * (1. - smoothstep(3.78, 4.34, read)) * idle
+	var chin := smoothstep(2.96, 3.42, read) * (1. - smoothstep(3.87, 4.39, read)) * idle
 	var flick := smoothstep(4.89, 5.25, read) * (1. - smoothstep(5.25, 5.72, read)) * idle
 	p.rustle = .91 * pinch + 1.32 * flick + .44 * gust + .13 * sin(5. * t)
 
@@ -681,7 +697,7 @@ func _pose(p: Person, i: int, now: float) -> void:
 	if i == Cuts.PORTER:
 		lean = .53 + .042 * sin(phi) + .092 * dip - .16 * heave
 	elif i == Cuts.READER:
-		lean = -.04 + .022 * sin(phi) + .085 * lower - .09 * flick
+		lean = -.04 + .022 * sin(phi) + .085 * lower - .09 * flick - .145 * chin
 	else:
 		lean += .094 * brace
 	lean = lerpf(lean, .31 * p.direction, run)
@@ -708,7 +724,7 @@ func _pose(p: Person, i: int, now: float) -> void:
 	if i == Cuts.PORTER:
 		nod += (.082 + .084 * sin(phi) - .41 * heave + .12 * dip) * idle
 	if i == Cuts.READER:
-		nod += (-.23 - .054 * sin(phi * 1.95) + .38 * glance - .087 * flick) * idle
+		nod += (-.23 - .054 * sin(phi * 1.95) + .38 * glance - .087 * flick - .66 * chin) * idle
 	nod += .11 * (look - yaw) - run * (.17 * look - .044 * pump)
 	nod = lerpf(nod, .2 * p.direction, settle)
 	var head := body * Transform2D(nod, V(1.8 * (look - yaw), -37.))
@@ -734,6 +750,7 @@ func _pose(p: Person, i: int, now: float) -> void:
 	var front := body * V(14., -21.)
 	var rear := body * V(6., -6.)
 	var prop_pose := Transform2D.IDENTITY
+	var wrist_turn := 0.
 	if i == Cuts.LADY:
 		# Pull the crook to the lapel. The ribs and cast shade follow.
 		front += V(-2.27 * gust - 4.6 * brace, -3.42 * gust - 1.4 * brace)
@@ -748,7 +765,22 @@ func _pose(p: Person, i: int, now: float) -> void:
 	else:
 		front = body * V(-2.8 - 2.3 * lower, -13. + sin(phi) * 1.17 + 8.4 * lower - 3.54 * flick)
 		prop_pose = Transform2D(.027 + .049 * sin(phi * 1.4) - .27 * lower + .154 * flick + .11 * pinch, front)
-		rear = prop_pose * V(-30. + 8. * lower, -6.)
+		# The far hand takes the full weight. Roll the paper about that
+		# pinch point, keeping the wrist and the printed face registered.
+		var hold := V(-30. + 8. * lower, -6.)
+		var sling := smoothstep(3., 3.53, read) * (1. - smoothstep(3.97, 4.45, read)) * idle
+		rear = (prop_pose * hold).lerp(body * V(-15., 1.8), sling)
+		hold = hold.lerp(V(-6., -4.), sling)
+		var original := prop_pose.get_rotation()
+		var tilt := original - sling * 1.09
+		var narrow := 1. - .37 * sling
+		prop_pose = Transform2D(tilt, rear) * Transform2D(
+			Vector2.RIGHT, Vector2.DOWN * narrow, V(-hold.x, -hold.y * narrow)
+		)
+		var roll := sin(PI * watch)
+		front = front.lerp(body * V(-19., -24. + .75 * sin(read * 10.)), watch)
+		front += body.basis_xform(V(3.4 * roll, -1.7 * roll))
+		wrist_turn = lerpf(original, .42, watch) + .21 * roll
 	if p.released >= NEXT:
 		p.bones[Cuts.OBJECT] = prop_pose
 	else:
@@ -804,8 +836,10 @@ func _pose(p: Person, i: int, now: float) -> void:
 		_limb(p, start + 1, elbow, wrist, 15.)
 		if not far:
 			var grip := prop_pose.get_rotation()
+			if i == Cuts.READER:
+				grip = wrist_turn
 			if p.released < NEXT:
-				grip = lerpf(p.drop_pose.get_rotation(), .0, uncurl)
+				grip = lerpf(p.grip_angle, .0, uncurl)
 			p.bones[Cuts.HAND] = Transform2D(grip, wrist)
 			# The last fingertips brush the departing object, then fold
 			# inward as the arm tightens into a sprint.
