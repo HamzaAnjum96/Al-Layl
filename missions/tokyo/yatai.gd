@@ -219,15 +219,22 @@ func diner_shadows(cast: Array) -> void:
 	var centers := Vector3.ZERO
 	var elbows := Vector3.ZERO
 	var pressure := Vector3.ZERO
+	var hands := Vector3.ZERO
+	var heights := Vector3.ZERO
 	for i in DINING.size():
 		var guest = cast[Cel.GUEST + i]
 		var elbow: Vector2 = guest._bones[Cel.SLEEVE].origin
 		centers[i] = guest.center().x
+		var pinch: Vector2 = guest._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)
+		hands[i] = pinch.x
+		heights[i] = maxf(0., 703. - pinch.y)
 		elbows[i] = elbow.x
 		pressure[i] = 1. - smoothstep(2., 18., absf(elbow.y - 705.))
 	_bar.set_shader_parameter("diners", centers)
 	_bar.set_shader_parameter("elbows", elbows)
 	_bar.set_shader_parameter("pressure", pressure)
+	_bar.set_shader_parameter("hands", hands)
+	_bar.set_shader_parameter("heights", heights)
 	_leather.set_shader_parameter("diners", centers)
 
 

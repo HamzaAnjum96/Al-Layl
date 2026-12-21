@@ -340,15 +340,19 @@ func _render(layer: Node2D) -> void:
 # on the wet plate too. Keeping it behind the mesh lets the chin mask it.
 func _draw_bite(layer: Node2D) -> void:
 	var pinch := _bones[Cel.UTENSIL].origin
-	var drift := sin(_clock * 9. + style) * .78
-	var curl := PackedVector2Array()
-	for i in 10:
-		var t := i / 9.
-		var y := _noodle * t
-		var x := sin(y * .88) * .7 + drift * t * 1.6
-		curl.append(pinch + V(x, y))
-	layer.draw_polyline(curl, Color("8e331d"), 1.39, true)
-	layer.draw_polyline(curl, Color("ffe18d"), .74, true)
+	var drift := sin(_clock * 7.7 + style) * .94
+	var bounce := Color(_light, 1.).lerp(Color.WHITE, .13)
+	for strand in 2:
+		var curl := PackedVector2Array()
+		var length := _noodle * (1. if strand == 0 else .74)
+		for i in 12:
+			var t := i / 11.
+			var y := length * t
+			var wave := sin(.74 * y + 2.1 * strand + .67 * drift)
+			var x := .78 * wave + t * (drift * 1.9 + 2.1 * strand)
+			curl.append(pinch + V(x, y))
+		layer.draw_polyline(curl, Color("8e331d") * bounce, 1.45, true)
+		layer.draw_polyline(curl, Color("fff1a7") * bounce, .76, true)
 
 
 # Leave the steam upright as the cup rolls. The strongest curl trails
@@ -637,6 +641,10 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	cringe *= cover * (1. - fall) * (.6 if calm else 1.)
 	var recoil_lean := _flinch.x * cringe
 	var hunch := _flinch.y * cringe
+	# The unoccupied hand follows the raised noodles. Keep its
+	# timing independent of the working arm on the way back down.
+	var catch := smoothstep(.78, 1.41, beat) - smoothstep(1.96, 2.62, beat)
+	catch *= (1. - fall) if scarf else 0.
 	_sit(root, bow, fall)
 
 	# The scarf leans across the bar. The clerk sits tall. The workman's
@@ -646,8 +654,8 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	shift -= 2.3 * swallow
 	shift += (2. if worker else -2.7) * cool
 	shift += .86 * breath + (3.7 if office else 5.) * meal - 5. * glance
-	shift += (-7. if office else (9. if worker else -10.)) * cover + 19. * fall
-	shift += (-5. if office else (3. if worker else 6.)) * peek
+	shift += (-13.5 if office else (9. if worker else -10.)) * cover + 19. * fall
+	shift += (7. if office else (3. if worker else 6.)) * peek
 	shift += (6. if office else 5.) * recoil_lean
 	# A small weight transfer over the working elbow, then settle.
 	shift += (3. if worker else -2.) * sin(PI * cover) * (1. - fall)
@@ -656,13 +664,13 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var lean := smoothstep(.30, 1., alarm) * (1. - fall) * (1. - .78 * peek) if scarf else 0.
 	shift -= 4. * lean
 	var height := (54. if office else (48. if worker else 51.))
-	height -= (16. if office else (11. if worker else 9.)) * bow
+	height -= (17.75 if office else (11. if worker else 9.)) * bow
 	height -= 3. * lean
 	# After the elbows land, the shoulders absorb the remaining
 	# weight and lift a little. The original alarm owns this motion.
 	var sink := smoothstep(.53, .94, alarm) * (1. - smoothstep(.56, 1.08, age)) * (1. - fall)
 	height -= (1.6 if scarf else (2.8 if worker else 2.1)) * sink
-	height += (4.5 if worker else 2.4) * peek
+	height += (7. if office else (4.5 if worker else 2.4)) * peek
 	height += (2.2 if worker else -1.4) * ease
 	height -= (4. if worker else 5.) * hunch
 	height += 3.7 * startle + 5. * recoil - .8 * breath - fall * 5.
@@ -678,7 +686,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	# Rotate the yoke with the spine. The coat gathers at the belt
 	# instead of collapsing into a horizontal strip during a deep bow.
 	var fold := smoothstep(.10, .84, alarm) * (1. - fall)
-	roll += (-.12 if scarf else (.20 if worker else -.16)) * fold
+	roll += (-.12 if scarf else (.20 if worker else -.30)) * fold
 	var down := V(-shift, height) / 49.
 	var axis := Transform2D(V(.93 if office else .96, roll), down, V(0., -51.) - 15. * down)
 	_bones[Cel.COAT] = root * axis
@@ -700,17 +708,17 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var tuck := smoothstep(.03, .78, alarm)
 	# Let the head lead the curl. Leave the nape visible above the
 	# collar even when the hands arrive at the stool and the cap.
-	var tuck_drop := 6. if office else (4.6 if worker else 5.5)
+	var tuck_drop := 5.4 if office else (4.6 if worker else 5.5)
 	var neck := axis * V(1., -34.) + V(1., 2. * meal + tuck_drop * tuck + 3. * fall)
 	neck.x += (-2.5 if scarf else (3. if worker else -2.)) * tuck
 	neck.x += -2. * tuck + 1.3 * meal if office else 3.6 - 1.3 * tuck
 	var nod := .048 * sin(phase * .79) + .48 * fall - .16 * glance
 	nod += (.03 - .22 * tilt if office else .16) * meal
-	nod += (-.27 if office else (.49 if worker else .34)) * tuck
+	nod += (-.71 if office else (.49 if worker else .34)) * tuck
 	nod += .05 * lean + (.14 if worker else -.09) * cool
 	nod += (.19 if office else (-.11 if worker else -.17)) * ease
 	nod += (.067 if office else -.116) * swallow
-	nod += (.17 if office else -.26) * peek + .15 * recoil_lean
+	nod += (.57 if office else -.26) * peek + .15 * recoil_lean
 	neck.y += hunch * 1.25
 	_bones[Cel.PROFILE] = root * Transform2D(nod, neck)
 	if worker:
@@ -749,12 +757,15 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 			_lifted = false
 			prop_contact.emit("prop_tea", root * cup)
 		var arc := sin(PI * guard)
-		grip = (tea * V(6., 1.)).lerp(neck + V(11., -14.), guard)
+		# Fold across the nape after planting the cup. Lead the peek
+		# with the elbow and peel the palm back from the temple.
+		var temple := neck + V(8., -15.) + V(5., 4.) * peek
+		grip = (tea * V(6., 1.)).lerp(temple, guard)
 		grip += V(3., -9.) * arc
 		# Lead the wrist outwards. Leave a notch of warm wall between
 		# the pale sleeve and the dark cup foot as the rim tilts.
 		elbow += V(6., 1.) * meal + V(-4.8, -3.2) * tilt * meal
-		elbow = elbow.lerp(V(25., -64.), guard) + V(4., -4.) * arc
+		elbow = elbow.lerp(V(15., -73.) + V(9., 2.) * peek, guard) + V(4., -4.) * arc
 	else:
 		# Both pairs are independent rigid props. The pinch travels in an
 		# arc as the sticks turn from the ramen to the edge of the chin.
@@ -767,20 +778,27 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		var release := maxf(fall, smoothstep(.06, .65, alarm))
 		# Let each pair settle across its own bowl. Even a raised fist
 		# holding still competed with the cup at phone resolution.
-		var lift_at := 6.35 if worker else 7.78
-		var stir_at := 7.5 if worker else 8.19
-		var rest := smoothstep(3., 3.86, beat) - smoothstep(lift_at, stir_at, beat)
-		var stir := sin(table_time * (2.9 if worker else 3.7)) * (1. - meal)
-		tip += V(stir * 2.3, 1.4 * stir)
-		var slant := lerpf(lerpf(.67 + .13 * stir, 1.35, meal), 1.49, maxf(release,rest))
+		# Land the sticks, then let go. On the way back, close the
+		# fingers before either tip moves. During an interruption both
+		# phases sample the same held meal clock as the head and sleeve.
+		var lift_at := 6.58 if worker else 7.82
+		var stir_at := 7.46 if worker else 8.19
+		var rest := smoothstep(3., 3.58, beat) - smoothstep(lift_at, stir_at, beat)
+		var free := smoothstep(3.58, 3.97, beat) - smoothstep(lift_at - .38, lift_at, beat)
+		# Draw an ellipse through the broth, rolling the long end
+		# between thumb and finger. Finish the loop at each bite.
+		var circle := TAU * (beat * (4. if worker else 5.) / 8.2 + .07)
+		var stir := sin(circle) * (1. - meal)
+		tip += V(stir * 3.7, 1.7 * cos(circle) * (1. - meal))
+		var slant := lerpf(lerpf(.67 + .23 * stir, 1.35, meal), 1.49, maxf(release, rest))
 		tip = tip.lerp(bowl + V(-8., 0.), rest)
-		tip = tip.lerp(bowl + V(-11., 1.), release)
+		tip = tip.lerp(bowl + V(-8., 0.), release)
 		# Once the rim is gone the sticks roll a little farther and
 		# come to rest on the lacquer. They may already be lying flat
 		# when a second shot breaks the china underneath them.
 		var drop := clampf(spill_age / .16, 0., 1.)
 		drop = drop * drop * maxf(release, rest)
-		tip += V(-2.2, 8.6) * (drop / _size)
+		tip += V(-2.2, 10.) * (drop / _size)
 		slant = lerpf(slant, PI * .5, drop)
 		var stick := Transform2D(slant, tip)
 		_bones[Cel.UTENSIL] = root * stick if _utensil_broken == INF else Transform2D(
@@ -795,10 +813,10 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		# When the sticks lie flat, support the wrist on the bar.
 		# The capped diner's old idle fist hung at chin height for
 		# three seconds and competed with the clerk's drinking hand.
-		grip = grip.lerp(V(41. if worker else 33., -82.), rest)
+		grip = grip.lerp(V(41. if worker else 33., -82.), free)
 		elbow = V(bowl.x + 12. - 6. * meal, -75. - 8. * meal)
-		elbow += V(2.2, -2.) * cool
-		elbow = elbow.lerp(V(22. if worker else 26., -68.), rest)
+		elbow += V(2.2, -2.) * cool + V(2.7, -2.) * stir
+		elbow = elbow.lerp(V(22. if worker else 26., -68.), free)
 		if worker:
 			elbow = elbow.lerp(V(23., -62.), smoothstep(.01, .87, maxf(fall, alarm)))
 			grip = grip.lerp(V(41., -82.), release)
@@ -820,7 +838,9 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	elbow = elbow.lerp(V(39., -79.), fall)
 	if office:
 		grip = grip.lerp(V(24., -82.), fall)
-	_counter_arm(Cel.BACK_ARM, root, axis * V(14. if not office else 18., -26.), elbow, grip)
+	# Turn the far shoulder under the chin as the spine curls.
+	var far_socket := 18. - 7. * fold if office else 14.
+	_counter_arm(Cel.BACK_ARM, root, axis * V(far_socket, -26.), elbow, grip)
 
 	# The guest braces on the stool, the clerk cups the near ear,
 	# and the worker catches his cap by the crown.
@@ -835,10 +855,10 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		var rub := neck + V(-12., -2. + 1.45 * scratch)
 		var arc := sin(PI * idle_hand)
 		var low := V(-27., -68. + .5 * breath).lerp(V(-34., -88.), idle_hand)
-		elbow = (low + V(-7., 0.) * arc).lerp(V(-37., -78.), reach)
-		elbow += V(-2., -3.) * peek + V(-1., 2.) * hunch
+		elbow = (low + V(-7., 0.) * arc).lerp(V(-46., -78.), reach)
+		elbow += V(9., -1.) * peek + V(-1., 2.) * hunch
 		var palm := V(-18., -47.).lerp(rub, idle_hand) + V(-1., -3.) * arc
-		grip = palm.lerp(neck + V(-11., -9.), reach)
+		grip = palm.lerp(neck + V(-13., -14. + 5. * peek), reach)
 		grip += V(-1., -3.) * lift
 	elif worker:
 		# Rest the glove on the outside knee, then draw it back
@@ -854,12 +874,17 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 		# The fingers fan over the near seam as the wrist finds the seat.
 		# Carry the elbow forward with the shoulders, leaving the palm
 		# planted when the guest lifts her head or the footrest rings.
-		var plant := smoothstep(.0, .78, alarm)
+		var plant := smoothstep(.0, .91, alarm)
 		var knot := axis * V(-9., -23.)
 		var lap := V(5., -54. + .48 * breath)
 		var gather := lap.lerp(knot + V(-2., 4.), idle_hand)
 		gather.x -= 3. * sin(PI * idle_hand)
-		elbow = V(-17. - 14. * idle_hand, -65. - 7. * idle_hand).lerp(V(-36., -69.), plant)
+		# Bring a palm under the chopsticks before the first drop can
+		# reach the scarf. Carry the original arc into the stool brace.
+		gather = gather.lerp(neck + V(4., 8.), catch)
+		gather += V(7., -2.) * sin(PI * catch)
+		var low := V(-17. - 14. * idle_hand, -65. - 7. * idle_hand)
+		elbow = low.lerp(V(-5., -73.), catch).lerp(V(-36., -69.), plant)
 		elbow.x -= 2. * lean
 		grip = gather.lerp(V(-16., -53.), plant)
 		grip += V(1., -3.) * sin(PI * plant)
@@ -873,13 +898,14 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	var forearm := (grip - elbow).angle() + PI * .5
 	var knuckles: float
 	if scarf:
-		var wrap := lerp_angle(2.04 - 1.41 * idle_hand, PI - .16, smoothstep(0., .78, alarm))
+		var flat := lerpf(2.04 - 1.41 * idle_hand, 1.32, catch)
+		var wrap := lerp_angle(flat, PI - .16, smoothstep(0., .91, alarm))
 		knuckles = lerp_angle(wrap, forearm, fall)
 	elif office:
 		# Prescribe a single rotation through a horizontal palm. Following
 		# the shortest arc here can spin the hand when the elbow passes it.
 		var curl := lerpf(2.83, .97, idle_hand)
-		knuckles = lerp_angle(lerpf(curl, .49, reach), forearm, fall)
+		knuckles = lerp_angle(lerpf(curl, .96 - .52 * peek, reach), forearm, fall)
 	else:
 		var resting := 2.04 - .53 * idle_hand
 		knuckles = lerp_angle(resting, forearm, maxf(reach, fall))
@@ -887,7 +913,7 @@ func _counter(root: Transform2D, alarm: float, fall: float, recoil: float) -> vo
 	_bones[Cel.GLOVE] = root * Transform2D(knuckles, grip)
 	# Open the fingers on approach and lay them along the crown.
 	# Keep their geometry on the same live mesh as the sleeve.
-	var spread := (.37 + .63 * smoothstep(.09, .65, reach)) * (1. - .35 * fall)
+	var spread := (.37 + .63 * maxf(catch, smoothstep(.09, .65, reach))) * (1. - .35 * fall)
 	_bones[Cel.FINGERS] = _bones[Cel.GLOVE].translated_local(V(0., -4.)).scaled_local(
 			V(.84 + .17 * lift, spread) * (1. + .17 * reach if worker else 1.))
 

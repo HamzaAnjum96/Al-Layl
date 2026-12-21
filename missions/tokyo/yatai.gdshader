@@ -9,6 +9,8 @@ uniform vec4 seats = vec4(1.,0.,1.,0.);
 uniform vec3 diners = vec3(1020.,1170.,1290.);
 uniform vec3 elbows;
 uniform vec3 pressure;
+uniform vec3 hands;
+uniform vec3 heights;
 uniform vec3 heels = vec3(1.);
 uniform float clock;
 uniform float ramen = 1.;
@@ -138,7 +140,17 @@ void fragment() {
 		if (at.y >= 697. && at.y < 716.) {
 			vec3 arm = 1.-smoothstep(vec3(1.5),vec3(13.),abs(at.x-elbows));
 			float seat = dot(arm,pressure)*pool(vec2(0.,(at.y-705.)/5.));
-			ink *= 1.-vec3(.70,.76,.56)*seat;
+			// Trace the far hand away from its nearest hood onto the
+			// lacquer. A raised wrist casts a broad, faint interruption
+			// in the gold line. The hard edge returns at contact.
+			vec3 reach = clamp(heights / 112., vec3(0.), vec3(.5));
+			vec3 projected = hands + (hands-vec3(1018.,1138.,1258.))*reach;
+			vec3 blur = abs(at.x-projected)/(5.5 + .4*heights);
+			vec3 shade_width = 1.-smoothstep(vec3(.24), vec3(1.43), blur);
+			vec3 close_by = 1.-smoothstep(vec3(2.),vec3(32.),heights);
+			float hand = dot(shade_width*(.14+.86*close_by), counter);
+			float bevel = pool(vec2(0., (at.y-703.)/3.6));
+			ink *= 1.-vec3(.70,.76,.56)*max(seat, hand*bevel);
 		}
 		if (at.y >= 703. && interior > .0) {
 			// Stools and their occupants interrupt the reflection of the

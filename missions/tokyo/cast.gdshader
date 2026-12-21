@@ -102,6 +102,19 @@ void fragment() {
 		cloth += key * vec3(.123,.085,.039) * band * energy *
 				(.18+.82*light_wrap) * (1.-shade);
 	}
+	if (huddle.x > 0. && (part == 6. || part == 7. || part == 12. || part == 13.)) {
+		// The turned edge of a cuff skims the lit counter. Shade the
+		// inside of each elbow so that the linen reads as one sleeve.
+		float distance_up = abs(pavement - at.y - 62.);
+		float lacquer = 1. - smoothstep(1., 14., distance_up);
+		vec2 to_wrist = at - sleeve.zw;
+		float under_hand = 1. - smoothstep(6., 94., dot(to_wrist,to_wrist));
+		float piping = smoothstep(.43, .98, abs(normal));
+		float near_arm = step(12., part);
+		float roll = .21 + .79*light_wrap;
+		cloth += key * energy * vec3(.23,.14,.068)*lacquer*roll*(.23+.77*piping);
+		cloth *= 1.-(.13+.27*under_hand)*(1.-near_arm);
+	}
 	if (part == 11. && huddle.x > 0.) {
 		// Warm pass light on hair and cap, interrupted as forearms rise.
 		vec2 covered_side = at - huddle.zw;

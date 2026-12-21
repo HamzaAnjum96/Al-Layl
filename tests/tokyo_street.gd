@@ -53,6 +53,7 @@ func run() -> void:
 	_frosted_glass()
 	_ramen_spill()
 	_chopsticks()
+	_pickup()
 	_singer()
 	_reports()
 	_salute()
@@ -1308,3 +1309,49 @@ func _passengers() -> void:
 		rail.present(15.75, Vector2.ZERO, false)
 		expect(people.alarm == INF and people.hits.is_empty(), "New passengers on return")
 		expect(rail.strike(cab.transform * head) == "body", "Reverse travel mirrors the pick")
+
+
+func _pickup() -> void:
+	# Sample every frame of both place settings. A test at the top of
+	# the lift alone misses a wrist separating from the chopsticks.
+	game.reset()
+	for who in [Cel.GUEST, Cel.PILOT]:
+		var actor = stage.cast[who]
+		var feet: Vector2 = stage.DINERS[who - Cel.GUEST]
+		var worker: bool = who == Cel.PILOT
+		var worst := 0.
+		var released := 0.
+		var air := 0
+		var hand_gap := 0.
+		var sign := -1. if worker else 1.
+		var rim := feet + Vector2((28. if worker else 35.) * sign, -72.)
+		for frame in 492:
+			actor.pose(frame/60., feet, sign, 0., 0., 0., -1., Color.WHITE)
+			var sticks: Transform2D = actor._bones[Cel.UTENSIL]
+			var wrist: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)
+			var gap := wrist.distance_to(sticks * Vector2(0., -17.))
+			var down := rim - Vector2(8. * sign * actor._size, 0.)
+			if sticks.origin.distance_to(down) > .01:
+				air += 1
+				worst = maxf(worst, gap)
+			else:
+				released = maxf(released, gap)
+			if not worker and frame >= 230 and frame <= 246:
+				var finger: Vector2 = actor._bones[Cel.GLOVE] * Vector2(0., -11.)
+				hand_gap = maxf(hand_gap, finger.distance_to(sticks.origin + Vector2(0., actor._noodle)))
+		expect(air > 180 and worst < .01, "Moving chopsticks stay pinched for diner %d" % who)
+		expect(released > 6., "Release only on the rim at seat %d" % who)
+		if not worker:
+			expect(hand_gap < 4., "Free palm follows the noodles on the way up")
+	game.reset()
+	var counter: ShaderMaterial = stage.kitchen._bar
+	for t in [1., 2.1, 3.65, 4.2, 6.64]:
+		wait_until(t)
+		var hands: Vector3 = counter.get_shader_parameter("hands")
+		var heights: Vector3 = counter.get_shader_parameter("heights")
+		for i in 3:
+			var actor = stage.cast[Cel.GUEST + i]
+			var pinch: Vector2 = actor._bones[Cel.BACK_SLEEVE] * Vector2(0., 30.)
+			expect(absf(hands[i] - pinch.x) < .01 and absf(heights[i] - maxf(0.,703.-pinch.y)) < .01,
+					"The lacquer takes its shadow from the far hand at seat %d" % i)
+	game.reset()
