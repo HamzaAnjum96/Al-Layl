@@ -33,6 +33,8 @@ var _time := 0.
 var _alert := 0.
 var _listen := 0.
 var _call_age := INF
+var _witness := INF
+var _interrupt := 0.
 var _bearing := 1.
 var _search := 0.
 var _fall := 0.
@@ -78,6 +80,9 @@ func begin_round() -> void:
 	_alert = 0.
 	_listen = 0.
 	_call_age = INF
+	_witness = INF
+	_interrupt = 0.
+	_guard.reset_glass()
 	_bearing = 1.
 	_search = 0.
 	_fall = 0.
@@ -98,6 +103,13 @@ func idle(t: float) -> void:
 	aim = move_toward(aim, _scan(t), maxf(0., t - _time) * 390.)
 	_time = t
 	_refresh_art()
+
+
+# Observe the other tower without redirecting the actual searchlight.
+# Already distracted guards keep pointing and never queue a stale answer.
+func witness() -> void:
+	if not off and not locked and _call_age >= 2.32 and _recoil <= 0. and _witness == INF:
+		_witness = 0.
 
 
 func distract(point: Vector2) -> void:
@@ -179,6 +191,11 @@ func tick(dt: float, t: float, subject: Vector2, detected: float) -> void:
 			target = (subject.x - position.x) * (deck - position.y) / maxf(1., subject.y - position.y)
 		aim = move_toward(aim, target, dt * (1330. if diverted > 0. else 454.))
 	_call_age += dt
+	if _witness < INF:
+		_witness += dt
+		_guard.advance_glass(dt)
+		if _interrupt > 0. or off or _recoil > 0. or _call_age < 2.32 or locked:
+			_interrupt = minf(1.,_interrupt + dt * 3.9)
 	var listening := diverted > 0. and _call_age < .74
 	_listen = move_toward(_listen, 1. if listening else 0., dt * 3.75)
 	# Opening the inner shutter picks out a hot core in the same shaft.
@@ -247,6 +264,9 @@ func resolve_shot(point: Vector2) -> String:
 		_flinch()
 		_refresh_art()
 		return "lamp"
+	if not fallen and _guard.strike_glass(point * _guard.scale):
+		_flinch()
+		return "metal"
 	var local := point * _support.scale
 	if _hardware(point) >= 0:
 		_flinch()
@@ -279,7 +299,12 @@ func _refresh_art() -> void:
 	var point := smoothstep(.27, .75, _call_age) * (1. - smoothstep(1.48, 2.24, _call_age))
 	var turn := smoothstep(.06, .43, _call_age) * (1. - smoothstep(1.7, 2.32, _call_age))
 	_guard.act(_time+phase,-side*aim/245.,_alert,_listen,recoil,_fall,_break_age,_handle(),
-		point, _bearing * turn)
+		point, _bearing * turn, _witness, 1. - smoothstep(0.,1.,_interrupt))
+	# Cast from the real tube axis, including the loft of a struck scope.
+	var grip := _guard._tube.origin * _guard.scale
+	var lens := _guard._tube * V(8.+21.*_guard._extension,0.) * _guard.scale
+	post_light.set_shader_parameter("brass", Vector4(grip.x, grip.y, lens.x, lens.y))
+	post_light.set_shader_parameter("drawtube", _guard._extension if _guard._drop_age < .61 or _guard._drop_age == INF else 0.)
 	# The sleeve masks the light on the tunic as the elbow rolls up.
 	var elbow: Vector2 = _guard._elbow * _guard.scale
 	var collar: Vector2 = _guard._shoulder * _guard.scale

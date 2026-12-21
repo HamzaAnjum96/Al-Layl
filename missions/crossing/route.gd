@@ -196,6 +196,9 @@ func shoot(at: Vector2) -> String:
 			return report(at, "pot")
 	var kind := super(at)
 	if kind in ["lamp", "operator"]:
+		# The surviving watchman returns his partner's signal once.
+		if left.off: right.witness()
+		if right.off: left.witness()
 		_relight()
 	else:
 		if kind == "air" and (at.y > 626. or at.x < 160. or at.x > 1390.):

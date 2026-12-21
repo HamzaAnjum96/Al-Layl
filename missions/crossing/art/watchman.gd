@@ -27,11 +27,42 @@ var _hem := Vector2.ZERO
 var _silk := Vector2.ZERO
 var _gather := 0.
 var _weight := 0.
+var _tube := Transform2D.IDENTITY
+var _extension := 0.
+var _glint := 0.
+var _drop_age := INF
+var _release_pose := Transform2D.IDENTITY
+
+
+func reset_glass() -> void:
+	_drop_age = INF
+
+
+func advance_glass(dt: float) -> void:
+	if _drop_age < INF:
+		_drop_age += dt
+
+
+func _on_glass(at: Vector2) -> bool:
+	if _drop_age < INF or _extension <= 0.:
+		return false
+	var q := _tube.affine_inverse() * at
+	var end := 8.+21.*_extension
+	return q.x >= -13. and q.x <= end and absf(q.y) <= (5.7 if q.x > end-4. else 3.5)
+
+
+func strike_glass(at: Vector2) -> bool:
+	if not _on_glass(at):
+		return false
+	_release_pose = _tube
+	_drop_age = 0.
+	return true
 
 
 func act(
 	time: float, pan: float, alert: float, listen: float, recoil: float,
-	fall: float, break_age: float, handle: Vector2, point: float, turn_to: float
+	fall: float, break_age: float, handle: Vector2, point: float, turn_to: float,
+	witness: float, attention: float
 ) -> void:
 	_fall = fall
 	# Shield against the spray, signal the opposite tower, then check the
@@ -68,10 +99,20 @@ func act(
 	_indicate = point * available
 	_turn_back = maxf(0., -turn_to) * available
 	var direction := -1. if turn_to < 0. else 1.
+	# Down to the belt first. Pivot from the hips to sight across the
+	# gap, then settle onto the leading foot as the drawtube slides out.
+	var see := witness - (.08 if captain else 0.)
+	var reach := smoothstep(.09,.39,see) * (1.-smoothstep(2.39,2.79,see)) * attention
+	var lift := smoothstep(.38,.98,see) * (1.-smoothstep(1.92,2.4,see)) * attention
+	var draw := smoothstep(.38,.99,see) * (1.-smoothstep(1.97,2.40,see))
+	var tuck := reach - lift
+	var sweep := smoothstep(1.15,1.70,see)
 	var brace := recoil * .25
 	var lean := .12 + pan * .10 + alert * .16 + listen * .09 - brace - .18*shield
 	lean += .28*inspect - .08*check_back - .1*salute + .055*wave
-	lean += .15 * turn_to * available
+	lean += .15 * turn_to * available + .17*tuck - .14*lift
+	_gather += .37*tuck - .31*lift
+	_hem += V(-6,-9) * lift
 	# The pivot stays at the hips. On impact the hands release first,
 	# then the shoulders roll back and settle behind the parapet.
 	# Brace by folding through the knees, then drive up onto the
@@ -81,9 +122,13 @@ func act(
 	var angle := lean + .018 * breath - 1.67*smoothstep(.04,.84,fall)
 	var sink := 2.1*alert + .7*sin(time*2.5) + 7.*recoil + 56.*fall*fall
 	sink += 4.*inspect - 3.*salute + _weight
+	sink += 4.8*tuck - 3.*lift
+	shift -= 4.*tuck
 	_pose = Transform2D(angle,HIP + V(-4.*recoil + shift, sink))
 	var look := .08+listen*.36+pan*.09-.26*recoil+.4*shield
 	look += .15 * turn_to * available - .36 * _turn_back
+	look += .37*tuck
+	look = lerpf(look, -.14 + .19*sweep - angle, lift)
 	_head = _pose * Transform2D(look - .16*salute + .24*check_back, V(4.-8.*_turn_back + 1.8*inspect,-50. + 3.2*shield - .66*breath))
 
 	_shoulder = _pose * V(-6,-30. - 3.2*salute - 1.4*shield)
@@ -117,6 +162,25 @@ func act(
 	var turn := smoothstep(.84,1.17,t) * (1.-lower)
 	_wrist = -.18-.24*_open + (.53+wave*.62)*turn*(1.-release)
 	_wrist = lerp_angle(_wrist, -2.45 if direction < 0. else 1.90, _indicate)
+	# The eyepiece is pinned to the profile. During an interruption the
+	# wrist leaves the glass on its own clock and yields to the new pose.
+	var belt := _pose * V(14,-1)
+	var grip := belt.lerp(_head * V(22,2),lift) + V(14.,2.) * sin(PI*lift)
+	var pitch := lerp_angle(angle-1.18, _head.get_rotation(),lift)
+	_hand = _hand.lerp(grip + V(0.,2.).rotated(pitch),reach)
+	_wrist = lerp_angle(_wrist,pitch+.24,reach)
+	_open *= 1.-reach
+	if _drop_age == INF:
+		_extension = draw * attention
+		# Slide out of the leather case. No full-size prop appearing at
+		# the wrist, even on an interrupted lift.
+		var scale_out := maxf(.001, smoothstep(0.,.22,_extension))
+		_tube = Transform2D(pitch, V(scale_out,1.), 0., grip)
+		_glint = lift*(1.-smoothstep(.0,.19,absf(see-1.32)))
+	else:
+		_tube = Transform2D(_release_pose.get_rotation()-6.1*_drop_age,
+			_release_pose.origin + V(-38.,-88.+441.*_drop_age)*_drop_age)
+		_glint = 0.
 	var arm := _hand-_shoulder
 	var bend := sqrt(maxf(0., 30.*30.-.25*arm.length_squared()))
 	var outside := -arm.orthogonal().normalized()
@@ -125,6 +189,10 @@ func act(
 	var across := smoothstep(.04,.41,_indicate)
 	var low := V(-.28 * direction, .91) if direction < 0. else V(.08,.78)
 	_elbow = _shoulder + .5*arm + reach_down.lerp(low,across)*bend
+	# Fold around the waist on the way down. A hand passing close to
+	# the shoulder must never flip the elbow through the breastplate.
+	var hinge := Vector2(-arm.y,arm.x).normalized().lerp(V(.08,.96),lift)
+	_elbow = _elbow.lerp(_shoulder + .5*arm + hinge*bend, reach)
 	# The elbow leads outwards beneath the ear before the wrist swings free.
 	var lead := smoothstep(.14,1.,listen) * available * (1. - smoothstep(.1,1.,_indicate))
 	var elbow_turn := (.47 + 2.3 * _indicate) if direction < 0. else .72
@@ -331,6 +399,18 @@ func _paint_plane() -> void:
 			p("fff0cb",[22*knot,1, tail,end, 22*knot,4])
 			p("ffe8aa",[22*knot,4, tail,end, 22*knot,5])
 	place(Vector2.ZERO)
+	# The belt case is part of the silhouette. Only exposed hardware
+	# shields the torso, and a visible finger always wins over brass.
+	place_matrix(_pose * Transform2D(-1.18,V(14,-1)))
+	p("160e2b",[-12,-5,5,-6,5,6,-10,5,-14,2])
+	p("713140",[-11,-4,2,-5,2,3,-10,3])
+	p("b57043",[-10,-4,-8,-4,-8,4,-10,4])
+	p(gold,[1,-6,4,-6,4,5,2,5])
+	if _picking:
+		if _on_glass(_point): _hit = false
+	elif _extension > 0. and _drop_age == INF:
+		_spyglass()
+	place(Vector2.ZERO)
 	_sleeve(_shoulder, _elbow, 8.1, INK)
 	_sleeve(_shoulder+V(0,-1), _elbow, 6.1, "55315e" if captain else "353f83")
 	var seam := Color("b57596" if captain else "707ec0")
@@ -355,6 +435,29 @@ func _paint_plane() -> void:
 	_sleeve(cuff, cuff.lerp(_hand,.36), 4.6, "c3704e")
 	_fold(cuff, _hand, 4.6, gold)
 	_glove(_hand,_wrist,_open,_indicate)
+	if not _picking and _drop_age < .61:
+		_spyglass()
+
+
+# Sliding brass sections, blackened leather grip and a single moving
+# glint on the glass. This hardware has a separate hit from the glove.
+func _spyglass() -> void:
+	place_matrix(_tube)
+	var end := 8.+21.*_extension
+	var iris := end-4.
+	p(INK,[-13,-3,iris,-4,iris,4,-13,3])
+	p("7b4245",[-12,-2,iris,-3,iris,2,-12,1])
+	p("a25337",[-12,-1.9,iris,-2.5,iris,.2,-12,-.3])
+	p("fff2bc",[-12,-2.4,iris,-3.3,iris,-1.9,-11,-1.6])
+	for ring in [-11., 4., iris*.63]:
+		box("311737",ring,-3.7,2.6,7.4)
+		box("f1ac60",ring,-3.7,1.3,6.)
+	p("251833",[iris,-5,end,-6,end,6,iris,5])
+	box("d58850",iris,-4.5,2.5,8.5)
+	box("ffedb2",iris,-4.5,2.5,2.)
+	box("85cafc",end-1.,-4.,1.2,7.)
+	if _glint > .01:
+		star(Color(.88,.97,1.,_glint),end,-2.,4.8*_glint)
 
 
 func _glove(at: Vector2, angle: float, spread: float, point := 0.) -> void:

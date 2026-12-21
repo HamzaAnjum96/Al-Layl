@@ -10,6 +10,8 @@ uniform vec3 emission;
 uniform float pan;
 uniform float coil;
 uniform vec4 fold;
+uniform vec4 brass;
+uniform float drawtube;
 varying vec2 lamp;
 
 void vertex() {
@@ -57,6 +59,21 @@ void fragment() {
 		shade += vec3(.11,.19,.31)*silk*edge_light*shoulder;
 		float band = abs(dot(to_pixel, vec2(.42*sign(fold.x),.87))+13.+pan*14.);
 		shade += vec3(.16,.23,.32)*silk*(1.-smoothstep(0.,4.8,band));
+	}
+	// The brass throws a short band of shade away from the lamp.
+	// Its blue glass reflects the sky even if this circuit is cut.
+	if (drawtube > .001 && lamp.y < 39.) {
+		vec2 tube = brass.zw-brass.xy;
+		vec2 hand = lamp-brass.xy;
+		float u = clamp(dot(hand,tube)/max(1.,dot(tube,tube)),-.42,1.);
+		vec2 delta = hand-u*tube;
+		float side = sign(fold.x);
+		float stripe = 1.-smoothstep(4.,10.,length(delta-vec2(7.*side,-8.)));
+		float lens = 1.-smoothstep(1.,10.,length(lamp-brass.zw));
+		float core = 1.-smoothstep(2.,6.,length(delta));
+		warm *= 1.-drawtube*(.56*stripe+.36*core);
+		shade += drawtube*lens*vec3(.07,.32,.47)*(.23+lit);
+		shade += emission*drawtube*metal*core*.3*smoothstep(.0,4.,delta.y);
 	}
 	shade += warm*(.24+.76*smoothstep(.05,.22,value));
 	// Heat stays inside the reflector and across the wet sill. No beam

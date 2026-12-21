@@ -806,6 +806,54 @@ func merchant_silk() -> void:
 	stage.free()
 
 
+# One tower goes dark. Its counterpart keeps steering while raising
+# the spyglass. The uncovered objective can be struck independently.
+func sentry_spyglass() -> void:
+	stage = load("res://missions/crossing/stage.tscn").instantiate()
+	root.add_child(stage)
+	for lamp in stage.lamps:
+		var opposite = stage.left if lamp == stage.right else stage.right
+		var guard = lamp._guard
+		for hz in [30,60,120]:
+			stage.start()
+			var dt: float = 1. / hz
+			var palm: Vector2 = guard._hand
+			var fastest := 0.
+			stage.shoot(opposite.position)
+			for i in roundi(hz * 1.4):
+				stage.advance(dt)
+				fastest = maxf(fastest, guard._hand.distance_to(palm)*hz)
+				palm = guard._hand
+			var eye: Vector2 = guard._head * Vector2(9,2)
+			expect(eye.distance_to(guard._tube * Vector2(-13,0)) < .01,
+				"Eyepiece meets the mirrored profile")
+			expect(guard._extension == 1. and lamp.floor_power() > 0. and not lamp.locked,
+				"Surviving keeper keeps the floor sweep")
+			var glove: Vector2 = lamp.position + palm * guard.scale
+			expect(stage.sight(glove) == "operator", "Visible glove shields the brass")
+			for i in 2*hz:
+				stage.advance(dt)
+				fastest = maxf(fastest, guard._hand.distance_to(palm)*hz)
+				palm = guard._hand
+			expect(fastest < 330., "Smooth glass draw and stow at %s Hz (%s)" % [hz, fastest])
+			expect(palm.is_equal_approx(lamp._handle()), "Reclaim the lever")
+			stage.start()
+			stage.shoot(opposite.operator_at)
+			for i in roundi(hz * 1.4): stage.advance(dt)
+			var tip: Vector2 = lamp.position + (guard._tube * Vector2(26.,0.)) * guard.scale
+			expect(stage.shoot(tip) == "metal", "Strike the glass independently")
+			expect(not lamp.off and guard._drop_age == 0., "Keeper releases the glass")
+			for i in roundi(.3*hz): stage.advance(dt)
+			expect(guard._drop_age > .29 and guard._tube.origin.x < guard._release_pose.origin.x,
+				"Loose spyglass spins behind the parapet")
+			stage.start()
+			expect(guard._drop_age == INF and guard._extension == 0., "Reset the glass")
+			lamp.distract(lamp.position)
+			stage.shoot(opposite.position)
+			expect(lamp._witness == INF, "No interrupted pointing signal")
+	stage.free()
+
+
 func run() -> void:
 	seed(97)
 	await ferry()
@@ -818,6 +866,7 @@ func run() -> void:
 	await lamp_materials()
 	await cooling_lens()
 	sentry_signal()
+	sentry_spyglass()
 	await sentry_turn()
 	awning_lantern()
 	await marlowe()
