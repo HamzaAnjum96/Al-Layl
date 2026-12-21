@@ -45,6 +45,15 @@ static func gust(t: float, x: float) -> float:
 	return clampf(Breeze.pulse(t, x), 0., 1.)
 
 
+## How thick the curtains' haze is at a point in the squall's frame, as
+## they stand now: nought in clear air.
+func haze(at: Vector2) -> float:
+	var sum := 0.
+	for curtain in curtains:
+		sum += curtain.haze(at - curtain.position, curtain.skew) * curtain.modulate.a
+	return sum
+
+
 ## The stage time, the storm's brightness and whether flashes are reduced.
 func present(t: float, flash: float, reduced := false) -> void:
 	var time := 0. if reduced else t
@@ -77,6 +86,15 @@ class Curtain:
 	## The haze down the curtain, from the cloud base to the water.
 	static func down(y: float) -> float:
 		return smoothstep(0., 90., y) * (1. - .32 * smoothstep(220., FALL, y))
+
+	## The haze at a point from the curtain's top middle, for how far it
+	## leans.
+	func haze(at: Vector2, slant: float) -> float:
+		var y := at.y / cos(slant)
+		var u := (at.x + y * sin(slant)) / (width * .5)
+		if absf(u) >= 1. or y <= 0. or y >= FALL:
+			return 0.
+		return density * across(u) * down(y)
 
 	func _paint_plane() -> void:
 		var columns := 12

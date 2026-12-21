@@ -5,8 +5,10 @@ extends "res://src/ink.gd"
 ## cloud base where it ends and catches the rain falling through it. They
 ## stand behind the lattice tower, so its steel cuts across them. They
 ## share the district's brownout when lightning strikes the tower, and a
-## flash drowns them for a moment. Nothing in them flashes, so reduced
-## flashes leave them sweeping. It follows the stage clock.
+## flash drowns them for a moment. A beam is only seen because the rain
+## scatters its light, so it flares where a curtain of heavier rain sweeps
+## through it. Nothing in them flashes, so reduced flashes leave them
+## sweeping. It follows the stage clock.
 const Breeze := preload("res://src/air/breeze.gd")
 ## Each lamp on the roof: where it stands, the middle of its sweep and how
 ## far it swings either side, in radians from upright with right positive,
@@ -28,8 +30,17 @@ const STREAK := 2.
 const SPACE := Rect2(246., BASE, 124., 162.3)
 ## The street's rain, which leans left as it falls.
 const WIND := -.31
+## Where along a beam the rain curtains are sampled, and the haze that
+## lights a beam fully.
+const SAMPLES := 24
+const THICK := .25
 var _t := 0.
 var _reduced := false
+## How much each beam flares at each sample from its lamp to the cloud,
+## in the rain curtains sweeping through it.
+var veiled: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+var _squall: Node2D
+var _offset := Vector2.ZERO
 
 
 ## Where a beam points at a time, in radians from upright, right positive.
@@ -91,11 +102,29 @@ static func outline(t: float, i: int, spread := 1.) -> PackedVector2Array:
 	])
 
 
-func present(t: float, reduced: bool, dim := 1., flash := 0.) -> void:
+## How much of a beam's light a haze scatters, from nought in clear air.
+static func flare(haze: float) -> float:
+	return clampf(haze / THICK, 0., 1.4)
+
+
+## The stage time, whether flashes are reduced, the district's supply and
+## the storm's brightness, then the rain curtains and how far their frame
+## is from this one.
+func present(t: float, reduced: bool, dim := 1., flash := 0., squall: Node2D = null, offset := Vector2.ZERO) -> void:
 	_t = t
 	_reduced = reduced
+	_squall = squall
+	_offset = offset
 	var d := lerpf(1., dim, .8)
 	modulate = Color(d, d, d, 1. - .55 * flash)
+	for i in LAMPS.size():
+		var samples := PackedFloat32Array()
+		samples.resize(SAMPLES)
+		var from: Vector2 = LAMPS[i][0]
+		var top := reach(t, i)
+		for k in SAMPLES:
+			samples[k] = flare(squall.haze(from.lerp(top, k / float(SAMPLES - 1)) + offset)) if squall else 0.
+		veiled[i] = samples
 	queue_redraw()
 
 
@@ -115,6 +144,28 @@ func _draw() -> void:
 					PackedVector2Array([from, from + side * low * half, top + side * high * half, top]),
 					PackedColorArray([Color(TINT, layer.y), Color(TINT, 0.), Color(TINT, 0.), Color(TINT, layer.y * .4)])
 				)
+		# Where a curtain of heavier rain sweeps through, the beam flares.
+		var samples: PackedFloat32Array = veiled[i]
+		if samples.size() == SAMPLES and _any(samples):
+			for layer: Vector2 in [Vector2(2.4, .1), Vector2(1.1, .3)]:
+				for k in SAMPLES - 1:
+					var a := samples[k]
+					var b := samples[k + 1]
+					if a <= 0. and b <= 0.:
+						continue
+					var u := k / float(SAMPLES - 1)
+					var v := (k + 1) / float(SAMPLES - 1)
+					var near := from.lerp(top, u)
+					var far := from.lerp(top, v)
+					var wide := lerpf(WIDTH.x, WIDTH.y, u) * .5 * layer.x
+					var wider := lerpf(WIDTH.x, WIDTH.y, v) * .5 * layer.x
+					var ca := Color(TINT, layer.y * a * lerpf(1., .45, u))
+					var cb := Color(TINT, layer.y * b * lerpf(1., .45, v))
+					for half in [1., -1.]:
+						draw_polygon(
+							PackedVector2Array([near, near + side * wide * half, far + side * wider * half, far]),
+							PackedColorArray([ca, Color(TINT, 0.), Color(TINT, 0.), cb])
+						)
 		# The patch it lights on the cloud base.
 		glow(top, 15., Color(TINT, .3), .32)
 		glow(top + Vector2(0., .6), 6., Color(TINT, .32), .38)
@@ -132,6 +183,9 @@ func _draw() -> void:
 		var lit := 0.
 		for i in LAMPS.size():
 			lit += light(_t, i, at)
+		# Heavier rain in a curtain catches more of the light.
+		if lit > .04 and _squall:
+			lit *= 1. + .6 * flare(_squall.haze(at + _offset))
 		lit = minf(lit, 1.)
 		if lit > .04:
 			draw_polyline_colors(
@@ -139,3 +193,10 @@ func _draw() -> void:
 				PackedColorArray([Color(TINT, 0.), Color(TINT, .4 * lit), Color(TINT, .75 * lit)]),
 				.2, true
 			)
+
+
+static func _any(samples: PackedFloat32Array) -> bool:
+	for each in samples:
+		if each > 0.:
+			return true
+	return false

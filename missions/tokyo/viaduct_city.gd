@@ -6,6 +6,7 @@ const Marquee := preload("res://missions/tokyo/marquee.gd")
 const Skysigns := preload("res://missions/tokyo/skysigns.gd")
 const Searchlights := preload("res://missions/tokyo/searchlights.gd")
 const Sparks := preload("res://missions/tokyo/sparks.gd")
+const Roofs := preload("res://missions/tokyo/rooftops.gd")
 ## Seconds a stray round takes to cross the bay.
 const FLIGHT := .7
 ## The sparks a round throws off steel, a neon tube, the screen's glass and
@@ -73,7 +74,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_bay.tower.present(t, reduced)
 	_bay.marquee.present(t, reduced, _bay.tower.dim)
 	_bay.signs.present(t, reduced, _bay.tower.dim)
-	_bay.searchlights.present(t, reduced, _bay.tower.dim, storm.flash)
+	_bay.searchlights.present(t, reduced, _bay.tower.dim, storm.flash, squall, _bay.position - squall.position)
 	# The blocks round the tower share its supply, so their windows dip with
 	# its floodlights. The obstruction lamps, on their own planes, stay lit.
 	var district := lerpf(1., _bay.tower.dim, .4)
@@ -83,6 +84,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.windows.present(t, reduced)
 	# The steam glows on the side that faces the strike.
 	_towers.rooftops.present(t, storm.flash, reduced, storm.centre() - _towers.position)
+	_towers.jib.present(t)
 	_towers.lift.present(t)
 	_towers.cracks.present(t)
 	_towers.sparks.present(t, reduced)
@@ -918,7 +920,7 @@ class Warning:
 class Blocks:
 	extends City
 	## Where the crane's mast meets the roof.
-	const CRANE := Vector2(453., 252.)
+	const CRANE := Roofs.Jib.CRANE
 	## The video screen on the tower under the crane, in front of the
 	## tower's own lamps.
 	var billboard := preload("res://missions/tokyo/billboard.gd").new()
@@ -931,6 +933,10 @@ class Blocks:
 	var lift := preload("res://missions/tokyo/lift.gd").new()
 	## Panes of the spire cracked by stray rounds, over the lift.
 	var cracks := preload("res://missions/tokyo/cracks.gd").new()
+	## The crane's slewing jib over the rooms, and the scaffold on its site
+	## over the jib.
+	var jib := Roofs.Jib.new()
+	var site := Roofs.Site.new()
 	## Sparks from stray rounds, over everything on the towers.
 	var sparks := Sparks.new()
 	# How many silhouettes had been painted when the spire was done, and
@@ -945,9 +951,13 @@ class Blocks:
 		add_child(windows)
 		add_child(lift)
 		add_child(cracks)
+		add_child(jib)
+		add_child(site)
 		move_child(windows, 0)
 		move_child(lift, 1)
 		move_child(cracks, 2)
+		move_child(jib, 3)
+		move_child(site, 4)
 		sparks.material = _additive()
 		add_child(sparks)
 		cracks.occluded = func(rect: Rect2, glass: int) -> bool:
@@ -974,16 +984,14 @@ class Blocks:
 			return LAMP
 		if cracks.pierce(at, arrive):
 			return PANEL
-		if crane(at):
+		if crane(at, arrive):
 			return STEEL
 		return Color.TRANSPARENT
 
-	## Whether a point falls on the crane's mast or jib.
-	static func crane(at: Vector2) -> bool:
-		return (
-			Rect2(CRANE.x, CRANE.y - 37., 3.9, 75.).has_point(at)
-			or Rect2(CRANE.x - 66., CRANE.y - 26., 95., 4.3).has_point(at)
-		)
+	## Whether a point falls on the crane's mast or, where it has slewed to
+	## at a time, its jib.
+	static func crane(at: Vector2, at_time := 0.) -> bool:
+		return Rect2(CRANE.x, CRANE.y - 37., 3.9, 75.).has_point(at) or Roofs.Jib.reach(at_time).has_point(at)
 
 	# Hand the rooms nothing later covers to the windows.
 	func _publish() -> void:
@@ -1073,29 +1081,13 @@ class Blocks:
 		glow(V(343., 427.), 147., "f8828769", .28)
 		glow(V(143., 432.), 119., "f8885264", .22)
 
+	# The mast. The slewing jib with its lamps, and the hook hanging from
+	# its trolley, are on planes of their own, so the jib can weathervane.
+	# The jib's solid here is the widest the jib ever shows.
 	func _crane(anchor: Vector2) -> void:
 		place(anchor)
 		box("2d427e", 0, -37, 3.9, 75)
 		box("6082ac", 3., -37, .76, 21.)
-		box("2d427e", -66, -26, 95, 1.1)
-		box("2d427e", -66, -22.8, 95, 1.1)
-		for i in 15:
-			var u := -66. + 6.3 * i
-			l("2a407e", [u, -25., u + 3.1, -22.], .61)
-			l("2a407e", [u + 3.1, -22., u + 6.3, -25.], .61)
-		box("435a92", 2, -27, 21, 2.6)
-		box("263969", -6, -22, 7, 6)
-		box("fab174", -5.46, -20.74, 2.93, 1.44)
-		box("384d82", 21, -23., 8., 7.)
-		box("263969", 22, -20., 7., 4.)
-		l("324179", [-64, -25, 2, -36], .76)
-		l("324179", [2, -36, 28, -26], .91)
-		l("324179", [2, -36, -34, -26], .56)
-		# The hook hangs from the trolley on rooftops' plane, in the wind.
-		for u in [-64, 2, 27]:
-			var y := -37 if u == 2 else -26
-			glow(V(u, y), 6., "fd32507f")
-			box("ff7f61", u - .72, y - 1., 1.42, 1.38)
 		place(Vector2.ZERO)
 		solid(anchor.x, anchor.y - 37., 3.9, 75.)
 		solid(anchor.x - 66., anchor.y - 26., 95., 4.3)
@@ -1196,19 +1188,6 @@ class Blocks:
 		place(Vector2.ZERO)
 		_setbacks_after = _solid.size()
 
+	# The site's scaffold is painted on its own plane over the slewing jib.
 	func _site(anchor: Vector2) -> void:
 		solid(anchor.x, anchor.y - 15., 42., 17.)
-		place(anchor)
-		box("223567", 14., -15., 10., 17.)
-		for i in 3:
-			var y := -9. + 5.84 * i
-			box("172156", 0., y, 42., 1.41)
-			for j in 6:
-				var x := 1. + j * 7.42
-				box("1a316a", x, y - 4.38, 1.47, 4.38)
-		l("2c4378", [1., -9., 14., -3.], .93)
-		l("2c4378", [28., -9., 39., -3.], .93)
-		box("7f573c", 1., -3., 40., 1.)
-		box("ff9c54", 16., -3., 22., 1.12)
-		glow(V(28., -2.), 23., "ff83698a", .41)
-		place(Vector2.ZERO)

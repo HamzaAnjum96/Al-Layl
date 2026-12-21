@@ -8,7 +8,9 @@ extends Node2D
 ## opacity. The steam bends with the same gusts that slant the rain, and
 ## a gust climbs the column as a kink. The crane's hook swings on its rope
 ## in the same gusts, and a stray round that strikes its block sets it
-## swinging hard. With reduced flashes the wind holds steady.
+## swinging hard. With reduced flashes the wind holds steady. The crane is
+## left free to slew for the night, so its jib weathervanes, swinging
+## slowly as the wind backs and veers, and the hook's trolley rides it.
 ## A lightning flash shines through the steam: the plume goes cold white,
 ## the street's warm light on its belly drowns, and each puff glows on the
 ## side that faces the strike. A stray round that holes a cooling tower's
@@ -84,6 +86,7 @@ func mend() -> void:
 ## when it has moved.
 class Hook:
 	extends "res://src/ink.gd"
+	## Where the trolley stands on the jib, as painted side on.
 	const TROLLEY := Vector2(425.35, 229.)
 	const ROPE := 17.1
 	## Seconds a knock takes to die away to a third, the swing's beat and
@@ -98,7 +101,11 @@ class Hook:
 	## Each round that struck the block: when it arrives and how hard,
 	## signed by the way it swings the hook.
 	var knocks: Array[Vector2] = []
-	var _drawn := INF
+	var _drawn := Vector2.INF
+
+	## Where the trolley is as the jib slews.
+	static func trolley(at_time: float) -> Vector2:
+		return Jib.turned(TROLLEY, at_time)
 
 	## The rope's angle from plumb; positive swings the hook downwind.
 	static func swing(at_time: float, still := false) -> float:
@@ -108,7 +115,7 @@ class Hook:
 
 	## Where the hook block hangs.
 	static func block(at_time: float, still := false) -> Vector2:
-		return TROLLEY + Vector2.DOWN.rotated(swing(at_time, still)) * ROPE
+		return trolley(at_time) + Vector2.DOWN.rotated(swing(at_time, still)) * ROPE
 
 	## A knocked block swings out and back on its rope, dying away.
 	static func knock(age: float, strength: float) -> float:
@@ -126,7 +133,7 @@ class Hook:
 	## The middle of the block as drawn.
 	func centre(at_time: float) -> Vector2:
 		var tilt := angle(at_time)
-		return TROLLEY + Vector2.DOWN.rotated(tilt) * ROPE + Vector2(0., 1.1).rotated(tilt)
+		return trolley(at_time) + Vector2.DOWN.rotated(tilt) * ROPE + Vector2(0., 1.1).rotated(tilt)
 
 	## A stray round reaching the block, fired at a time and arriving at
 	## another: whether it strikes. It knocks the block away from the side
@@ -141,25 +148,141 @@ class Hook:
 
 	func calm() -> void:
 		knocks.clear()
-		_drawn = INF
+		_drawn = Vector2.INF
 		queue_redraw()
 
 	func present(at_time: float, still: bool) -> void:
 		t = at_time
 		steady = still
-		var tilt := snappedf(angle(at_time), .002)
-		if tilt != _drawn:
-			_drawn = tilt
+		var pose := Vector2(snappedf(angle(at_time), .002), snappedf(trolley(at_time).x, .02))
+		if pose != _drawn:
+			_drawn = pose
 			queue_redraw()
 
 	func _draw() -> void:
 		var tilt := angle(t)
-		var end := TROLLEY + Vector2.DOWN.rotated(tilt) * ROPE
-		draw_line(TROLLEY, end, Color("172762"), .69, true)
+		var top := trolley(t)
+		var end := top + Vector2.DOWN.rotated(tilt) * ROPE
+		draw_line(top, end, Color("172762"), .69, true)
 		draw_set_transform(end, tilt)
 		box(Color("263969"), -1.5, -.4, 3., 3.)
 		box(Color("1b2a5c"), -.4, 2.6, .8, .7)
 		draw_set_transform(Vector2.ZERO)
+
+
+## The tower crane's slewing parts: the jib and counter-jib, the cab, the
+## counterweights and the ties to the tower head. Left free to slew for the
+## night, the crane weathervanes: the wind holds the jib turned a little
+## toward us, and it swings slowly as the wind backs and veers. Side on,
+## it shortens and lengthens about the mast, darker the further it turns.
+## The truss is painted once and only its width changes; its red lamps are
+## redrawn where they have moved to, so they stay round. The mast stands
+## still on the towers' own plane.
+class Jib:
+	extends Node2D
+	## Where the mast meets the roof and the line through the mast the jib
+	## turns about, in the towers' space.
+	const CRANE := Vector2(453., 252.)
+	const PIVOT := 454.95
+	## How far the jib is turned from side on at rest, and how far the wind
+	## swings it either way.
+	const REST := .35
+	const SWING := .28
+	## Each red lamp: how far along from the mast and how high.
+	const LAMPS := [Vector2(-64., -26.), Vector2(2., -37.), Vector2(27., -26.)]
+	var truss := Truss.new()
+	var lamps := Lamps.new()
+
+	func _init() -> void:
+		truss.position = Vector2(PIVOT, CRANE.y)
+		add_child(truss)
+		add_child(lamps)
+
+	## How far the jib is turned from side on at a time.
+	static func slew(at_time: float) -> float:
+		return REST + .18 * sin(at_time * TAU / 127. + .4) + .1 * sin(at_time * TAU / 51. + 2.1)
+
+	## How long the jib looks side on, from one at full length.
+	static func span(at_time: float) -> float:
+		return cos(slew(at_time))
+
+	## Where a point on the jib, as painted side on in the towers' space,
+	## shows at a time.
+	static func turned(at: Vector2, at_time: float) -> Vector2:
+		return Vector2(PIVOT + (at.x - PIVOT) * span(at_time), at.y)
+
+	## Where the jib's steel is at a time, top chord to bottom.
+	static func reach(at_time: float) -> Rect2:
+		var from := turned(CRANE + Vector2(-66., 0.), at_time).x
+		var to := turned(CRANE + Vector2(29., 0.), at_time).x
+		return Rect2(from, CRANE.y - 26., to - from, 4.3)
+
+	func present(at_time: float) -> void:
+		var width := snappedf(span(at_time), .0005)
+		if width == truss.scale.x:
+			return
+		truss.scale.x = width
+		truss.modulate = Color.WHITE.darkened(.3 * sin(slew(at_time)))
+		lamps.width = width
+		lamps.queue_redraw()
+
+
+## The jib's truss, painted side on about the slewing line.
+class Truss:
+	extends "res://src/batch/plane.gd"
+
+	func _paint_plane() -> void:
+		place(Vector2(Jib.CRANE.x - Jib.PIVOT, 0.))
+		box("2d427e", -66, -26, 95, 1.1)
+		box("2d427e", -66, -22.8, 95, 1.1)
+		for i in 15:
+			var u := -66. + 6.3 * i
+			l("2a407e", [u, -25., u + 3.1, -22.], .61)
+			l("2a407e", [u + 3.1, -22., u + 6.3, -25.], .61)
+		box("435a92", 2, -27, 21, 2.6)
+		box("263969", -6, -22, 7, 6)
+		box("fab174", -5.46, -20.74, 2.93, 1.44)
+		box("384d82", 21, -23., 8., 7.)
+		box("263969", 22, -20., 7., 4.)
+		l("324179", [-64, -25, 2, -36], .76)
+		l("324179", [2, -36, 28, -26], .91)
+		l("324179", [2, -36, -34, -26], .56)
+		place(Vector2.ZERO)
+
+
+## The crane's red lamps, where the slewing jib has carried them.
+class Lamps:
+	extends "res://src/ink.gd"
+	var width := 1.
+
+	func _draw() -> void:
+		for each: Vector2 in Jib.LAMPS:
+			var at := Vector2(Jib.PIVOT + (Jib.CRANE.x + each.x - Jib.PIVOT) * width, Jib.CRANE.y + each.y)
+			glow(at, 6., "fd32507f")
+			box("ff7f61", at.x - .72, at.y - 1., 1.42, 1.38)
+
+
+## The scaffold and hoarding round the crane's site, on the tower under it,
+## painted over the jib's cab and counterweights as they swing behind it.
+class Site:
+	extends "res://src/batch/plane.gd"
+	const AT := Vector2(437., 243.)
+
+	func _paint_plane() -> void:
+		place(AT)
+		box("223567", 14., -15., 10., 17.)
+		for i in 3:
+			var y := -9. + 5.84 * i
+			box("172156", 0., y, 42., 1.41)
+			for j in 6:
+				var x := 1. + j * 7.42
+				box("1a316a", x, y - 4.38, 1.47, 4.38)
+		l("2c4378", [1., -9., 14., -3.], .93)
+		l("2c4378", [28., -9., 39., -3.], .93)
+		box("7f573c", 1., -3., 40., 1.)
+		box("ff9c54", 16., -3., 22., 1.12)
+		glow(V(28., -2.), 23., "ff83698a", .41)
+		place(Vector2.ZERO)
 
 
 class Steam:

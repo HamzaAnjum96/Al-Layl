@@ -1034,6 +1034,8 @@ func check_bay_life(s) -> void:
 		)
 	check(boxed, "The first truck in each repeat of the near lane carries the screen's soda on a lit panel")
 	check_art_truck(road)
+	check_car_carrier(road)
+	check_out_of_service(road)
 	var towers = city._towers
 	var screen = towers.billboard
 	var Screen = screen.get_script()
@@ -1059,9 +1061,9 @@ func check_bay_life(s) -> void:
 		else:
 			blended += 1
 	check(
-		Screen.SHOWS == 6 and shown.all(func(n): return n > 100) and single and blended > 0
+		Screen.SHOWS == 7 and shown.all(func(n): return n > 100) and single and blended > 0
 		and blended < 15 * Screen.SHOWS,
-		"The screen holds each of its six programmes and cross-fades between them"
+		"The screen holds each of its seven programmes and cross-fades between them"
 	)
 	# The radar's loop steps the storm's band across the bay towards the
 	# city, heavier frame by frame, and holds its loop_latest frame a moment;
@@ -1101,7 +1103,10 @@ func check_bay_life(s) -> void:
 	for show in screen.programmes:
 		if show != lucky:
 			masked = masked and show.get_child(show.get_child_count() - 1).get_script() == Screen.Mask
-			masked = masked and show.get_child_count() == 1 + show.echoes.size() + show.jellies.size()
+			masked = masked and show.get_child_count() == (
+				1 + show.echoes.size() + show.jellies.size() + show.bursts.size() + show.ripples.size()
+				+ int(show.launch != null)
+			)
 	var swept := Rect2(paw.position, Vector2.ZERO)
 	var turns := []
 	for i in 120:
@@ -1138,6 +1143,7 @@ func check_bay_life(s) -> void:
 		afloat and squeeze.y - squeeze.x > .1 and hover.y - hover.x > 1.5,
 		"The aquarium's jellyfish hover and beat under the LED mask, on the panel and clear of its name"
 	)
+	check_fireworks(screen)
 	screen.present(Screen.turn() - .2, true)
 	var steady: bool = not screen.scan.visible and screen.fault.modulate.a == 1.
 	screen.present(Screen.turn() - .2, false)
@@ -1208,19 +1214,26 @@ func check_bay_life(s) -> void:
 	var Hook = roofs.Hook
 	var left := 999.
 	var right := -999.
+	var rightmost := -999.
 	for i in 1200:
 		var end: Vector2 = Hook.block(i * .05)
-		left = minf(left, end.x)
-		right = maxf(right, end.x)
+		var off: float = end.x - Hook.trolley(i * .05).x
+		left = minf(left, off)
+		right = maxf(right, off)
+		rightmost = maxf(rightmost, end.x)
+	# The trolley rides the slewing jib, so over a longer watch.
+	for i in 1200:
+		rightmost = maxf(rightmost, Hook.block(i * .5).x)
 	var plumb: Vector2 = Hook.block(30., true)
 	roofs.present(30., 0., true)
 	var still: bool = roofs.hook.steady
 	roofs.present(30., 0., false)
 	check(
-		right - left > 2. and right - left < 5. and right + 2. < rect.position.x
-		and is_equal_approx(plumb.x, Hook.TROLLEY.x) and still and roofs.hook.get_parent() == roofs,
+		right - left > 2. and right - left < 5. and rightmost + 2. < rect.position.x
+		and is_equal_approx(plumb.x, Hook.trolley(30.).x) and still and roofs.hook.get_parent() == roofs,
 		"The crane's hook swings in the gusts, clear of the screen, and hangs plumb with reduced flashes"
 	)
+	check_jib(towers, roofs)
 	roofs.present(1., .7)
 	var glare: float = roofs.glare.modulate.a
 	roofs.present(1., 0.)
@@ -1760,6 +1773,44 @@ func check_searchlights(s) -> void:
 			if Lights.light(t, 0, at) + Lights.light(t, 1, at) > .04:
 				lit += 1
 	check(falling and lit > 200, "Rain glints where it falls through a beam (%d lit)" % lit)
+	# The beams flare where a curtain of heavier rain sweeps through them.
+	var squall = s.rail._bay.squall
+	var offset: Vector2 = far.position - squall.position
+	squall.present(32., 0., false)
+	var core: float = squall.haze(Vector2(squall.middle(32., 0), 150.))
+	var lean: float = squall.curtains[0].skew
+	var leaned: float = squall.haze(Vector2(squall.middle(32., 0) - 200. * sin(lean), squall.TOP + 200. * cos(lean)))
+	var between: float = squall.haze(Vector2(squall.middle(32., 0) + 600., 150.))
+	check(core > .15 and leaned > .15 and between == 0., "The rain curtains' haze is thick down their leaning cores and clear between them")
+	lights.present(32., false, 1., 0., squall, offset)
+	var flared := 0.
+	var soft := true
+	for i in Lights.LAMPS.size():
+		var samples: PackedFloat32Array = lights.veiled[i]
+		for k in samples.size():
+			flared = maxf(flared, samples[k])
+			if k > 0:
+				soft = soft and absf(samples[k] - samples[k - 1]) < .35
+	squall.present(60., 0., false)
+	lights.present(60., false, 1., 0., squall, offset)
+	var none := 0.
+	for i in Lights.LAMPS.size():
+		for each in lights.veiled[i]:
+			none = maxf(none, each)
+	var held := true
+	for t in [10., 30., 50.]:
+		squall.present(t, 0., true)
+		lights.present(t, true, 1., 0., squall, offset)
+		for i in Lights.LAMPS.size():
+			for k in lights.veiled[i].size():
+				var at: Vector2 = Lights.LAMPS[i][0].lerp(Lights.reach(t, i), k / float(Lights.SAMPLES - 1))
+				held = held and is_equal_approx(lights.veiled[i][k], Lights.flare(squall.haze(at + offset)))
+	check(
+		flared > .5 and soft and none == 0. and held,
+		"A beam flares softly where a rain curtain sweeps through it, and only there (%.2f)" % flared
+	)
+	squall.present(10., 0., false)
+	lights.present(10., false, 1., 0.)
 
 
 func check_skysigns(s) -> void:
@@ -2683,6 +2734,198 @@ func check_glints(s) -> void:
 		on_road and landed > 200 and spots.size() > 40,
 		"Splashes stay in their lamp's pool on the road, live a moment and land somewhere new"
 	)
+
+
+# The first truck in each repeat of the eastbound lane is a car carrier,
+# loaded on both decks. It is chosen after the lane's random draws, so the
+# traffic stands where it did before it came.
+func check_car_carrier(road) -> void:
+	var Road = road.get_script()
+	var far = road.far
+	var loads: Array = far.loads
+	var carried: bool = (
+		far.carrier == 0 and road.near.carrier == -1 and road.near.loads.is_empty()
+		and loads.size() == 2 and absf(loads[1].x - loads[0].x - Road.SPAN) < .001
+	)
+	for copy in loads.size():
+		var first := -1
+		for i in far.kinds.size():
+			var start: float = far.starts[i]
+			if far.kinds[i] == far.TRUCK and start >= Road.LEFT + copy * Road.SPAN and start < Road.LEFT + (copy + 1) * Road.SPAN:
+				first = i
+				break
+		var each: Vector2 = loads[copy]
+		carried = (
+			carried and first >= 0 and each.x >= far.starts[first] - .001
+			and each.y <= far.starts[first] + far.lengths[first] + .001 and each.y - each.x > 8.
+		)
+	check(carried, "The first truck in each repeat of the far lane is a car carrier, and only there")
+	# Where the far lane's traffic stood before the carrier came.
+	var before := [-274, -214, -133, -73, 14, 87, 143, 240, 340, 434, 499, 626, 686, 767, 827, 914, 987, 1043, 1140, 1240, 1334, 1399]
+	var stood: bool = far.starts.size() == before.size()
+	for i in mini(far.starts.size(), before.size()):
+		stood = stood and absf(far.starts[i] - before[i]) < .51
+	check(stood, "The carrier leaves the far lane's traffic where it stood")
+
+
+# The crane weathervanes: its jib slews slowly about the mast within its
+# range, shortening and lengthening side on, darker as it turns. Its lamps
+# move with it and stay round, the hook's trolley rides it, rounds strike
+# it only where it has slewed to, and the site's scaffold stays in front.
+func check_jib(towers, roofs) -> void:
+	var jib = towers.jib
+	var Jib = jib.get_script()
+	var Hook = roofs.Hook
+	var placed: bool = (
+		Jib.CRANE == towers.CRANE and jib.get_parent() == towers and towers.site.get_index() == jib.get_index() + 1
+		and jib.get_index() > towers.windows.get_index() and jib.get_index() < towers.billboard.get_index()
+		and jib.get_index() < towers.rooftops.get_index()
+	)
+	var lowest := INF
+	var highest := -INF
+	var fastest := 0.
+	for i in 6000:
+		var at_time := i * .1
+		var turn: float = Jib.slew(at_time)
+		lowest = minf(lowest, turn)
+		highest = maxf(highest, turn)
+		fastest = maxf(fastest, absf(Jib.slew(at_time + .1) - turn) / .1)
+	var swings: bool = (
+		lowest >= Jib.REST - Jib.SWING and highest <= Jib.REST + Jib.SWING and highest - lowest > .35
+		and fastest < .03 and lowest > 0.
+	)
+	check(placed and swings, "The crane's jib weathervanes slowly within its range, under the rooms' lamps and the screen")
+	var follows := true
+	for at_time: float in [3., 40., 95., 180.]:
+		jib.present(at_time)
+		var width: float = jib.truss.scale.x
+		var tip: Vector2 = jib.truss.transform * Vector2(Jib.CRANE.x - Jib.PIVOT - 66., -26.)
+		follows = follows and absf(width - Jib.span(at_time)) < .001
+		follows = follows and tip.distance_to(Jib.turned(Jib.CRANE + Vector2(-66., -26.), at_time)) < .05
+		follows = follows and absf(Hook.trolley(at_time).x - Jib.turned(Hook.TROLLEY, at_time).x) < .001
+		follows = follows and absf(jib.lamps.width - width) < .0001 and jib.truss.modulate.r < 1.
+		var reach: Rect2 = Jib.reach(at_time)
+		var end: Vector2 = Vector2(reach.position.x + .3, reach.get_center().y)
+		follows = follows and towers.crane(end, at_time) and not towers.crane(end - Vector2(.6, 0.), at_time)
+	# The jib is shortest where it is turned furthest, and the trolley
+	# then rides nearest the mast.
+	var short := 1.
+	for i in 600:
+		short = minf(short, Jib.span(i * 1.))
+	follows = follows and short > .8 and short < .9
+	check(follows, "The truss, its lamps, the trolley and the steel a round can strike all follow the slewing jib")
+	jib.present(0.)
+
+
+# The fireworks: each shell climbs from the far bank, bursts where it
+# should, flies out, sinks and fades, all inside the sky over the bank and
+# clear of the name, with its light in the river under it. Reduced flashes
+# bloom each burst in slowly, dimmer, with no pop.
+func check_fireworks(screen) -> void:
+	var Screen = screen.get_script()
+	var rect: Rect2 = Screen.RECT
+	var show = screen.programmes[screen.Programme.HANABI]
+	var Burst = Screen.Burst
+	var Ripple = Screen.Ripple
+	var Launch = Screen.Launch
+	var bank: float = screen.Programme.BANK
+	var water: float = screen.Programme.WATER
+	var sky := Rect2(rect.position, Vector2(rect.size.x, bank))
+	var river := Rect2(rect.position + Vector2(0., water), Vector2(rect.size.x, rect.size.y - water))
+	var label := Rect2(rect.position + screen.Programme.LABEL.position, screen.Programme.LABEL.size)
+	var count: int = Burst.SALVO.size()
+	var placed: bool = (
+		show.bursts.size() == count and show.ripples.size() == count and show.launch != null
+		and show.get_child(show.get_child_count() - 1).get_script() == Screen.Mask
+	)
+	var seen := []
+	var sinks := []
+	for i in count:
+		seen.append(0)
+		sinks.append(true)
+	var lit_river := true
+	var fades := true
+	for n in 1200:
+		var t := n * .02
+		show.fire(t, false)
+		for i in count:
+			var burst = show.bursts[i]
+			var ripple = show.ripples[i]
+			lit_river = lit_river and ripple.visible == burst.visible
+			if not burst.visible:
+				continue
+			seen[i] += 1
+			var reach: Rect2 = Burst.reach(i)
+			var drawn := Rect2(burst.transform * reach.position, Vector2.ZERO)
+			for corner in [Vector2(reach.end.x, reach.position.y), reach.end, Vector2(reach.position.x, reach.end.y)]:
+				drawn = drawn.expand(burst.transform * corner)
+			placed = placed and sky.encloses(drawn) and not drawn.intersects(label)
+			var under: Rect2 = Ripple.reach(i)
+			var shine := Rect2(ripple.position + under.position, under.size)
+			lit_river = lit_river and river.encloses(shine) and absf(ripple.modulate.a - burst.modulate.a * .8) < .001
+			var a: float = Burst.age(t, i) - Burst.RISE
+			var later: float = Burst.light(a + .3, Burst.SALVO[i][2], false)
+			fades = fades and (later <= burst.modulate.a + .001)
+			sinks[i] = sinks[i] and burst.position.y >= burst.home.y - .001
+	check(placed and seen.all(func(n): return n > 20), "Every shell bursts in the sky over the far bank, clear of the name")
+	check(lit_river, "Each burst lights the river under it, and only while it burns")
+	var flies := true
+	for i in count:
+		var kind: int = Burst.SALVO[i][2]
+		flies = flies and Burst.spread(0.) < .25 and Burst.spread(Burst.SPREAD) == 1. and Burst.spread(.1) < Burst.spread(.3)
+		flies = flies and Burst.light(-.01, kind, false) == 0. and Burst.light(Burst.LIFE[kind], kind, false) == 0.
+		flies = flies and Burst.light(.02, kind, false) == 1.
+	check(flies and fades and sinks.all(func(s): return s), "A burst flies out from a tight ball, sinks and fades as it burns out")
+	var climbs := true
+	for i in count:
+		var top: Vector2 = Burst.SALVO[i][0]
+		climbs = climbs and absf(Launch.climb(i, 0.).y - bank) < .001 and Launch.climb(i, 1.).distance_to(top) < .2
+		var first: float = Launch.climb(i, 0.).y - Launch.climb(i, .1).y
+		var last: float = Launch.climb(i, .9).y - Launch.climb(i, 1.).y
+		climbs = climbs and first > last * 3. and last > 0.
+	check(climbs, "Each shell climbs from the far bank to where it bursts, slowing as it goes")
+	var gentle := true
+	for i in count:
+		var kind: int = Burst.SALVO[i][2]
+		gentle = gentle and Burst.light(.05, kind, true) < .1 and Burst.light(.6, kind, true) <= .8
+		for k in 40:
+			gentle = gentle and Burst.light(k * .05, kind, true) <= .8 + .001
+	gentle = gentle and Launch.pop(.05, true) == 0. and Launch.pop(.05, false) > .5 and Launch.pop(Launch.POP, false) == 0.
+	check(gentle, "Reduced flashes bloom each burst in slowly and dimmer, with no pop")
+	show.fire(0., false)
+
+
+# The far lane's bus runs back to its depot: its saloon is dark and 回送
+# shows in amber on the board behind its door, inside the band of glass in
+# the bus's front half. The near lane's bus stays lit.
+func check_out_of_service(road) -> void:
+	var far = road.far
+	var near = road.near
+	var buses := []
+	for i in far.kinds.size():
+		if far.kinds[i] == far.BUS:
+			buses.append(i)
+	var boards: Array = far.boards
+	var idle: bool = (
+		far.idle and not near.idle and near.boards.is_empty()
+		and buses.size() >= 2 and boards.size() == buses.size()
+	)
+	for k in mini(boards.size(), buses.size()):
+		var i: int = buses[k]
+		var start: float = far.starts[i]
+		var length: float = far.lengths[i]
+		var base: float = far.level(start + length * .5) - far.wheels
+		var board: Rect2 = boards[k]
+		idle = (
+			idle and board.position.x > start + 1.3 and board.end.x < start + length - 1.3
+			and board.position.y >= base - 3.6 - .001 and board.end.y <= base - 2.35 + .001
+			and board.get_center().x > start + length * .5
+		)
+	check(idle, "The far lane's bus runs back to its depot, dark, with 回送 on the board behind its door")
+	var inside := true
+	for stroke: Rect2 in far.KAI + far.SOU:
+		inside = inside and stroke.position.x >= 0. and stroke.position.y >= 0. and stroke.end.x <= 1. and stroke.end.y <= 1.
+	check(inside and far.KAI.size() == 8 and far.SOU.size() == 12, "回 and 送 are drawn inside their cells")
 
 
 # The second truck in each repeat of the westbound lane is a decorated art

@@ -1,11 +1,13 @@
 extends Node2D
 ## A video screen on the face of the tower under the crane, across the bay.
-## Six painted programmes take turns: a rain forecast, a soda advert, a
+## Seven painted programmes take turns: a rain forecast, a soda advert, a
 ## koi pond, a lucky cat beckoning in the passers-by for a pachinko
 ## parlour, a rain radar whose loop marches the storm across the bay
-## towards the city and a night aquarium where jellyfish hover and pulse.
+## towards the city, a night aquarium where jellyfish hover and pulse, and
+## a summer fireworks display over a river, each burst lighting the water.
 ## Each is a static plane, so a change is a cross-fade of opacity; the
-## cat's paw swings on a plane of its own, each jellyfish is a plane and
+## cat's paw swings on a plane of its own, each jellyfish, each burst and
+## its light in the river is a plane, and
 ## each frame of the radar's loop is a plane, with a bright refresh line wiping down
 ## the panel as the next one comes up. Each programme carries its own spill of coloured light
 ## onto the facade and a bloom around the bezel. Through the scope the
@@ -23,7 +25,7 @@ extends Node2D
 ## sticks on a single colour. It changes nothing in the contract.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
-const SHOWS := 6
+const SHOWS := 7
 const FADE := .55
 const SLOW := 1.6
 # One LED cell, in panel units.
@@ -161,6 +163,9 @@ func present(t: float, reduced: bool, since := INF) -> void:
 	var tank: Programme = programmes[Programme.JELLY]
 	if tank.visible:
 		tank.drift(t)
+	var hanabi: Programme = programmes[Programme.HANABI]
+	if hanabi.visible:
+		hanabi.fire(t, reduced)
 	var hit := surge(since)
 	var live := 1. - hit.y
 	if hit.y > 0.:
@@ -285,11 +290,23 @@ class Face:
 
 class Programme:
 	extends Face
-	enum { FORECAST, SODA, KOI, LUCKY, RADAR, JELLY }
+	enum { FORECAST, SODA, KOI, LUCKY, RADAR, JELLY, HANABI }
 	const SPILL := [
 		Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26), Color(1., .5, .26, .3),
-		Color(.3, .62, .9, .26), Color(.5, .45, 1., .28)
+		Color(.3, .62, .9, .26), Color(.5, .45, 1., .28), Color(.88, .62, .7, .26)
 	]
+	## The fireworks programme's name, 花火, as strokes in a cell 2.6 wide
+	## and 3.3 tall, one list a character.
+	const HANABI_NAME := [
+		[[.1, .55, 2.5, .55], [.75, .1, .75, 1.], [1.85, .1, 1.85, 1.], [1., 1.25, .3, 2.25], [.62, 1.85, .62, 3.3],
+			[2.25, 1.45, 1.1, 2.25], [1.4, 1.3, 1.4, 3.05, 2.5, 3.05, 2.5, 2.6]],
+		[[.35, 1., .7, 1.75], [2.25, .95, 1.85, 1.75], [1.3, .1, 1.3, 1.9, .15, 3.3], [1.3, 1.9, 2.55, 3.3]],
+	]
+	## Where the name sits on the panel, clear of the bursts.
+	const LABEL := Rect2(1.2, 1.2, 6.4, 4.)
+	## The top of the far bank's embankment, and the river's edge under it.
+	const BANK := 17.6
+	const WATER := 18.2
 	## The aquarium's name, クラゲ, as strokes in a cell 2.6 wide and 3.3
 	## tall, one list a character.
 	const KURAGE := [
@@ -313,6 +330,12 @@ class Programme:
 	var echoes: Array[Echo] = []
 	## The aquarium's jellyfish, a plane each under the LED mask.
 	var jellies: Array[Jelly] = []
+	## The fireworks: each shell's burst and its light in the river are a
+	## plane each, and the climbing shells and the pops are drawn live, all
+	## under the LED mask.
+	var bursts: Array[Burst] = []
+	var ripples: Array[Ripple] = []
+	var launch: Launch = null
 
 	func _ready() -> void:
 		if kind == LUCKY:
@@ -336,6 +359,24 @@ class Programme:
 				jelly.position = jelly.home
 				jellies.append(jelly)
 				add_child(jelly)
+		if kind == HANABI:
+			for i in Burst.SALVO.size():
+				var ripple := Ripple.new()
+				ripple.slot = i
+				ripple.position = RECT.position + Vector2(Burst.SALVO[i][0].x, WATER)
+				ripple.visible = false
+				ripples.append(ripple)
+				add_child(ripple)
+			for i in Burst.SALVO.size():
+				var burst := Burst.new()
+				burst.slot = i
+				burst.home = RECT.position + Burst.SALVO[i][0]
+				burst.position = burst.home
+				burst.visible = false
+				bursts.append(burst)
+				add_child(burst)
+			launch = Launch.new()
+			add_child(launch)
 		# The LED mask lies over the picture and anything moving on it.
 		var mask := Mask.new()
 		mask.grid = grid
@@ -354,6 +395,18 @@ class Programme:
 	func drift(t: float) -> void:
 		for jelly in jellies:
 			jelly.drift(t)
+
+	## Climb, burst, burn and fade each shell for a time, and light the
+	## river under each burst. Reduced flashes bloom a burst in slowly with
+	## no pop of white.
+	func fire(t: float, reduced := false) -> void:
+		for i in bursts.size():
+			bursts[i].fire(Burst.age(t, i) - Burst.RISE, reduced)
+			ripples[i].visible = bursts[i].visible
+			ripples[i].modulate.a = bursts[i].modulate.a * .8
+		launch.t = t
+		launch.reduced = reduced
+		launch.queue_redraw()
 
 	## Step the radar's loop on to the frame for a time. With reduced
 	## flashes it holds the latest frame.
@@ -383,7 +436,59 @@ class Programme:
 				_radar()
 			JELLY:
 				_tank()
+			HANABI:
+				_river()
 		place(Vector2.ZERO)
+
+	# Fireworks over a river on a summer night: the sky warmer toward the
+	# city, the smoke of the shells hanging in it, a low skyline on the far
+	# bank with its windows lit and lanterns along the embankment, the river
+	# catching all of it, and the name in warm light. The bursts, their
+	# light in the water and the climbing shells are drawn over it.
+	func _river() -> void:
+		_rgb("060a24", "2a1c47")
+		glow(V(17., BANK), 20., Color(1., .55, .45, .14), .35)
+		for each in [[V(10.5, 9.), 7., .07], [V(21.5, 7.), 8., .06], [V(28., 11.5), 5., .05], [V(15., 13.5), 9., .05]]:
+			glow(each[0], each[1], Color(.66, .6, .86, each[2]), .5)
+		# The far bank's skyline, its windows and a tower's red lamp.
+		var x := 0.
+		var k := 0
+		while x < RECT.size.x:
+			var w := 1.6 + 2.2 * fposmod(k * .618 + .2, 1.)
+			var h := .9 + 2.6 * fposmod(k * .382 + .55, 1.)
+			box("0b0c22", x, BANK - h, w + .05, h)
+			for j in int(w / .7):
+				for row in int(h / .6):
+					if fposmod(k * 7.1 + j * 3.3 + row * 1.9, 1.) < .3:
+						box(Color(1., .82, .55, .55), x + .25 + j * .7, BANK - h + .3 + row * .6, .26, .2)
+			x += w
+			k += 1
+		box("0b0c22", 30.6, BANK - 5.2, .7, 5.2)
+		dot(Color(1., .25, .3, .9), 30.95, BANK - 5.4, .22)
+		# The embankment, with paper lanterns strung along it.
+		box("120f2a", 0., BANK, RECT.size.x, WATER - BANK)
+		for i in 15:
+			var at := V(1.1 + i * 2.3, BANK + .15)
+			glow(at, .9, Color(1., .6, .3, .3), 1.)
+			dot(Color(1., .7, .4, .95), at.x, at.y, .2)
+		# The river: dark water broken by ripples that catch the sky, and the
+		# lanterns drawn out in it.
+		g("0d1338", "03051a", [0., WATER, RECT.size.x, WATER, RECT.size.x, RECT.size.y, 0., RECT.size.y])
+		for i in 15:
+			for j in 5:
+				var y := WATER + .5 + j * 1.25
+				box(Color(1., .62, .32, .3 - .05 * j), 1.1 + i * 2.3 - .35 + .25 * sin(i + j * 2.), y, .7 - .1 * j, .16)
+		for i in 22:
+			var at := V(fposmod(i * 5.31, 32.) + 1., WATER + 1. + fposmod(i * 3.17, 7.5))
+			box(Color(.55, .62, 1., .1), at.x, at.y, 1.2 + fposmod(i * .7, 1.6), .12)
+		# The name, with a warm haze round its strokes.
+		for pass_ink in [[Color(1., .55, .3, .24), .78], [Color("ffe9c2"), .3]]:
+			for k_char in HANABI_NAME.size():
+				for stroke_at in HANABI_NAME[k_char]:
+					var at := []
+					for i in range(0, stroke_at.size(), 2):
+						at.append_array([LABEL.position.x + .3 + k_char * 3. + stroke_at[i], LABEL.position.y + .35 + stroke_at[i + 1]])
+					_stroke(pass_ink[0], at, pass_ink[1])
 
 	# A night aquarium: a deep blue tank under shafts of light, flecks
 	# hanging in the water, a dim floor and the name in pale neon. The
@@ -727,6 +832,191 @@ class Jelly:
 			var a := PI + PI * k / 20.
 			crown.append(V(cos(a) * 3.6 * s, sin(a) * 2.9 * s))
 		stroke(crown, Color(c.lightened(.7), .8), .2 * s)
+
+
+## One shell's burst over the river, painted at its full spread: a
+## chrysanthemum's trails with bright tips and, for one, a pistil of a
+## second colour; a peony's stars; or a willow's long gold trails drooping.
+## It bursts as a tight ball, flies out, burns, sinks and fades. Each shell
+## is fired again on its own period, all from the stage clock.
+class Burst:
+	extends Face
+	enum { KIKU, BOTAN, YANAGI }
+	## Each shell: where it bursts on the panel, how wide, its kind, its
+	## colour and its pistil's, how often it is fired and when.
+	const SALVO := [
+		[Vector2(12.2, 7.8), 4.4, KIKU, Color("ff5a86"), Color(0., 0., 0., 0.), 3.9, 0.],
+		[Vector2(23., 6.6), 4., KIKU, Color("6fe8ff"), Color(0., 0., 0., 0.), 4.3, 1.5],
+		[Vector2(17.2, 5.6), 5.2, YANAGI, Color("ffc35a"), Color(0., 0., 0., 0.), 5.6, 3.1],
+		[Vector2(27.6, 9.8), 3., BOTAN, Color("8dff86"), Color(0., 0., 0., 0.), 3.5, .8],
+		[Vector2(7.6, 10.4), 3.2, KIKU, Color("c690ff"), Color("fff1b0"), 4.7, 2.3],
+	]
+	## Seconds a shell takes to climb, and its stars to fly out.
+	const RISE := .75
+	const SPREAD := .5
+	## How long each kind's stars burn, and how fast they sink.
+	const LIFE := [1.7, 1.3, 3.]
+	const DROOP := [.8, .8, .3]
+	var slot := 0
+	var home := Vector2.ZERO
+
+	## Seconds since a shell was last fired.
+	static func age(t: float, i: int) -> float:
+		return fposmod(t + SALVO[i][6], SALVO[i][5])
+
+	## How bright a burst is a time after it bursts: at once, or blooming in
+	## slowly with reduced flashes, then fading as its stars burn out.
+	static func light(a: float, kind: int, reduced: bool) -> float:
+		var life: float = LIFE[kind]
+		if a < 0. or a >= life:
+			return 0.
+		var fade := 1. - smoothstep(life * .3, life, a)
+		return fade * smoothstep(0., .6, a) * .8 if reduced else fade
+
+	## How far the stars have flown out, from a tight ball to full spread.
+	static func spread(a: float) -> float:
+		var u := clampf(a / SPREAD, 0., 1.)
+		return .18 + .82 * (1. - (1. - u) * (1. - u) * (1. - u))
+
+	## The box a shell's stars fill at full spread, about where it bursts.
+	static func reach(i: int) -> Rect2:
+		var r: float = SALVO[i][1]
+		if SALVO[i][2] == YANAGI:
+			return Rect2(-.8 * r, -.5 * r, 1.6 * r, 1.9 * r)
+		return Rect2(-r, -r, 2. * r, 2. * r)
+
+	func fire(a: float, reduced: bool) -> void:
+		var kind: int = SALVO[slot][2]
+		var lit := light(a, kind, reduced)
+		visible = lit > 0.
+		if not visible:
+			return
+		var s := spread(a)
+		scale = Vector2(s, s)
+		position = home + Vector2(0., DROOP[kind] * a * a)
+		modulate.a = lit
+
+	## Star k of n spread evenly over a sphere, seen from the front: where it
+	## lies on the panel within a unit circle, and how far toward the
+	## viewer it is, from -1 behind to 1 in front.
+	static func sphere(k: int, n: int, turn: float) -> Vector3:
+		var z := 1. - 2. * (k + .5) / n
+		var across := Vector2.from_angle(k * 2.39996 + turn) * sqrt(1. - z * z)
+		return Vector3(across.x, across.y, z)
+
+	func _paint_plane() -> void:
+		var each: Array = SALVO[slot]
+		var r: float = each[1]
+		var c: Color = each[3]
+		var pistil: Color = each[4]
+		var hot := c.lightened(.55)
+		match int(each[2]):
+			KIKU:
+				glow(V(0., 0.), r * 1.2, Color(c, .16), 1.)
+				for k in 30:
+					var star := sphere(k, 30, slot * 1.3)
+					var dir := Vector2(star.x, star.y)
+					var tip := r * (.9 + .1 * fposmod(k * .618, 1.))
+					var near := .7 + .3 * star.z
+					var a := dir * r * .24
+					var b := dir * tip * .55
+					var m := dir * tip * .82
+					var e := dir * tip
+					l(Color(c, .2 * near), [a.x, a.y, b.x, b.y], .12)
+					l(Color(c, .5 * near), [b.x, b.y, m.x, m.y], .15)
+					l(Color(hot, .85 * near), [m.x, m.y, e.x, e.y], .18)
+					dot(Color(hot, .95 * near), e.x, e.y, .25)
+					dot(Color(1., 1., 1., .9 * near), e.x, e.y, .11)
+				if pistil.a > 0.:
+					for k in 18:
+						var star := sphere(k, 18, slot + .5)
+						dot(Color(pistil, .6 + .3 * star.z), star.x * r * .42, star.y * r * .42, .2)
+			BOTAN:
+				glow(V(0., 0.), r * 1.2, Color(c, .2), 1.)
+				for k in 44:
+					var star := sphere(k, 44, slot * .7)
+					var at := Vector2(star.x, star.y) * r * (.94 + .06 * fposmod(k * .618, 1.))
+					var near := .65 + .35 * star.z
+					dot(Color(c, .9 * near), at.x, at.y, .3)
+					dot(Color(hot, .95 * near), at.x, at.y, .14)
+			YANAGI:
+				glow(V(0., .3 * r), r, Color(c, .14), 1.)
+				for k in 18:
+					var star := sphere(k, 18, .09)
+					var dir := Vector2(star.x, star.y)
+					var near := []
+					var far := []
+					for j in 11:
+						var u := j / 10.
+						var at := dir * r * .8 * (1. - (1. - u) * (1. - u)) + Vector2(0., r * .55 * u * u)
+						if j <= 5:
+							near.append_array([at.x, at.y])
+						if j >= 5:
+							far.append_array([at.x, at.y])
+					l(Color(hot, .6), near, .15)
+					l(Color(c, .38), far, .12)
+					dot(Color(hot, .9), far[far.size() - 2], far[far.size() - 1], .17)
+
+
+## A burst's light in the river under it, broken on the ripples, narrower
+## and dimmer the deeper it reaches.
+class Ripple:
+	extends Face
+	var slot := 0
+
+	## The box the light fills under the river's edge.
+	static func reach(i: int) -> Rect2:
+		var r: float = Burst.SALVO[i][1]
+		return Rect2(-.38 * r - .5, 0., .76 * r + 1., 8.1)
+
+	func _paint_plane() -> void:
+		var each: Array = Burst.SALVO[slot]
+		var r: float = each[1]
+		var c: Color = each[3]
+		glow(V(0., 3.8), 1.5, Color(c, .16), 2.4)
+		for j in 10:
+			var w := r * (.62 - .045 * j) * (.7 + .5 * fposmod(j * .618 + slot * .37, 1.))
+			var shift := .5 * sin(j * 2.3 + slot)
+			box(Color(c.lightened(.25), .6 - .045 * j), shift - w * .5, .45 + j * .82, w, .2)
+
+
+## The shells climbing from the far bank on their trails, slowing as they
+## go, and a pop of white light as each bursts. Reduced flashes keep the
+## climb and drop the pop. Drawn live while the fireworks are on screen.
+class Launch:
+	extends "res://src/ink.gd"
+	## How long a burst's pop lasts.
+	const POP := .16
+	var t := 0.
+	var reduced := false
+
+	## How bright a burst's pop is a time after it bursts; none with
+	## reduced flashes.
+	static func pop(since: float, reduced: bool) -> float:
+		if reduced or since < 0. or since >= POP:
+			return 0.
+		return 1. - since / POP
+
+	## Where a climbing shell is on the panel, part way into its climb.
+	static func climb(i: int, u: float) -> Vector2:
+		var top: Vector2 = Burst.SALVO[i][0]
+		var rise := 1. - (1. - u) * (1. - u)
+		return Vector2(top.x + .18 * sin(u * 9. + i), lerpf(Programme.BANK, top.y, rise))
+
+	func _draw() -> void:
+		var o := RECT.position
+		for i in Burst.SALVO.size():
+			var a := Burst.age(t, i)
+			if a < Burst.RISE:
+				var u := a / Burst.RISE
+				var head := o + climb(i, u)
+				var tail := o + climb(i, maxf(0., u - .22))
+				draw_line(tail, head, Color(1., .78, .5, .45 * (1. - .5 * u)), .16, true)
+				dot(Color(1., .93, .8, .95), head.x, head.y, .14)
+			else:
+				var k := pop(a - Burst.RISE, reduced)
+				if k > 0.:
+					glow(o + Burst.SALVO[i][0], 1.5 + 2.5 * k, Color(1., .97, .9, .75 * k), 1.)
 
 
 ## One frame of the radar's loop: the band of echoes on the storm's front,

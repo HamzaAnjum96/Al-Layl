@@ -8,7 +8,9 @@ extends Node2D
 ## trails a lamp-lit mist of spray, red behind its tail lamps, and the far
 ## lane's lamps streak the asphalt under it. Rain glints as it falls
 ## through each lamp's light and splashes in its pool on the road. A
-## decorated art truck runs west with its lamps chasing along its box.
+## decorated art truck runs west with its lamps chasing along its box; a
+## car carrier runs east with new cars on both its decks, and so does a bus
+## going back to its depot, its saloon dark and 回送 on its board.
 ## Lightning flashes in the wet road and along the parapet's top. Everything follows the stage clock, so
 ## a pause, a seek or a replay shows the same traffic. A stray round that
 ## crosses under the truss between trains can put out a lamp, which takes
@@ -66,6 +68,8 @@ func _ready() -> void:
 	near.seed = 51871
 	near.advert = 0
 	near.art = 1
+	far.carrier = 0
+	far.idle = true
 	scale = Vector2(SIZE, SIZE)
 	gleam.near = true
 	var add := CanvasItemMaterial.new()
@@ -407,6 +411,16 @@ class Lane:
 	## Which truck in each repeat is a decorated art truck, or -1. It runs
 	## only in the westbound lane, its cab leading.
 	var art := -1
+	## Which truck in each repeat is a car carrier, or -1, and where each
+	## one's trailer starts and ends, for the tests.
+	var carrier := -1
+	var loads: Array[Vector2] = []
+	## Whether the lane's buses run out of service, back to the depot, and
+	## where each one's 回送 board stands, for the tests.
+	var idle := false
+	var boards: Array[Rect2] = []
+	## The new cars' paint: white, silver, red, blue, black and champagne.
+	const CARGO := ["e9edf6", "b6c0d6", "c4304c", "2f5fb5", "1b2032", "d8cfb8"]
 	## The art truck's marker lamps in the lane's space: where each one is,
 	## its place along its row and which row, for the Chase plane.
 	var bulbs: Array[Vector4] = []
@@ -448,6 +462,8 @@ class Lane:
 		panels.clear()
 		bulbs.clear()
 		murals.clear()
+		loads.clear()
+		boards.clear()
 		for copy in 2:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed
@@ -468,7 +484,7 @@ class Lane:
 				kinds.append(kind)
 				starts.append(x)
 				lengths.append(length)
-				_vehicle(kind, x, length, rng, kind == TRUCK and trucks == advert, kind == TRUCK and trucks == art)
+				_vehicle(kind, x, length, rng, kind == TRUCK and trucks == advert, kind == TRUCK and trucks == art, kind == TRUCK and trucks == carrier)
 				if kind == TRUCK:
 					trucks += 1
 				x += length + rng.randf_range(15., 96.)
@@ -480,7 +496,7 @@ class Lane:
 		for each in _cores:
 			lamp_core(each[0], each[1], each[2])
 
-	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false, decorated := false) -> void:
+	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false, decorated := false, loaded := false) -> void:
 		var base := level(x + length * .5) - wheels
 		var nose := x if heading < 0. else x + length
 		var tail := x + length if heading < 0. else x
@@ -531,6 +547,8 @@ class Lane:
 					box(Color(.55, .68, 1., .5 * dim), screen, base - 3.4, 1.2, 1.)
 				if lit_panel:
 					_advert(box_x, base, box_len)
+				elif loaded:
+					_carrier(box_x, box_len, base)
 				elif not decorated:
 					g(_dim(side.lightened(.12)), _dim(side.darkened(.35)), [box_x, base - 4.9, box_x + box_len, base - 4.9, box_x + box_len, base - .7, box_x, base - .7])
 					box(Color(.72, .82, 1., .55 * dim), box_x, base - 4.9, box_len, .36)
@@ -545,8 +563,9 @@ class Lane:
 				if not decorated:
 					var top_front := box_x if heading < 0. else box_x + box_len
 					var top_back := box_x + box_len if heading < 0. else box_x
-					_cores.append([V(top_front + heading * .3, base - 4.75), Color(1., .74, .3, dim), .26])
-					_cores.append([V(top_back - heading * .3, base - 4.75), Color(1., .2, .24, dim), .26])
+					var top := base - (3.4 if loaded else 4.75)
+					_cores.append([V(top_front + heading * .3, top), Color(1., .74, .3, dim), .26])
+					_cores.append([V(top_back - heading * .3, top), Color(1., .2, .24, dim), .26])
 				lamp_h = 1.5
 			TAXI:
 				# A saloon with its lamp on the roof, and the red vacancy sign
@@ -570,13 +589,16 @@ class Lane:
 				box(_dim(Color("8a98c6")), x, base - 4.3, length, 4.3)
 				box(lit, x, base - 4.3, length, .4)
 				box(_dim(Color("3557a6")), x, base - 1.3, length, .55)
-				# A warm band of passenger windows with dark pillars.
-				box(Color(1., .89, .68, .9 * dim), x + 1.3, base - 3.6, length - 2.6, 1.25)
-				for i in range(1, 8):
-					box(_dim(Color("6d7aa8")), x + 1.3 + i * (length - 2.6) / 8. - .15, base - 3.6, .3, 1.25)
-				var sign_x := x + .4 if heading < 0. else x + length - 2.6
-				box(Color(1., .55, .2, dim), sign_x, base - 4.05, 2.2, .42)
-				_glows.append([V(x + length * .5, base - 3.), length * .7, Color(1., .8, .55, .22 * dim), .3])
+				if idle:
+					_out_of_service(x, length, base)
+				else:
+					# A warm band of passenger windows with dark pillars.
+					box(Color(1., .89, .68, .9 * dim), x + 1.3, base - 3.6, length - 2.6, 1.25)
+					for i in range(1, 8):
+						box(_dim(Color("6d7aa8")), x + 1.3 + i * (length - 2.6) / 8. - .15, base - 3.6, .3, 1.25)
+					var sign_x := x + .4 if heading < 0. else x + length - 2.6
+					box(Color(1., .55, .2, dim), sign_x, base - 4.05, 2.2, .42)
+					_glows.append([V(x + length * .5, base - 3.), length * .7, Color(1., .8, .55, .22 * dim), .3])
 				lamp_h = 1.4
 		var head := V(nose - heading * .3, base - lamp_h)
 		var rear := V(tail + heading * .3, base - lamp_h - .1)
@@ -602,6 +624,73 @@ class Lane:
 
 	func _dim(c: Color) -> Color:
 		return Color(c.darkened(1. - dim), c.a)
+
+	# A bus running back to its depot: its saloon dark, the deck lamps in
+	# its glass, one light over the driver, and 回送, out of service, in
+	# amber dots on the board behind its door.
+	func _out_of_service(x: float, length: float, base: float) -> void:
+		var top := base - 3.6
+		var bay := (length - 2.6) / 8.
+		box(_dim(Color("1a2244")), x + 1.3, top, length - 2.6, 1.25)
+		box(Color(.62, .74, 1., .26 * dim), x + 1.3, top, length - 2.6, .14)
+		var first := x + 1.3 if heading < 0. else x + length - 1.3 - bay
+		box(Color(1., .86, .62, .5 * dim), first, top, bay, 1.25)
+		for i in range(1, 8):
+			box(_dim(Color("6d7aa8")), x + 1.3 + i * bay - .15, top, .3, 1.25)
+		var board := Rect2(first - heading * bay * 1.25 + (bay - 2.6) * .5, top + .2, 2.6, .85)
+		boards.append(board)
+		box(_dim(Color("0b0d18")), board.position.x, board.position.y, board.size.x, board.size.y)
+		var amber := Color(1., .62, .16, dim)
+		var cell := .62
+		var from := V(board.get_center().x - cell - .11, board.get_center().y - cell * .5)
+		for glyph in 2:
+			for stroke: Rect2 in (KAI if glyph == 0 else SOU):
+				box(amber, from.x + stroke.position.x * cell, from.y + stroke.position.y * cell, stroke.size.x * cell, stroke.size.y * cell)
+			from.x += cell + .22
+		_glows.append([board.get_center(), 2.4, Color(1., .58, .14, .3 * dim), .45])
+
+	# 回 and 送 as LED strokes in a unit cell.
+	const KAI: Array[Rect2] = [
+		Rect2(0., 0., 1., .15), Rect2(0., .85, 1., .15), Rect2(0., 0., .15, 1.), Rect2(.85, 0., .15, 1.),
+		Rect2(.3, .3, .4, .13), Rect2(.3, .57, .4, .13), Rect2(.3, .3, .13, .4), Rect2(.57, .3, .13, .4),
+	]
+	const SOU: Array[Rect2] = [
+		Rect2(.02, .04, .16, .14), Rect2(0., .34, .22, .12), Rect2(.1, .34, .12, .44), Rect2(.12, .84, .88, .14),
+		Rect2(.42, 0., .12, .14), Rect2(.78, 0., .12, .14), Rect2(.34, .18, .62, .12), Rect2(.28, .44, .72, .12),
+		Rect2(.6, .18, .12, .4), Rect2(.38, .56, .2, .14), Rect2(.3, .68, .14, .12), Rect2(.72, .56, .2, .2),
+	]
+
+	# A car carrier's open trailer: two decks on slim posts, each loaded nose
+	# to tail with new cars in mixed paint, lit by the deck lamps. The paint
+	# is chosen by place, so the traffic's sequence is unchanged.
+	func _carrier(x: float, length: float, base: float) -> void:
+		loads.append(Vector2(x, x + length))
+		var frame := _dim(Color("3b4566"))
+		var lower := base - .95
+		var upper := base - 3.25
+		box(frame, x, upper, length, .3)
+		box(frame, x, lower, length, .25)
+		var posts := maxi(2, floori(length / 3.3) + 1)
+		for i in posts:
+			box(frame, x + i * (length - .3) / float(posts - 1), upper, .3, lower - upper)
+		var slots := maxi(1, floori((length - .4) / 3.7))
+		var pitch := (length - .4) / slots
+		for deck in 2:
+			var floor_y := lower if deck == 0 else upper
+			for i in slots:
+				var paint := Color(CARGO[(i * 3 + deck * 5 + int(absf(x))) % CARGO.size()])
+				_cargo(x + .2 + i * pitch + (pitch - 3.3) * .5, floor_y, paint)
+
+	# One new car on a deck: a low body, its glasshouse catching the deck
+	# lamps, and dark wheels.
+	func _cargo(x: float, floor_y: float, paint: Color) -> void:
+		var body := floor_y - .95
+		box(_dim(paint.darkened(.25)), x, body, 3.3, .8)
+		box(Color(paint.lightened(.3), .5 * dim), x, body, 3.3, .2)
+		p(_dim(paint.darkened(.45)), [x + .55, body, x + 1.05, body - .55, x + 2.35, body - .55, x + 2.85, body])
+		box(Color(.62, .74, 1., .38 * dim), x + 1.1, body - .48, 1.2, .3)
+		for wheel in [x + .7, x + 2.6]:
+			dot(_dim(Color("0b0e1c")), wheel, floor_y - .18, .3)
 
 	# An advertising truck's box: a lit panel with the soda from the video
 	# screen, its can on a hot magenta to orange sweep, its name and a line
