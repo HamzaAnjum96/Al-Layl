@@ -439,8 +439,24 @@ func check_wake(port) -> void:
 					"Shift the airborne cast away from the dominant source")
 			people.alarm(Vector2.ZERO)
 			people.spill(people._owner.position)
+			var actor = people._owner
+			var stance
+			var skid_origin: Vector2
 			for n in rate:
 				people.update_scene(dt,people.clock + dt,false,port.car)
+				stance = actor.rig._stance
+				if n+1 == roundi(rate*.30):
+					expect(actor.action == "skid" and stance.soles[1].x > 55. and stance.lean < 0.,
+							"The boot slips ahead of the hips")
+					expect(actor.position.y == lane and absf(actor.rig.sole(1).y)<1.,
+							"The heel stays on the actor's lane")
+					expect((wake.heel_age < .2) == rain and wake.palm_age == INF,
+							"Only the heel throws water before the catch")
+					skid_origin = wake._heel
+					people.alarm(page.position)
+			expect(stance.kneel > .99 and stance.hands[0].y == -6., "One palm breaks the fall")
+			expect(actor.position.y == lane and wake._heel == skid_origin, "The spray stays on the paving")
+			expect((wake.palm_age < .4) == rain and wake.heel_age > .7, "Refire never repeats the skid")
 			var landing: Transform2D = page.transform
 			var shadow: Transform2D = page.cast_pose(lane, Vector4(1.,.8,0.,1.))
 			expect(landing.x.is_equal_approx(shadow.x) and landing.y.is_equal_approx(shadow.y),
@@ -463,6 +479,7 @@ func check_wake(port) -> void:
 				expect(not wake.visible,"Wake expires as the carrier runs")
 			port.start()
 			expect(not wake.visible and wake.impact == INF and wake.peel == INF,"Restart clears the print")
+			expect(wake.heel_age == INF and wake.palm_age == INF, "Restart clears both sprays")
 	page.wet = true
 
 

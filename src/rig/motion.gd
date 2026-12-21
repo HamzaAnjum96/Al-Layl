@@ -213,20 +213,10 @@ func sample(role:String, action:String, t:float, p:float, phase:float, span:=WAL
 				hand_shape = PINCH
 		"duck":
 			_cover(p,air,sin(breath-.43))
+		"skid":
+			_skid(p,air)
 		"retrieve":
-			# Keep the back knee loaded until the fingers find the letter.
-			# Sweep the covering hand past the face before reaching down.
-			var reach := smoothstep(0.,.50,p)
-			var lift := smoothstep(.525,1.,p)
-			var low := 1.-lift
-			_cover(low,air,sin(breath-.43))
-			hip.x += 5.*reach*low
-			lean += .14*reach*low+.19*lift
-			nod += .13*reach*low+.32*lift
-			hands[1] = hands[1].lerp(Vector2(30,-10),reach).lerp(Vector2(60,-106),lift)
-			hands[1].x += 22.*sin(PI*reach)
-			palms[1] = lerpf(palms[1],1.04,reach)-1.14*lift
-			hand_shape = OPEN if p < .5 else PINCH
+			_retrieve(p,air)
 		"board", "slump":
 			if action == "slump": p = 1.
 			# Reach the door latch with the free hand. Keep the letter
@@ -335,6 +325,74 @@ func _at_post(role:String, p:float, air:float) -> void:
 	if reach > .18: hand_shape = PALM if porter else OPEN
 	hands[0] += Vector2(-21.,13.)*brace
 	palms[0] += 1.48*brace
+
+
+func _skid(p:float,air:float) -> void:
+	# The boot runs away from the hips. The empty arm swings back, then
+	# catches the body just beyond the letter. The near arm misses it.
+	var slide := smoothstep(0.,.22,p)
+	var catch := smoothstep(.21,.50,p)
+	var step := smoothstep(.26,.47,p)
+	var roll := smoothstep(.32,.53,p)
+	var shock := sin(PI*smoothstep(.49,.75,p))
+	var tuck_in := smoothstep(.55,.91,p)
+	var seek := smoothstep(.67,1.,p)
+	hip = Vector2(-7.*slide,-78.+15.*slide).lerp(Vector2(-14.,-46.+air),catch)
+	hip += Vector2(4.,3.)*shock
+	lean = -.33*slide+1.50*catch+.095*shock
+	nod = .21-.22*slide+1.41*smoothstep(.23,.56,p)-.69*tuck_in+.36*seek
+	spread = 9.+7.*slide-4.*catch
+	rolls[0] = .91*roll
+	rolls[1] = -.48*(slide-step)
+	soles[0] = Vector2(-28,-6).lerp(Vector2(-62,-20),roll)
+	soles[0].y -= 9.*sin(PI*roll)
+	soles[1] = Vector2(18.+44.*slide-39.*step,-6.-1.3*(slide-step)-12.*sin(PI*step))
+	kneel = catch
+	fold = .66*catch
+	trim = .33*slide-.76*catch-.14*shock
+	skirt = Vector2(1.12-.45*catch,.87-.43*catch)
+	gust = 1.-catch+.38*shock
+	flutter = sin(PI*slide)-sin(PI*catch)
+	hands[0] = Vector2(-114.,-102.).lerp(Vector2(77.,-6.),catch)
+	hands[0].y += 20.*sin(PI*catch)
+	palms[0] = lerpf(2.99,.44,catch)
+	rear_shape = PALM if catch > .82 else OPEN
+	hands[1] = Vector2(61.,-143.).lerp(Vector2(114.,-46.),catch)
+	hands[1] = hands[1].lerp(Vector2(87.,-39.),tuck_in)
+	hands[1].y += 8.*shock+7.*seek
+	palms[1] = -.51+.84*catch+.64*tuck_in
+	hand_shape = OPEN
+
+
+func _retrieve(p:float,air:float) -> void:
+	# Start from the braced pose. Follow the hand down, compress against
+	# the planted arm and lead the push-off with the head.
+	var reach := smoothstep(0.,.50,p)
+	var lift := smoothstep(.525,1.,p)
+	var push := smoothstep(.45,.92,p)
+	var look := smoothstep(.38,.83,p)
+	var weight := sin(PI*smoothstep(.26,.71,p))
+	_skid(1.,air)
+	hip += Vector2(4.,3.)*weight
+	hip = hip.lerp(Vector2(0.,-98.),lift)
+	lean = lerpf(lean+.08*weight,.24,push)
+	nod = lerpf(nod+.24*reach,.16,look)
+	trim = lerpf(trim,.26,lift)
+	skirt = skirt.lerp(Vector2(1.18,1.),lift)
+	kneel = 1.-lift
+	fold *= 1.-push
+	gust = push
+	rolls[0] *= 1.-lift
+	soles[0] = soles[0].lerp(Vector2(-25.,-6.),lift)
+	soles[0].y -= 11.*sin(PI*lift)
+	hands[0] = hands[0].lerp(Vector2(-62.,-112.),push)
+	hands[0].y += 19.*sin(PI*push)
+	palms[0] = lerpf(.44,2.74,push)
+	rear_shape = OPEN if push > .15 else PALM
+	hands[1] = hands[1].lerp(Vector2(30,-10),reach).lerp(Vector2(60,-106),lift)
+	hands[1].x += 10.*sin(PI*reach)
+	palms[1] = lerpf(.97,1.04,reach)-1.14*lift
+	hand_shape = OPEN if p < .5 else PINCH
 
 
 func _fall_from_cover(p:float) -> void:

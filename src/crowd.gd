@@ -413,10 +413,11 @@ func _slip(dt: float) -> void:
 	var pickup := recovery_time-.38
 	if _spill_age >= pickup-.42:
 		_owner.pose("retrieve",(_spill_age-pickup+.42)/.8)
-	elif _spill_age < .42:
-		_owner.pose("startle",_spill_age/.42)
 	else:
-		_owner.pose("duck",smoothstep(.42,.83,_spill_age),0,_spill_age-.42)
+		var duration := pickup-.42
+		var slip := _spill_age/duration
+		_owner.pose("skid",slip)
+		if post.wet: wake.skid(_owner,slip,duration,dt)
 	if _spill_age < pickup:
 		_drop(dt)
 		return

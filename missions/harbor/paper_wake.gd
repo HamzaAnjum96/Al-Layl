@@ -8,8 +8,55 @@ var contact := false
 var plane := Transform2D.IDENTITY
 var tint := Color.WHITE
 
+# Two short displacements share the quay's wet layer and light. Freeze
+# the actual contact points so a camera move, hit or snatch cannot tow
+# the spray after the owner. The first wave follows the escaping heel,
+# the second spreads from a planted hand.
+var heel_age := INF
+var palm_age := INF
+var _heel := Vector2.ZERO
+var _palm := Vector2.ZERO
+var _scale := Vector2.ONE
+
+
+func skid(actor, u: float, duration: float, dt: float) -> void:
+	if heel_age == INF and u >= .14:
+		_heel = actor.position + actor.rig.sole(1)*actor.scale
+		_scale = actor.scale * V(actor.heading,1.)
+		heel_age = (u-.14)*duration - dt
+		show()
+	if palm_age == INF and u >= .50:
+		_palm = actor.position + (actor.rig._stance.hands[0] + V(0.,5.))*_scale
+		palm_age = (u-.50)*duration - dt
+		show()
+
+
+func _spray(origin: Vector2, age: float, kick: float) -> void:
+	if age >= .65: return
+	var swash := origin + V(10.*kick,1.)*_scale
+	_ring(swash,age/.65,49.*absf(_scale.x)*kick,.84)
+	_ring(origin,(age-.05)/.38,25.*absf(_scale.x)*kick,.53)
+	if age > .49: return
+	for i in 12:
+		# Droplets leave the advancing edge in staggered arcs.
+		var spread := fposmod(1.61*i,1.)
+		var span := (.22+.15*spread)*sqrt(kick)
+		var u := (age-.009*i)/span
+		if u <= 0. or u >= 1.: continue
+		var x := (23.+34.*fposmod(.42*i,1.)) * kick
+		var h := 228.*span*span
+		var tip := origin+V(1.65*i*kick+x*u,-4.*h*u*(1.-u))*_scale
+		var dir := V(x,4.*h*(2.*u-1.)).normalized()*_scale
+		var bright := Color(tint,.92*(1.-smoothstep(.78,1.,u)))
+		var streak := tip-dir*(1.1+2.4*spread)
+		draw_line(streak,tip,Color(.44,.66,1.,bright.a*.44),1.75,true)
+		draw_line(streak,tip,bright,.92,true)
+		if i%3 == 0: draw_circle(tip,1.14,bright,true,-1,true)
+
 
 func reset() -> void:
+	heel_age = INF
+	palm_age = INF
 	impact = INF
 	peel = INF
 	contact = false
@@ -18,11 +65,13 @@ func reset() -> void:
 
 func advance(dt: float, page) -> void:
 	if not page.wet:
-		if visible: reset()
+		if visible or heel_age < INF: reset()
 		return
 	var touching: bool = page.visible and page._splash >= 0. and page._splash < INF
 	if not visible and not touching:
 		return
+	heel_age += dt
+	palm_age += dt
 	impact += dt
 	peel += dt
 	if touching and not contact:
@@ -31,12 +80,12 @@ func advance(dt: float, page) -> void:
 		peel = INF
 		plane = page.transform
 		show()
-	if touching:
+	if touching or heel_age < .65:
 		tint = page.paper_tint
-	elif contact:
+	if not touching and contact:
 		peel = 0.
 	contact = touching
-	if not touching and peel > .84:
+	if not touching and peel > .84 and minf(heel_age, palm_age) >= .65:
 		hide()
 	queue_redraw()
 
@@ -55,6 +104,8 @@ func _ring(at: Vector2, t: float, radius: float, strength: float) -> void:
 
 
 func _draw() -> void:
+	_spray(_heel, heel_age, 1.)
+	_spray(_palm, palm_age, .58)
 	var low := plane * V(2., 12.)
 	if impact < .52:
 		_ring(low, impact / .51, 52., .78)
