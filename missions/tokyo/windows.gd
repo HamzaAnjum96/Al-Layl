@@ -2,8 +2,10 @@ extends Node2D
 ## Life in the towers' rooms behind the rain. A few rooms are lit only by a
 ## television, whose cold light changes with every cut, and a few lights go
 ## on and off over the minutes; a cold tube stutters before it catches. All
-## follow the stage clock. Every room is a slot the towers left dark, so a
-## light that is off shows the painting through. Reduce flashes holds each
+## follow the stage clock. A night crew of cleaners works down one office
+## building a floor at a time, switching on a bay's lights as they reach it
+## and off again behind them. Every room is a slot the towers left dark, so
+## a light that is off shows the painting through. Reduce flashes holds each
 ## television at a steady glow and lets the tubes catch at once.
 const TVS := 6
 const ROOMS := 8
@@ -13,6 +15,7 @@ const VIEW := Rect2(8., 215., 512., 135.)
 const CLEAR: Array[Rect2] = [Rect2(100., 180., 110., 140.), Rect2(392., 296., 36., 60.)]
 var tvs: Array[Tv] = []
 var lights := Lights.new()
+var crew := Crew.new()
 
 
 func _init() -> void:
@@ -23,6 +26,7 @@ func _init() -> void:
 		tvs.append(tv)
 		add_child(tv)
 	add_child(lights)
+	add_child(crew)
 
 
 static func scatter(x: float) -> float:
@@ -84,6 +88,52 @@ func choose(open: Array, screen: Rect2) -> void:
 	lights.setup(rooms, hazes)
 
 
+## Give the cleaners the building with the most office floors that show
+## at least Crew.WORK dark windows nobody else is using, and send them down
+## it a floor at a time. Takes the unlit slots the towers kept that nothing
+## covers; the choice depends only on the painting.
+func staff(open: Array, screen: Rect2) -> void:
+	var used: Array[Rect2] = []
+	for tv in tvs:
+		if tv.visible:
+			used.append(tv.rect.grow(.5))
+	for room in lights.rooms:
+		var rect: Rect2 = room.rect
+		used.append(rect.grow(.5))
+	var floors := {}
+	for each in open:
+		var rect: Rect2 = each[0]
+		if not VIEW.encloses(rect) or rect.intersects(screen.grow(6.)):
+			continue
+		if CLEAR.any(func(area: Rect2) -> bool: return area.intersects(rect)):
+			continue
+		if used.any(func(area: Rect2) -> bool: return area.intersects(rect)):
+			continue
+		var key := Vector2i(each[6], each[7])
+		if not floors.has(key):
+			floors[key] = []
+		floors[key].append(each)
+	var counts := {}
+	for key: Vector2i in floors:
+		if floors[key].size() >= Crew.WORK:
+			counts[key.x] = counts.get(key.x, 0) + 1
+	var building := -1
+	for each: int in counts:
+		if building < 0 or counts[each] > counts[building]:
+			building = each
+	var chosen := []
+	var hazes := []
+	for key: Vector2i in floors:
+		if key.x == building and floors[key].size() >= Crew.WORK:
+			var row: Array = floors[key]
+			row.sort_custom(func(a: Array, b: Array) -> bool: return a[0].position.x < b[0].position.x)
+			chosen.append(row)
+	chosen.sort_custom(func(a: Array, b: Array) -> bool: return a[0][7] < b[0][7])
+	for row: Array in chosen:
+		hazes.append(row.map(func(each: Array) -> float: return haze(each[0], each[4])))
+	crew.setup(chosen, hazes)
+
+
 static func _rank(each: Array) -> float:
 	var rect: Rect2 = each[0]
 	return scatter(rect.position.x * .37 + rect.position.y)
@@ -94,6 +144,7 @@ func present(t: float, reduced: bool) -> void:
 		if tv.visible:
 			tv.modulate = tv.light(t, reduced)
 	lights.present(t, reduced)
+	crew.present(t, reduced)
 
 
 ## A room lit only by its television. Painted once in white; each frame sets
@@ -196,3 +247,110 @@ class Lights:
 				box(Color("fff4dd", amount * .69), rect.position.x, rect.end.y - .69, rect.size.x, .69)
 			if rect.size.x > 3.:
 				box(Color(room.high, .89), rect.position.x + rect.size.x * .54, rect.position.y, .57, rect.size.y)
+
+
+## The night's cleaners, never seen. They work along one dark office floor
+## after another, from the top down and back across each floor below:
+## they switch on the next bay's lights a little before they leave the
+## last, so a bright patch walks along the floor with its light spilling
+## into the bays beside it. Then the floor goes dark while they move down.
+## When the bottom floor is done they rest before starting at the top
+## again. The cold tubes flicker as they catch, at once with reduced
+## flashes. Redrawn only when a bay changes.
+class Crew:
+	extends "res://src/batch/plane.gd"
+	## The fewest dark windows a floor needs, how often the crew moves on to
+	## the next bay, how long each bay's lights stay on, the walk down to
+	## the next floor and the rest before the next round of the building.
+	const WORK := 3
+	const STEP := 7.
+	const HOLD := 11.
+	const STAIRS := 6.
+	const REST := 24.
+	## Where the round stands when the stage clock starts.
+	const START := 3.
+	const STUTTER := .09
+	## Office light: cold tubes, whatever the floor's own windows show.
+	const OFFICE := Color(.86, .95, 1.)
+	## How far apart two bays can be and still share light.
+	const SPILL := 2.6
+	var bays: Array[Dictionary] = []
+	var cycle := 0.
+	var _state := PackedByteArray()
+
+	## Each floor's dark windows from left to right, and the haze over each.
+	func setup(floors: Array, hazes: Array) -> void:
+		bays.clear()
+		var at := 0.
+		for f in floors.size():
+			var row: Array = floors[f]
+			var order := range(row.size())
+			# Back across the floor below.
+			if f % 2 == 1:
+				order.reverse()
+			for k in order.size():
+				var each: Array = row[order[k]]
+				var tint: Color = each[1]
+				bays.append({
+					"rect": each[0], "tint": tint.lerp(OFFICE, .6), "high": each[3],
+					"haze": hazes[f][order[k]], "floor": f, "on": at + k * STEP,
+				})
+			at += (row.size() - 1) * STEP + HOLD + STAIRS
+		cycle = at + REST
+		_state.resize(bays.size())
+		_state.fill(255)
+		queue_redraw()
+
+	## Whether the crew has a bay's lights on. A tube flickers on, off, on,
+	## off and on over its first half second.
+	func on(i: int, t: float, reduced: bool) -> bool:
+		if cycle <= 0.:
+			return false
+		var since := fposmod(t + START, cycle) - float(bays[i].on)
+		if since < 0. or since >= HOLD:
+			return false
+		if not reduced and since < STUTTER * 5.:
+			return int(since / STUTTER) % 2 == 0
+		return true
+
+	## 2 for a lit bay, 1 for a dark one beside a lit bay on its floor,
+	## which the light spills into, else 0.
+	func state(i: int, t: float, reduced: bool) -> int:
+		if on(i, t, reduced):
+			return 2
+		var rect: Rect2 = bays[i].rect
+		for j in [i - 1, i + 1]:
+			if j < 0 or j >= bays.size() or bays[j].floor != bays[i].floor:
+				continue
+			var other: Rect2 = bays[j].rect
+			if absf(other.get_center().x - rect.get_center().x) < rect.size.x * SPILL and on(j, t, reduced):
+				return 1
+		return 0
+
+	func present(t: float, reduced: bool) -> void:
+		var changed := false
+		for i in bays.size():
+			var look := state(i, t, reduced)
+			if _state[i] != look:
+				_state[i] = look
+				changed = true
+		if changed:
+			queue_redraw()
+
+	func _paint_plane() -> void:
+		for i in bays.size():
+			if _state[i] == 0 or _state[i] == 255:
+				continue
+			var bay := bays[i]
+			var rect: Rect2 = bay.rect
+			var clear: float = 1. - bay.haze
+			var lit := _state[i] == 2
+			var amount := (.95 if lit else .32) * clear
+			box(Color(bay.tint, amount), rect.position.x, rect.position.y, rect.size.x, rect.size.y)
+			if lit:
+				# The ceiling's tubes, brightest through the glass, and the
+				# floor's light on the wet facade round the window.
+				box(Color("f6fcff", amount * .85), rect.position.x, rect.position.y, rect.size.x, minf(.6, rect.size.y * .3))
+				glow(rect.get_center(), maxf(rect.size.x, rect.size.y) * 2.4, Color(bay.tint, .13 * clear), .75)
+			if rect.size.x > 3.:
+				box(Color(bay.high, .89), rect.position.x + rect.size.x * .54, rect.position.y, .57, rect.size.y)

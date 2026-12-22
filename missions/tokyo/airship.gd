@@ -17,6 +17,8 @@ const LEG := Vector4(6., 60., 10., 60.)
 ## Where it comes out from behind the inn and where it comes about.
 const FROM := Vector2(590., 217.)
 const TURN := Vector2(362., 213.)
+## The inn's left edge, which hides the ship at either end of its run.
+const INN := 527.5
 ## The envelope's length and depth.
 const SIZE := Vector2(34., 9.4)
 ## How narrow it looks nose on, as it comes about.
@@ -68,6 +70,11 @@ static func width(facing: float) -> float:
 static func flying(t: float) -> bool:
 	var u := fposmod(t - LEG.x, PERIOD)
 	return t >= LEG.x and u < LEG.y + LEG.z + LEG.w
+
+
+## Whether it is out from behind the inn, at least half of it in sight.
+static func in_sight(t: float) -> bool:
+	return flying(t) and route(t).x < INN
 
 
 ## Shows the airship at a time, carried by the scope's drift.

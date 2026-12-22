@@ -9,8 +9,9 @@ extends Node2D
 ## lane's lamps streak the asphalt under it. Rain glints as it falls
 ## through each lamp's light and splashes in its pool on the road. A
 ## decorated art truck runs west with its lamps chasing along its box; a
-## car carrier runs east with new cars on both its decks, and so does a bus
-## going back to its depot, its saloon dark and 回送 on its board.
+## car carrier runs east with new cars on both its decks, and so do a bus
+## going back to its depot, its saloon dark and 回送 on its board, and a
+## concrete mixer with its striped drum turning as it goes.
 ## Lightning flashes in the wet road and along the parapet's top. Everything follows the stage clock, so
 ## a pause, a seek or a replay shows the same traffic. A stray round that
 ## crosses under the truss between trains can put out a lamp, which takes
@@ -50,6 +51,8 @@ var splashes := Splashes.new()
 var sparks := Sparks.new()
 ## The art truck's marker lamps, on their own plane riding the near lane.
 var chase := Chase.new()
+## The mixer's turning stripes, on their own plane riding the far lane.
+var mixers := Mixer.new()
 ## Each lamp a stray round put out: its place along the deck and when the
 ## round arrives.
 var outages: Array[Vector2] = []
@@ -69,6 +72,7 @@ func _ready() -> void:
 	near.advert = 0
 	near.art = 1
 	far.carrier = 0
+	far.mixer = 1
 	far.idle = true
 	scale = Vector2(SIZE, SIZE)
 	gleam.near = true
@@ -79,10 +83,12 @@ func _ready() -> void:
 	splashes.material = add
 	chase.material = add
 	chase.lane = near
+	mixers.lane = far
 	for part in [deck, sheen, splashes, far, near, front, glints, sparks, gleam]:
 		part.visible = part != sheen and part != gleam
 		add_child(part)
 	near.add_child(chase)
+	far.add_child(mixers)
 
 
 ## Height of the near parapet's foot at a point along the deck.
@@ -184,6 +190,7 @@ func present(t: float, drift: Vector2, flash := 0., reduced := false) -> void:
 	chase.present(t, reduced, west)
 	var east := -SPAN - slide(t, FAR_SPEED)
 	far.position = Vector2(east, east * SLOPE)
+	mixers.present(t, east)
 
 
 ## Rain falling through each lamp's light. A drop catches the light as a
@@ -419,6 +426,12 @@ class Lane:
 	## where each one's 回送 board stands, for the tests.
 	var idle := false
 	var boards: Array[Rect2] = []
+	## Which truck in each repeat is a concrete mixer, or -1, and each
+	## mixer's drum: where the middle of its head and of its mouth stand.
+	var mixer := -1
+	var drums: Array[Vector4] = []
+	## The drum's widest radius.
+	const DRUM := 1.45
 	## The new cars' paint: white, silver, red, blue, black and champagne.
 	const CARGO := ["e9edf6", "b6c0d6", "c4304c", "2f5fb5", "1b2032", "d8cfb8"]
 	## The art truck's marker lamps in the lane's space: where each one is,
@@ -464,6 +477,7 @@ class Lane:
 		murals.clear()
 		loads.clear()
 		boards.clear()
+		drums.clear()
 		for copy in 2:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed
@@ -484,7 +498,10 @@ class Lane:
 				kinds.append(kind)
 				starts.append(x)
 				lengths.append(length)
-				_vehicle(kind, x, length, rng, kind == TRUCK and trucks == advert, kind == TRUCK and trucks == art, kind == TRUCK and trucks == carrier)
+				_vehicle(
+					kind, x, length, rng, kind == TRUCK and trucks == advert, kind == TRUCK and trucks == art,
+					kind == TRUCK and trucks == carrier, kind == TRUCK and trucks == mixer
+				)
 				if kind == TRUCK:
 					trucks += 1
 				x += length + rng.randf_range(15., 96.)
@@ -496,7 +513,10 @@ class Lane:
 		for each in _cores:
 			lamp_core(each[0], each[1], each[2])
 
-	func _vehicle(kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false, decorated := false, loaded := false) -> void:
+	func _vehicle(
+		kind: int, x: float, length: float, rng: RandomNumberGenerator, lit_panel := false, decorated := false,
+		loaded := false, mixing := false
+	) -> void:
 		var base := level(x + length * .5) - wheels
 		var nose := x if heading < 0. else x + length
 		var tail := x + length if heading < 0. else x
@@ -549,6 +569,8 @@ class Lane:
 					_advert(box_x, base, box_len)
 				elif loaded:
 					_carrier(box_x, box_len, base)
+				elif mixing:
+					_mixer(box_x, box_len, base)
 				elif not decorated:
 					g(_dim(side.lightened(.12)), _dim(side.darkened(.35)), [box_x, base - 4.9, box_x + box_len, base - 4.9, box_x + box_len, base - .7, box_x, base - .7])
 					box(Color(.72, .82, 1., .55 * dim), box_x, base - 4.9, box_len, .36)
@@ -560,7 +582,13 @@ class Lane:
 					var u := box_x + .9 + i * (box_len - 1.8) / maxf(1., count - 1.)
 					_cores.append([V(u, base - .95), Color(1., .7, .26, dim), .24])
 					_glows.append([V(u, base - .95), 1.3, Color(1., .6, .2, .32 * dim), 1.])
-				if not decorated:
+				if mixing:
+					# Amber on the cab's roof, red at the top of the ladder.
+					var roof := cab_x + (.35 if heading < 0. else cab_len - .35)
+					var ladder := box_x + box_len - .35 if heading < 0. else box_x + .35
+					_cores.append([V(roof, base - 3.85), Color(1., .74, .3, dim), .26])
+					_cores.append([V(ladder, base - 4.55), Color(1., .2, .24, dim), .26])
+				elif not decorated:
 					var top_front := box_x if heading < 0. else box_x + box_len
 					var top_back := box_x + box_len if heading < 0. else box_x
 					var top := base - (3.4 if loaded else 4.75)
@@ -659,6 +687,98 @@ class Lane:
 		Rect2(.42, 0., .12, .14), Rect2(.78, 0., .12, .14), Rect2(.34, .18, .62, .12), Rect2(.28, .44, .72, .12),
 		Rect2(.6, .18, .12, .4), Rect2(.38, .56, .2, .14), Rect2(.3, .68, .14, .12), Rect2(.72, .56, .2, .2),
 	]
+
+	## How wide a mixer's drum is at a point along it, from its head (0) to
+	## its mouth (1), as a share of its widest: a domed head, then a long
+	## cone to the mouth.
+	static func girth(u: float) -> float:
+		u = clampf(u, 0., 1.)
+		if u < .32:
+			return .58 + .42 * sin(u / .32 * PI * .5)
+		return 1. - .6 * pow((u - .32) / .68, 1.2)
+
+	## A point on the near face of a drum: along it, from its head (0) to
+	## its mouth (1), and round it, from its underside (-1) to its top (1).
+	static func on_drum(drum: Vector4, u: float, round: float) -> Vector2:
+		var head := Vector2(drum.x, drum.y)
+		var mouth := Vector2(drum.z, drum.w)
+		var up := (mouth - head).orthogonal().normalized()
+		if up.y > 0.:
+			up = -up
+		return head.lerp(mouth, u) + up * DRUM * girth(u) * round
+
+	# A concrete mixer: its drum tilted up from a pedestal behind the cab to
+	# its mouth over the rear wheels, where it rides on rollers under a
+	# hopper, with the chute below and a ladder up the back. The water tank
+	# sits under the drum's head. The drum is painted plain, lit from the
+	# deck lamps above; its stripes turn on the Mixer plane.
+	func _mixer(x: float, length: float, base: float) -> void:
+		var forward := heading > 0.
+		var head := V(x + length - .35 if forward else x + .35, base - 2.3)
+		var mouth := V(x + 1.45 if forward else x + length - 1.45, base - 3.65)
+		var drum := Vector4(head.x, head.y, mouth.x, mouth.y)
+		drums.append(drum)
+		var steel := _dim(Color("39436a"))
+		var back := -heading
+		# The water tank and the pedestal under the head.
+		var tank := head.x + back * 2.2
+		box(_dim(Color("5d6a96")), minf(tank, head.x + back * .4), base - 1.75, 1.8, 1.05)
+		box(Color(.7, .8, 1., .3 * dim), minf(tank, head.x + back * .4), base - 1.75, 1.8, .2)
+		var foot := head.x + back * .9
+		p(steel, [foot - .7, base - .7, foot + .7, base - .7, foot + .45, base - 1.7, foot - .45, base - 1.7])
+		# The rear frame rising to the rollers under the mouth.
+		var under := on_drum(drum, .9, -1.)
+		for leg in [-.75, .75]:
+			l(steel, [under.x + leg, base - .7, under.x + leg * .3, under.y + .15], .32)
+		box(steel, under.x - .8, base - 1.25, 1.6, .22)
+		for roller in [-.45, .45]:
+			dot(_dim(Color("1d2440")), under.x + roller, under.y + .12, .3)
+		# The drum: three bands round it, darkest underneath, catching the
+		# deck lamps above its middle.
+		var rows := [-1., -.25, .5, 1.]
+		var tones := [Color("66718f"), Color("a2abc6"), Color("d5dcec"), Color("b9c1d8")]
+		var steps := 12
+		for r in 3:
+			for i in steps:
+				var u0 := float(i) / steps
+				var u1 := float(i + 1) / steps
+				var quad := PackedVector2Array([
+					on_drum(drum, u0, rows[r]), on_drum(drum, u1, rows[r]),
+					on_drum(drum, u1, rows[r + 1]), on_drum(drum, u0, rows[r + 1]),
+				])
+				var low: Color = _dim(tones[r])
+				var high: Color = _dim(tones[r + 1])
+				shade_shape(quad, PackedColorArray([low, low, high, high]))
+		# The domed head, and the collar round the mouth.
+		var cap := PackedVector2Array()
+		var axis := (mouth - head).normalized()
+		var up := axis.orthogonal()
+		if up.y > 0.:
+			up = -up
+		for i in 9:
+			var angle := lerpf(-PI * .5, PI * .5, i / 8.)
+			cap.append(head + up * DRUM * girth(0.) * sin(angle) - axis * .42 * cos(angle))
+		fill_shape(cap, _dim(Color("a3adc9")))
+		var crown := on_drum(drum, 0., 1.)
+		var brow := on_drum(drum, 0., -.2)
+		l(_dim(Color("d9e0f0")), [crown.x, crown.y, brow.x, brow.y], .18)
+		var rim_top := on_drum(drum, 1., 1.06)
+		var rim_foot := on_drum(drum, 1., -1.06)
+		l(steel, [rim_top.x, rim_top.y, rim_foot.x, rim_foot.y], .42)
+		# The hopper over the mouth and the chute below it, falling back.
+		var lip := on_drum(drum, 1., 1.)
+		p(steel, [lip.x - .4, lip.y + .05, lip.x + .4, lip.y + .05, lip.x + .85, base - 4.85, lip.x - .85, base - 4.85])
+		box(Color(.7, .8, 1., .35 * dim), lip.x - .85, base - 4.85, 1.7, .16)
+		var spout := on_drum(drum, 1., -.6)
+		l(steel, [spout.x, spout.y, spout.x + back * 1.25, base - 2.05], .36)
+		l(_dim(Color("8590b4")), [spout.x, spout.y - .17, spout.x + back * 1.25, base - 2.22], .12)
+		# The ladder up the back.
+		var rail := mouth.x + back * 1.1
+		for side in [-.2, .2]:
+			l(steel, [rail + side, base - .7, rail + side, base - 4.5], .1)
+		for i in 6:
+			var y := base - 1.1 - i * .6
+			l(steel, [rail - .2, y, rail + .2, y], .08)
 
 	# A car carrier's open trailer: two decks on slim posts, each loaded nose
 	# to tail with new cars in mixed paint, lit by the deck lamps. The paint
@@ -860,6 +980,113 @@ class Chase:
 			var at := Vector2(bulb.x, bulb.y)
 			glow(at, 1.05, Color(c, .62 * c.a))
 			draw_circle(at, .14, Color(c.lightened(.25), c.a))
+
+
+## The mixers' drums turning as they go: the spiral fins' stripes wind
+## along each drum like a barber's pole, bending round its curve, lighter
+## on top under the deck lamps. Drawn in the far lane's space over its
+## paint; only a drum over the deck in view draws.
+class Mixer:
+	extends "res://src/ink.gd"
+	## Turns a second, how far along the drum a stripe winds in a turn and
+	## how much of that the stripe covers.
+	const TURN := .22
+	const PITCH := 3.3
+	const WIDTH := .34
+	const STRIPE := Color("2453b8")
+	const STEPS := 10
+	var lane: Lane = null
+	var _t := 0.
+	var _from := 0.
+	var _to := 0.
+	var _shown := false
+
+	func present(t: float, shift: float) -> void:
+		_t = t
+		_from = LEFT - 60. - shift
+		_to = RIGHT + 60. - shift
+		var any := false
+		if lane != null:
+			for drum in lane.drums:
+				any = any or (maxf(drum.x, drum.z) >= _from and minf(drum.x, drum.z) <= _to)
+		if any or _shown:
+			_shown = any
+			queue_redraw()
+
+	## Each stripe on a drum at a time, as its outline and the light at each
+	## point: winding back toward the head as the drum turns.
+	static func stripes(drum: Vector4, t: float, dim := 1.) -> Array:
+		var head := Vector2(drum.x, drum.y)
+		var mouth := Vector2(drum.z, drum.w)
+		var step := PITCH / head.distance_to(mouth)
+		var half := WIDTH * step * .5
+		var turned := fposmod(t * TURN, 1.) * step
+		var bands := []
+		var k := -1
+		while k * step - turned - half - step * .25 < 1.:
+			var centre := k * step - turned
+			k += 1
+			# Where the stripe runs off the head or the mouth, it ends in a
+			# point on the rim.
+			var angles: Array[float] = []
+			for i in STEPS + 1:
+				angles.append(lerpf(-PI * .5, PI * .5, float(i) / STEPS))
+			for rim in [-(centre + half), 1. - (centre - half)]:
+				var angle: float = TAU * rim / step
+				if absf(angle) < PI * .5:
+					angles.append(angle)
+			angles.sort()
+			var near_edge := PackedVector2Array()
+			var far_edge := PackedVector2Array()
+			var near_light := PackedColorArray()
+			var far_light := PackedColorArray()
+			var tips := PackedVector2Array()
+			var tip_light := PackedColorArray()
+			for angle in angles:
+				var wind := centre + step * angle / TAU
+				var a := maxf(wind - half, 0.)
+				var b := minf(wind + half, 1.)
+				var round := sin(angle)
+				var light := Color(STRIPE * (lerpf(.5, 1.12, (round + 1.) * .5) * dim), 1.)
+				if b - a > .0005:
+					near_edge.append(Lane.on_drum(drum, a, round))
+					far_edge.append(Lane.on_drum(drum, b, round))
+					near_light.append(light)
+					far_light.append(light)
+				elif absf(b - a) <= .0005:
+					tips.append(Lane.on_drum(drum, a, round))
+					tip_light.append(light)
+			if near_edge.size() < 2:
+				continue
+			var outline := PackedVector2Array()
+			var lights := PackedColorArray()
+			# A tip before the first full step starts the outline; one after
+			# the last ends the near edge.
+			for i in tips.size():
+				if tips[i].distance_to(near_edge[0]) < tips[i].distance_to(near_edge[-1]):
+					outline.append(tips[i])
+					lights.append(tip_light[i])
+			outline.append_array(near_edge)
+			lights.append_array(near_light)
+			for i in tips.size():
+				if tips[i].distance_to(near_edge[0]) >= tips[i].distance_to(near_edge[-1]):
+					outline.append(tips[i])
+					lights.append(tip_light[i])
+			far_edge.reverse()
+			far_light.reverse()
+			outline.append_array(far_edge)
+			lights.append_array(far_light)
+			bands.append([outline, lights])
+		return bands
+
+	func _draw() -> void:
+		if lane == null:
+			return
+		for drum in lane.drums:
+			if maxf(drum.x, drum.z) < _from or minf(drum.x, drum.z) > _to:
+				continue
+			for band in stripes(drum, _t, lane.dim):
+				draw_polygon(band[0], band[1])
 
 
 ## The near parapet, deck fascia and piers, the lamp standards and a sign

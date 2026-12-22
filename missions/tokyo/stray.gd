@@ -26,6 +26,15 @@ const SKY := Color(.55, .66, 1.)
 const SODA := Color(.42, .93, 1.)
 const EYES := Color(.72, 1., .6)
 const RAIL := preload("res://missions/tokyo/viaduct.gd")
+const AIRSHIP := preload("res://missions/tokyo/airship.gd")
+## While the airship is out from behind the inn it looks up to watch it
+## now and then: the first look after the ship sets out, then how often
+## and how long, in seconds. Every look ends before the ship goes back.
+const SKYWARD := Vector3(19., 19., 6.5)
+## Its eye on the stage, and how much of the climb to the airship the head
+## takes; the eyes do the rest.
+const EYE := Vector2(1423., 615.)
+const LIFT := .85
 const STORM := preload("res://missions/tokyo/storm.gd")
 # Every so often the cat shakes the rain off its head: first shake, then
 # the period and length of each, in seconds.
@@ -220,6 +229,24 @@ func _lights(at: Vector2, glow: float) -> Array:
 
 
 # How far into a shake the cat is at a time, or -1 when it is still.
+## How far it is looking up at the airship at a time, from 0 to 1, before
+## anything breaks the look: in bouts while the airship is in sight.
+static func skyward(t: float) -> float:
+	if not AIRSHIP.in_sight(t):
+		return 0.
+	var u := fposmod(t - AIRSHIP.LEG.x, AIRSHIP.PERIOD) - SKYWARD.x
+	if u < 0.:
+		return 0.
+	var k := fposmod(u, SKYWARD.y)
+	return smoothstep(0., .9, k) * (1. - smoothstep(SKYWARD.z - .9, SKYWARD.z, k))
+
+
+## How steeply it must look up from its eye to see the airship at a time.
+static func elevation(t: float) -> float:
+	var at := AIRSHIP.route(t)
+	return atan2(EYE.y - at.y, EYE.x - at.x)
+
+
 static func shake(t: float) -> float:
 	var age := fposmod(t - SHAKE.x, SHAKE.y)
 	return age if t >= SHAKE.x and age < SHAKE.z else -1.
@@ -331,7 +358,8 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	var cycle := fposmod(t, 11.9)
 	var look := smoothstep(4.6, 5.3, cycle) * (1. - smoothstep(6.4, 7.1, cycle))
 	var train := fposmod(t, RAIL.PERIOD)
-	look = maxf(look, smoothstep(.25, .75, train) * (1. - smoothstep(2.3, 3., train)))
+	var passing := smoothstep(.25, .75, train) * (1. - smoothstep(2.3, 3., train))
+	look = maxf(look, passing)
 	# Thunder drops it low with its ears pinned until the roll has passed.
 	var fear := cower(t) * (1. - crouch)
 	crouch = maxf(crouch, .62 * fear)
@@ -357,8 +385,12 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 		licks = sin(TAU * 3. * clampf((wash - .12) / .43, 0., 1.))
 		wipe = sin(PI * clampf((wash - .55) / .31, 0., 1.))
 	look *= 1. - raise
+	# While the airship is out it looks up to watch it now and then, the head
+	# lifted toward it, until a train takes its eye. A wash, a yawn, a shake
+	# or a fright breaks the look.
+	var sky := skyward(t) * (1. - passing) * (1. - raise) * (1. - gape) * (1. - flat) * (1. - crouch)
 	var nod := (
-		.15 * look + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver + .2 * gape
+		maxf(.15 * look, sky * LIFT * elevation(t)) + .03 * sin(t * 2.7 + .6) - .14 * crouch + shiver + .2 * gape
 		- raise * (.2 + .05 * licks + .16 * wipe)
 	)
 	var flick := maxf(1. - smoothstep(0., .14, fposmod(t, 4.3)), flat)
@@ -424,7 +456,7 @@ func sitting(t: float, crouch := 0.) -> Dictionary:
 	return {
 		"body": _spline(outline, true), "tail": tail, "nod": nod, "breath": breath, "flick": flick,
 		"shiver": flat, "fear": fear, "crouch": crouch, "gape": gape, "mouth": mouth,
-		"wash": raise, "paw": paw, "tongue": tongue, "curl": curl, "root": path[0]
+		"wash": raise, "paw": paw, "tongue": tongue, "curl": curl, "root": path[0], "sky": sky
 	}
 
 

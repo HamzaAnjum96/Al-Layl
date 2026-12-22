@@ -164,6 +164,12 @@ class City:
 	## was painted over it and how many silhouettes had been painted.
 	var dark: Array = []
 	var _layer := 0
+	## Every unlit window slot, in the order the towers paint them, for the
+	## cleaners working down one dark office floor after another: the same
+	## as a dark slot's, then the building and the floor.
+	var unlit: Array = []
+	var _building := 0
+	var _floor := 0
 	## Lamps put out by stray rounds: where, and when each round arrives.
 	var outages: Array[Vector3] = []
 	var _out := 0
@@ -189,7 +195,9 @@ class City:
 		_solid.clear()
 		_lamps.clear()
 		dark.clear()
+		unlit.clear()
 		_layer = 0
+		_building = 0
 		super()
 		_publish()
 
@@ -255,6 +263,7 @@ class City:
 	func _slot(rect: Rect2, tint: Color, lum: float, high: Color) -> void:
 		if lot(rect.position.x * 3.1 + rect.position.y * 7.7) < .3:
 			dark.append([rect, tint, lum, high, _layer, -1])
+		unlit.append([rect, tint, lum, high, _layer, -1, _building, _floor])
 
 	func visible_lamps() -> Array:
 		var shown := []
@@ -302,7 +311,10 @@ class City:
 		var cold := Color("b1dbff").lerp(Color("9e9cfa"), rng.randf())
 		var warm := Color("ffe6b1").lerp(Color("ff8970"), rng.randf())
 		var v := y + detail * 2.1
+		var first := unlit.size()
+		_building += 1
 		for r in rows:
+			_floor = r
 			var tint := warm if rng.randf() < .31 else cold
 			var lum := rng.randf_range(.13, 1.05) * (1. - smoothstep(331., 455., v))
 			if q == 2 or q == 5:
@@ -367,6 +379,8 @@ class City:
 		for each in dark:
 			if each[5] < 0:
 				each[5] = _solid.size()
+		for i in range(first, unlit.size()):
+			unlit[i][5] = _solid.size()
 		_crown = 0.
 
 	func _roof(x: float, y: float, w: float, d: float, c: Color, kind: int) -> void:
@@ -1001,6 +1015,11 @@ class Blocks:
 			if not covered(each[0], each[5]):
 				open.append(each)
 		windows.choose(open, billboard.RECT.merge(billboard.BAND))
+		var free := []
+		for each in unlit:
+			if windows.VIEW.encloses(each[0]) and not covered(each[0], each[5]):
+				free.append(each)
+		windows.staff(free, billboard.RECT.merge(billboard.BAND))
 		# The lift stops only where nothing in front of the spire hides the
 		# cab or the light it throws down the shaft.
 		var lowest: float = lift.TOP

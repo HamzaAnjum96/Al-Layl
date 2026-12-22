@@ -105,6 +105,7 @@ func run() -> void:
 	check_bay_life(game.stage)
 	check_tower(game.stage)
 	check_windows(game.stage)
+	check_crew(game.stage)
 	check_screen_rain(game.stage)
 	check_marquee(game.stage)
 	check_skysigns(game.stage)
@@ -248,6 +249,7 @@ func check_tokyo() -> void:
 		"Stray leaves the lid at the end of the right machine"
 	)
 	check_stray_shapes(s.stray)
+	check_stray_sky(s.stray)
 	# No render between these samples. Focus asks for the new silhouette
 	# during stage presentation, before the next canvas redraw.
 	var perch: Rect2 = s.crows.bounds()
@@ -292,6 +294,53 @@ func check_tokyo() -> void:
 	check_storm(s, stamps)
 	check_rain_contact(s)
 	check_airliner(s)
+
+
+# While the airship is out the stray looks up to watch it in bouts, its head
+# lifted higher than for the street or a train and higher while the ship
+# is nearer. A train takes its eye, and a wash, a yawn, a shake or a fright
+# breaks the look. Every pose on the way still triangulates.
+func check_stray_sky(stray) -> void:
+	var Airship = stray.AIRSHIP
+	var only_out := true
+	var bouts := 0
+	var was := false
+	var last := 0.
+	var smooth := true
+	var highest := 0.
+	var street := 0.
+	var broken := 0
+	var clean := true
+	for i in 2400:
+		var t := i * .1
+		var up: float = stray.skyward(t)
+		only_out = only_out and (up == 0. or Airship.in_sight(t))
+		smooth = smooth and absf(up - last) < .2
+		last = up
+		if up > .5 and not was:
+			bouts += 1
+		was = up > .5
+		var sit: Dictionary = stray.sitting(t)
+		if sit.sky > .9:
+			highest = maxf(highest, sit.nod)
+		elif up == 0. and sit.wash < .01 and sit.gape < .01 and sit.fear < .01 and sit.shiver < .01:
+			street = maxf(street, sit.nod)
+		broken += int(Geometry2D.triangulate_polygon(sit.body).is_empty())
+		var train := fposmod(t, stray.RAIL.PERIOD)
+		var busy: bool = sit.wash > .9 or sit.gape > .9 or sit.fear > .9 or sit.shiver > .9 or (train > .75 and train < 2.3)
+		clean = clean and (not busy or sit.sky <= .1)
+	check(
+		only_out and smooth and bouts >= 5,
+		"The stray looks up only while the airship is out from behind the inn, in %d bouts that ease in and out" % bouts
+	)
+	check(
+		highest > street + .08 and broken == 0,
+		"Watching the airship it lifts its head higher than for the street or a train (%.2f against %.2f)" % [highest, street]
+	)
+	check(clean, "A train, a wash, a yawn, a shake or a fright breaks its look at the sky")
+	var near: float = stray.elevation(Airship.LEG.x + 3.)
+	var far: float = stray.elevation(Airship.LEG.x + Airship.LEG.y)
+	check(near > far and far > .3, "It looks up more steeply while the airship is nearer")
 
 
 # Every outline the stray paints must triangulate, or the canvas drops it.
@@ -345,9 +394,13 @@ func check_stray_shapes(stray) -> void:
 		shaking > 0 and shaking < 4600 * .03 and flung > 0 and inside == 0,
 		"Stray shakes off the rain now and then, %d of %d drops on its body" % [inside, flung]
 	)
-	var watching: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 3. + 1.5)
-	var idle: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 3. + 8.)
-	check(watching.nod > idle.nod + .07, "Stray lifts its head to watch the train go over")
+	# While the airship waits behind the inn, so the sky holds nothing.
+	var watching: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 12. + 1.5)
+	var idle: Dictionary = stray.sitting(Stray.RAIL.PERIOD * 12. + 8.)
+	check(
+		watching.nod > idle.nod + .07 and idle.sky == 0. and watching.sky == 0.,
+		"Stray lifts its head to watch the train go over"
+	)
 	# Thunder pins its ears and drops it low with the tail drawn in, then it
 	# settles. The muffled roll from inside the cloud frightens it less.
 	var Storm = Stray.STORM
@@ -1035,6 +1088,7 @@ func check_bay_life(s) -> void:
 	check(boxed, "The first truck in each repeat of the near lane carries the screen's soda on a lit panel")
 	check_art_truck(road)
 	check_car_carrier(road)
+	check_mixer(road)
 	check_out_of_service(road)
 	var towers = city._towers
 	var screen = towers.billboard
@@ -1429,6 +1483,123 @@ func check_windows(s) -> void:
 	check(count == w.lights._state.count(1) + 1, "Only that room changes when its light comes on")
 
 
+func check_crew(s) -> void:
+	var towers = s.rail._bay._towers
+	var w = towers.windows
+	var crew = w.crew
+	var Crew = crew.get_script()
+	var Windows = w.get_script()
+	check(crew.get_parent() == w and crew.get_index() == w.get_child_count() - 1, "The cleaners' lights are the last of the rooms")
+	var unlit := {}
+	for each in towers.unlit:
+		unlit[each[0]] = each
+	check(
+		towers.unlit.size() > towers.dark.size() * 2 and towers.dark.all(func(each): return unlit.has(each[0])),
+		"The towers record every unlit window, the rooms' sample among them"
+	)
+	var rooms: Array = w.tvs.filter(func(tv): return tv.visible).map(func(tv): return tv.rect)
+	for room in w.lights.rooms:
+		rooms.append(room.rect)
+	var screen: Rect2 = towers.billboard.RECT.merge(towers.billboard.BAND)
+	var floors := {}
+	var building := -1
+	var placed := true
+	for bay in crew.bays:
+		var rect: Rect2 = bay.rect
+		var each = unlit.get(rect)
+		if each == null:
+			placed = false
+			continue
+		if building < 0:
+			building = each[6]
+		placed = placed and each[6] == building and not towers.covered(rect, each[5])
+		placed = placed and Windows.VIEW.encloses(rect) and not rect.intersects(screen.grow(6.)) and not rooms.has(rect)
+		for area: Rect2 in Windows.CLEAR:
+			placed = placed and not area.intersects(rect)
+		if not floors.has(bay.floor):
+			floors[bay.floor] = []
+		floors[bay.floor].append(each)
+	check(
+		floors.size() >= 3 and placed,
+		"The cleaners work %d floors of one building, in dark windows nothing covers and no room uses" % floors.size()
+	)
+	var ordered := true
+	var serpentine := true
+	var last := -1
+	for f in floors.size():
+		var row: Array = floors.get(f, [])
+		ordered = ordered and row.size() >= Crew.WORK and row[0][7] > last
+		if not row.is_empty():
+			last = row[0][7]
+		for i in range(1, row.size()):
+			ordered = ordered and row[i][7] == row[0][7]
+			var ahead: bool = row[i][0].position.x > row[i - 1][0].position.x
+			serpentine = serpentine and ahead == (f % 2 == 0)
+	check(ordered and serpentine, "They work from the top floor down, back across each floor below")
+	# Over a whole round: never more than two bays lit, one floor at a time,
+	# working down the building, and every bay lit in its turn.
+	var most := 0
+	var mixed := false
+	var down := true
+	var floor_now := -1
+	var seen := {}
+	var u := 0.
+	while u < crew.cycle:
+		var t: float = u - Crew.START
+		var lit := []
+		for i in crew.bays.size():
+			if crew.on(i, t, true):
+				lit.append(i)
+				seen[i] = true
+		most = maxi(most, lit.size())
+		for i in lit:
+			mixed = mixed or crew.bays[i].floor != crew.bays[lit[0]].floor
+		if not lit.is_empty():
+			var f: int = crew.bays[lit[0]].floor
+			down = down and f >= floor_now
+			floor_now = f
+		u += .25
+	check(
+		most == 2 and not mixed and down and seen.size() == crew.bays.size(),
+		"A bay's lights come on before the last bay's go off, one floor at a time down the building"
+	)
+	var steps := true
+	for i in range(1, crew.bays.size()):
+		if crew.bays[i].floor == crew.bays[i - 1].floor:
+			steps = steps and is_equal_approx(crew.bays[i].on - crew.bays[i - 1].on, Crew.STEP)
+		else:
+			steps = steps and crew.bays[i].on - crew.bays[i - 1].on >= Crew.HOLD + Crew.STAIRS
+	check(steps and crew.cycle > crew.bays[-1].on + Crew.HOLD + Crew.STAIRS, "They move on a bay at a time and walk down between floors")
+	var first: float = crew.bays[0].on - Crew.START + crew.cycle
+	check(
+		not crew.on(0, first - .1, false) and crew.on(0, first + .04, false) and not crew.on(0, first + .13, false)
+		and crew.on(0, first + .6, false) and crew.on(0, first + .13, true)
+		and not crew.on(0, first + Crew.HOLD + .1, false),
+		"A bay's tubes flicker as they catch, at once with reduced flashes, and go off behind the crew"
+	)
+	# Mid-floor, with only one bay lit, its light spills into the bays beside it.
+	var k := -1
+	for i in range(1, crew.bays.size() - 1):
+		if crew.bays[i - 1].floor == crew.bays[i].floor and crew.bays[i + 1].floor == crew.bays[i].floor:
+			k = i
+			break
+	var alone: float = crew.bays[k].on - Crew.START + Crew.HOLD - Crew.STEP + 1.
+	var spill := k > 0
+	for i in crew.bays.size():
+		var look: int = crew.state(i, alone, false)
+		var beside: bool = (
+			absi(i - k) == 1 and crew.bays[i].floor == crew.bays[k].floor
+			and absf(crew.bays[i].rect.get_center().x - crew.bays[k].rect.get_center().x) < crew.bays[k].rect.size.x * Crew.SPILL
+		)
+		spill = spill and look == (2 if i == k else (1 if beside else 0))
+	check(spill, "A lit bay's light spills into the dark bays beside it and nowhere else")
+	crew.present(alone, false)
+	var shown := true
+	for i in crew.bays.size():
+		shown = shown and crew._state[i] == crew.state(i, alone, false)
+	check(shown and crew._state.count(2) == 1, "The cleaners' lights show what the crew has on")
+
+
 func check_screen_rain(s) -> void:
 	var screen = s.rail._bay._towers.billboard
 	var Glass = screen.Glass
@@ -1611,7 +1782,7 @@ func check_airship(s) -> void:
 	# the scope's drift carries it, start and end their run behind it.
 	var start: Vector3 = Ship.route(Ship.LEG.x)
 	var end: Vector3 = Ship.route(gone - .01)
-	hidden = hidden and start.x - Ship.SIZE.x * .5 - 20. > 527.5 and end.x - Ship.SIZE.x * .5 - 20. > 527.5
+	hidden = hidden and start.x - Ship.SIZE.x * .5 - 20. > Ship.INN and end.x - Ship.SIZE.x * .5 - 20. > Ship.INN
 	check(hidden, "The airship comes out from behind the inn and goes back behind it between runs")
 	var smooth := true
 	var out := true
@@ -2766,6 +2937,92 @@ func check_car_carrier(road) -> void:
 	for i in mini(far.starts.size(), before.size()):
 		stood = stood and absf(far.starts[i] - before[i]) < .51
 	check(stood, "The carrier leaves the far lane's traffic where it stood")
+
+
+# A concrete mixer runs east as the far lane's second truck in each repeat.
+# Its drum sits over its chassis, tilted up toward the mouth at the back
+# and no taller than any truck, and its stripes stay on the drum, wind
+# toward the head as it turns and come round again each turn.
+func check_mixer(road) -> void:
+	var Road = road.get_script()
+	var far = road.far
+	var Lane = far.get_script()
+	var Mixer = road.mixers.get_script()
+	var drums: Array = far.drums
+	var placed: bool = (
+		far.mixer == 1 and road.near.mixer == -1 and road.near.drums.is_empty() and drums.size() == 2
+		and road.mixers.get_parent() == far and road.mixers.lane == far
+		and absf(drums[1].x - drums[0].x - Road.SPAN) < .001
+	)
+	for copy in drums.size():
+		var trucks := 0
+		var which := -1
+		for i in far.kinds.size():
+			var start: float = far.starts[i]
+			if far.kinds[i] != far.TRUCK or start < Road.LEFT + copy * Road.SPAN or start >= Road.LEFT + (copy + 1) * Road.SPAN:
+				continue
+			if trucks == 1:
+				which = i
+			trucks += 1
+		if which < 0:
+			placed = false
+			continue
+		var drum: Vector4 = drums[copy]
+		var start: float = far.starts[which]
+		var length: float = far.lengths[which]
+		var base: float = Road.level(start + length * .5) - far.wheels
+		# Head at the cab, ahead; the mouth higher, toward the tail.
+		placed = placed and drum.x > drum.z and drum.w < drum.y and drum.z > start and drum.x < start + length
+		for k in 11:
+			var u := k / 10.
+			var top: Vector2 = Lane.on_drum(drum, u, 1.)
+			var foot: Vector2 = Lane.on_drum(drum, u, -1.)
+			placed = placed and top.y >= base - Lane.HEIGHTS[far.TRUCK] and foot.y < base - .7
+			placed = placed and top.x > start and top.x < start + length
+	check(placed, "The far lane's second truck in each repeat is a concrete mixer, its drum on its chassis and no taller than a truck")
+	var drum: Vector4 = drums[0]
+	var head := Vector2(drum.x, drum.y)
+	var mouth := Vector2(drum.z, drum.w)
+	var along := mouth - head
+	var on := true
+	var drawn := true
+	for i in 40:
+		var t := i * .37
+		for band in Mixer.stripes(drum, t, far.dim):
+			var outline: PackedVector2Array = band[0]
+			drawn = drawn and outline.size() >= 4 and not Geometry2D.triangulate_polygon(outline).is_empty()
+			for point in outline:
+				var u := (point - head).dot(along) / along.length_squared()
+				var reach := absf((point - head.lerp(mouth, clampf(u, 0., 1.))).dot(along.orthogonal().normalized()))
+				on = on and u > -.001 and u < 1.001 and reach <= Lane.DRUM * Lane.girth(u) + .01
+	check(on and drawn, "The mixer's stripes stay on its drum, each a shape that fills")
+	# The middle of the stripe nearest the drum's middle, along the drum.
+	var middle := func(t: float) -> float:
+		var best := INF
+		for band in Mixer.stripes(drum, t):
+			var sum := Vector2.ZERO
+			for point in band[0]:
+				sum += point
+			var u: float = (sum / band[0].size() - head).dot(along) / along.length_squared()
+			if absf(u - .5) < absf(best - .5):
+				best = u
+		return best
+	var turn: float = 1. / Mixer.TURN
+	var same := true
+	var now: Array = Mixer.stripes(drum, 3.)
+	var later: Array = Mixer.stripes(drum, 3. + turn)
+	same = now.size() == later.size()
+	for i in mini(now.size(), later.size()):
+		for j in now[i][0].size():
+			same = same and now[i][0][j].distance_to(later[i][0][j]) < .01
+	check(
+		middle.call(3.1) < middle.call(3.) and middle.call(3.) - middle.call(3.1) < .05 and same,
+		"The drum turns: its stripes wind slowly toward its head and come round each turn"
+	)
+	road.mixers.present(3., -Road.SPAN * 3.)
+	var hidden: bool = not road.mixers._shown
+	road.mixers.present(3., -drum.x + 100.)
+	check(hidden and road.mixers._shown, "Only a drum over the deck in view draws")
 
 
 # The crane weathervanes: its jib slews slowly about the mast within its
