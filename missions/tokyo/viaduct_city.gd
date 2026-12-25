@@ -7,6 +7,7 @@ const Skysigns := preload("res://missions/tokyo/skysigns.gd")
 const Searchlights := preload("res://missions/tokyo/searchlights.gd")
 const Sparks := preload("res://missions/tokyo/sparks.gd")
 const Roofs := preload("res://missions/tokyo/rooftops.gd")
+const Wheel := preload("res://missions/tokyo/wheel.gd")
 ## Seconds a stray round takes to cross the bay.
 const FLIGHT := .7
 ## The sparks a round throws off steel, a neon tube, the screen's glass and
@@ -88,6 +89,7 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.lift.present(t)
 	_towers.monorail.present(t)
 	_towers.crown.present(t)
+	_towers.wheel.present(t, storm.flash, reduced)
 	_towers.cracks.present(t)
 	_towers.sparks.present(t, reduced)
 	_bay.sparks.present(t, reduced)
@@ -156,6 +158,7 @@ func mend() -> void:
 func invalidate_view() -> void:
 	airliner.queue_redraw()
 	expressway.invalidate_view()
+	_towers.wheel.invalidate_view()
 	_bay.searchlights.queue_redraw()
 	_bay.signs.glints.queue_redraw()
 	_towers.billboard.glass.queue_redraw()
@@ -971,6 +974,9 @@ class Blocks:
 	var monorail := preload("res://missions/tokyo/monorail.gd").new()
 	## The LED ring round the glass spire's crown, under its red lamp.
 	var crown := preload("res://missions/tokyo/crown.gd").new()
+	## The Ferris wheel's turning rim and its lights, over the rooms behind
+	## it and its A-frame, under the red lamps.
+	var wheel := Wheel.new()
 	# How many silhouettes had been painted when the spire was done, and
 	# when the setback towers were.
 	var _spire_after := 0
@@ -996,6 +1002,8 @@ class Blocks:
 		move_child(crown, 4)
 		sparks.material = _additive()
 		add_child(sparks)
+		add_child(wheel)
+		move_child(wheel, site.get_index() + 1)
 		cracks.occluded = func(rect: Rect2, glass: int) -> bool:
 			return covered(rect, _spire_after if glass == 0 else _setbacks_after)
 
@@ -1089,10 +1097,25 @@ class Blocks:
 		glow(V(151, 368), 157., "998af854", .46)
 		glow(V(330, 365), 264., "548cff68", .38)
 		glow(V(410, 341), 124., "ff7b6c42", .43)
+		_wheel_frame()
 		_waterfront()
 		for i in [-124, 9, 218, 277, 482]:
 			glow(V(i, 391), 57., "87acf350", 1.33)
 		g("5361a400", "4d66a991", [-408, 331, 655, 331, 655, 479, -408, 479])
+
+	# The Ferris wheel's A-frame, painted with the towers so the
+	# waterfront's rooflines hide its feet. Its turning parts and lights are
+	# on planes of their own over the towers.
+	func _wheel_frame() -> void:
+		var hub := Wheel.HUB
+		for side: float in [-1., 1.]:
+			var foot := hub + Vector2(side * Wheel.SPLAY, Wheel.FEET - hub.y)
+			p("1c2b62", [hub.x - .5, hub.y, hub.x + .5, hub.y, foot.x + .8, foot.y, foot.x - .8, foot.y])
+			# The edge that faces the city catches its glow.
+			l("41599ccc", [hub.x + side * .4, hub.y + 3., foot.x + side * .7, foot.y], .22)
+		for y: float in [354., 381., 407.]:
+			var half := Wheel.SPLAY * (y - hub.y) / (Wheel.FEET - hub.y)
+			box("1a285c", hub.x - half, y - .35, half * 2., .7)
 
 	# Distant rooflines seen between trains. The traffic at the foot of
 	# the offices has almost merged into thin bands of coloured mist.

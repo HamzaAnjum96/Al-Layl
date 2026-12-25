@@ -107,6 +107,7 @@ func run() -> void:
 	check_windows(game.stage)
 	check_monorail(game.stage)
 	check_crown(game.stage)
+	check_wheel(game.stage)
 	check_crew(game.stage)
 	check_screen_rain(game.stage)
 	check_marquee(game.stage)
@@ -1477,6 +1478,113 @@ func check_crown(s) -> void:
 		"The spire's crown cycles slowly through its colours, its patch running round the ring and turning away round the back"
 	)
 	crown.present(0.)
+
+
+# The Ferris wheel on the waterfront: on the towers' plane over the rooms
+# and under the red lamps, clear of the lantern, the lamp post's arm, the
+# HUD and the signal through any drift. It turns slowly with its cabins
+# hanging plumb, and its LED show changes smoothly, more gently still with
+# reduced flashes.
+func check_wheel(s) -> void:
+	var towers = s.rail._bay._towers
+	var wheel = towers.wheel
+	var Wheel = wheel.get_script()
+	var placed: bool = (
+		wheel.get_parent() == towers and wheel.get_index() == towers.site.get_index() + 1
+		and towers.warnings.all(func(w): return w.get_index() > wheel.get_index())
+		and towers.sparks.get_index() == towers.get_child_count() - 1
+		and wheel.frame.get_parent() == wheel and wheel.lights.get_parent() == wheel
+		and wheel.lights.material is CanvasItemMaterial
+		and wheel.lights.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD
+	)
+	check(placed, "The Ferris wheel turns on the towers' plane, over the rooms and under the red lamps")
+	# Everything it paints, through the whole turn, at every corner of the
+	# drift.
+	var outline: Array[Vector2] = []
+	for i in 360:
+		outline.append(Wheel.HUB + Vector2.from_angle(TAU * i / 360.) * (Wheel.RIM + .6))
+	for k in 30:
+		var t: float = Wheel.TURN * k / 30. / Wheel.CARS
+		for car in Wheel.CARS:
+			var mid: Vector2 = Wheel.cabin(car, t)
+			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				outline.append(mid + corner * Wheel.CAB * .5)
+	var keep := {
+		"lantern": Rect2(115., 175., 80., 130.), "lamp arm": Rect2(0., 180., 200., 100.),
+		"HUD": Rect2(0., 0., 475., 100.), "case file": Rect2(0., 0., 245., 178.), "signal": Rect2(400., 300., 22., 50.),
+	}
+	var clashes := []
+	for drift in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var shift: Vector2 = drift * Vector2(11., 4.)
+		for key in keep:
+			if outline.any(func(at: Vector2) -> bool: return keep[key].has_point(at + shift)):
+				clashes.append(key)
+	check(clashes.is_empty(), "The wheel stays clear of the lantern, the lamp arm, the HUD and the signal (%s)" % ", ".join(clashes))
+	var Windows = towers.windows.get_script()
+	var bounds := Rect2(outline[0], Vector2.ZERO)
+	for at in outline:
+		bounds = bounds.expand(at)
+	check(
+		Windows.CLEAR.any(func(area: Rect2) -> bool: return area.encloses(bounds)) and Wheel.REACH.encloses(bounds),
+		"No room behind the wheel lights up over it, and its redraws cover all it paints"
+	)
+	# The turn: pivots evenly round the rim, cabins plumb below them, one
+	# turn in TURN seconds.
+	var plumb := true
+	for car in Wheel.CARS:
+		for t in [0., 37., 211.]:
+			var hook: Vector2 = Wheel.pivot(car, t)
+			var mid: Vector2 = Wheel.cabin(car, t)
+			plumb = plumb and absf(hook.distance_to(Wheel.HUB) - Wheel.RIM) < .001
+			plumb = plumb and is_equal_approx(mid.x, hook.x) and mid.y > hook.y
+	var creep: float = Wheel.pivot(0, 10.).distance_to(Wheel.pivot(0, 0.))
+	var riders := range(Wheel.CARS).filter(func(car: int) -> bool: return Wheel.riding(car)).size()
+	check(
+		plumb and is_equal_approx(Wheel.turned(Wheel.TURN * .25), PI * .5)
+		and absf(creep - TAU * Wheel.RIM * 10. / Wheel.TURN) < .01 and riders > Wheel.CARS / 2 and riders < Wheel.CARS,
+		"The wheel creeps round once in six minutes, its cabins hanging plumb and most of them lit (%.2f, %d riding)" % [creep, riders]
+	)
+	# The show: every programme comes round, and no LED jumps between frames.
+	var seen := {}
+	var jump := 0.
+	var calm_jump := 0.
+	var still := true
+	for i in roundi(Wheel.SHOW * Wheel.PROGRAMMES * 30.):
+		var t := i / 30.
+		seen[int(Wheel.programme(t).x)] = true
+		for probe in 12:
+			var turn := fposmod(probe * .137 + .05, 1.)
+			var reach := .1 + .075 * probe
+			var a: Color = Wheel.led(t, turn, reach)
+			var b: Color = Wheel.led(t + 1. / 30., turn, reach)
+			jump = maxf(jump, absf(a.r * a.a - b.r * b.a) + absf(a.g * a.a - b.g * b.a) + absf(a.b * a.a - b.b * b.a))
+			var c: Color = Wheel.led(t, turn, reach, true)
+			var d: Color = Wheel.led(t + 1. / 30., turn, reach, true)
+			calm_jump = maxf(calm_jump, absf(c.r * c.a - d.r * d.a) + absf(c.g * c.a - d.g * d.a) + absf(c.b * c.a - d.b * d.a))
+			var later: Vector3 = Wheel.programme(t + .5)
+			if int(Wheel.programme(t).x) == Wheel.Programme.STARS and Wheel.programme(t).z == 0. and later.z == 0.:
+				still = still and c.is_equal_approx(Wheel.led(t + .5, turn, reach, true))
+	check(
+		seen.size() == Wheel.PROGRAMMES and jump < .3 and calm_jump < .3 and still,
+		"The wheel's show runs all %d programmes with no LED jumping (%.2f, reduced %.2f)" % [seen.size(), jump, calm_jump]
+	)
+	# The steel turns as one piece; lightning lifts it to the lit steel the
+	# cabins' yokes take.
+	var lifts := true
+	for strike in [0., .5, 1.]:
+		wheel.present(40., strike, false)
+		var shown: Color = Wheel.STEEL * wheel.frame.modulate
+		var wanted: Color = Wheel.steel(strike)
+		lifts = lifts and absf(shown.r - wanted.r) + absf(shown.g - wanted.g) + absf(shown.b - wanted.b) < .02
+	var turning: bool = (
+		is_equal_approx(wheel.frame.rotation, Wheel.turned(40.)) and wheel.frame.rotation == wheel.lights.rotation
+		and wheel.frame.position == Wheel.HUB and wheel.lights.position == Wheel.HUB
+	)
+	wheel.present(0., 0., false)
+	check(
+		lifts and turning and Wheel.steel(1.).get_luminance() > Wheel.steel(0.).get_luminance() + .2,
+		"The wheel's steel turns as one piece, and lightning lifts it"
+	)
 
 
 # The monorail across the waterfront: its beam spans the waterfront under
@@ -3104,6 +3212,8 @@ func check_culled_crop(s) -> void:
 		"glints": road.glints, "splashes": road.splashes, "beams": road.beams_near,
 		"searchlights": city._bay.searchlights, "sign rain": city._bay.signs.glints,
 		"screen rain": city._towers.billboard.glass, "airliners": city.airliner,
+		"wheel": city._towers.wheel.frame, "wheel cabins": city._towers.wheel.cars,
+		"wheel lights": city._towers.wheel.lights,
 	}
 	var drawn := {}
 	var hooks := {}

@@ -11,8 +11,11 @@ const TVS := 6
 const ROOMS := 8
 # Where the bay shows between the near buildings at every zoom.
 const VIEW := Rect2(8., 215., 512., 135.)
-# Clear of the lamp post's lantern and the signal, through any parallax.
-const CLEAR: Array[Rect2] = [Rect2(100., 180., 110., 140.), Rect2(392., 296., 36., 60.)]
+# Clear of the lamp post's lantern and the signal, through any parallax,
+# and of the Ferris wheel in front of the rooms.
+const CLEAR: Array[Rect2] = [
+	Rect2(100., 180., 110., 140.), Rect2(392., 296., 36., 60.), Rect2(48., 292., 61., 64.)
+]
 var tvs: Array[Tv] = []
 var lights := Lights.new()
 var crew := Crew.new()
