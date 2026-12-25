@@ -93,6 +93,22 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.cracks.present(t)
 	_towers.sparks.present(t, reduced)
 	_bay.sparks.present(t, reduced)
+	# The tower, the screen and the wheel lie mirrored in the expressway's
+	# wet road, below wherever the drift has carried each of them.
+	var road := expressway.transform.affine_inverse()
+	var shine := Wheel.glow(t, reduced)
+	expressway.mirror.present(
+		PackedFloat32Array([
+			(road * (_bay.transform * _bay.tower.transform * Vector2(Tower.AXIS, Tower.FOOT))).x,
+			(road * (_towers.transform * _towers.billboard.transform * _towers.billboard.RECT.get_center())).x,
+			(road * (_towers.transform * _towers.wheel.transform * Wheel.HUB)).x,
+		]),
+		PackedColorArray([
+			Color(Tower.FLOOD, .62 * _bay.tower.dim),
+			Color(_towers.billboard.glass.tint, .62),
+			Color(shine, .62 * shine.a),
+		])
+	)
 
 
 ## A round that missed everything near may cross the bay, wherever the
@@ -535,6 +551,9 @@ class Distance:
 class Tower:
 	extends Node2D
 	const FOOT := 358.
+	## The tower's axis, and the floodlit orange of its steel.
+	const AXIS := 311.
+	const FLOOD := Color(1., .52, .22)
 	const WAVE_FIRST := 13.
 	const WAVE_GAP := 57.
 	const RISE := 2.8

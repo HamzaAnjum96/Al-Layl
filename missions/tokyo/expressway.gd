@@ -12,7 +12,10 @@ extends Node2D
 ## car carrier runs east with new cars on both its decks, and so do a bus
 ## going back to its depot, its saloon dark and 回送 on its board, and a
 ## concrete mixer with its striped drum turning as it goes. Rain sparkles
-## in every headlamp's beam as it sweeps over the drops ahead.
+## in every headlamp's beam as it sweeps over the drops ahead. Rain pours
+## off the deck from scuppers under the near fascia and drips from its
+## edge, falling past the piers. The lattice tower, the video screen and the
+## Ferris wheel lie mirrored in the wet road under the traffic.
 ## Lightning flashes in the wet road and along the parapet's top. Everything follows the stage clock, so
 ## a pause, a seek or a replay shows the same traffic. A stray round that
 ## crosses under the truss between trains can put out a lamp, which takes
@@ -45,6 +48,8 @@ const Breeze := preload("res://src/air/breeze.gd")
 const GLASS := Color(.86, .93, 1.)
 const STEEL := Color(1., .74, .42)
 var deck := Carriageway.new()
+## The lights across the bay mirrored in the wet road, under the traffic.
+var mirror := Mirror.new()
 var sheen := Sheen.new()
 var gleam := Sheen.new()
 var far := Lane.new()
@@ -52,6 +57,8 @@ var near := Lane.new()
 var front := Parapet.new()
 var glints := Glints.new()
 var splashes := Splashes.new()
+## The water pouring and dripping off the deck, in front of the piers.
+var runoff := Runoff.new()
 var sparks := Sparks.new()
 ## The art truck's marker lamps, on their own plane riding the near lane.
 var chase := Chase.new()
@@ -95,9 +102,9 @@ func _ready() -> void:
 		beams.material = add
 	beams_near.lane = near
 	beams_far.lane = far
-	for part in [glints, splashes, chase, mixers, beams_near, beams_far]:
+	for part in [glints, splashes, chase, mixers, beams_near, beams_far, runoff]:
 		part.road = self
-	for part in [deck, sheen, splashes, far, near, front, glints, sparks, gleam]:
+	for part in [deck, mirror, sheen, splashes, far, near, front, runoff, glints, sparks, gleam]:
 		part.visible = part != sheen and part != gleam
 		add_child(part)
 	near.add_child(chase)
@@ -180,7 +187,7 @@ func sight() -> Vector2:
 ## Redraw everything that draws only what is in sight, for a new crop of a
 ## frozen stage.
 func invalidate_view() -> void:
-	for part in [glints, splashes, chase, mixers, beams_near, beams_far]:
+	for part in [glints, splashes, chase, mixers, beams_near, beams_far, runoff]:
 		part.queue_redraw()
 
 
@@ -214,6 +221,7 @@ func present(t: float, drift: Vector2, flash := 0., reduced := false) -> void:
 	var span := sight()
 	glints.present(t, reduced, span)
 	splashes.present(t, span)
+	runoff.present(t, reduced, flash, span)
 	sparks.present(t, reduced)
 	for lit in [sheen, gleam]:
 		lit.visible = flash > .002
@@ -344,6 +352,179 @@ class Glints:
 ## traffic: a crown that flares and spreads in a sixth of a second and
 ## throws up two beads, brightest at the pool's heart. Each splash lands
 ## somewhere new. A lamp a round has put out lights none.
+class Runoff:
+	extends Node2D
+	## The scuppers along the deck, each between two piers.
+	const SPOUTS := [-202., -121., -19., 64., 122., 203., 259., 296., 347.]
+	## How far below the parapet's foot the water leaves a scupper, and how
+	## fast it is falling then.
+	const LIP := 5.
+	const V0 := 1.6
+	## Gravity, in deck units of a little under a metre.
+	const G := 10.4
+	## Drops strung down each fall, and how far apart the fascia's drips
+	## hang, and how long each swells before it lets go.
+	const CLUMPS := 16
+	const SHED := 11.
+	const HANG := .45
+	## Heavy water leans less in the wind than the rain does; drips lean
+	## further than a stream.
+	const BEND := .3
+	const SWAY := .6
+	const TINT := Color(.8, .88, 1.)
+	var road: Node2D = null
+	var _t := 0.
+	var _reduced := false
+	var _flash := 0.
+	## The drips along the fascia's edge: where each hangs and the seconds
+	## between its drops, clear of the piers and the scuppers.
+	var _drips := PackedVector2Array()
+
+	func _init() -> void:
+		var j := 0
+		var x := LEFT + 4.
+		while x < RIGHT:
+			var at := x + (Sparks.hashed(j * 2.71 + .4) - .5) * 5.
+			if clear(at):
+				_drips.append(Vector2(at, 3. + 1.6 * Sparks.hashed(j * 1.37 + 9.1)))
+			x += SHED
+			j += 1
+
+	## The time, whether flashes are reduced and the lightning, then the
+	## stretch of deck in sight: out of sight there is nothing to redraw.
+	func present(t: float, reduced: bool, strike: float, span := Vector2(LEFT - 60., RIGHT + 60.)) -> void:
+		_t = t
+		_reduced = reduced
+		_flash = strike
+		if span.y >= span.x:
+			queue_redraw()
+
+	## Whether a drip can hang at a point on the fascia's edge: not over a
+	## pier, whose cap would catch it, nor beside a scupper.
+	static func clear(x: float) -> bool:
+		return PIERS.all(func(pier: float) -> bool: return absf(x - pier) > 3.2) and SPOUTS.all(func(at: float) -> bool: return absf(x - at) > 2.5)
+
+	## How hard a scupper pours, from a trickle to a gush.
+	static func flow(s: int) -> float:
+		return .45 + .55 * Sparks.hashed(s * 4.73 + 2.1)
+
+	## Where a scupper's water leaves it.
+	static func lip(s: int) -> Vector2:
+		var x: float = SPOUTS[s]
+		return Vector2(x, Strip.level(x) + LIP)
+
+	## How far a scupper's water falls in one glassy column before it
+	## breaks into drops.
+	static func column(s: int) -> float:
+		return 2.5 + 5. * flow(s)
+
+	## How far a scupper's water falls before the viaduct's parapet hides
+	## it, and the seconds that takes.
+	static func depth(s: int) -> float:
+		return FOOT - lip(s).y
+
+	static func fall(s: int) -> float:
+		return (-V0 + sqrt(V0 * V0 + 2. * G * depth(s))) / G
+
+	## One of a scupper's drops at a time, given the lean of the rain: how
+	## far across and below the lip it is, how fast it is falling, and how
+	## brightly it catches the light, which is none while it is still part
+	## of the column. Each fall takes a new line.
+	static func clump(s: int, k: int, t: float, slant: float) -> Vector4:
+		var period := fall(s)
+		var key := s * 5.13 + k * 1.37
+		var run := t / period + Sparks.hashed(key)
+		var n := floorf(run)
+		var age := (run - n) * period
+		var down := V0 * age + .5 * G * age * age
+		var gap := down - column(s)
+		if gap <= -.4:
+			return Vector4(slant * down, down, V0 + G * age, 0.)
+		var u := Sparks.hashed(key + n * 2.93) * 2. - 1.
+		var glint := .35 + .65 * Sparks.hashed(key + n * 4.07)
+		var light := glint * (1. - .55 * down / depth(s)) * smoothstep(-.4, .6, gap)
+		return Vector4(slant * down + u * .07 * maxf(gap, 0.), down, V0 + G * age, light)
+
+	## A drip on the fascia's edge at a time: how far it has fallen and how
+	## fast, or, while it still swells on the edge, how far through that it
+	## is, as a fraction below zero.
+	static func drip(x: float, period: float, t: float) -> Vector2:
+		var age := fposmod(t + Sparks.hashed(x * .731 + 3.3) * period, period) - HANG
+		if age < 0.:
+			return Vector2(age / HANG, 0.)
+		return Vector2(.5 * G * age * age, G * age)
+
+	## Each scupper's column, its spray and its drops, then the drips, in
+	## two batches. The water is pale with the city's light and whitens in a
+	## flash. A streak is bright at its drop and fades up its trail.
+	func _draw() -> void:
+		var span: Vector2 = road.sight() if road else Vector2(LEFT - 60., RIGHT + 60.)
+		var strike := clampf(_flash, 0., 1.)
+		var lift := 1. + 2.2 * strike
+		var glass := TINT.lerp(Color.WHITE, strike)
+		var columns := PackedVector2Array()
+		var shades := PackedColorArray()
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		for s in SPOUTS.size():
+			var at := lip(s)
+			if at.x + 4. < span.x or at.x - 4. > span.y:
+				continue
+			var slant := Glints.lean(_t, at.x, _reduced) * BEND
+			var pour := flow(s)
+			var whole := column(s)
+			# The column, unbroken, wavering more the further it falls.
+			var last := at
+			for i in range(1, 7):
+				var f := whole * i / 6.
+				var sway := sin(_t * 8.3 + s * 2.1 + i * 1.3) * .06 * f / whole
+				var next := at + Vector2(slant * f + sway, f)
+				columns.append(last)
+				columns.append(next)
+				shades.append(Color(glass, minf((.52 - .22 * i / 6.) * (.65 + .35 * pour) * lift, 1.)))
+				last = next
+			# A faint rope of spray on down to the parapet.
+			var floor := depth(s)
+			points.append(last)
+			points.append(at + Vector2(slant * floor, floor))
+			colors.append(Color(glass, minf(.07 * pour * lift, 1.)))
+			for k in CLUMPS:
+				var drop := clump(s, k, _t, slant)
+				if drop.w > 0.:
+					_streak(points, colors, at + Vector2(drop.x, drop.y), clampf(drop.z * .035, .25, 1.2), slant, Color(glass, minf(.55 * drop.w * lift, 1.)))
+		for each in _drips:
+			if each.x < span.x or each.x > span.y:
+				continue
+			var edge := Vector2(each.x, Strip.level(each.x) + 4.4)
+			var now := drip(each.x, each.y, _t)
+			if now.y <= 0.:
+				# Swelling on the edge: a bead that grows until it lets go.
+				points.append(edge)
+				points.append(edge + Vector2(0., (1. + now.x) * .32))
+				colors.append(Color(glass, minf(.26 * lift, 1.)))
+				continue
+			if now.x > FOOT - edge.y:
+				continue
+			var slant := Glints.lean(_t, each.x, _reduced) * SWAY
+			var light := .36 * (1. - .5 * now.x / (FOOT - edge.y)) * lift
+			_streak(points, colors, edge + Vector2(slant * now.x, now.x), clampf(now.y * .03, .2, .9), slant, Color(glass, minf(light, 1.)))
+		if not columns.is_empty():
+			draw_multiline_colors(columns, shades, .26, true)
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .17, true)
+
+	## A falling streak with its drop at the tip, its trail behind on the
+	## slant: the bright half at the drop, a dimmer one above.
+	static func _streak(points: PackedVector2Array, colors: PackedColorArray, tip: Vector2, length: float, slant: float, tint: Color) -> void:
+		var back := Vector2(slant, 1.) * length
+		points.append(tip - back)
+		points.append(tip - back * .5)
+		points.append(tip - back * .5)
+		points.append(tip)
+		colors.append(Color(tint, tint.a * .35))
+		colors.append(tint)
+
+
 class Splashes:
 	extends "res://src/ink.gd"
 	const SPOTS := 9
@@ -497,6 +678,105 @@ class Strip:
 			PackedVector2Array([V(a, level(a) + top), V(b, level(b) + top), V(b, level(b) + bottom), V(a, level(a) + bottom)]),
 			PackedColorArray([c, c, d, d])
 		)
+
+
+## Lights across the bay mirrored in the wet carriageway, under the
+## traffic: the lattice tower's floodlit orange, the video screen's colour
+## and the Ferris wheel's show. Each lies on the road below its source,
+## wherever the scope's drift carries it, broken into streaks down the wet
+## asphalt and brightest along the far parapet. Each is drawn once in
+## white and tinted as its light changes, so a frame costs a few
+## modulations.
+class Mirror:
+	extends Node2D
+	## How far each reflection spreads either way along the road: the
+	## tower's, the screen's and the wheel's.
+	const HALVES := [24., 12., 19.]
+	## The strip of wet road that shows, from the far parapet's foot to the
+	## near parapet's top.
+	const FAR := -4.3
+	const NEAR := -1.75
+	var pools: Array[Pool] = []
+
+	func _init() -> void:
+		var add := CanvasItemMaterial.new()
+		add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		for i in HALVES.size():
+			var pool := Pool.new()
+			pool.half = HALVES[i]
+			pool.key = 17.3 * i + 5.
+			pool.material = add
+			pool.visible = false
+			pools.append(pool)
+			add_child(pool)
+
+	## Where each source stands along the deck, and its light, with its
+	## strength in the alpha.
+	func present(places: PackedFloat32Array, tints: PackedColorArray) -> void:
+		for i in pools.size():
+			var pool := pools[i]
+			pool.position = Vector2(places[i], Strip.level(places[i]))
+			pool.modulate = tints[i]
+			pool.visible = tints[i].a > .004
+
+
+## One light's reflection: a soft glow along the far edge of the road and
+## streaks running down the wet asphalt toward the near parapet, fading
+## out to either side. White; its modulation carries the light.
+class Pool:
+	extends Node2D
+	var half := 20.
+	var key := 0.
+
+	## The streaks, each a key along the reflection: where it lies across
+	## it from 0 to 1, how wide it is, how far down the road it runs, and
+	## how bright it is.
+	static func streaks(half: float, key: float) -> Array[Vector4]:
+		var count := int(half * 1.1)
+		var out: Array[Vector4] = []
+		for i in count:
+			var u := (i + .5 + (Sparks.hashed(key + i * 3.1) - .5) * .8) / count
+			var envelope := pow(sin(PI * clampf(u, 0., 1.)), 1.5)
+			out.append(Vector4(
+				u, .6 + .7 * Sparks.hashed(key + i * 5.7),
+				(.45 + .55 * Sparks.hashed(key + i * 7.9)) * (Mirror.NEAR - Mirror.FAR),
+				envelope * (.35 + .65 * Sparks.hashed(key + i * 2.3))
+			))
+		return out
+
+	func _draw() -> void:
+		var xy := PackedVector2Array()
+		var tints := PackedColorArray()
+		var tri := PackedInt32Array()
+		# The glow along the far edge, fading toward the near parapet and to
+		# either side, its edges following the road's slope.
+		var columns := 12
+		for j in columns + 1:
+			var x := -half + 2. * half * j / columns
+			var a := .5 * pow(sin(PI * j / columns), 2.)
+			xy.append(Vector2(x, Mirror.FAR + .05 + SLOPE * x))
+			xy.append(Vector2(x, Mirror.NEAR + SLOPE * x))
+			tints.append(Color(1., 1., 1., a))
+			tints.append(Color(1., 1., 1., 0.))
+			if j > 0:
+				var b := xy.size() - 4
+				tri.append_array(PackedInt32Array([b, b + 2, b + 1, b + 1, b + 2, b + 3]))
+		# Each streak is soft at both sides and fades down the road.
+		for streak in streaks(half, key):
+			var x := -half + 2. * half * streak.x
+			var top := Mirror.FAR + .05 + SLOPE * x
+			var side := streak.y * .5
+			var b := xy.size()
+			xy.append_array(PackedVector2Array([
+				Vector2(x - side, top), Vector2(x, top), Vector2(x + side, top),
+				Vector2(x - side, top + streak.z), Vector2(x, top + streak.z), Vector2(x + side, top + streak.z),
+			]))
+			tints.append_array(PackedColorArray([
+				Color(1., 1., 1., 0.), Color(1., 1., 1., streak.w), Color(1., 1., 1., 0.),
+				Color(1., 1., 1., 0.), Color(1., 1., 1., 0.), Color(1., 1., 1., 0.),
+			]))
+			tri.append_array(PackedInt32Array([b, b + 1, b + 4, b, b + 4, b + 3, b + 1, b + 2, b + 5, b + 1, b + 5, b + 4]))
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), tri, xy, tints)
 
 
 ## The wet carriageway and the far parapet, behind the traffic.
@@ -1380,6 +1660,11 @@ class Parapet:
 			box("1f2b69", x - 3.7, top, 7.4, 1.8)
 		band(0., 4.4, "28397e", "17235a")
 		band(3.9, 4.4, "4b66b48c", "4b66b48c")
+		# Scuppers under the fascia, where the deck's water pours out.
+		for x: float in Runoff.SPOUTS:
+			var under := level(x) + 4.3
+			box("10183f", x - .34, under, .68, Runoff.LIP - 4.3)
+			box("5d78c08c", x - .34, under, .16, Runoff.LIP - 4.3)
 		band(-1.75, 0., "34477f", "293a72")
 		band(-1.75, -1.35, "93aae8aa", "93aae860")
 		# Parapet panels, and an expansion joint over every pier.

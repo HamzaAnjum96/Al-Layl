@@ -234,6 +234,19 @@ static func _show(kind: int, at: float, turn: float, reach: float, calm: bool, k
 	return Color(ICE.lerp(Color.WHITE, glint), .16 + .66 * glint)
 
 
+## The colour the whole show adds up to at a time, and how bright it is
+## on average, sampled round the rim: the light the wheel throws on the
+## wet road below it.
+static func glow(at: float, calm := false) -> Color:
+	var plan := programme(at)
+	var total := Color(0., 0., 0., 0.)
+	for i in 16:
+		var c := lit(plan, at, (i + .5) / 16., 1., calm, i * 6.1)
+		total += Color(c.r * c.a, c.g * c.a, c.b * c.a, c.a)
+	var weight := maxf(total.a, .01)
+	return Color(total.r / weight, total.g / weight, total.b / weight, total.a / 16.)
+
+
 ## The steel's colour, lifted by lightning.
 static func steel(strike: float) -> Color:
 	return STEEL.lerp(Color(.78, .84, 1.), .6 * clampf(strike, 0., 1.))

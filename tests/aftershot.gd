@@ -114,6 +114,7 @@ func run() -> void:
 	check_skysigns(game.stage)
 	check_searchlights(game.stage)
 	check_airship(game.stage)
+	check_airship_rain(game.stage)
 	check_ticker(game.stage)
 	check_lift(game.stage)
 	check_surge(game.stage)
@@ -1980,6 +1981,53 @@ func check_marquee(s) -> void:
 	check(hidden, "No lamp shows through the sign")
 
 
+# The rain round the airship's panel catches its light: drops of the sky,
+# not the ship, falling down their band on the rain's slant, lit only near
+# the panel and inside the room the ship keeps clear of the HUD, the props
+# and the screen, and dark once the panel turns away.
+func check_airship_rain(s) -> void:
+	var ship = s.rail._bay.airship
+	var Ship = ship.get_script()
+	var Wet = Ship.Wet
+	check(
+		ship.wet.get_index() == ship.get_child_count() - 1 and ship.wet.material is CanvasItemMaterial
+		and ship.wet.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD,
+		"The rain round the airship's panel is lit over everything on the ship"
+	)
+	var room := Rect2(-Ship.SIZE.x * .5 - 20., -Ship.SIZE.y * .5 - 7.2, Ship.SIZE.x + 40., Ship.SIZE.y + 16.6)
+	var kept := true
+	for i in 21:
+		var facing := -1. + i * .1
+		kept = kept and room.grow(-.5).encloses(Wet.zone(facing))
+		var face: Rect2 = Wet.face(facing)
+		kept = kept and is_equal_approx(Wet.catch(face.get_center(), facing), 1.) and Wet.catch(Wet.zone(facing).end + Vector2.ONE, facing) == 0.
+		var near: float = Wet.catch(Vector2(face.end.x + 1., face.get_center().y), facing)
+		var far: float = Wet.catch(Vector2(face.end.x + 4., face.get_center().y), facing)
+		kept = kept and near > far and far > 0.
+	check(kept, "The panel lights the rain only round itself, inside the room the airship keeps clear")
+	var falls := true
+	var places := {}
+	for c in range(-3, 4):
+		for k in Wet.DROPS:
+			var before: Vector2 = Wet.drop(0., c, k, Wet.WIND)
+			for n in range(1, 200):
+				var now: Vector2 = Wet.drop(n * .05, c, k, Wet.WIND)
+				falls = falls and now.y >= Wet.BAND.x and now.y <= Wet.BAND.y
+				if now.y > before.y:
+					var crossed: float = now.x - Wet.WIND * (now.y - (Wet.BAND.x + Wet.BAND.y) * .5)
+					places[snappedf(crossed, .001)] = true
+				before = now
+	var steady := true
+	for n in 50:
+		steady = steady and Wet.lean(n * .7, 400., true) == Wet.WIND
+	check(falls and places.size() > 40 and steady, "Its drops fall down their band, take a new line each fall and hold their slant with reduced flashes")
+	# Out of its run, or with the panel turned away, it lights nothing.
+	ship.present(Ship.LEG.x + Ship.LEG.y + Ship.LEG.z * .5, false)
+	var dark: bool = ship.wet._shine == 0.
+	ship.present(Ship.LEG.x + 20., false)
+	check(dark and ship.wet._shine == 1., "The rain goes dark while the panel turns away")
+
+
 func check_airship(s) -> void:
 	# An advertising airship cruises out from behind the inn, comes about
 	# short of the lattice tower and cruises back, its LED panel scrolling
@@ -3043,6 +3091,112 @@ func check_road_hits(s) -> void:
 	game.reset()
 	tick(1)
 	check_glints(s)
+	check_runoff(s)
+	check_mirror(s)
+
+
+# Rain pours off the expressway's deck from scuppers under the near fascia,
+# each between two piers, in a column that breaks into falling drops; drips
+# hang from the fascia's edge clear of the piers, swell and fall.
+func check_runoff(s) -> void:
+	var road = s.rail._bay.expressway
+	var Runoff = road.runoff.get_script()
+	var placed := true
+	for i in Runoff.SPOUTS.size():
+		var x: float = Runoff.SPOUTS[i]
+		var lip: Vector2 = Runoff.lip(i)
+		placed = placed and x > road.LEFT and x < road.RIGHT and road.PIERS.all(func(pier: float) -> bool: return absf(x - pier) > 4.)
+		placed = placed and lip.y > road.level(x) + 4.4 and Runoff.column(i) < Runoff.depth(i) * .5
+		placed = placed and Runoff.flow(i) >= .45 and Runoff.flow(i) <= 1.
+	check(placed, "Each scupper pours from under the fascia between two piers")
+	# Every drop falls from the lip to the parapet in one period, faster the
+	# further it has fallen, hidden while it is still part of the column and
+	# scattering only once it has broken away. Each fall takes a new line.
+	var falls := true
+	var lines := {}
+	var slant := -.1
+	for i in Runoff.SPOUTS.size():
+		var period: float = Runoff.fall(i)
+		for k in 4:
+			var before: Vector4 = Runoff.clump(i, k, 0., slant)
+			for step in range(1, 240):
+				var t := step * period / 80.
+				var now: Vector4 = Runoff.clump(i, k, t, slant)
+				var gap: float = now.y - Runoff.column(i)
+				falls = falls and now.y >= 0. and now.y <= Runoff.depth(i) + .01
+				falls = falls and (now.w == 0. or gap > -.4) and now.w <= 1.
+				falls = falls and absf(now.x - slant * now.y) <= .07 * maxf(gap, 0.) + .001
+				if now.y > before.y:
+					falls = falls and now.z > before.z
+				if now.w > 0. and gap > 1.:
+					lines[snappedf((now.x - slant * now.y) / gap, .001)] = true
+				before = now
+	check(falls and lines.size() > 8, "Runoff falls from each scupper faster the further it drops, breaking into drops that take a new line each fall")
+	# The drips hang clear of the piers and the scuppers, swell, then fall
+	# from rest.
+	var drips: PackedVector2Array = road.runoff._drips
+	var hung := drips.size() > 40
+	for each in drips:
+		hung = hung and Runoff.clear(each.x) and each.y > Runoff.HANG + 2.5
+		var swell: Vector2 = Runoff.drip(each.x, each.y, 0.)
+		var t := 0.
+		while swell.y > 0. or swell.x >= 0.:
+			t += .02
+			swell = Runoff.drip(each.x, each.y, t)
+		var start := t
+		var grew := swell.x
+		while swell.y <= 0.:
+			t += .02
+			hung = hung and (swell.y > 0. or swell.x >= grew)
+			grew = swell.x
+			swell = Runoff.drip(each.x, each.y, t)
+		hung = hung and t - start <= Runoff.HANG + .05 and swell.x < .01 and swell.y < Runoff.G * .05
+	check(hung, "Drips hang from the fascia clear of the piers and the scuppers, swell and fall from rest")
+
+
+# The lattice tower, the video screen and the Ferris wheel lie mirrored in
+# the expressway's wet road, under the traffic: each on the strip of road
+# that shows, below its source wherever the drift carries it, in its light.
+func check_mirror(s) -> void:
+	var city = s.rail._bay
+	var road = city.expressway
+	var mirror = road.mirror
+	var Mirror = mirror.get_script()
+	var Road = road.get_script()
+	var Wheel = city._towers.wheel.get_script()
+	check(
+		mirror.get_index() == road.deck.get_index() + 1 and mirror.get_index() < road.sheen.get_index()
+		and mirror.pools.size() == 3 and mirror.pools.all(func(pool) -> bool: return pool.material is CanvasItemMaterial),
+		"The lights across the bay are mirrored on the wet road, under the traffic"
+	)
+	var flat := true
+	for pool in mirror.pools:
+		for streak in pool.streaks(pool.half, pool.key):
+			flat = flat and streak.x > 0. and streak.x < 1. and streak.w >= 0. and streak.w <= 1.
+			flat = flat and streak.z > 0. and Mirror.FAR + .05 + streak.z <= Mirror.NEAR + .06
+	check(flat, "Each reflection keeps to the strip of road between the parapets")
+	var follows := true
+	var lit := true
+	for drift in [Vector2(-1, -1), Vector2(1, 1), Vector2(.4, -.7)]:
+		var t := 31.7
+		city.present(t, drift, false)
+		var origin: Vector2 = road.position
+		var places := [
+			(311. + 22. * drift.x - origin.x) / Road.SIZE,
+			(city._towers.billboard.RECT.get_center().x + 11. * drift.x - origin.x) / Road.SIZE,
+			(Wheel.HUB.x + 11. * drift.x - origin.x) / Road.SIZE,
+		]
+		for i in 3:
+			var pool = mirror.pools[i]
+			follows = follows and absf(pool.position.x - places[i]) < .01 and absf(pool.position.y - Road.level(places[i])) < .001
+		var shine: Color = Wheel.glow(t)
+		lit = lit and is_equal_approx(mirror.pools[0].modulate.a, .62 * city._bay.tower.dim)
+		lit = lit and Color(mirror.pools[1].modulate, 1.).is_equal_approx(Color(city._towers.billboard.glass.tint, 1.))
+		lit = lit and Color(mirror.pools[2].modulate, 1.).is_equal_approx(Color(shine, 1.))
+		lit = lit and is_equal_approx(mirror.pools[2].modulate.a, .62 * shine.a) and shine.a > .1 and shine.a < 1.
+	city.present(0., Vector2.ZERO, false)
+	check(follows, "Each reflection lies below its source wherever the drift carries it")
+	check(lit, "The reflections take the tower's floodlights, the screen's colour and the wheel's show")
 
 
 func check_glints(s) -> void:
@@ -3051,9 +3205,9 @@ func check_glints(s) -> void:
 	var road = s.rail._bay.expressway
 	var Glints = road.glints.get_script()
 	check(
-		road.glints.get_index() == road.front.get_index() + 1 and road.sparks.get_index() == road.glints.get_index() + 1
-		and road.glints.material != null,
-		"The rain in the lamps' light falls in front of the parapet and under the sparks"
+		road.glints.get_index() == road.runoff.get_index() + 1 and road.runoff.get_index() == road.front.get_index() + 1
+		and road.sparks.get_index() == road.glints.get_index() + 1 and road.glints.material != null,
+		"The rain in the lamps' light falls in front of the parapet and the deck's runoff, and under the sparks"
 	)
 	var inside := true
 	var falling := 0
@@ -3212,7 +3366,7 @@ func check_culled_crop(s) -> void:
 		"glints": road.glints, "splashes": road.splashes, "beams": road.beams_near,
 		"searchlights": city._bay.searchlights, "sign rain": city._bay.signs.glints,
 		"screen rain": city._towers.billboard.glass, "airliners": city.airliner,
-		"wheel": city._towers.wheel.frame, "wheel cabins": city._towers.wheel.cars,
+		"runoff": road.runoff, "wheel": city._towers.wheel.frame, "wheel cabins": city._towers.wheel.cars,
 		"wheel lights": city._towers.wheel.lights,
 	}
 	var drawn := {}

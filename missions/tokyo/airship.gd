@@ -6,10 +6,12 @@ extends Node2D
 ## harbour company, ミナトカイウン, in dot-matrix katakana. It carries a red
 ## beacon above and one below, a red light on its left side and a green one
 ## on its right, and a white light at its tail. The beacons beat; with
-## reduced flashes they glow steadily. Lightning lights its envelope. It
-## follows the stage clock, so a pause, a seek or a replay shows the same
-## sky.
+## reduced flashes they glow steadily. Lightning lights its envelope. The
+## rain falling round the panel catches its light. It follows the stage
+## clock, so a pause, a seek or a replay shows the same sky.
 const Ticker := preload("res://missions/tokyo/billboard.gd").Ticker
+const Sight := preload("res://missions/tokyo/sight.gd")
+const Breeze := preload("res://src/air/breeze.gd")
 const PERIOD := 240.
 ## When it first comes out from behind the inn, then how long it cruises
 ## out, comes about and cruises back.
@@ -34,10 +36,15 @@ var hull := Hull.new()
 var fins := Fins.new()
 var panel := Board.new()
 var lights := Lights.new()
+## The rain round the panel, lit by it.
+var wet := Wet.new()
 
 
 func _init() -> void:
-	for part in [hull, fins, panel, lights]:
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	wet.material = add
+	for part in [hull, fins, panel, lights, wet]:
 		add_child(part)
 
 
@@ -96,6 +103,9 @@ func present(t: float, reduced: bool, flash := 0., drift := Vector2.ZERO) -> voi
 	panel.modulate.a = smoothstep(.3, .65, absf(at.z))
 	panel.present(t)
 	lights.present(t, reduced, at.z)
+	# The drops belong to the sky, which the scope's drift carries with the
+	# ship, so the ship sails on through them.
+	wet.present(t, reduced, transform.affine_inverse() * Transform2D(0., drift), at.z, panel.modulate.a)
 	var lit := Color(1. + .7 * flash, 1. + .7 * flash, 1. + .9 * flash)
 	hull.modulate = lit
 	fins.modulate = lit
@@ -283,3 +293,119 @@ class Lights:
 		var tail := seen(Vector3(half.x + .9, -.1, 0.), _facing)
 		glow(tail, 1.5, Color(WHITE, .4))
 		draw_circle(tail, .24, WHITE)
+
+
+## The rain round the panel, lit by its dots: streaks that fall through the
+## panel's light on the slant of the rain, brightest beside the panel and
+## fading into the dark round it. The drops belong to the sky, not the
+## ship, so it sails on through them. With reduced flashes the slant holds
+## steady.
+class Wet:
+	extends Node2D
+	## How far the panel's light reaches into the rain round it, and the
+	## margin round the panel it can light at all.
+	const REACH := 3.4
+	const AROUND := Vector2(5., 8.)
+	## The band of sky the drops fall through, how fast and how far apart
+	## their lines stand, and how long their streaks are.
+	const BAND := Vector2(197., 235.)
+	const SPEED := 18.
+	const COLUMN := 1.15
+	const DROPS := 2
+	const STREAK := 1.6
+	## The street's rain, which leans left as it falls.
+	const WIND := -.31
+	var _t := 0.
+	var _reduced := false
+	var _facing := 1.
+	var _shine := 1.
+	## From the sky's frame into the ship's.
+	var _sky := Transform2D()
+
+	## The time, whether flashes are reduced, the sky's frame seen from the
+	## ship, which way the ship faces and how brightly its panel shows.
+	func present(t: float, reduced: bool, sky: Transform2D, facing: float, shine: float) -> void:
+		_t = t
+		_reduced = reduced
+		_sky = sky
+		_facing = facing
+		_shine = shine
+		if shine > .01 and Sight.shown(self).intersects(zone(facing)):
+			queue_redraw()
+
+	## The panel's face in the ship's frame as it faces.
+	static func face(facing: float) -> Rect2:
+		var middle := Vector2(Board.MIDDLE.x * facing, Board.MIDDLE.y)
+		var half := Board.RECT.size * .5 * Vector2(absf(facing), 1.)
+		return Rect2(middle - half, half * 2.)
+
+	## Where the panel can light the rain, streaks and all.
+	static func zone(facing: float) -> Rect2:
+		return face(facing).grow_individual(AROUND.x, AROUND.y, AROUND.x, AROUND.y)
+
+	## How brightly the panel lights a drop at a point in the ship's frame:
+	## fully in front of its face, fading with the distance from it.
+	static func catch(at: Vector2, facing: float) -> float:
+		var area := face(facing)
+		if not zone(facing).has_point(at):
+			return 0.
+		var gap := Vector2(
+			maxf(0., maxf(area.position.x - at.x, at.x - area.end.x)),
+			maxf(0., maxf(area.position.y - at.y, at.y - area.end.y))
+		)
+		return exp(-gap.length_squared() / (REACH * REACH))
+
+	## How far the rain leans across for each unit it falls. The gust
+	## reaches the ship at its own place along the bay.
+	static func lean(t: float, x: float, reduced := false) -> float:
+		if reduced:
+			return WIND
+		return -WIND * Breeze.flow(t, x) / .75
+
+	static func mix(n: float) -> float:
+		return fposmod(sin(n * 12.9898 + 78.233) * 43758.5453, 1.)
+
+	## Drop k on line c at a time, in the sky's frame: it falls down the
+	## band and crosses its line half way down, and each fall takes a new
+	## place along it.
+	static func drop(t: float, c: int, k: int, slant: float) -> Vector2:
+		var span := BAND.y - BAND.x
+		var key := c * 3.17 + k * 1.31
+		var u := t * SPEED * (.85 + .3 * mix(key + 4.1)) / span + mix(key)
+		var cycle := floorf(u)
+		var fall := (u - cycle) * span
+		var x := (c + mix(key + cycle * 3.71)) * COLUMN
+		return Vector2(x + slant * (fall - span * .5), BAND.x + fall)
+
+	## The drops on the lines that cross the panel's light, in one batch:
+	## bright at the drop, fading up its trail.
+	func _draw() -> void:
+		var area := zone(_facing)
+		var to_sky := _sky.affine_inverse()
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for corner in [area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)]:
+			var at: Vector2 = to_sky * corner
+			lo = lo.min(at)
+			hi = hi.max(at)
+		var slant := lean(_t, (lo.x + hi.x) * .5, _reduced)
+		var reach := absf(slant) * (BAND.y - BAND.x) * .5 + COLUMN
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		for c in range(floori((lo.x - reach) / COLUMN) - 1, ceili((hi.x + reach) / COLUMN) + 1):
+			for k in DROPS:
+				var foot := drop(_t, c, k, slant)
+				var tip: Vector2 = _sky * foot
+				var light := catch(tip, _facing) * _shine
+				if light < .02:
+					continue
+				var tail: Vector2 = _sky * (foot - Vector2(slant, 1.) * STREAK)
+				var middle := (tip + tail) * .5
+				points.append(tail)
+				points.append(middle)
+				points.append(middle)
+				points.append(tip)
+				colors.append(Color(Board.LIT, .2 * light))
+				colors.append(Color(Board.LIT, .55 * light))
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .22, true)
