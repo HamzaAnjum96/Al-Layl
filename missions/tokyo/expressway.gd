@@ -11,7 +11,8 @@ extends Node2D
 ## decorated art truck runs west with its lamps chasing along its box; a
 ## car carrier runs east with new cars on both its decks, and so do a bus
 ## going back to its depot, its saloon dark and 回送 on its board, and a
-## concrete mixer with its striped drum turning as it goes.
+## concrete mixer with its striped drum turning as it goes. Rain sparkles
+## in every headlamp's beam as it sweeps over the drops ahead.
 ## Lightning flashes in the wet road and along the parapet's top. Everything follows the stage clock, so
 ## a pause, a seek or a replay shows the same traffic. A stray round that
 ## crosses under the truss between trains can put out a lamp, which takes
@@ -53,6 +54,9 @@ var sparks := Sparks.new()
 var chase := Chase.new()
 ## The mixer's turning stripes, on their own plane riding the far lane.
 var mixers := Mixer.new()
+## The rain in each lane's headlamp beams.
+var beams_near := Beams.new()
+var beams_far := Beams.new()
 ## Each lamp a stray round put out: its place along the deck and when the
 ## round arrives.
 var outages: Array[Vector2] = []
@@ -84,11 +88,17 @@ func _ready() -> void:
 	chase.material = add
 	chase.lane = near
 	mixers.lane = far
+	for beams in [beams_near, beams_far]:
+		beams.material = add
+	beams_near.lane = near
+	beams_far.lane = far
 	for part in [deck, sheen, splashes, far, near, front, glints, sparks, gleam]:
 		part.visible = part != sheen and part != gleam
 		add_child(part)
 	near.add_child(chase)
+	near.add_child(beams_near)
 	far.add_child(mixers)
+	far.add_child(beams_far)
 
 
 ## Height of the near parapet's foot at a point along the deck.
@@ -188,9 +198,11 @@ func present(t: float, drift: Vector2, flash := 0., reduced := false) -> void:
 	var west := slide(t, NEAR_SPEED)
 	near.position = Vector2(west, west * SLOPE)
 	chase.present(t, reduced, west)
+	beams_near.present(t, reduced, west)
 	var east := -SPAN - slide(t, FAR_SPEED)
 	far.position = Vector2(east, east * SLOPE)
 	mixers.present(t, east)
+	beams_far.present(t, reduced, east)
 
 
 ## Rain falling through each lamp's light. A drop catches the light as a
@@ -430,6 +442,8 @@ class Lane:
 	## mixer's drum: where the middle of its head and of its mouth stand.
 	var mixer := -1
 	var drums: Array[Vector4] = []
+	## Every headlamp on the lane's plane, and the road under it: x, y, road.
+	var heads: Array[Vector3] = []
 	## The drum's widest radius.
 	const DRUM := 1.45
 	## The new cars' paint: white, silver, red, blue, black and champagne.
@@ -478,6 +492,7 @@ class Lane:
 		loads.clear()
 		boards.clear()
 		drums.clear()
+		heads.clear()
 		for copy in 2:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed
@@ -630,6 +645,7 @@ class Lane:
 				lamp_h = 1.4
 		var head := V(nose - heading * .3, base - lamp_h)
 		var rear := V(tail + heading * .3, base - lamp_h - .1)
+		heads.append(Vector3(head.x, head.y, base))
 		# Spray off the wheels hangs behind the vehicle, lit by the deck
 		# lamps; heavy vehicles throw more of it.
 		var heavy := kind == TRUCK or kind == BUS
@@ -1087,6 +1103,101 @@ class Mixer:
 				continue
 			for band in stripes(drum, _t, lane.dim):
 				draw_polygon(band[0], band[1])
+
+
+## Rain falling through each headlamp's beam. The drops keep their places
+## over the road, so as a vehicle drives on its beam sweeps over them and
+## each one catches the light as a short streak while the beam is on it:
+## brightest close to the lamp and in the beam's heart, slanted with the
+## street's rain and leaning further in a gust. Each fall takes a new line.
+## The plane rides its lane, so a nearer vehicle hides the rain in a
+## further lane's beams. With reduced flashes the slant holds steady.
+class Beams:
+	extends "res://src/ink.gd"
+	## How far ahead of its lamp a beam lights the rain, the gap between
+	## drops along the road, how high above the lamp they start and how
+	## fast they fall.
+	const REACH := 11.
+	const GAP := .34
+	const ABOVE := 3.4
+	const SPEED := 13.
+	const STREAK := 1.3
+	const TINT := Color(1., .97, .9)
+	var lane: Lane = null
+	var _t := 0.
+	var _shift := 0.
+	var _reduced := false
+
+	func present(t: float, reduced: bool, shift: float) -> void:
+		_t = t
+		_shift = shift
+		_reduced = reduced
+		queue_redraw()
+
+	## The beam's heart a distance ahead of its lamp, below the lamp's
+	## height, and half its depth there.
+	static func cone(ahead: float) -> Vector2:
+		return Vector2(.07 * ahead, .3 + .12 * ahead)
+
+	## Every lit drop at a time on a lane slid along the deck by a shift:
+	## where its streak starts and ends on the lane's plane, how bright it
+	## is, the drop's place along the deck and the gap it falls through.
+	static func drops(lane: Lane, t: float, shift: float, reduced := false) -> Array:
+		var lit := []
+		if lane == null:
+			return lit
+		var forward := lane.heading
+		for head in lane.heads:
+			var at := head.x + shift
+			if at < LEFT - REACH or at > RIGHT + REACH:
+				continue
+			var slant := Glints.lean(t, ORIGIN.x + SIZE * at, reduced)
+			var streak := Vector2(slant, 1.).normalized() * STREAK
+			var top := head.y - ABOVE
+			var depth := head.z - top
+			var a := at + forward * .3
+			var b := at + forward * REACH
+			for n in range(ceili(minf(a, b) / GAP) - 2, floori(maxf(a, b) / GAP) + 3):
+				# Each gap along the deck has its own drop, fixed to the road
+				# rather than the vehicle.
+				var key := n * 3.71 + lane.seed * .013
+				var period := depth / SPEED * (.85 + .3 * Sparks.hashed(key + 4.1))
+				var run := t / period + Sparks.hashed(key + 1.3)
+				var phase := run - floorf(run)
+				var fall := phase * depth
+				var x := (n + Sparks.hashed(key + floorf(run) * 2.9) - .5) * GAP + slant * fall
+				var ahead := (x - at) * forward
+				if ahead < .3 or ahead > REACH:
+					continue
+				var shape := cone(ahead)
+				var off := (top + fall - head.y - shape.x) / shape.y
+				if absf(off) >= 1.:
+					continue
+				var light := (1. - off * off) / (1. + ahead * ahead / 40.) * lane.dim
+				light *= smoothstep(0., .06, phase) * (1. - smoothstep(.92, 1., phase))
+				if light < .04:
+					continue
+				var end := Vector2(x - shift, top + fall)
+				lit.append([end - streak, end, light, x, n])
+		return lit
+
+	func _draw() -> void:
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		for each in drops(lane, _t, _shift, _reduced):
+			var from: Vector2 = each[0]
+			var to: Vector2 = each[1]
+			var light: float = each[2]
+			# Bright at the drop, dimmer up its trail.
+			var mid := from.lerp(to, .5)
+			points.append(from)
+			points.append(mid)
+			colors.append(Color(TINT, .4 * light))
+			points.append(mid)
+			points.append(to)
+			colors.append(Color(TINT, light))
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .16, true)
 
 
 ## The near parapet, deck fascia and piers, the lamp standards and a sign

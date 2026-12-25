@@ -86,6 +86,8 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.rooftops.present(t, storm.flash, reduced, storm.centre() - _towers.position)
 	_towers.jib.present(t)
 	_towers.lift.present(t)
+	_towers.monorail.present(t)
+	_towers.crown.present(t)
 	_towers.cracks.present(t)
 	_towers.sparks.present(t, reduced)
 	_bay.sparks.present(t, reduced)
@@ -953,6 +955,11 @@ class Blocks:
 	var site := Roofs.Site.new()
 	## Sparks from stray rounds, over everything on the towers.
 	var sparks := Sparks.new()
+	## The monorail across the waterfront, over the rooms behind it and
+	## under the crane.
+	var monorail := preload("res://missions/tokyo/monorail.gd").new()
+	## The LED ring round the glass spire's crown, under its red lamp.
+	var crown := preload("res://missions/tokyo/crown.gd").new()
 	# How many silhouettes had been painted when the spire was done, and
 	# when the setback towers were.
 	var _spire_after := 0
@@ -972,6 +979,10 @@ class Blocks:
 		move_child(cracks, 2)
 		move_child(jib, 3)
 		move_child(site, 4)
+		add_child(monorail)
+		move_child(monorail, 3)
+		add_child(crown)
+		move_child(crown, 4)
 		sparks.material = _additive()
 		add_child(sparks)
 		cracks.occluded = func(rect: Rect2, glass: int) -> bool:
@@ -1144,8 +1155,8 @@ class Blocks:
 					if cos(phase) > 0.:
 						l("709dd476", [u, y, w, y + 5.], .56)
 		box("152657", -6., -2.7, 13., 2.7)
-		box("ffa873", -9., 1., 19., .94)
-		glow(V(1., 2.), 17., "ff75687e", .34)
+		# The crown's LED ring is a node of its own; this is its housing.
+		box("1c2a5e", -9., 1., 19., .94)
 		glow(V(18., 66.), 28., "5985f66a", 3.)
 		glow(V(-19., 96.), 31., "f060922f", 1.95)
 		glow(V(4., 48.), 13., "7ecfff58", 3.)

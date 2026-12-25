@@ -1,13 +1,15 @@
 extends Node2D
 ## A video screen on the face of the tower under the crane, across the bay.
-## Seven painted programmes take turns: a rain forecast, a soda advert, a
+## Eight painted programmes take turns: a rain forecast, a soda advert, a
 ## koi pond, a lucky cat beckoning in the passers-by for a pachinko
 ## parlour, a rain radar whose loop marches the storm across the bay
-## towards the city, a night aquarium where jellyfish hover and pulse, and
-## a summer fireworks display over a river, each burst lighting the water.
-## Each is a static plane, so a change is a cross-fade of opacity; the
+## towards the city, a night aquarium where jellyfish hover and pulse, a
+## summer fireworks display over a river, each burst lighting the water,
+## and a ramen advert, chopsticks lifting the noodles out of a steaming
+## bowl. Each is a static plane, so a change is a cross-fade of opacity; the
 ## cat's paw swings on a plane of its own, each jellyfish, each burst and
-## its light in the river is a plane, and
+## its light in the river and each wisp of the ramen's steam is a plane,
+## the noodles are drawn live, and
 ## each frame of the radar's loop is a plane, with a bright refresh line wiping down
 ## the panel as the next one comes up. Each programme carries its own spill of coloured light
 ## onto the facade and a bloom around the bezel. Through the scope the
@@ -25,7 +27,7 @@ extends Node2D
 ## sticks on a single colour. It changes nothing in the contract.
 const RECT := Rect2(441., 255., 34., 27.)
 const HOLD := 6.
-const SHOWS := 7
+const SHOWS := 8
 const FADE := .55
 const SLOW := 1.6
 # One LED cell, in panel units.
@@ -166,6 +168,9 @@ func present(t: float, reduced: bool, since := INF) -> void:
 	var hanabi: Programme = programmes[Programme.HANABI]
 	if hanabi.visible:
 		hanabi.fire(t, reduced)
+	var ramen: Programme = programmes[Programme.RAMEN]
+	if ramen.visible:
+		ramen.serve(t)
 	var hit := surge(since)
 	var live := 1. - hit.y
 	if hit.y > 0.:
@@ -290,11 +295,26 @@ class Face:
 
 class Programme:
 	extends Face
-	enum { FORECAST, SODA, KOI, LUCKY, RADAR, JELLY, HANABI }
+	enum { FORECAST, SODA, KOI, LUCKY, RADAR, JELLY, HANABI, RAMEN }
 	const SPILL := [
 		Color(.36, .55, 1., .3), Color(1., .42, .62, .3), Color(.3, .86, .92, .26), Color(1., .5, .26, .3),
-		Color(.3, .62, .9, .26), Color(.5, .45, 1., .28), Color(.88, .62, .7, .26)
+		Color(.3, .62, .9, .26), Color(.5, .45, 1., .28), Color(.88, .62, .7, .26), Color(1., .36, .2, .3)
 	]
+	## The ramen advert's name, ラーメン, as strokes in a cell 2.6 wide and
+	## 3.3 tall, one list a character, and where it sits on the panel.
+	const RAMEN_NAME := [
+		[[.55, .25, 2.05, .25], [.3, 1.15, 2.35, 1.15, 2.05, 2.35, .9, 3.3]],
+		[[.15, 1.7, 2.45, 1.7]],
+		[[2.25, .15, 1.85, 1.5, .35, 3.25], [.65, 1.05, 2.45, 2.75]],
+		[[.45, .55, 1., 1.15], [.35, 3.2, 1.65, 2.6, 2.5, .85]],
+	]
+	const RAMEN_LABEL := Rect2(1.4, 1.3, 11.9, 3.6)
+	## The middle of the ramen bowl's rim, the rim's half-width and
+	## half-depth, and the broth's inside it, a little lower.
+	const BOWL := Vector2(18., 15.6)
+	const LIP := Vector2(12.2, 3.1)
+	const SOUP := Vector2(11.2, 2.55)
+	const BROTH := Vector2(18., 16.05)
 	## The fireworks programme's name, 花火, as strokes in a cell 2.6 wide
 	## and 3.3 tall, one list a character.
 	const HANABI_NAME := [
@@ -336,6 +356,10 @@ class Programme:
 	var bursts: Array[Burst] = []
 	var ripples: Array[Ripple] = []
 	var launch: Launch = null
+	## The ramen's chopsticks and noodles, drawn live, and its steam, a
+	## plane each wisp, all under the LED mask.
+	var lift: Lift = null
+	var wisps: Array[Wisp] = []
 
 	func _ready() -> void:
 		if kind == LUCKY:
@@ -377,6 +401,15 @@ class Programme:
 				add_child(burst)
 			launch = Launch.new()
 			add_child(launch)
+		if kind == RAMEN:
+			lift = Lift.new()
+			add_child(lift)
+			for i in Wisp.PLUMES.size():
+				var wisp := Wisp.new()
+				wisp.slot = i
+				wisp.visible = false
+				wisps.append(wisp)
+				add_child(wisp)
 		# The LED mask lies over the picture and anything moving on it.
 		var mask := Mask.new()
 		mask.grid = grid
@@ -408,6 +441,13 @@ class Programme:
 		launch.reduced = reduced
 		launch.queue_redraw()
 
+	## Lift the noodles and let the steam rise for a time.
+	func serve(t: float) -> void:
+		lift.t = t
+		lift.queue_redraw()
+		for wisp in wisps:
+			wisp.rise(t)
+
 	## Step the radar's loop on to the frame for a time. With reduced
 	## flashes it holds the latest frame.
 	func loop(t: float, reduced := false) -> void:
@@ -438,6 +478,8 @@ class Programme:
 				_tank()
 			HANABI:
 				_river()
+			RAMEN:
+				_ramen()
 		place(Vector2.ZERO)
 
 	# Fireworks over a river on a summer night: the sky warmer toward the
@@ -488,6 +530,119 @@ class Programme:
 					var at := []
 					for i in range(0, stroke_at.size(), 2):
 						at.append_array([LABEL.position.x + .3 + k_char * 3. + stroke_at[i], LABEL.position.y + .35 + stroke_at[i + 1]])
+					_stroke(pass_ink[0], at, pass_ink[1])
+
+	# A bowl of ramen on a counter under a red sunburst: a black lacquer
+	# bowl with a red band, golden broth with chashu, a halved egg, naruto,
+	# nori, bamboo shoots and spring onion, and the name in warm light. The
+	# chopsticks, the noodles they lift and the steam are drawn over it.
+	func _ramen() -> void:
+		_rgb("a3241a", "300807")
+		# The sunburst's rays, cut to the panel.
+		var frame := PackedVector2Array([V(0., 0.), V(RECT.size.x, 0.), RECT.size, V(0., RECT.size.y)])
+		for k in 12:
+			var a := TAU * k / 12. + .13
+			var wedge := PackedVector2Array([BOWL, BOWL + Vector2.from_angle(a) * 60., BOWL + Vector2.from_angle(a + TAU / 24.) * 60.])
+			for piece in Geometry2D.intersect_polygons(wedge, frame):
+				fill_shape(piece, Color(1., .66, .4, .1))
+		glow(BOWL + V(0., -1.5), 12., Color(1., .8, .5, .32), .7)
+		# The counter, and the bowl's shadow on it.
+		g("4a2210", "1e0c06", [0., 23.4, RECT.size.x, 23.4, RECT.size.x, RECT.size.y, 0., RECT.size.y])
+		box(Color(1., .7, .45, .28), 0., 23.4, RECT.size.x, .25)
+		_oval(Color(0., 0., 0., .4), V(18.3, 25.), 10.5, 1.3)
+		# The bowl: black lacquer on a low foot, deep below its rim, with a
+		# red band round it under the rim and a white fret on the band.
+		box("120606", 13., 23.2, 10., 1.8)
+		var body := PackedVector2Array()
+		for k in 25:
+			body.append(BOWL + Vector2(cos(PI * k / 24.) * LIP.x, sin(PI * k / 24.) * 8.4))
+		fill_shape(body, paint("1d0c0b"))
+		var sheen := PackedVector2Array()
+		for k in 9:
+			var a := 2.05 + .8 * k / 8.
+			sheen.append(BOWL + Vector2(cos(a) * LIP.x * .9, sin(a) * 8.4 * .9))
+		for k in 9:
+			var a := 2.85 - .8 * k / 8.
+			sheen.append(BOWL + Vector2(cos(a) * LIP.x * .78, sin(a) * 8.4 * .8))
+		fill_shape(sheen, Color(1., .88, .82, .14))
+		var band := PackedVector2Array()
+		for k in 25:
+			var a := PI * k / 24.
+			band.append(BOWL + Vector2(cos(a) * LIP.x, sin(a) * LIP.y))
+		for k in 25:
+			var a := PI - PI * k / 24.
+			band.append(BOWL + Vector2(cos(a) * (LIP.x - .3), sin(a) * LIP.y + 2.1))
+		fill_shape(band, paint("c8181d"))
+		var fret := []
+		for k in 23:
+			var a := PI * (k + .5) / 23.
+			var at := BOWL + Vector2(cos(a) * (LIP.x - .2), sin(a) * LIP.y + 1.05 + (.45 if k % 2 == 0 else -.45))
+			fret.append_array([at.x, at.y])
+		l("f6e8cf", fret, .22)
+		# Inside the rim: the dark far wall over the broth.
+		_oval("2c0f0c", BOWL, LIP.x, LIP.y)
+		_oval("b5762a", BROTH, SOUP.x, SOUP.y)
+		_oval("d9a046", BROTH + V(0., .3), SOUP.x - .7, SOUP.y - .45)
+		for i in 16:
+			var u := Glass.hashed(i * 2.3 + .4)
+			var v := Glass.hashed(i * 4.1 + 1.7)
+			var at := BROTH + Vector2((u * 2. - 1.) * (SOUP.x - 1.6), (v * 2. - 1.) * (SOUP.y - .8))
+			dot(Color(1., .9, .62, .55), at.x, at.y, .16 + .14 * Glass.hashed(i * 7.7))
+		# Nori standing at the back.
+		p("0e2216", [23.2, 9.7, 27.2, 10.5, 26.6, 15.2, 22.7, 14.7])
+		p("16321f", [25.1, 10.9, 28.7, 12.1, 28., 16.1, 24.6, 15.5])
+		l("2e5a3b", [25.1, 10.9, 28.7, 12.1], .22)
+		l("2a5236", [23.2, 9.7, 27.2, 10.5], .2)
+		# Two slices of chashu at the left, the nearer over the farther.
+		_oval("5c2618", V(13.5, 14.9), 2.9, 1.3)
+		_oval("cd8e70", V(13.5, 14.8), 2.4, 1.)
+		_oval("6e3020", V(11.1, 16.3), 3.3, 1.55)
+		_oval("d99a7c", V(11.1, 16.2), 2.8, 1.2)
+		_stroke(Color("f6dcc4"), [9.3, 16.3, 10.3, 15.6, 11.8, 15.7, 12.6, 16.4, 11.6, 16.8, 10.5, 16.5], .22)
+		# Naruto, its pink spiral wound in.
+		_oval("fbf5ee", V(16.9, 14.4), 1.35, .72)
+		var swirl := []
+		for k in 19:
+			var a := TAU * 1.5 * k / 18.
+			var r := .12 + .92 * k / 18.
+			swirl.append_array([16.9 + cos(a) * r, 14.4 + sin(a) * r * .52])
+		l("f05a8a", swirl, .2)
+		# A marinated egg cut in half, its yolk soft in the middle.
+		for at: Vector2 in [V(15.4, 17.5), V(18.3, 17.7)]:
+			_oval("efd8b0", at, 1.75, 1.05)
+			_oval("ee9612", at + V(.1, -.05), 1.05, .62)
+			_oval("ffc94a", at + V(.15, -.1), .58, .33)
+			dot(Color(1., 1., 1., .7), at.x - .9, at.y - .4, .2)
+		# Bamboo shoots, and spring onion over everything.
+		for each in [[V(24.6, 17.9), V(26.4, 17.2)], [V(25.3, 18.4), V(27.2, 17.8)], [V(23.9, 18.6), V(25.6, 18.5)]]:
+			_capsule("c99a52", each[0], each[1], .24)
+		for i in 12:
+			var at := V(15.2 + 4.8 * Glass.hashed(i * 3.3 + .9), 15. + 1.2 * Glass.hashed(i * 5.9 + .2))
+			dot("3f9f45", at.x, at.y, .3)
+			dot("b4e690", at.x, at.y, .12)
+		# Noodles curling in the broth where the chopsticks go in.
+		for i in 5:
+			var path := []
+			for j in 7:
+				path.append_array([20.2 + i * .9 + .35 * sin(j * 1.6 + i), 16. + j * .3 + .1 * i])
+			l("f2c96a", path, .3)
+		# The rim: red lacquer, catching the light along its front.
+		var rim := PackedVector2Array()
+		for k in 41:
+			rim.append(BOWL + Vector2.from_angle(TAU * k / 40.) * LIP)
+		stroke(rim, paint("d8362b"), .42)
+		var lit := PackedVector2Array()
+		for k in 13:
+			var a := PI * (.2 + .45 * k / 12.)
+			lit.append(BOWL + Vector2(cos(a), sin(a)) * (LIP + V(.05, .05)))
+		stroke(lit, Color(1., .66, .55, .6), .16)
+		# The name, with a warm haze round its strokes.
+		for pass_ink in [[Color(1., .45, .2, .3), .85], [Color("fff1d6"), .32]]:
+			for k_char in RAMEN_NAME.size():
+				for stroke_at in RAMEN_NAME[k_char]:
+					var at := []
+					for i in range(0, stroke_at.size(), 2):
+						at.append_array([RAMEN_LABEL.position.x + .2 + k_char * 3. + stroke_at[i], RAMEN_LABEL.position.y + .15 + stroke_at[i + 1]])
 					_stroke(pass_ink[0], at, pass_ink[1])
 
 	# A night aquarium: a deep blue tank under shafts of light, flecks
@@ -1017,6 +1172,115 @@ class Launch:
 				var k := pop(a - Burst.RISE, reduced)
 				if k > 0.:
 					glow(o + Burst.SALVO[i][0], 1.5 + 2.5 * k, Color(1., .97, .9, .75 * k), 1.)
+
+
+## The chopsticks over the ramen, lifting a mouthful of noodles out of the
+## broth and lowering it again. They turn about where they are held, past
+## the panel's corner. The strands hang from their tips into the broth,
+## crinkled, and straighten as they are drawn up. Drawn live each frame.
+class Lift:
+	extends "res://src/ink.gd"
+	## Where each chopstick is held, behind the bezel, and its tip at rest.
+	const HELD := [Vector2(34.4, 1.3), Vector2(34.6, 2.5)]
+	const REST := [Vector2(22.5, 8.9), Vector2(23.2, 9.9)]
+	## How far they turn up at the top of a lift, and how long a lift takes.
+	const TURN := .23
+	const CYCLE := 3.4
+	const STRANDS := 7
+	const NOODLE := Color("f6d27c")
+	var t := 0.
+
+	## How far the chopsticks are lifted at a time, from 0 to 1: up, held,
+	## lowered and rested.
+	static func raise(at_time: float) -> float:
+		var u := fposmod(at_time, CYCLE) / CYCLE
+		return smoothstep(0., .34, u) * (1. - smoothstep(.56, .9, u))
+
+	## Each chopstick's tip at a time, on the panel.
+	static func tips(at_time: float) -> Array:
+		var r := raise(at_time)
+		var out := []
+		for i in 2:
+			var held: Vector2 = HELD[i]
+			out.append(held + (REST[i] - held).rotated(TURN * r))
+		return out
+
+	## Each strand at a time, from the chopsticks' tips down into the
+	## broth, on the panel.
+	static func strands(at_time: float) -> Array:
+		var r := raise(at_time)
+		var ends: Array = tips(at_time)
+		var top: Vector2 = ends[0].lerp(ends[1], .5) + Vector2(-.1, .3)
+		var crinkle := lerpf(.4, .14, r)
+		var out := []
+		for i in STRANDS:
+			var s := i / (STRANDS - 1.)
+			var from := top + Vector2((s - .5) * .8, 0.)
+			var into := Programme.BROTH + Vector2(2.6 + 4.2 * s, .5 + .45 * sin(i * 2.3))
+			var path := PackedVector2Array()
+			for j in 15:
+				var v := j / 14.
+				var at := from.lerp(into, v)
+				at.x += crinkle * sin(v * 19. + i * 1.9) * sin(PI * v)
+				path.append(at)
+			out.append(path)
+		return out
+
+	func _draw() -> void:
+		var o := RECT.position
+		for path: PackedVector2Array in strands(t):
+			var placed := PackedVector2Array()
+			for at in path:
+				placed.append(o + at)
+			draw_polyline(placed, Color("b9852f"), .42, true)
+			draw_polyline(placed, NOODLE, .26, true)
+		var ends: Array = tips(t)
+		for i in 2:
+			var held: Vector2 = o + HELD[i]
+			var tip: Vector2 = o + ends[i]
+			var side := (tip - held).normalized().orthogonal()
+			fill_shape(PackedVector2Array([held + side * .3, tip + side * .14, tip - side * .14, held - side * .3]), Color("a8662f"))
+			draw_line(held + side * .12, tip + side * .05, Color("e7b07a"), .1, true)
+
+
+## A wisp of steam off the ramen, painted once at its full height. It rises
+## from the broth, sways, spreads and fades, and comes round again.
+class Wisp:
+	extends Face
+	## Each wisp: where on the broth it rises from, and the share of its rise
+	## it has made at the start of the clock.
+	const PLUMES := [[Vector2(16.4, 14.3), 0.], [Vector2(19.6, 13.9), .27], [Vector2(22.8, 14.4), .55], [Vector2(26., 14.1), .8]]
+	const LIFE := 2.9
+	const RISE := 4.6
+	const HEIGHT := 5.
+	var slot := 0
+
+	## How far through its rise a wisp is at a time, from 0 to 1.
+	static func age(at_time: float, i: int) -> float:
+		return fposmod(at_time / LIFE + PLUMES[i][1], 1.)
+
+	## How much of a wisp shows part way through its rise.
+	static func shown(u: float) -> float:
+		return smoothstep(0., .25, u) * (1. - smoothstep(.5, .85, u))
+
+	func rise(at_time: float) -> void:
+		var u := age(at_time, slot)
+		position = RECT.position + PLUMES[slot][0] + Vector2(.8 * sin(at_time * .9 + slot * 2.1) * u, -RISE * u)
+		scale = Vector2(1. + .45 * u, 1. + .2 * u)
+		modulate.a = shown(u)
+		visible = modulate.a > .01
+
+	## The farthest a wisp reaches from where it is placed, unscaled.
+	static func reach() -> Rect2:
+		return Rect2(-1.5, -HEIGHT - .4, 3., HEIGHT + .8)
+
+	func _paint_plane() -> void:
+		# A soft S of vapour.
+		for pass_ink in [[Color(1., .95, .9, .1), 1.4], [Color(1., .97, .94, .16), .7], [Color(1., 1., 1., .14), .28]]:
+			var path := []
+			for j in 11:
+				path.append_array([.7 * sin(j * .75 + slot), -HEIGHT * j / 10.])
+			l(pass_ink[0], path, pass_ink[1])
 
 
 ## One frame of the radar's loop: the band of echoes on the storm's front,

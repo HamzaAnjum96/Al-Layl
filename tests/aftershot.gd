@@ -105,6 +105,8 @@ func run() -> void:
 	check_bay_life(game.stage)
 	check_tower(game.stage)
 	check_windows(game.stage)
+	check_monorail(game.stage)
+	check_crown(game.stage)
 	check_crew(game.stage)
 	check_screen_rain(game.stage)
 	check_marquee(game.stage)
@@ -1089,6 +1091,7 @@ func check_bay_life(s) -> void:
 	check_art_truck(road)
 	check_car_carrier(road)
 	check_mixer(road)
+	check_beams(road)
 	check_out_of_service(road)
 	var towers = city._towers
 	var screen = towers.billboard
@@ -1115,9 +1118,9 @@ func check_bay_life(s) -> void:
 		else:
 			blended += 1
 	check(
-		Screen.SHOWS == 7 and shown.all(func(n): return n > 100) and single and blended > 0
+		Screen.SHOWS == 8 and shown.all(func(n): return n > 100) and single and blended > 0
 		and blended < 15 * Screen.SHOWS,
-		"The screen holds each of its seven programmes and cross-fades between them"
+		"The screen holds each of its eight programmes and cross-fades between them"
 	)
 	# The radar's loop steps the storm's band across the bay towards the
 	# city, heavier frame by frame, and holds its loop_latest frame a moment;
@@ -1159,7 +1162,7 @@ func check_bay_life(s) -> void:
 			masked = masked and show.get_child(show.get_child_count() - 1).get_script() == Screen.Mask
 			masked = masked and show.get_child_count() == (
 				1 + show.echoes.size() + show.jellies.size() + show.bursts.size() + show.ripples.size()
-				+ int(show.launch != null)
+				+ int(show.launch != null) + int(show.lift != null) + show.wisps.size()
 			)
 	var swept := Rect2(paw.position, Vector2.ZERO)
 	var turns := []
@@ -1198,6 +1201,7 @@ func check_bay_life(s) -> void:
 		"The aquarium's jellyfish hover and beat under the LED mask, on the panel and clear of its name"
 	)
 	check_fireworks(screen)
+	check_ramen(screen)
 	screen.present(Screen.turn() - .2, true)
 	var steady: bool = not screen.scan.visible and screen.fault.modulate.a == 1.
 	screen.present(Screen.turn() - .2, false)
@@ -1425,6 +1429,103 @@ func check_tower(s) -> void:
 			apart = apart and (strike > start + Tower.RISE + .6 or strike + 1.2 < start)
 	check(apart, "Waves keep clear of every strike for fifteen minutes")
 	city.present(0., Vector2.ZERO, false)
+
+
+# The spire's crown: its ring sits on the band at the top of the spire,
+# inside the spire's width and under the red lamps, and holds each of its
+# colours in turn, blending smoothly. The patch runs round the ring,
+# brightest and widest at the front and gone round the back.
+func check_crown(s) -> void:
+	var towers = s.rail._bay._towers
+	var crown = towers.crown
+	var Crown = crown.get_script()
+	var Cracks = towers.cracks.get_script()
+	var placed: bool = (
+		crown.get_parent() == towers and crown.get_index() == towers.monorail.get_index() + 1
+		and crown.get_index() < towers.jib.get_index()
+		and towers.warnings.all(func(w): return w.get_index() > crown.get_index())
+		and Crown.HALF <= Cracks.half(1.) + .1 and crown.ring.position == Crown.AT
+	)
+	var holds := true
+	var step: float = Crown.HOLD + Crown.BLEND
+	for k in Crown.COLOURS.size():
+		crown.present(k * step + Crown.HOLD * .5)
+		holds = holds and crown.ring.modulate.is_equal_approx(Crown.COLOURS[k])
+	var smooth := true
+	var before: Color = Crown.colour(0.)
+	for i in range(1, 2000):
+		var now: Color = Crown.colour(i * .05)
+		smooth = smooth and absf(now.r - before.r) + absf(now.g - before.g) + absf(now.b - before.b) < .12
+		before = now
+	var orbits := true
+	var front := 0.
+	for i in 200:
+		var t := i * .03
+		crown.present(t)
+		var a: float = Crown.orbit(t)
+		if crown.patch.visible:
+			var reach: float = absf(crown.patch.position.x - Crown.AT.x) + crown.patch.scale.x
+			orbits = orbits and reach <= Crown.HALF + .1 and absf(crown.patch.position.y - Crown.AT.y) < .001
+			orbits = orbits and absf(crown.patch.modulate.a - cos(a)) < .001
+			front = maxf(front, crown.patch.modulate.a)
+		else:
+			orbits = orbits and cos(a) <= .02
+	check(
+		placed and holds and smooth and orbits and front > .98,
+		"The spire's crown cycles slowly through its colours, its patch running round the ring and turning away round the back"
+	)
+	crown.present(0.)
+
+
+# The monorail across the waterfront: its beam spans the waterfront under
+# the truss, clear of the signal and the lantern, over the rooms and under
+# the crane. Its train straddles the beam and glides along it at a steady
+# speed with its headlamps leading, each pass heading the other way and
+# starting and ending out of sight, and it is gone between passes.
+func check_monorail(s) -> void:
+	var towers = s.rail._bay._towers
+	var line = towers.monorail
+	var Line = line.get_script()
+	var placed: bool = (
+		line.get_parent() == towers and line.get_index() == towers.cracks.get_index() + 1
+		and line.get_index() < towers.jib.get_index() and line.get_index() > towers.windows.get_index()
+		and Line.FROM < -380. and Line.TO > 640. and Line.TOP - Line.CAR.y > 360.
+		and Line.TOP + Line.DEPTH < 410.
+	)
+	var steady := true
+	var hidden := true
+	var ends := true
+	var headings: Array[float] = []
+	var gaps := 0
+	# The clock starts with a train already out on the beam.
+	var last: Vector2 = Line.where(-.05)
+	var half: float = Line.LENGTH * .5
+	for i in 4000:
+		var t := i * .05
+		var at: Vector2 = Line.where(t)
+		line.present(t)
+		if is_nan(at.y):
+			gaps += 1
+			hidden = hidden and not line.train.visible
+			last = at
+			continue
+		placed = placed and line.train.visible and line.train.scale == Vector2(at.x, 1.)
+		placed = placed and line.train.position.is_equal_approx(Vector2(at.y, Line.TOP + .8))
+		if is_nan(last.y):
+			# A new pass begins with the whole train out of sight to one side.
+			headings.append(at.x)
+			ends = ends and (at.y + half < -20. if at.x > 0. else at.y - half > 540.)
+		else:
+			steady = steady and last.x == at.x and absf(at.y - last.y - at.x * Line.SPEED * .05) < .001
+			# Before it vanishes the whole train is out of sight again.
+			if is_nan(Line.where(t + .05).y):
+				ends = ends and (at.y - half > 540. if at.x > 0. else at.y + half < -20.)
+		last = at
+	var alternate := headings.size() >= 4
+	for k in range(1, headings.size()):
+		alternate = alternate and headings[k] == -headings[k - 1]
+	check(placed and steady and hidden and ends and alternate and gaps > 0, "A monorail glides along the waterfront under the truss, its passes alternating east and west and starting and ending out of sight")
+	line.present(0.)
 
 
 # Rooms in the near towers: televisions and lights that go on and off, all
@@ -2943,6 +3044,77 @@ func check_car_carrier(road) -> void:
 # Its drum sits over its chassis, tilted up toward the mouth at the back
 # and no taller than any truck, and its stripes stay on the drum, wind
 # toward the head as it turns and come round again each turn.
+func check_beams(road) -> void:
+	var Road = road.get_script()
+	var Beams = road.beams_near.get_script()
+	# Every vehicle's headlamp is on record at its nose, over the road.
+	var placed: bool = (
+		road.beams_near.get_parent() == road.near and road.beams_far.get_parent() == road.far
+		and road.beams_near.lane == road.near and road.beams_far.lane == road.far
+		and road.beams_near.material == road.glints.material
+	)
+	for lane in [road.near, road.far]:
+		placed = placed and lane.heads.size() == lane.kinds.size() and not lane.heads.is_empty()
+		for i in mini(lane.heads.size(), lane.kinds.size()):
+			var head: Vector3 = lane.heads[i]
+			var start: float = lane.starts[i]
+			var length: float = lane.lengths[i]
+			var nose: float = start if lane.heading < 0. else start + length
+			placed = placed and absf(head.x - nose) < .5 and head.z > head.y + 1. and head.z - head.y < 2.
+	check(placed, "Each lane's beams ride the lane, with every vehicle's headlamp at its nose")
+	# Every lit drop is ahead of a lamp, in its beam and above the road, and
+	# keeps to its own gap along the deck.
+	var inside := true
+	var fixed := true
+	var lit := 0
+	var busiest := 0
+	var steady := true
+	for i in 60:
+		var t := 1. + i * .53
+		for lane in [road.near, road.far]:
+			var shift: float = road.slide(t, Road.NEAR_SPEED) if lane == road.near else -Road.SPAN - road.slide(t, Road.FAR_SPEED)
+			var drops: Array = Beams.drops(lane, t, shift)
+			busiest = maxi(busiest, drops.size())
+			lit += drops.size()
+			for each in drops:
+				var end: Vector2 = each[1]
+				var light: float = each[2]
+				var x: float = each[3]
+				fixed = fixed and absf(x - (end.x + shift)) < .001
+				var lamp_found := false
+				for head: Vector3 in lane.heads:
+					var ahead: float = (x - head.x - shift) * lane.heading
+					if ahead < .3 or ahead > Beams.REACH:
+						continue
+					var shape: Vector2 = Beams.cone(ahead)
+					if absf(end.y - head.y - shape.x) < shape.y and end.y <= head.z + .001:
+						lamp_found = true
+						break
+				inside = inside and lamp_found and light > 0. and light <= 1.
+			for each in Beams.drops(lane, t, shift, true):
+				var from: Vector2 = each[0]
+				var to: Vector2 = each[1]
+				var lean := (to - from).normalized()
+				steady = steady and absf(lean.x - Vector2(road.glints.WIND, 1.).normalized().x) < .001
+	check(inside and fixed and lit > 400 and busiest < 300, "Rain lights up only inside a headlamp's beam, above the road (%d lit drops, at most %d at once)" % [lit, busiest])
+	# A drop keeps its place over the road as the beam moves on: the same gap
+	# a moment later sits where it was, not carried with the vehicle.
+	var kept := true
+	var compared := 0
+	for i in 30:
+		var t := 3. + i * .91
+		var shift: float = road.slide(t, Road.NEAR_SPEED)
+		var later: float = road.slide(t + .004, Road.NEAR_SPEED)
+		var now_at := {}
+		for each in Beams.drops(road.near, t, shift, true):
+			now_at[each[4]] = each[3]
+		for each in Beams.drops(road.near, t + .004, later, true):
+			if now_at.has(each[4]):
+				compared += 1
+				kept = kept and absf(float(each[3]) - float(now_at[each[4]])) < .06
+	check(kept and compared > 20 and steady, "Drops keep their places over the road while the beams sweep on, slanting steadily with reduced flashes")
+
+
 func check_mixer(road) -> void:
 	var Road = road.get_script()
 	var far = road.far
@@ -3150,6 +3322,97 @@ func check_fireworks(screen) -> void:
 	gentle = gentle and Launch.pop(.05, true) == 0. and Launch.pop(.05, false) > .5 and Launch.pop(Launch.POP, false) == 0.
 	check(gentle, "Reduced flashes bloom each burst in slowly and dimmer, with no pop")
 	show.fire(0., false)
+
+
+# The ramen advert: the chopsticks lift the noodles out of the broth and
+# lower them again, turning about where they are held, with their tips and
+# every strand on the panel. Each strand hangs from the tips into the broth
+# and is straighter when lifted. Each wisp of steam rises from the broth,
+# sways and fades in and out, on the panel and clear of the name.
+func check_ramen(screen) -> void:
+	var Screen = screen.get_script()
+	var rect: Rect2 = Screen.RECT
+	var show = screen.programmes[screen.Programme.RAMEN]
+	var Lift = Screen.Lift
+	var Wisp = Screen.Wisp
+	var broth: Vector2 = screen.Programme.BROTH
+	var soup: Vector2 = screen.Programme.SOUP
+	var name_at: Rect2 = screen.Programme.RAMEN_LABEL
+	var panel := Rect2(Vector2.ZERO, rect.size)
+	var placed: bool = (
+		show.lift != null and show.get_child(0) == show.lift and show.wisps.size() == Wisp.PLUMES.size()
+		and show.get_child(show.get_child_count() - 1).get_script() == Screen.Mask
+	)
+	var lifts := true
+	var hangs := true
+	var raised := Vector2(INF, -INF)
+	for n in 200:
+		var t := n * .037
+		var r: float = Lift.raise(t)
+		raised = Vector2(minf(raised.x, r), maxf(raised.y, r))
+		var tips: Array = Lift.tips(t)
+		for i in 2:
+			var tip: Vector2 = tips[i]
+			var rest: Vector2 = Lift.REST[i]
+			lifts = lifts and panel.has_point(tip) and tip.y <= rest.y + .001
+			lifts = lifts and absf(tip.distance_to(Lift.HELD[i]) - rest.distance_to(Lift.HELD[i])) < .001
+		var strands: Array = Lift.strands(t)
+		hangs = hangs and strands.size() == Lift.STRANDS
+		var middle: Vector2 = tips[0].lerp(tips[1], .5)
+		for path: PackedVector2Array in strands:
+			var bottom: Vector2 = path[path.size() - 1]
+			hangs = hangs and path[0].distance_to(middle) < 1. and ((bottom - broth) / soup).length() < 1.
+			for at in path:
+				hangs = hangs and panel.has_point(at) and not name_at.has_point(at)
+	# How far a strand strays from a straight line, at rest and lifted.
+	var crinkle := func(t: float) -> float:
+		var most := 0.
+		for path: PackedVector2Array in Lift.strands(t):
+			var a: Vector2 = path[0]
+			var b: Vector2 = path[path.size() - 1]
+			for at in path:
+				most = maxf(most, absf((at - a).cross((b - a).normalized())))
+		return most
+	var lifted: float = Lift.CYCLE * .45
+	var taut: bool = Lift.raise(0.) == 0. and Lift.raise(lifted) == 1. and crinkle.call(lifted) < crinkle.call(0.) * .6
+	check(
+		placed and lifts and hangs and taut and raised.x == 0. and raised.y == 1.,
+		"The chopsticks lift the ramen's noodles out of the broth and lower them, the strands hanging into the broth and drawn straighter as they rise"
+	)
+	var steams := true
+	var rises := true
+	var seen := []
+	seen.resize(Wisp.PLUMES.size())
+	seen.fill(0)
+	var named := Rect2(rect.position + name_at.position, name_at.size)
+	for n in 400:
+		var t := n * .029
+		show.serve(t)
+		for i in show.wisps.size():
+			var wisp = show.wisps[i]
+			var u: float = Wisp.age(t, i)
+			steams = steams and absf(wisp.modulate.a - Wisp.shown(u)) < .001
+			if not wisp.visible:
+				continue
+			seen[i] += 1
+			var reach: Rect2 = Wisp.reach()
+			var drawn := Rect2(wisp.transform * reach.position, Vector2.ZERO)
+			for corner in [Vector2(reach.end.x, reach.position.y), reach.end, Vector2(reach.position.x, reach.end.y)]:
+				drawn = drawn.expand(wisp.transform * corner)
+			steams = steams and rect.encloses(drawn) and not drawn.intersects(named)
+			# Lower on the panel early in its rise than later.
+			var later: float = t + Wisp.LIFE * .1
+			if Wisp.age(later, i) > u:
+				var y: float = wisp.position.y
+				wisp.rise(later)
+				rises = rises and wisp.position.y < y
+				wisp.rise(t)
+	steams = steams and Wisp.shown(0.) == 0. and Wisp.shown(.4) == 1. and Wisp.shown(.9) == 0.
+	check(
+		steams and rises and seen.all(func(k): return k > 50),
+		"The ramen's steam rises from the broth, sways and fades, on the panel and clear of the name"
+	)
+	show.serve(0.)
 
 
 # The far lane's bus runs back to its depot: its saloon is dark and 回送
