@@ -29,6 +29,7 @@ var airliner := preload("res://missions/tokyo/airliner.gd").new()
 var airship := preload("res://missions/tokyo/airship.gd").new()
 var scud := Scud.new()
 var squall := preload("res://missions/tokyo/squall.gd").new()
+var mist := preload("res://missions/tokyo/mist.gd").new()
 var expressway := preload("res://missions/tokyo/expressway.gd").new()
 
 
@@ -44,9 +45,10 @@ func _ready() -> void:
 	# and the airship cruises nearer, behind the near towers too. Curtains
 	# of rain sweep across in front of the far city, the tower's top and
 	# the aircraft. Low scud and rain shafts pass in front of them, and
-	# behind the near towers. The expressway crosses in front of the
-	# waterfront, seen under the viaduct between trains.
-	for layer in [_cloud, storm, _bay, airliner, _beacon, airship, squall, scud, _towers, expressway]:
+	# behind the near towers. A bank of mist lies on the water along the
+	# waterfront, and the expressway crosses in front of it, seen under the
+	# viaduct between trains.
+	for layer in [_cloud, storm, _bay, airliner, _beacon, airship, squall, scud, _towers, mist, expressway]:
 		add_child(layer)
 
 
@@ -93,10 +95,28 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	_towers.cracks.present(t)
 	_towers.sparks.present(t, reduced)
 	_bay.sparks.present(t, reduced)
+	# The wheel's show and the screen's colour light the mist below them,
+	# and a monorail train's windows glow in it as it glides through.
+	var shine := Wheel.glow(t, reduced)
+	var train: Vector2 = _towers.monorail.where(t)
+	var gliding := not is_nan(train.y)
+	mist.position = drift * mist.DRIFT
+	var veil := mist.transform.affine_inverse()
+	mist.present(
+		t, reduced, storm.flash,
+		PackedFloat32Array([
+			(veil * (_towers.transform * _towers.wheel.transform * Wheel.HUB)).x,
+			(veil * (_towers.transform * _towers.billboard.transform * _towers.billboard.RECT.get_center())).x,
+			(veil * (_towers.transform * _towers.monorail.transform * Vector2(train.y if gliding else 0., 0.))).x,
+		]),
+		PackedColorArray([
+			Color(shine, .3 * shine.a), Color(_towers.billboard.glass.tint, .18),
+			mist.WINDOWS if gliding else Color(mist.WINDOWS, 0.),
+		])
+	)
 	# The tower, the screen and the wheel lie mirrored in the expressway's
 	# wet road, below wherever the drift has carried each of them.
 	var road := expressway.transform.affine_inverse()
-	var shine := Wheel.glow(t, reduced)
 	expressway.mirror.present(
 		PackedFloat32Array([
 			(road * (_bay.transform * _bay.tower.transform * Vector2(Tower.AXIS, Tower.FOOT))).x,
@@ -173,6 +193,7 @@ func mend() -> void:
 ## reframes the stage without presenting it.
 func invalidate_view() -> void:
 	airliner.queue_redraw()
+	airship.wet.queue_redraw()
 	expressway.invalidate_view()
 	_towers.wheel.invalidate_view()
 	_bay.searchlights.queue_redraw()

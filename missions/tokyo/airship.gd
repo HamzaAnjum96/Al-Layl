@@ -315,23 +315,37 @@ class Wet:
 	const STREAK := 1.6
 	## The street's rain, which leans left as it falls.
 	const WIND := -.31
+	## The rain is too fine to see through less of the scope than this, so
+	## it isn't drawn.
+	const FINE := 2.
 	var _t := 0.
 	var _reduced := false
 	var _facing := 1.
 	var _shine := 1.
 	## From the sky's frame into the ship's.
 	var _sky := Transform2D()
+	var _drawn := -INF
+	var _on := false
 
 	## The time, whether flashes are reduced, the sky's frame seen from the
-	## ship, which way the ship faces and how brightly its panel shows.
+	## ship, which way the ship faces and how brightly its panel shows. It
+	## redraws at most thirty times a second, only in sight and only where
+	## the scope makes the rain big enough to see, and clears once when it
+	## goes.
 	func present(t: float, reduced: bool, sky: Transform2D, facing: float, shine: float) -> void:
 		_t = t
 		_reduced = reduced
 		_sky = sky
 		_facing = facing
 		_shine = shine
-		if shine > .01 and Sight.shown(self).intersects(zone(facing)):
+		var fine := (
+			shine > .01 and get_global_transform_with_canvas().get_scale().x >= FINE
+			and Sight.shown(self).intersects(zone(facing))
+		)
+		if (fine and absf(t - _drawn) >= 1. / 30.) or (_on and not fine):
+			_drawn = t
 			queue_redraw()
+		_on = fine
 
 	## The panel's face in the ship's frame as it faces.
 	static func face(facing: float) -> Rect2:
@@ -380,6 +394,8 @@ class Wet:
 	## The drops on the lines that cross the panel's light, in one batch:
 	## bright at the drop, fading up its trail.
 	func _draw() -> void:
+		if _shine <= .01 or get_global_transform_with_canvas().get_scale().x < FINE:
+			return
 		var area := zone(_facing)
 		var to_sky := _sky.affine_inverse()
 		var lo := Vector2(INF, INF)
@@ -392,9 +408,19 @@ class Wet:
 		var reach := absf(slant) * (BAND.y - BAND.x) * .5 + COLUMN
 		var points := PackedVector2Array()
 		var colors := PackedColorArray()
+		var span := BAND.y - BAND.x
 		for c in range(floori((lo.x - reach) / COLUMN) - 1, ceili((hi.x + reach) / COLUMN) + 1):
 			for k in DROPS:
-				var foot := drop(_t, c, k, slant)
+				# drop()'s sums, skipping the drops above or below the light
+				# before placing them across their lines.
+				var key := c * 3.17 + k * 1.31
+				var u := _t * SPEED * (.85 + .3 * mix(key + 4.1)) / span + mix(key)
+				var cycle := floorf(u)
+				var fall := (u - cycle) * span
+				var y := BAND.x + fall
+				if y < lo.y or y > hi.y:
+					continue
+				var foot := Vector2((c + mix(key + cycle * 3.71)) * COLUMN + slant * (fall - span * .5), y)
 				var tip: Vector2 = _sky * foot
 				var light := catch(tip, _facing) * _shine
 				if light < .02:

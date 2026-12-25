@@ -115,6 +115,7 @@ func run() -> void:
 	check_searchlights(game.stage)
 	check_airship(game.stage)
 	check_airship_rain(game.stage)
+	check_wheel_rain(game.stage)
 	check_ticker(game.stage)
 	check_lift(game.stage)
 	check_surge(game.stage)
@@ -1026,9 +1027,10 @@ func check_bay_life(s) -> void:
 	var road = city.expressway
 	var Road = road.get_script()
 	check(
-		road.get_parent() == city and road.get_index() == city._towers.get_index() + 1
+		road.get_parent() == city and road.get_index() == city.mist.get_index() + 1
+		and city.mist.get_index() == city._towers.get_index() + 1
 		and road.get_index() == city.get_child_count() - 1 and city.get_index() < s.rail._steel.get_index(),
-		"The expressway runs in front of the waterfront and behind the railway"
+		"The expressway runs in front of the waterfront and its mist, and behind the railway"
 	)
 	var west: float = Road.slide(10.5, Road.NEAR_SPEED) - Road.slide(10., Road.NEAR_SPEED)
 	road.present(10., Vector2.ZERO)
@@ -2026,6 +2028,91 @@ func check_airship_rain(s) -> void:
 	var dark: bool = ship.wet._shine == 0.
 	ship.present(Ship.LEG.x + 20., false)
 	check(dark and ship.wet._shine == 1., "The rain goes dark while the panel turns away")
+
+
+# The rain falling past the Ferris wheel's rim catches the light of the LEDs
+# beside it: over the wheel, only near the rim and never past the wheel's
+# own clear room at any corner of the drift, in the colour of the LED beside
+# each drop, on a new line each fall and on a steady slant with reduced
+# flashes.
+func check_wheel_rain(s) -> void:
+	var towers = s.rail._bay._towers
+	var wheel = towers.wheel
+	var Wheel = wheel.get_script()
+	var Windows = towers.windows.get_script()
+	check(
+		wheel.rain.get_index() == wheel.get_child_count() - 1 and wheel.rain.material is CanvasItemMaterial
+		and wheel.rain.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD,
+		"The rain round the wheel's rim is lit over the wheel"
+	)
+	var keep: Array[Rect2] = [
+		Rect2(115., 175., 80., 130.), Rect2(0., 180., 200., 100.), Rect2(0., 0., 475., 100.),
+		Rect2(0., 0., 245., 178.), Rect2(400., 300., 22., 50.)
+	]
+	var near := true
+	var clear := true
+	var count := 0
+	for n in 90:
+		var t := n * 1.37
+		for calm in [false, true]:
+			var each: PackedFloat32Array = Wheel.streaks(t, calm)
+			for k in range(0, each.size(), 5):
+				count += 1
+				var tip := Vector2(each[k], each[k + 1])
+				var tail := Vector2(each[k + 2], each[k + 3])
+				near = near and absf(tip.distance_to(Wheel.HUB) - Wheel.RIM) <= Wheel.WET
+				near = near and tail.distance_to(Wheel.HUB) <= Wheel.RIM + Wheel.WET + .001 and each[k + 4] > 0.
+				# The streaks are the drops drop() places, lit as shine() says.
+				near = near and each[k + 4] <= Wheel.shine(tip) + .0001
+				clear = clear and Wheel.REACH.has_point(tip) and Wheel.REACH.has_point(tail)
+				clear = clear and Windows.CLEAR.any(func(area: Rect2) -> bool: return area.has_point(tip) and area.has_point(tail))
+				for drift in [Vector2(-1., -1.), Vector2(1., -1.), Vector2(-1., 1.), Vector2(1., 1.)]:
+					var shift: Vector2 = drift * Vector2(11., 4.)
+					for area in keep:
+						clear = clear and not area.has_point(tip + shift) and not area.has_point(tail + shift)
+	check(
+		near and clear and count > 2000,
+		"Only the rain near the rim is lit, inside the wheel's clear room and clear of the lantern, the lamp arm, the HUD and the signal (%d)" % count
+	)
+	# Each drop takes the colour of the LED beside it on the rim as the
+	# lights paint it, twinkles, haze and all.
+	var matched := true
+	var hues := {}
+	for t in [3., 60.]:
+		var plan: Vector3 = Wheel.programme(t)
+		var spin: float = Wheel.turned(t)
+		for i in range(0, Wheel.LEDS, 7):
+			var screen: float = wheel._angles[i] + spin
+			var at: Vector2 = Wheel.HUB + Vector2.from_angle(screen) * (Wheel.RIM + 1.)
+			var led: Color = Wheel.lit(plan, t, fposmod(screen / TAU + .25, 1.), wheel._reaches[i], false, i * 1.7)
+			led.a *= wheel._burns[i] * (1. - Wheel.mist(Wheel.HUB.y + sin(screen) * Wheel.RIM))
+			var shade: Color = Wheel.rim_led(plan, t, spin, false, Wheel.beside(at, spin))
+			matched = matched and Wheel.beside(at, spin) == i and shade.is_equal_approx(led)
+			if t < Wheel.SHOW:
+				hues[snappedf(shade.h, .05)] = true
+	check(matched and hues.size() > 6, "Each drop takes the colour of the LED beside it (%d hues round the rainbow)" % hues.size())
+	# The drops fall in bands across the rim, every one reaching past the
+	# light, and each run takes a new line.
+	var reaches := true
+	for band in Wheel.bands():
+		var middle: float = band.x
+		reaches = reaches and band.z > band.y and band.w >= 1.
+		for y in [band.y, band.z]:
+			var off: float = Vector2(middle, y).length()
+			reaches = reaches and (off >= Wheel.RIM + Wheel.WET or off <= Wheel.RIM - Wheel.WET)
+	var places := {}
+	var lengths: PackedFloat32Array = Wheel.drops()[2]
+	for d in range(0, lengths.size(), 9):
+		var before: Vector3 = Wheel.drop(0., d, Wheel.WIND)
+		for n in range(1, 240):
+			var now: Vector3 = Wheel.drop(n * .05, d, Wheel.WIND)
+			if now.z < before.z:
+				places[snappedf(now.x - Wheel.WIND * (now.z - lengths[d] * .5), .001)] = true
+			before = now
+	var steady := true
+	for n in 60:
+		steady = steady and Wheel.lean(n * .9, true) == Wheel.WIND
+	check(reaches and places.size() > 80 and steady, "Its drops come and go in the dark, take a new line each fall and hold their slant with reduced flashes")
 
 
 func check_airship(s) -> void:
@@ -3093,6 +3180,7 @@ func check_road_hits(s) -> void:
 	check_glints(s)
 	check_runoff(s)
 	check_mirror(s)
+	check_mist(s)
 
 
 # Rain pours off the expressway's deck from scuppers under the near fascia,
@@ -3157,6 +3245,102 @@ func check_runoff(s) -> void:
 # The lattice tower, the video screen and the Ferris wheel lie mirrored in
 # the expressway's wet road, under the traffic: each on the strip of road
 # that shows, below its source wherever the drift carries it, in its light.
+# A bank of sea mist lies on the water along the waterfront: between the
+# near towers and the expressway, low under everything the player must
+# read, never thick, drifting seamlessly along the shore and lit by the
+# wheel, the screen and lightning. With reduced flashes it holds still.
+func check_mist(s) -> void:
+	var city = s.rail._bay
+	var mist = city.mist
+	var Mist = mist.get_script()
+	check(
+		mist.get_parent() == city and mist.bank.get_parent() == mist and mist.pools.size() == 3
+		and mist.pools.all(func(pool) -> bool: return pool.material is CanvasItemMaterial and pool.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD),
+		"The wheel's, the screen's and a monorail train's light is added over the mist"
+	)
+	var lobes: Array = Mist.lobes()
+	var band := Vector2(INF, -INF)
+	var dense := 0.
+	var spans: Array[Vector2] = []
+	for copy in 2:
+		for i in lobes.size():
+			var lobe: Vector4 = lobes[i]
+			band = Vector2(minf(band.x, lobe.y - lobe.w), maxf(band.y, lobe.y + lobe.w))
+			dense = maxf(dense, Mist.density(i, lobe))
+			spans.append(Vector2(lobe.x - lobe.z, lobe.x + lobe.z) + Vector2.ONE * copy * Mist.SPAN)
+	var keep: Array[Rect2] = [
+		Rect2(0., 0., 475., 100.), Rect2(0., 0., 245., 178.), Rect2(115., 175., 80., 130.),
+		Rect2(0., 180., 200., 100.), Rect2(400., 300., 22., 50.), Rect2(441., 255., 34., 27.)
+	]
+	var low: bool = band.x >= Mist.TOP and band.y <= Mist.FOOT
+	for area in keep:
+		low = low and band.x - Mist.DRIFT.y > area.end.y
+	check(low and dense < .35, "It lies low, under everything the player must read, and never thick (%.0f to %.0f, %.2f)" % [band.x, band.y, dense])
+	# Its lobes overlap all along both copies, so wherever it has slid and
+	# the drift has carried it, the shore in sight is never bare.
+	spans.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var reach: float = spans[0].y
+	var whole := true
+	for span in spans:
+		whole = whole and span.x < reach
+		reach = maxf(reach, span.y)
+	var seen := Vector2(-80. - Mist.DRIFT.x - Mist.LEFT, 580. + Mist.DRIFT.x + Mist.SPAN - Mist.LEFT)
+	whole = whole and spans[0].x - Mist.LEFT <= 0. and reach - Mist.LEFT >= seen.y and seen.x >= 0.
+	var periodic := true
+	for x in [-300., 0., 211., 777.]:
+		periodic = periodic and is_equal_approx(Mist.patch(x), Mist.patch(x + Mist.SPAN))
+	var slides := true
+	var last: float = Mist.slide(0.)
+	for n in range(1, 2000):
+		var now: float = Mist.slide(n * .5)
+		slides = slides and now <= 0. and now > -Mist.SPAN
+		var step := fposmod(last - now, Mist.SPAN)
+		slides = slides and absf(step - Mist.SPEED * .5) < .001
+		last = now
+	check(whole and periodic and slides, "It drifts west along the shore seamlessly, and the shore in sight is never bare")
+	var breath := Vector2(INF, -INF)
+	for n in 600:
+		var thick: float = Mist.thickness(n * .2)
+		breath = Vector2(minf(breath.x, thick), maxf(breath.y, thick))
+	var spots := PackedFloat32Array([0., 0., 0.])
+	mist.present(10., true, 0., spots, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]))
+	var held: Vector2 = mist.bank.position
+	var shade: Color = mist.bank.modulate
+	mist.present(70., true, 0., spots, PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE]))
+	var still: bool = mist.bank.position == held and mist.bank.modulate == shade
+	mist.present(10., false, 1., spots, PackedColorArray([Color.WHITE, Color(1., 1., 1., 0.), Color.WHITE]))
+	var lit: bool = mist.bank.modulate.r > 1.4 and mist.bank.modulate.b > mist.bank.modulate.r and not mist.pools[1].visible
+	check(
+		breath.x < Mist.THIN + .01 and breath.y > .99 and still and lit,
+		"It thickens and thins, holds still with reduced flashes, and lightning lights it"
+	)
+	# The wheel's show and the screen's colour light the mist below them,
+	# and a monorail train's windows glow in it while it is on the beam,
+	# wherever the drift carries each.
+	var towers = city._towers
+	var Wheel = towers.wheel.get_script()
+	var Rail = towers.monorail.get_script()
+	var follows := true
+	var gliding: Vector2 = Rail.where(33.)
+	for drift in [Vector2(-1., -1.), Vector2(1., 1.), Vector2(.4, -.7)]:
+		city.present(33., drift, false)
+		var shift: float = drift.x * (11. - Mist.DRIFT.x)
+		follows = follows and absf(mist.pools[0].position.x - (Wheel.HUB.x + shift)) < .01
+		follows = follows and absf(mist.pools[1].position.x - (towers.billboard.RECT.get_center().x + shift)) < .01
+		follows = follows and absf(mist.pools[2].position.x - (gliding.y + shift)) < .01 and mist.pools[2].visible
+	var glow: Color = Wheel.glow(33.)
+	var tinted: bool = (
+		mist.pools[0].modulate.is_equal_approx(Color(glow, .3 * glow.a))
+		and mist.pools[1].modulate.is_equal_approx(Color(towers.billboard.glass.tint, .18))
+		and mist.pools[2].modulate == Mist.WINDOWS
+	)
+	var between := 75.
+	city.present(between, Vector2.ZERO, false)
+	var dark: bool = is_nan(Rail.where(between).y) and not mist.pools[2].visible and not is_nan(gliding.y)
+	city.present(0., Vector2.ZERO, false)
+	check(follows and tinted and dark, "The wheel's show, the screen's colour and a passing train's windows light the mist")
+
+
 func check_mirror(s) -> void:
 	var city = s.rail._bay
 	var road = city.expressway
@@ -3367,7 +3551,7 @@ func check_culled_crop(s) -> void:
 		"searchlights": city._bay.searchlights, "sign rain": city._bay.signs.glints,
 		"screen rain": city._towers.billboard.glass, "airliners": city.airliner,
 		"runoff": road.runoff, "wheel": city._towers.wheel.frame, "wheel cabins": city._towers.wheel.cars,
-		"wheel lights": city._towers.wheel.lights,
+		"wheel lights": city._towers.wheel.lights, "wheel rain": city._towers.wheel.rain,
 	}
 	var drawn := {}
 	var hooks := {}
