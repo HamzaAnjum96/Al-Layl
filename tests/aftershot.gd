@@ -2290,6 +2290,38 @@ func check_searchlights(s) -> void:
 			if Lights.light(t, 0, at) + Lights.light(t, 1, at) > .04:
 				lit += 1
 	check(falling and lit > 200, "Rain glints where it falls through a beam (%d lit)" % lit)
+	# The glints the beams draw are the drops drop() places, lit as light()
+	# and flare() say, worked out the quick way.
+	var matched := true
+	var glinted := 0
+	var curtains = s.rail._bay.squall
+	for i in 50:
+		var t := 3. + i * 1.37
+		for calm in [false, true]:
+			lights.present(t, calm, 1., 0., curtains, Vector2(4., -3.))
+			var quick: PackedFloat32Array = lights.glints()
+			var plain := PackedFloat32Array()
+			var slant: float = Lights.lean(t, calm)
+			for k in Lights.DROPS:
+				var u: float = t * lights._paces[k] + lights._starts[k]
+				var cycle := floorf(u)
+				var fall: float = (u - cycle) * Lights.SPACE.size.y
+				var x: float = Lights.SPACE.position.x + Lights.SPACE.size.x * Lights.hashed(k * 1.37 + .5 + cycle * 4.13)
+				var at := Vector2(x + slant * (fall - Lights.SPACE.size.y * .5), Lights.SPACE.position.y + fall)
+				var bright := 0.
+				for j in Lights.LAMPS.size():
+					bright += Lights.light(t, j, at)
+				if bright > .04:
+					bright *= 1. + .6 * Lights.flare(curtains.haze(at + Vector2(4., -3.)))
+				bright = minf(bright, 1.)
+				if bright > .04:
+					plain.append_array([at.x, at.y, bright])
+			matched = matched and quick.size() == plain.size()
+			glinted += plain.size() / 3
+			for k in mini(quick.size(), plain.size()):
+				matched = matched and absf(quick[k] - plain[k]) < .0001
+	lights.present(0., false)
+	check(matched and glinted > 300, "The beams draw exactly the rain drop(), light() and flare() light (%d compared)" % glinted)
 	# The beams flare where a curtain of heavier rain sweeps through them.
 	var squall = s.rail._bay.squall
 	var offset: Vector2 = far.position - squall.position
@@ -3181,6 +3213,60 @@ func check_road_hits(s) -> void:
 	check_runoff(s)
 	check_mirror(s)
 	check_mist(s)
+	check_batch(city)
+
+
+# The planes that paint once draw their lines and glows into their own
+# batch. A glow's rings fade as the aura texture does at each ring's share
+# of its radius, and a line is a strip of its width, as wide at a bend,
+# feathered round its sides and ends, with the colour only on the strip.
+func check_batch(city) -> void:
+	var Batch = load("res://missions/tokyo/batch.gd")
+	var aura: Image = preload("res://src/lighting/aura.png").get_image()
+	aura.decompress()
+	var size := aura.get_width()
+	var middle := Vector2(size - 1, size - 1) * .5
+	var matched := true
+	var worst := 0.
+	for set in Batch.RINGS:
+		for ring: Vector2 in set:
+			var sum := 0.
+			var count := 0
+			for k in 36:
+				var at := middle + Vector2.from_angle(TAU * k / 36.) * ring.x * size * .5
+				if at.x >= 0. and at.y >= 0. and at.x < size and at.y < size:
+					sum += aura.get_pixelv(Vector2i(at.round())).a
+					count += 1
+			var read := sum / maxi(count, 1)
+			worst = maxf(worst, absf(read - ring.y))
+	matched = worst < .02 and absf(aura.get_pixelv(Vector2i(middle.round())).a - Batch.MIDDLE) < .02
+	check(matched, "A batched glow's rings fade as the aura does (within %.3f)" % worst)
+	var plane = Batch.new()
+	plane.stroke(PackedVector2Array([Vector2(0., 0.), Vector2(10., 0.), Vector2(10., 10.)]), Color(1., .5, .2, .6), .5)
+	var xy: PackedVector2Array = plane._xy
+	var tints: PackedColorArray = plane._tints
+	var tri: PackedInt32Array = plane._tri
+	var shaped: bool = xy.size() == 3 * 4 + 2 * 4 and tri.size() == (2 * 3 * 2 + 2 * 3 * 2) * 3
+	shaped = shaped and is_equal_approx(xy[1].distance_to(xy[2]), .5) and is_equal_approx(xy[9].distance_to(xy[10]), .5)
+	# At the right-angled bend the strip keeps its width across the mitre.
+	shaped = shaped and is_equal_approx(xy[5].distance_to(xy[6]), .5 * sqrt(2.))
+	var coloured := true
+	for i in xy.size():
+		var edge := i < 12 and (i % 4 == 1 or i % 4 == 2)
+		coloured = coloured and (is_equal_approx(tints[i].a, .6) if edge else tints[i].a == 0.)
+	for index in tri:
+		coloured = coloured and index >= 0 and index < xy.size()
+	plane.free()
+	check(shaped and coloured, "A batched line is a strip of its width, mitred at a bend and feathered all round")
+	check(
+		city._towers.get_script().get_base_script().get_base_script() == Batch
+		and city._bay.signs.board.get_script().get_base_script() == Batch,
+		"The towers and the far signs paint their glows and lines into their own batch"
+	)
+	check(
+		city._towers.rings() and not city.expressway.near.rings(),
+		"The traffic keeps its lamps' halos in one run of the texture and batches only its lines"
+	)
 
 
 # Rain pours off the expressway's deck from scuppers under the near fascia,
@@ -3240,6 +3326,83 @@ func check_runoff(s) -> void:
 			swell = Runoff.drip(each.x, each.y, t)
 		hung = hung and t - start <= Runoff.HANG + .05 and swell.x < .01 and swell.y < Runoff.G * .05
 	check(hung, "Drips hang from the fascia clear of the piers and the scuppers, swell and fall from rest")
+	# What the runoff draws is what clump() and drip() say, worked out the
+	# quick way with what is fixed for the stage kept.
+	var water = road.runoff
+	var matched := true
+	var drawn := 0
+	for i in 40:
+		var t := 1.3 + i * .91
+		for calm in [false, true]:
+			for strike in [0., .7]:
+				water.present(t, calm, strike)
+				for span in [Vector2(road.LEFT - 60., road.RIGHT + 60.), Vector2(-60., 140.)]:
+					var quick: Array = water.sketch(span)
+					var plain := runoff_reference(water, span, Runoff)
+					for part in 4:
+						matched = matched and quick[part].size() == plain[part].size()
+						for k in mini(quick[part].size(), plain[part].size()):
+							var a = quick[part][k]
+							var b = plain[part][k]
+							matched = matched and (a.is_equal_approx(b) if a is Vector2 else (a as Color).is_equal_approx(b))
+					drawn += plain[2].size()
+	water.present(0., false, 0.)
+	check(matched and drawn > 5000, "The runoff draws exactly what clump() and drip() say (%d points compared)" % drawn)
+
+
+# The runoff as clump() and drip() place it, the plain way, to check the
+# runoff's own sums against.
+func runoff_reference(water, span: Vector2, Runoff) -> Array:
+	var strike := clampf(water._flash, 0., 1.)
+	var lift := 1. + 2.2 * strike
+	var glass: Color = Runoff.TINT.lerp(Color.WHITE, strike)
+	var columns := PackedVector2Array()
+	var shades := PackedColorArray()
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var Glints = water.road.glints.get_script()
+	var Strip = water.road.near.get_script().get_base_script()
+	var foot: float = water.road.FOOT
+	for s in Runoff.SPOUTS.size():
+		var at: Vector2 = Runoff.lip(s)
+		if at.x + 4. < span.x or at.x - 4. > span.y:
+			continue
+		var slant: float = Glints.lean(water._t, at.x, water._reduced) * Runoff.BEND
+		var pour: float = Runoff.flow(s)
+		var whole: float = Runoff.column(s)
+		var last := at
+		for i in range(1, 7):
+			var f := whole * i / 6.
+			var sway := sin(water._t * 8.3 + s * 2.1 + i * 1.3) * .06 * f / whole
+			var next := at + Vector2(slant * f + sway, f)
+			columns.append(last)
+			columns.append(next)
+			shades.append(Color(glass, minf((.52 - .22 * i / 6.) * (.65 + .35 * pour) * lift, 1.)))
+			last = next
+		var floor: float = Runoff.depth(s)
+		points.append(last)
+		points.append(at + Vector2(slant * floor, floor))
+		colors.append(Color(glass, minf(.07 * pour * lift, 1.)))
+		for k in Runoff.CLUMPS:
+			var drop: Vector4 = Runoff.clump(s, k, water._t, slant)
+			if drop.w > 0.:
+				Runoff._streak(points, colors, at + Vector2(drop.x, drop.y), clampf(drop.z * .035, .25, 1.2), slant, Color(glass, minf(.55 * drop.w * lift, 1.)))
+	for each in water._drips:
+		if each.x < span.x or each.x > span.y:
+			continue
+		var edge := Vector2(each.x, Strip.level(each.x) + 4.4)
+		var now: Vector2 = Runoff.drip(each.x, each.y, water._t)
+		if now.y <= 0.:
+			points.append(edge)
+			points.append(edge + Vector2(0., (1. + now.x) * .32))
+			colors.append(Color(glass, minf(.26 * lift, 1.)))
+			continue
+		if now.x > foot - edge.y:
+			continue
+		var slant: float = Glints.lean(water._t, each.x, water._reduced) * Runoff.SWAY
+		var light := .36 * (1. - .5 * now.x / (foot - edge.y)) * lift
+		Runoff._streak(points, colors, edge + Vector2(slant * now.x, now.x), clampf(now.y * .03, .2, .9), slant, Color(glass, minf(light, 1.)))
+	return [columns, shades, points, colors]
 
 
 # The lattice tower, the video screen and the Ferris wheel lie mirrored in
@@ -3706,6 +3869,27 @@ func check_beams(road) -> void:
 				compared += 1
 				kept = kept and absf(float(each[3]) - float(now_at[each[4]])) < .06
 	check(kept and compared > 20 and steady, "Drops keep their places over the road while the beams sweep on, slanting steadily with reduced flashes")
+	# The streaks the beams draw are the drops drops() lights, worked out
+	# the quick way.
+	var same := true
+	var streaked := 0
+	for i in 40:
+		var t := 2. + i * .77
+		for lane in [road.near, road.far]:
+			var shift: float = road.slide(t, Road.NEAR_SPEED) if lane == road.near else -Road.SPAN - road.slide(t, Road.FAR_SPEED)
+			for calm in [false, true]:
+				for span in [Vector2(Road.LEFT, Road.RIGHT), Vector2(-40., 210.)]:
+					var slow: Array = Beams.drops(lane, t, shift, calm, span)
+					var quick: PackedFloat32Array = Beams.streaks(lane, t, shift, calm, span)
+					same = same and quick.size() == slow.size() * 5
+					streaked += slow.size()
+					for k in mini(slow.size(), quick.size() / 5):
+						var from: Vector2 = slow[k][0]
+						var to: Vector2 = slow[k][1]
+						same = same and Vector2(quick[k * 5], quick[k * 5 + 1]).is_equal_approx(from)
+						same = same and Vector2(quick[k * 5 + 2], quick[k * 5 + 3]).is_equal_approx(to)
+						same = same and absf(quick[k * 5 + 4] - float(slow[k][2])) < .0001
+	check(same and streaked > 500, "The beams draw exactly the drops drops() lights (%d compared)" % streaked)
 
 
 func check_mixer(road) -> void:
@@ -3788,6 +3972,28 @@ func check_mixer(road) -> void:
 	var hidden: bool = not road.mixers._shown
 	road.mixers.present(3., -drum.x + 100.)
 	check(hidden and road.mixers._shown, "Only a drum over the deck in view draws")
+	# The stripes redraw once they have crept a quarter of a pixel on screen,
+	# sooner the closer the view, at once for a drum coming into sight or
+	# going and when the lane dims; never while no drum is in sight.
+	var mixers = road.mixers
+	var kept: Array = [mixers._seen, mixers._drawn, mixers._scale, mixers._dim]
+	mixers._seen = 1
+	mixers._drawn = 3.
+	mixers._dim = far.dim
+	mixers._scale = 1.45
+	var wide: bool = not mixers.stale(3.1, 1) and mixers.stale(3.3, 1)
+	mixers._scale = 1.45 * 8.
+	var close: bool = not mixers.stale(3.02, 1) and mixers.stale(3.04, 1)
+	var sudden: bool = mixers.stale(3.01, 3) and mixers.stale(3.01, 0)
+	mixers._dim = far.dim * .5
+	sudden = sudden and mixers.stale(3.01, 1)
+	mixers._seen = 0
+	var idle: bool = not mixers.stale(90., 0)
+	mixers._seen = kept[0]
+	mixers._drawn = kept[1]
+	mixers._scale = kept[2]
+	mixers._dim = kept[3]
+	check(wide and close and sudden and idle, "The stripes redraw once they creep a quarter of a pixel on screen, or a drum comes or goes")
 
 
 # The crane weathervanes: its jib slews slowly about the mast within its

@@ -192,7 +192,7 @@ class Tv:
 ## Rooms whose lights go on and off over the minutes, painted like the
 ## towers' own windows. Redrawn only when a room changes.
 class Lights:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	const STUTTER := .09
 	var rooms: Array[Dictionary] = []
 	var _state := PackedByteArray()
@@ -261,7 +261,7 @@ class Lights:
 ## again. The cold tubes flicker as they catch, at once with reduced
 ## flashes. Redrawn only when a bay changes.
 class Crew:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	## The fewest dark windows a floor needs, how often the crew moves on to
 	## the next bay, how long each bay's lights stay on, the walk down to
 	## the next floor and the rest before the next round of the building.

@@ -113,7 +113,7 @@ func present(t: float, reduced: bool, flash := 0., drift := Vector2.ZERO) -> voi
 
 ## The envelope and the gondola under it, painted once.
 class Hull:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	## The envelope's outline about its middle, nose to the left: full at
 	## the nose, tapering to the tail.
@@ -156,7 +156,7 @@ class Hull:
 ## The fins above and below the tail, painted once. The two at its sides lie
 ## edge on, so the lights draw them as they turn.
 class Fins:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	const SHADE := Color(.052, .056, .12)
 
 	## Where a fin meets the envelope and where its tip runs, from its

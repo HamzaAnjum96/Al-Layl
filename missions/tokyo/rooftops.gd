@@ -229,7 +229,7 @@ class Jib:
 
 ## The jib's truss, painted side on about the slewing line.
 class Truss:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		place(Vector2(Jib.CRANE.x - Jib.PIVOT, 0.))
@@ -265,7 +265,7 @@ class Lamps:
 ## The scaffold and hoarding round the crane's site, on the tower under it,
 ## painted over the jib's cab and counterweights as they swing behind it.
 class Site:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	const AT := Vector2(437., 243.)
 
 	func _paint_plane() -> void:
@@ -461,7 +461,7 @@ class Steam:
 
 ## Cold streaks down the glass towers, shown only by lightning.
 class Glare:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		var cold := Color(.78, .86, 1., .55)

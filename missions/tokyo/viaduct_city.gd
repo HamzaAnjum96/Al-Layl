@@ -202,7 +202,7 @@ func invalidate_view() -> void:
 
 
 class City:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	var rng := RandomNumberGenerator.new()
 	## Obstruction lamps flash on their own planes, one per clock, so a
 	## flash is only a change of opacity. Each lamp remembers how many
@@ -689,7 +689,7 @@ class Tower:
 
 ## One piece of the lattice tower, painted once in the tower's frame.
 class Piece:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	enum { BACK, MAST, CORE, STOREY, ARCH, LIFT, TOP, DECK }
 	var kind := BACK
 	var storey := 0
@@ -816,7 +816,7 @@ class Piece:
 ## The climbing light's bloom: a flat band of warm light across the steel,
 ## stretched to the lattice's width at the crest.
 class Bloom:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		glow(Vector2.ZERO, 30., Color(1., .7, .42, .26), .32)
@@ -825,7 +825,7 @@ class Bloom:
 ## Lamps on one storey's gusset plates and a line of light along its girder,
 ## added over the steel while the wave of light passes.
 class Glint:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	var storey := 0
 
 	func height() -> float:
@@ -861,7 +861,7 @@ class Glint:
 
 ## The flare where a bolt meets the lightning rod.
 class Corona:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		var tip := Storm.MAST
@@ -873,7 +873,7 @@ class Corona:
 		dot(Color.WHITE, tip.x, tip.y, 1.1)
 
 class Beacon:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		for pos in [V(311, 151), V(311, 201), V(291, 263), V(331, 263)]:
@@ -887,7 +887,7 @@ class Beacon:
 ## rain shafts hanging from it. The plane is painted once over two repeats
 ## and slides, so a frame costs one transform.
 class Scud:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	const SPAN := 1460.
 	const SPEED := 4.6
 	const LEFT := -520.
@@ -962,7 +962,7 @@ class Scud:
 ## Red obstruction lamps on one flash clock. Painted once; a flash is
 ## only a change of the plane's opacity.
 class Warning:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	var lamps: Array = []
 	var clock := Vector2(2., 0.)
 	## Lamps a stray round put out, by where they stand.

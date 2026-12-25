@@ -58,7 +58,7 @@ func present(t: float) -> void:
 
 ## The ring, in white, with the light it throws on the crown round it.
 class Ring:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		glow(V(.5, .53), 17., Color(1., 1., 1., .55), .34)
@@ -71,7 +71,7 @@ class Ring:
 
 ## The brighter patch, painted at its widest, facing.
 class Patch:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		glow(V(0., 0.), 3.4, Color(1., 1., 1., .5), .55)

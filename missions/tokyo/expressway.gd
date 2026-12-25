@@ -95,6 +95,8 @@ func _ready() -> void:
 	sparks.material = add
 	glints.material = add
 	splashes.material = add
+	for stamped in [splashes, chase]:
+		stamped.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	chase.material = add
 	chase.lane = near
 	mixers.lane = far
@@ -379,6 +381,18 @@ class Runoff:
 	## The drips along the fascia's edge: where each hangs and the seconds
 	## between its drops, clear of the piers and the scuppers.
 	var _drips := PackedVector2Array()
+	## Fixed for the stage, so a frame only works out the rest: each
+	## scupper's lip, how hard it pours, its column, its drop to the parapet
+	## and the seconds a clump takes to fall it, each clump's first start,
+	## and each drip's edge and how far into its cycle it starts.
+	var _lips := PackedVector2Array()
+	var _pours := PackedFloat64Array()
+	var _wholes := PackedFloat64Array()
+	var _floors := PackedFloat64Array()
+	var _periods := PackedFloat64Array()
+	var _starts := PackedFloat64Array()
+	var _edges := PackedVector2Array()
+	var _leads := PackedFloat64Array()
 
 	func _init() -> void:
 		var j := 0
@@ -389,6 +403,17 @@ class Runoff:
 				_drips.append(Vector2(at, 3. + 1.6 * Sparks.hashed(j * 1.37 + 9.1)))
 			x += SHED
 			j += 1
+		for s in SPOUTS.size():
+			_lips.append(lip(s))
+			_pours.append(flow(s))
+			_wholes.append(column(s))
+			_floors.append(depth(s))
+			_periods.append(fall(s))
+			for k in CLUMPS:
+				_starts.append(Sparks.hashed(s * 5.13 + k * 1.37))
+		for each in _drips:
+			_edges.append(Vector2(each.x, Strip.level(each.x) + 4.4))
+			_leads.append(Sparks.hashed(each.x * .731 + 3.3) * each.y)
 
 	## The time, whether flashes are reduced and the lightning, then the
 	## stretch of deck in sight: out of sight there is nothing to redraw.
@@ -458,7 +483,17 @@ class Runoff:
 	## two batches. The water is pale with the city's light and whitens in a
 	## flash. A streak is bright at its drop and fades up its trail.
 	func _draw() -> void:
-		var span: Vector2 = road.sight() if road else Vector2(LEFT - 60., RIGHT + 60.)
+		var lines := sketch(road.sight() if road else Vector2(LEFT - 60., RIGHT + 60.))
+		if not lines[0].is_empty():
+			draw_multiline_colors(lines[0], lines[1], .26, true)
+		if not lines[2].is_empty():
+			draw_multiline_colors(lines[2], lines[3], .17, true)
+
+	## What the runoff draws over a stretch of deck at the present time: the
+	## columns and their shades, then the spray, drops, drips and beads and
+	## theirs. Each clump falls as clump() says and each drip as drip()
+	## says, in the same sums, with what is fixed for the stage kept.
+	func sketch(span: Vector2) -> Array:
 		var strike := clampf(_flash, 0., 1.)
 		var lift := 1. + 2.2 * strike
 		var glass := TINT.lerp(Color.WHITE, strike)
@@ -467,12 +502,12 @@ class Runoff:
 		var points := PackedVector2Array()
 		var colors := PackedColorArray()
 		for s in SPOUTS.size():
-			var at := lip(s)
+			var at := _lips[s]
 			if at.x + 4. < span.x or at.x - 4. > span.y:
 				continue
 			var slant := Glints.lean(_t, at.x, _reduced) * BEND
-			var pour := flow(s)
-			var whole := column(s)
+			var pour := _pours[s]
+			var whole := _wholes[s]
 			# The column, unbroken, wavering more the further it falls.
 			var last := at
 			for i in range(1, 7):
@@ -484,19 +519,33 @@ class Runoff:
 				shades.append(Color(glass, minf((.52 - .22 * i / 6.) * (.65 + .35 * pour) * lift, 1.)))
 				last = next
 			# A faint rope of spray on down to the parapet.
-			var floor := depth(s)
+			var floor := _floors[s]
 			points.append(last)
 			points.append(at + Vector2(slant * floor, floor))
 			colors.append(Color(glass, minf(.07 * pour * lift, 1.)))
+			var period := _periods[s]
 			for k in CLUMPS:
-				var drop := clump(s, k, _t, slant)
+				var key := s * 5.13 + k * 1.37
+				var run := _t / period + _starts[s * CLUMPS + k]
+				var n := floorf(run)
+				var age := (run - n) * period
+				var down := V0 * age + .5 * G * age * age
+				var gap := down - whole
+				if gap <= -.4:
+					continue
+				var u := fposmod(sin((key + n * 2.93) * 12.9898 + 78.233) * 43758.5453, 1.) * 2. - 1.
+				var glint := .35 + .65 * fposmod(sin((key + n * 4.07) * 12.9898 + 78.233) * 43758.5453, 1.)
+				var light := glint * (1. - .55 * down / floor) * smoothstep(-.4, .6, gap)
+				var drop := Vector4(slant * down + u * .07 * maxf(gap, 0.), down, V0 + G * age, light)
 				if drop.w > 0.:
 					_streak(points, colors, at + Vector2(drop.x, drop.y), clampf(drop.z * .035, .25, 1.2), slant, Color(glass, minf(.55 * drop.w * lift, 1.)))
-		for each in _drips:
+		for d in _drips.size():
+			var each := _drips[d]
 			if each.x < span.x or each.x > span.y:
 				continue
-			var edge := Vector2(each.x, Strip.level(each.x) + 4.4)
-			var now := drip(each.x, each.y, _t)
+			var edge := _edges[d]
+			var age := fposmod(_t + _leads[d], each.y) - HANG
+			var now := Vector2(age / HANG, 0.) if age < 0. else Vector2(.5 * G * age * age, G * age)
 			if now.y <= 0.:
 				# Swelling on the edge: a bead that grows until it lets go.
 				points.append(edge)
@@ -508,10 +557,7 @@ class Runoff:
 			var slant := Glints.lean(_t, each.x, _reduced) * SWAY
 			var light := .36 * (1. - .5 * now.x / (FOOT - edge.y)) * lift
 			_streak(points, colors, edge + Vector2(slant * now.x, now.x), clampf(now.y * .03, .2, .9), slant, Color(glass, minf(light, 1.)))
-		if not columns.is_empty():
-			draw_multiline_colors(columns, shades, .26, true)
-		if not points.is_empty():
-			draw_multiline_colors(points, colors, .17, true)
+		return [columns, shades, points, colors]
 
 	## A falling streak with its drop at the tip, its trail behind on the
 	## slant: the bright half at the drop, a dimmer one above.
@@ -535,9 +581,15 @@ class Splashes:
 	const FAR := -4.2
 	const NEAR := -1.9
 	const TINT := Color(.86, .93, 1.)
+	## A disc to stamp the flashes and beads with: far cheaper than a
+	## smoothed circle, its mipmaps keep the smallest as faint as their size,
+	## and the stamps batch into one draw.
+	const BEAD := preload("res://missions/tokyo/bead.png")
 	var dark := 0
 	var road: Node2D = null
 	var _t := 0.
+	# Half a screen pixel, in the road's units, to soften each disc's edge.
+	var _soft := .5
 	## Each splash's key, the seconds between its landings and where its
 	## first one falls in that, fixed for the stage.
 	var _keys := PackedFloat64Array()
@@ -593,6 +645,7 @@ class Splashes:
 		var ring_light := PackedColorArray()
 		var crowns := PackedVector2Array()
 		var crown_light := PackedColorArray()
+		_soft = .5 / maxf(get_global_transform_with_canvas().get_scale().x, .01)
 		for i in LAMPS.size():
 			if dark & 1 << i or not seen(i, span):
 				continue
@@ -620,7 +673,7 @@ class Splashes:
 				var crown := .38 * sin(PI * grown)
 				# The drop's own flash as it lands, then the ring spreading.
 				if grown < .35:
-					draw_circle(at, .2, Color(TINT, .7 * light * (1. - grown / .35)))
+					_disc(at, .2, Color(TINT, .7 * light * (1. - grown / .35)))
 				rings.append(at - Vector2(wide, 0.))
 				rings.append(at + Vector2(wide, 0.))
 				ring_light.append(Color(TINT, fade))
@@ -629,14 +682,21 @@ class Splashes:
 					crowns.append(at + Vector2(side * wide, -crown))
 					crown_light.append(Color(TINT, .85 * fade))
 					var bead := at + Vector2(side * (.25 + .8 * grown), -1.7 * grown + 1.5 * grown * grown)
-					draw_circle(bead, .085, Color(TINT, .8 * fade))
+					_disc(bead, .085, Color(TINT, .8 * fade))
 		if not rings.is_empty():
 			draw_multiline_colors(rings, ring_light, .16, true)
 			draw_multiline_colors(crowns, crown_light, .12, true)
 
+	# The disc reaches 31 of the texture's 32 texels from its middle; half a
+	# screen pixel round it keeps the smallest in sight on the wide view and
+	# their edges smooth through the scope.
+	func _disc(at: Vector2, r: float, tint: Color) -> void:
+		var ext := Vector2.ONE * (r + _soft) * (32. / 31.)
+		draw_texture_rect(BEAD, Rect2(at - ext, ext * 2.), false, tint)
+
 
 class Strip:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	## The lamps that are out, one bit a lamp.
 	var dark := 0
 
@@ -649,6 +709,11 @@ class Strip:
 		Vector2(-1.0539, 0.), Vector2(-.7452, -.7452),
 		Vector2(0., -1.0539), Vector2(.7452, -.7452),
 	]
+
+	# The lamps' halos already go out in one run of the texture, after the
+	# bodies, so only the lines join the batch.
+	func rings() -> bool:
+		return false
 
 	func lamp_core(at: Vector2, tint: Color, radius: float) -> void:
 		var center := _xy.size()
@@ -856,6 +921,10 @@ class Lane:
 	var wheels := .3
 	var dim := 1.
 	var seed := 0
+	## Each gap's drop along the deck under the lane's headlamps: its rate
+	## and where its first fall starts, two numbers a gap, kept once the
+	## beams first ask (Beams.constants()).
+	var gaps := PackedFloat64Array()
 	var _glows := []
 	var _cores := []
 	## What was painted and where, in order, for the tests.
@@ -1398,6 +1467,9 @@ class Chase:
 				return COLOURS[0]
 		return COLOURS[1]
 
+	## The lamps' glows, then their hot cores stamped from one soft disc:
+	## the light adds, so the cores can follow all the glows and each kind
+	## batches into a single draw.
 	func _draw() -> void:
 		if lane == null:
 			return
@@ -1405,13 +1477,19 @@ class Chase:
 			var span: Vector2 = road.sight()
 			_from = span.x - 2. - lane.position.x
 			_to = span.y + 2. - lane.position.x
+		var cores := PackedVector2Array()
+		var tints := PackedColorArray()
 		for bulb in lane.bulbs:
 			if bulb.x < _from or bulb.x > _to:
 				continue
 			var c := shine(_t, bulb, _reduced)
 			var at := Vector2(bulb.x, bulb.y)
 			glow(at, 1.05, Color(c, .62 * c.a))
-			draw_circle(at, .14, Color(c.lightened(.25), c.a))
+			cores.append(at)
+			tints.append(Color(c.lightened(.25), c.a))
+		var ext := Vector2.ONE * (.14 + .5 / maxf(get_global_transform_with_canvas().get_scale().x, .01)) * (32. / 31.)
+		for i in cores.size():
+			draw_texture_rect(Splashes.BEAD, Rect2(cores[i] - ext, ext * 2.), false, tints[i])
 
 
 ## The mixers' drums turning as they go: the spiral fins' stripes wind
@@ -1433,21 +1511,37 @@ class Mixer:
 	var _from := 0.
 	var _to := 0.
 	var _shown := false
+	## Which drums were in sight, the time and the lane's brightness the
+	## stripes last drew at, and how many pixels on screen a unit was then.
+	var _seen := 0
+	var _drawn := -INF
+	var _dim := 1.
+	var _scale := 1.
 
 	func present(t: float, shift: float, span := Vector2(LEFT - 60., RIGHT + 60.)) -> void:
 		_t = t
 		_from = span.x - 2. - shift
 		_to = span.y + 2. - shift
-		var any := false
+		var seen := 0
 		if lane != null:
-			for drum in lane.drums:
-				any = any or (maxf(drum.x, drum.z) >= _from and minf(drum.x, drum.z) <= _to)
-		if any or _shown:
-			_shown = any
+			for i in lane.drums.size():
+				var drum: Vector4 = lane.drums[i]
+				if maxf(drum.x, drum.z) >= _from and minf(drum.x, drum.z) <= _to:
+					seen |= 1 << i
+		_shown = seen != 0
+		if stale(t, seen):
+			_seen = seen
 			queue_redraw()
 
-	## Each stripe on a drum at a time, as its outline and the light at each
-	## point: winding back toward the head as the drum turns.
+	## Whether the stripes want drawing again at a time, with these drums in
+	## sight. They creep along a drum by little more than a pixel a second on
+	## the wide view, so only once they have crept a quarter of a pixel on
+	## screen, when a drum comes into sight or goes, or when the lane dims.
+	func stale(t: float, seen: int) -> bool:
+		if seen != _seen:
+			return true
+		return seen != 0 and (absf(t - _drawn) * TURN * PITCH * _scale >= .25 or lane.dim != _dim)
+
 	static func stripes(drum: Vector4, t: float, dim := 1.) -> Array:
 		var head := Vector2(drum.x, drum.y)
 		var mouth := Vector2(drum.z, drum.w)
@@ -1515,6 +1609,9 @@ class Mixer:
 	func _draw() -> void:
 		if lane == null:
 			return
+		_drawn = _t
+		_dim = lane.dim
+		_scale = get_global_transform_with_canvas().get_scale().x
 		if road:
 			var span: Vector2 = road.sight()
 			_from = span.x - 2. - lane.position.x
@@ -1544,6 +1641,14 @@ class Beams:
 	const SPEED := 13.
 	const STREAK := 1.3
 	const TINT := Color(1., .97, .9)
+	## How far above and below a lamp's height every beam's light reaches,
+	## over its whole length: cone() gives -.85 and 2.39 at its far end.
+	const HIGH := -.86
+	const LOW := 2.4
+	## The first gap along the deck whose drop's constants are kept, and how
+	## many are, enough for any beam over the deck and either side of it.
+	const FIRST := -1300
+	const GAPS := 3300
 	var lane: Lane = null
 	var road: Node2D = null
 	var _t := 0.
@@ -1624,15 +1729,91 @@ class Beams:
 				lit.append([end - streak, end, light, x, n])
 		return lit
 
+	## Each gap's rate and where its first fall starts, as drops() works
+	## them out, two numbers a gap from FIRST. They are fixed for the stage,
+	## so the lane keeps them.
+	static func constants(of: Lane) -> PackedFloat64Array:
+		if of.gaps.is_empty():
+			var kept := PackedFloat64Array()
+			kept.resize(GAPS * 2)
+			for i in GAPS:
+				var key := (FIRST + i) * 3.71 + of.seed * .013
+				kept[i * 2] = .85 + .3 * Sparks.hashed(key + 4.1)
+				kept[i * 2 + 1] = Sparks.hashed(key + 1.3)
+			of.gaps = kept
+		return of.gaps
+
+	## The streaks drops() lights, five numbers each: where the streak starts
+	## and ends on the lane's plane and how bright it is. The same sums in
+	## the same order, with each gap's constants kept and the drops falling
+	## above or below every beam skipped before they are placed.
+	static func streaks(of: Lane, t: float, shift: float, reduced := false, span := Vector2(LEFT, RIGHT)) -> PackedFloat32Array:
+		var out := PackedFloat32Array()
+		if of == null:
+			return out
+		var kept := constants(of)
+		var forward := of.heading
+		var salt := of.seed * .013
+		for head in of.heads:
+			var at := head.x + shift
+			if not seen(at, span):
+				continue
+			var slant := Glints.lean(t, ORIGIN.x + SIZE * at, reduced)
+			var streak := Vector2(slant, 1.).normalized() * STREAK
+			var top := head.y - ABOVE
+			var depth := head.z - top
+			var a := at + forward * .3
+			var b := at + forward * REACH
+			for n in range(ceili(minf(a, b) / GAP) - 2, floori(maxf(a, b) / GAP) + 3):
+				var key := n * 3.71 + salt
+				var i := n - FIRST
+				var rate: float
+				var start: float
+				if i >= 0 and i < GAPS:
+					rate = kept[i * 2]
+					start = kept[i * 2 + 1]
+				else:
+					rate = .85 + .3 * Sparks.hashed(key + 4.1)
+					start = Sparks.hashed(key + 1.3)
+				var period := depth / SPEED * rate
+				var run := t / period + start
+				var cycle := floorf(run)
+				var phase := run - cycle
+				var fall := phase * depth
+				var below := top + fall - head.y
+				if below <= HIGH or below >= LOW:
+					continue
+				var x := (n + fposmod(sin((key + cycle * 2.9) * 12.9898 + 78.233) * 43758.5453, 1.) - .5) * GAP + slant * fall
+				var ahead := (x - at) * forward
+				if ahead < .3 or ahead > REACH:
+					continue
+				var shape := Vector2(.07 * ahead, .3 + .12 * ahead)
+				var off := (below - shape.x) / shape.y
+				if absf(off) >= 1.:
+					continue
+				var light := (1. - off * off) / (1. + ahead * ahead / 40.) * of.dim
+				light *= smoothstep(0., .06, phase) * (1. - smoothstep(.92, 1., phase))
+				if light < .04:
+					continue
+				var end := Vector2(x - shift, top + fall)
+				var from := end - streak
+				out.append(from.x)
+				out.append(from.y)
+				out.append(end.x)
+				out.append(end.y)
+				out.append(light)
+		return out
+
 	func _draw() -> void:
 		var points := PackedVector2Array()
 		var colors := PackedColorArray()
 		# The streaks lean a little past the beam's reach.
 		var span: Vector2 = road.sight() + Vector2(-3., 3.) if road else Vector2(LEFT, RIGHT)
-		for each in drops(lane, _t, _shift, _reduced, span):
-			var from: Vector2 = each[0]
-			var to: Vector2 = each[1]
-			var light: float = each[2]
+		var each := streaks(lane, _t, _shift, _reduced, span)
+		for k in range(0, each.size(), 5):
+			var from := Vector2(each[k], each[k + 1])
+			var to := Vector2(each[k + 2], each[k + 3])
+			var light: float = each[k + 4]
 			# Bright at the drop, dimmer up its trail.
 			var mid := from.lerp(to, .5)
 			points.append(from)

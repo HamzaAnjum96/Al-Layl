@@ -71,7 +71,7 @@ func present(t: float, flash: float, reduced := false) -> void:
 ## One curtain: a soft haze, coolest under the cloud and warmed by the city
 ## near the water, with long fibres of rain through it.
 class Curtain:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	const COOL := Color(.58, .63, .93)
 	const WARM := Color(.74, .64, .88)
 	const STRAND := Color(.78, .83, 1.)

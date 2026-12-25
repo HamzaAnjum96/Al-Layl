@@ -75,7 +75,7 @@ func present(t: float) -> void:
 
 ## The beam, its piers and the lamps along it, painted once.
 class Beam:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	## Colour seen through the waterfront's haze; lights lose less of
 	## themselves to it than the paintwork.
@@ -106,7 +106,7 @@ class Beam:
 ## the right-hand end, the tail lamps at the left. Heading west, it is
 ## mirrored.
 class Train:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		var half := LENGTH * .5

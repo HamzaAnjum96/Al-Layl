@@ -200,35 +200,67 @@ func _draw() -> void:
 		]), Color(.36, .38, .5, .7))
 		glow(from + along * .5, 2.4, Color(TINT, .55))
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), tri, xy, tints)
-	# Rain glints where it falls through a beam, each drop as drop() places
-	# it: bright at the drop, fading up its trail.
-	var slant := lean(_t, _reduced)
-	var streak := Vector2(slant, 1.).normalized() * STREAK
+	# Rain glints where it falls through a beam: bright at the drop, fading
+	# up its trail.
+	var streak := Vector2(lean(_t, _reduced), 1.).normalized() * STREAK
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
+	var each := glints()
+	for k in range(0, each.size(), 3):
+		var at := Vector2(each[k], each[k + 1])
+		var lit: float = each[k + 2]
+		var mid := at - streak * .45
+		points.append(at - streak)
+		points.append(mid)
+		colors.append(Color(TINT, .2 * lit))
+		points.append(mid)
+		points.append(at)
+		colors.append(Color(TINT, .575 * lit))
+	if not points.is_empty():
+		draw_multiline_colors(points, colors, .2, true)
+
+
+## The rain the beams light at the present time, three numbers a drop:
+## where it is and how brightly it is lit. Each drop is where drop() puts
+## it and lit as light() and flare() say, in the same sums, with each
+## beam's slope worked out once a frame instead of once a drop. Heavier
+## rain in a curtain catches more of the light.
+func glints() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var slant := lean(_t, _reduced)
+	var count := LAMPS.size()
+	var xs := PackedFloat64Array()
+	var ys := PackedFloat64Array()
+	var slopes := PackedFloat64Array()
+	for i in count:
+		var from: Vector2 = LAMPS[i][0]
+		xs.append(from.x)
+		ys.append(from.y)
+		slopes.append(tan(aim(_t, i)))
+	var half := SPACE.size.y * .5
 	for k in DROPS:
 		var u := _t * _paces[k] + _starts[k]
 		var cycle := floorf(u)
 		var fall := (u - cycle) * SPACE.size.y
-		var x := SPACE.position.x + SPACE.size.x * hashed(k * 1.37 + .5 + cycle * 4.13)
-		var at := Vector2(x + slant * (fall - SPACE.size.y * .5), SPACE.position.y + fall)
+		var x := SPACE.position.x + SPACE.size.x * fposmod(sin((k * 1.37 + .5 + cycle * 4.13) * 12.9898 + 78.233) * 43758.5453, 1.)
+		var at := Vector2(x + slant * (fall - half), SPACE.position.y + fall)
 		var lit := 0.
-		for i in LAMPS.size():
-			lit += light(_t, i, at)
-		# Heavier rain in a curtain catches more of the light.
+		for i in count:
+			var high := ys[i]
+			var rise := (high - at.y) / (high - BASE)
+			if rise <= 0. or rise > 1.:
+				continue
+			var across := absf(at.x - (xs[i] + slopes[i] * (high - at.y))) / (lerpf(WIDTH.x, WIDTH.y, rise) * .5)
+			if across < 1.:
+				lit += (1. - across * across) * lerpf(1., .35, rise)
 		if lit > .04 and _squall:
 			lit *= 1. + .6 * flare(_squall.haze(at + _offset))
 		lit = minf(lit, 1.)
 		if lit > .04:
-			var mid := at - streak * .45
-			points.append(at - streak)
-			points.append(mid)
-			colors.append(Color(TINT, .2 * lit))
-			points.append(mid)
-			points.append(at)
-			colors.append(Color(TINT, .575 * lit))
-	if not points.is_empty():
-		draw_multiline_colors(points, colors, .2, true)
+			out.append(at.x)
+			out.append(at.y)
+			out.append(lit)
+	return out
 
 
 ## A quad from a beam's spine out to its edge, as draw_polygon() would fan

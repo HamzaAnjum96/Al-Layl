@@ -206,7 +206,7 @@ class Shape:
 ## The roof sign's steel and backing, the blades' boards and the cold glass
 ## of every tube.
 class Board:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		var f := FACE
@@ -244,7 +244,7 @@ class Board:
 ## any letter a round has broken. Painted over, not added, so the colour
 ## holds against the haze.
 class Light:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	var broken := {}
 
 	func _paint_plane() -> void:
@@ -268,7 +268,7 @@ class Light:
 ## One letter of the roof sign, lit: a soft bloom in the wet air, then the
 ## hot white core of the tube.
 class Letter:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	var k := 0
 
 	func _paint_plane() -> void:

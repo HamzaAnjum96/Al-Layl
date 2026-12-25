@@ -138,7 +138,7 @@ func present(t: float, reduced: bool, dim := 1.) -> void:
 ## The bulbs in a third of the frame: a halo in the wet air, then a hot
 ## core.
 class Bulbs:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	var phase := 0
 	## A bit for each popped bulb, which stays dark.
 	var dead := 0
@@ -171,7 +171,7 @@ class Bulbs:
 ## The light the bulbs throw on the board, into the rain round it and onto
 ## the wet roof.
 class Spill:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 
 	func _paint_plane() -> void:
 		var middle := FACE.get_center()
@@ -182,7 +182,7 @@ class Spill:
 
 ## The steel, the board and its letters.
 class Board:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	# The glyphs are drawn on a 6 by 6.4 grid, scaled to the board.
 	const GLYPH := .82
 	const GLYPHS := [

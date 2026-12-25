@@ -117,7 +117,7 @@ static func density(i: int, lobe: Vector4) -> float:
 ## The bank itself: two copies of its lobes end to end, so it repeats
 ## seamlessly as it slides.
 class Bank:
-	extends "res://src/batch/plane.gd"
+	extends "res://missions/tokyo/batch.gd"
 	const RIM := 14
 
 	func _paint_plane() -> void:
