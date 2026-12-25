@@ -49,7 +49,8 @@ func _refresh_crop() -> void:
 	# Redraw from the retained time without re-posing anyone.
 	if game.contract.motif == "tokyo":
 		game.stage.spatter.invalidate_view()
-		game.stage.rail._bay.airliner.queue_redraw()
+		game.stage.rail._bay.invalidate_view()
+		game.stage.stray.queue_redraw()
 
 
 func leave() -> void:

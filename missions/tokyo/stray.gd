@@ -4,6 +4,10 @@ extends "res://src/ink.gd"
 ## pavement and sprints along the foot of the wall until it is past the
 ## widest view. It stays on the plane of the machines and has no hit area.
 const SEAT := Vector2(1432., 631.)
+## Everything the seated cat can reach, round its seat: a raised head,
+## its tail and the rain it shakes off.
+const SEATED := Rect2(-80., -90., 160., 112.)
+const Sight := preload("res://missions/tokyo/sight.gd")
 const RUN := .1
 const DROP := .36
 const LAND := .72
@@ -123,6 +127,8 @@ var light := Color(.6, .62, .85)
 var lamps := Vector4.ONE
 var _t := 0.
 var _frame := -1
+## A redraw skipped while the cat sat out of sight.
+var _stale := false
 
 
 func _ready() -> void:
@@ -159,9 +165,16 @@ func present(t: float, lamp: Color, fixtures := Vector4.ONE) -> void:
 	# Sitting, nothing moves faster than a slow tail: twenty frames a second
 	# is plenty. Running or shaking off the rain, every frame.
 	var frame := floori(t * 20.)
-	if age >= 0. or frame != _frame or shake(t) >= 0. or cower(t) > 0.:
+	var due := age >= 0. or frame != _frame or shake(t) >= 0. or cower(t) > 0.
+	if due:
 		_frame = frame
+	# Out of sight, a seated cat waits for its redraw until it is back in
+	# view.
+	if (due or _stale) and (age >= 0. or Sight.shown(self).intersects(SEATED)):
+		_stale = false
 		queue_redraw()
+	elif due:
+		_stale = true
 
 
 # Where the cat is, from its seat, some time after the report.

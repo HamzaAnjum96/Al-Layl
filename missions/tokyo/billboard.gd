@@ -26,6 +26,7 @@ extends Node2D
 ## the LEDs round it die, cracks run out from it and one row or column
 ## sticks on a single colour. It changes nothing in the contract.
 const RECT := Rect2(441., 255., 34., 27.)
+const Sight := preload("res://missions/tokyo/sight.gd")
 const HOLD := 6.
 const SHOWS := 8
 const FADE := .55
@@ -70,6 +71,7 @@ func _ready() -> void:
 	add_child(_frame)
 	add_child(ticker)
 	add_child(scan)
+	glass.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(glass)
 	fault.faulty = true
 	add_child(neon)
@@ -213,7 +215,8 @@ func present(t: float, reduced: bool, since := INF) -> void:
 	spill = spill.lerp(Color(.16, .2, .36), hit.y)
 	glass.tint = Color(spill, 1.)
 	glass.t = t
-	glass.queue_redraw()
+	if Sight.shown(glass).intersects(Glass.REACH):
+		glass.queue_redraw()
 	ticker.present(t)
 
 
@@ -1442,8 +1445,16 @@ class Glass:
 	const GRAVITY := 30.
 	# How long a run's trail takes to thin away once it reaches the lip.
 	const THIN := 1.4
+	## Everything the water on the glass and the rain in front of it can
+	## cover; out of sight, it does not redraw.
+	const REACH := Rect2(RECT.position.x - 25., RECT.position.y - 32., RECT.size.x + 50., RECT.size.y + 62.)
+	## A disc to stamp the beads with: far cheaper than a smoothed circle,
+	## and its mipmaps keep the smallest beads as faint as their size.
+	const BEAD := preload("res://missions/tokyo/bead.png")
 	var t := 0.
 	var tint := Color.WHITE
+	# Half a screen pixel, in the panel's units, to soften each bead's edge.
+	var _soft := .5
 
 	static func hashed(x: float) -> float:
 		return fposmod(sin(x * 12.9898) * 43758.5453, 1.)
@@ -1527,6 +1538,7 @@ class Glass:
 		return [at, exp(-1.6 * off.length_squared())]
 
 	func _draw() -> void:
+		_soft = .5 / maxf(get_global_transform_with_canvas().get_scale().x, .01)
 		var lit := tint.lightened(.45)
 		var o := RECT.position
 		var runs := []
@@ -1545,12 +1557,18 @@ class Glass:
 			var hang := length * .7
 			var x: float = o.x + LIPS[s] + .8 * (hashed(floorf(u) + s * 9.1) - .5)
 			_fall(x, (u - floorf(u)) * length - hang, .32, lit, hang)
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
 		for k in CURTAIN:
 			var each := streak(t, k)
 			var light: float = each[1]
 			if light > .03:
 				var foot: Vector2 = each[0]
-				draw_line(foot - Vector2(WIND, 1.) * 2.4, foot, Color(lit, .8 * light), .26, true)
+				points.append(foot - Vector2(WIND, 1.) * 2.4)
+				points.append(foot)
+				colors.append(Color(lit, .8 * light))
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .26, true)
 
 	# A trail with a dark edge where the water bends the light away, then
 	# the drop at its head, or hanging from the lip and falling.
@@ -1598,9 +1616,16 @@ class Glass:
 	# A bead of water: a dark rim where it bends the light away, the
 	# picture it gathers low in its belly and a pinpoint glint on top.
 	func _drop(at: Vector2, r: float, lit: Color, amount: float) -> void:
-		draw_circle(at, r * 1.25, Color(0., 0., .05, .5 * amount), true, -1., true)
-		draw_circle(at + Vector2(0., .22 * r), r * .74, Color(lit, .62 * amount), true, -1., true)
-		draw_circle(at - Vector2(.32, .4) * r, r * .26, Color(1., 1., 1., .8 * amount), true, -1., true)
+		_disc(at, r * 1.25, Color(0., 0., .05, .5 * amount))
+		_disc(at + Vector2(0., .22 * r), r * .74, Color(lit, .62 * amount))
+		_disc(at - Vector2(.32, .4) * r, r * .26, Color(1., 1., 1., .8 * amount))
+
+	# The texture's disc reaches 31 of its 32 texels from the middle; half a
+	# screen pixel round it keeps the smallest beads in sight on the wide
+	# view and their edges smooth through the scope.
+	func _disc(at: Vector2, r: float, tint: Color) -> void:
+		var ext := Vector2.ONE * (r + _soft) * (32. / 31.)
+		draw_texture_rect(BEAD, Rect2(at - ext, ext * 2.), false, tint)
 
 
 ## An amber news ticker along a band under the panel, as on the LED news

@@ -150,6 +150,17 @@ func mend() -> void:
 	expressway.mend()
 
 
+## Redraw the pieces that draw only what is in sight, or redraw only while
+## it is, for a new crop of a frozen stage: the photograph after a result
+## reframes the stage without presenting it.
+func invalidate_view() -> void:
+	airliner.queue_redraw()
+	expressway.invalidate_view()
+	_bay.searchlights.queue_redraw()
+	_bay.signs.glints.queue_redraw()
+	_towers.billboard.glass.queue_redraw()
+
+
 class City:
 	extends "res://src/batch/plane.gd"
 	var rng := RandomNumberGenerator.new()

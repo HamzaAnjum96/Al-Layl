@@ -8,6 +8,7 @@ extends "res://src/batch/plane.gd"
 ## left wingtip, green on the right, white at the tail, a red beacon
 ## beating on the fuselage and a white double strobe at the tips. With
 ## reduced flashes the beacon and strobes breathe slowly instead.
+const Sight := preload("res://missions/tokyo/sight.gd")
 const PERIOD := 120.
 # Each service: start, end, scale, ground speed in stage pixels a second,
 # first appearance on the stage clock, and whether it is landing.
@@ -44,17 +45,43 @@ const BEACONS := [Vector2(-6.6, -.86), Vector2(-6.3, .8)]
 const LANDING_LIGHTS := [Vector2(-4.9, .55), Vector2(-1.7, 1.2)]
 var _t := -1.
 var _reduced := false
+## The part of the sky the last redraw put airliners in: empty for none.
+var _drawn := Rect2()
+## Whether the sky has moved on since the last redraw.
+var _stale := false
 
 
 func present(t: float, reduced: bool) -> void:
-	if t == _t and reduced == _reduced:
-		return
-	var was := flights(_t)
-	_t = t
-	_reduced = reduced
-	# An empty sky stays empty without a redraw.
-	if not was.is_empty() or not flights(t).is_empty():
-		queue_redraw()
+	if t != _t or reduced != _reduced:
+		# An empty sky stays empty without a redraw.
+		_stale = _stale or not flights(_t).is_empty() or not flights(t).is_empty()
+		_t = t
+		_reduced = reduced
+	# Nor does a sky redraw while neither its airliners nor the last drawing
+	# of them is in sight: the first look their way catches them up.
+	if _stale:
+		var view := Sight.shown(self)
+		if in_sight(_t, view) or (_drawn.has_area() and view.intersects(_drawn)):
+			queue_redraw()
+
+
+## Where in the sky the airliners at a time reach, with their lights and
+## landing beams: empty for an empty sky.
+static func extent(t: float) -> Rect2:
+	var reach := Rect2()
+	for leg in flights(t):
+		var one := Rect2(leg.nose, Vector2.ZERO).grow(18. * float(leg.scale) + 6.)
+		if leg.arriving:
+			var ahead: Vector2 = leg.heading * 96.
+			one = one.expand(leg.nose + ahead - Vector2(15., 15.)).expand(leg.nose + ahead + Vector2(15., 15.))
+		reach = one if not reach.has_area() else reach.merge(one)
+	return reach
+
+
+## Whether any airliner at a time reaches into a part of the sky.
+static func in_sight(t: float, view: Rect2) -> bool:
+	var reach := extent(t)
+	return reach.has_area() and view.intersects(reach)
 
 
 # Every airliner in the sky at a time: its service, trip, nose, heading,
@@ -92,6 +119,8 @@ static func pose(leg: Dictionary) -> Transform2D:
 
 
 func _paint_plane() -> void:
+	_drawn = extent(_t)
+	_stale = false
 	for leg in flights(_t):
 		_airframe(leg)
 

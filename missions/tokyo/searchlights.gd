@@ -9,6 +9,7 @@ extends "res://src/ink.gd"
 ## scatters its light, so it flares where a curtain of heavier rain sweeps
 ## through it. Nothing in them flashes, so reduced flashes leave them
 ## sweeping. It follows the stage clock.
+const Sight := preload("res://missions/tokyo/sight.gd")
 const Breeze := preload("res://src/air/breeze.gd")
 ## Each lamp on the roof: where it stands, the middle of its sweep and how
 ## far it swings either side, in radians from upright with right positive,
@@ -41,6 +42,17 @@ var _reduced := false
 var veiled: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 var _squall: Node2D
 var _offset := Vector2.ZERO
+## Each drop's pace through the space and where its first fall starts,
+## fixed for the stage, so a frame only works out where each is.
+var _paces := PackedFloat64Array()
+var _starts := PackedFloat64Array()
+
+
+func _init() -> void:
+	for k in DROPS:
+		var key := k * 1.37 + .5
+		_paces.append(FALL * (.8 + .4 * hashed(key + 2.1)) / SPACE.size.y)
+		_starts.append(hashed(key))
 
 
 ## Where a beam points at a time, in radians from upright, right positive.
@@ -125,10 +137,27 @@ func present(t: float, reduced: bool, dim := 1., flash := 0., squall: Node2D = n
 		for k in SAMPLES:
 			samples[k] = flare(squall.haze(from.lerp(top, k / float(SAMPLES - 1)) + offset)) if squall else 0.
 		veiled[i] = samples
-	queue_redraw()
+	if Sight.shown(self).intersects(bounds(t)):
+		queue_redraw()
 
 
+## Everything the beams light at a time: both beams, the patches they
+## light on the cloud and the rain they sweep.
+static func bounds(t: float) -> Rect2:
+	var box := SPACE
+	for i in LAMPS.size():
+		var top := reach(t, i)
+		box = box.expand(LAMPS[i][0]).expand(top - Vector2(16., 6.)).expand(top + Vector2(16., 6.))
+	return box.grow(2.)
+
+
+## The beams and their flares go in one batch of triangles, and the lit
+## rain in one batch of streaks. The light adds, so the order is free.
 func _draw() -> void:
+	var xy := PackedVector2Array()
+	var tints := PackedColorArray()
+	var tri := PackedInt32Array()
+	var clear := Color(TINT, 0.)
 	for i in LAMPS.size():
 		var from: Vector2 = LAMPS[i][0]
 		var top := reach(_t, i)
@@ -140,10 +169,8 @@ func _draw() -> void:
 			var low := WIDTH.x * .5 * layer.x
 			var high := WIDTH.y * .5 * layer.x
 			for half in [1., -1.]:
-				draw_polygon(
-					PackedVector2Array([from, from + side * low * half, top + side * high * half, top]),
-					PackedColorArray([Color(TINT, layer.y), Color(TINT, 0.), Color(TINT, 0.), Color(TINT, layer.y * .4)])
-				)
+				_quad(xy, tints, tri, from, from + side * low * half, top + side * high * half, top,
+					Color(TINT, layer.y), clear, Color(TINT, layer.y * .4))
 		# Where a curtain of heavier rain sweeps through, the beam flares.
 		var samples: PackedFloat32Array = veiled[i]
 		if samples.size() == SAMPLES and _any(samples):
@@ -162,10 +189,7 @@ func _draw() -> void:
 					var ca := Color(TINT, layer.y * a * lerpf(1., .45, u))
 					var cb := Color(TINT, layer.y * b * lerpf(1., .45, v))
 					for half in [1., -1.]:
-						draw_polygon(
-							PackedVector2Array([near, near + side * wide * half, far + side * wider * half, far]),
-							PackedColorArray([ca, Color(TINT, 0.), Color(TINT, 0.), cb])
-						)
+						_quad(xy, tints, tri, near, near + side * wide * half, far + side * wider * half, far, ca, clear, cb)
 		# The patch it lights on the cloud base.
 		glow(top, 15., Color(TINT, .3), .32)
 		glow(top + Vector2(0., .6), 6., Color(TINT, .32), .38)
@@ -175,11 +199,19 @@ func _draw() -> void:
 			from + side * .62 + along * .55, from - side * .62 + along * .55
 		]), Color(.36, .38, .5, .7))
 		glow(from + along * .5, 2.4, Color(TINT, .55))
-	# Rain glints where it falls through a beam.
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), tri, xy, tints)
+	# Rain glints where it falls through a beam, each drop as drop() places
+	# it: bright at the drop, fading up its trail.
 	var slant := lean(_t, _reduced)
 	var streak := Vector2(slant, 1.).normalized() * STREAK
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
 	for k in DROPS:
-		var at := drop(_t, k, slant)
+		var u := _t * _paces[k] + _starts[k]
+		var cycle := floorf(u)
+		var fall := (u - cycle) * SPACE.size.y
+		var x := SPACE.position.x + SPACE.size.x * hashed(k * 1.37 + .5 + cycle * 4.13)
+		var at := Vector2(x + slant * (fall - SPACE.size.y * .5), SPACE.position.y + fall)
 		var lit := 0.
 		for i in LAMPS.size():
 			lit += light(_t, i, at)
@@ -188,11 +220,35 @@ func _draw() -> void:
 			lit *= 1. + .6 * flare(_squall.haze(at + _offset))
 		lit = minf(lit, 1.)
 		if lit > .04:
-			draw_polyline_colors(
-				PackedVector2Array([at - streak, at - streak * .45, at]),
-				PackedColorArray([Color(TINT, 0.), Color(TINT, .4 * lit), Color(TINT, .75 * lit)]),
-				.2, true
-			)
+			var mid := at - streak * .45
+			points.append(at - streak)
+			points.append(mid)
+			colors.append(Color(TINT, .2 * lit))
+			points.append(mid)
+			points.append(at)
+			colors.append(Color(TINT, .575 * lit))
+	if not points.is_empty():
+		draw_multiline_colors(points, colors, .2, true)
+
+
+## A quad from a beam's spine out to its edge, as draw_polygon() would fan
+## it: lit along the spine, clear at the edge.
+static func _quad(xy: PackedVector2Array, tints: PackedColorArray, tri: PackedInt32Array, a: Vector2, b: Vector2, c: Vector2, d: Vector2, lit_a: Color, clear: Color, lit_d: Color) -> void:
+	var n := xy.size()
+	xy.append(a)
+	xy.append(b)
+	xy.append(c)
+	xy.append(d)
+	tints.append(lit_a)
+	tints.append(clear)
+	tints.append(clear)
+	tints.append(lit_d)
+	tri.append(n)
+	tri.append(n + 1)
+	tri.append(n + 2)
+	tri.append(n)
+	tri.append(n + 2)
+	tri.append(n + 3)
 
 
 static func _any(samples: PackedFloat32Array) -> bool:

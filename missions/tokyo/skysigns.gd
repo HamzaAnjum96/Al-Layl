@@ -12,6 +12,7 @@ extends Node2D
 ## catches its colour, and on the roof sign follows the letters. A stray
 ## round that reaches a letter breaks its tube, and the letter stays dark
 ## and lights no rain. It follows the stage clock.
+const Sight := preload("res://missions/tokyo/sight.gd")
 const Breeze := preload("res://src/air/breeze.gd")
 
 ## The roof sign's face and the roof its legs stand on.
@@ -315,7 +316,15 @@ class Glints:
 		_reduced = reduced
 		lit = letters_lit
 		broken = now_broken
-		queue_redraw()
+		var view := Sight.shown(self)
+		for sign in range(-1, BLADES.size()):
+			if view.intersects(rain(sign)):
+				queue_redraw()
+				return
+
+	## Where a sign's lit rain can fall, streaks and all.
+	static func rain(sign: int) -> Rect2:
+		return zone(sign).grow_individual(4., MARGIN + 2., 4., MARGIN + 1.)
 
 	static func mix(n: float) -> float:
 		return fposmod(sin(n * 12.9898 + 78.233) * 43758.5453, 1.)
@@ -367,8 +376,15 @@ class Glints:
 					light += catch(at, sign, k)
 		return minf(light, 1.)
 
+	## Each sign in sight's drops as drop() places them, in one batch:
+	## bright at the drop, fading up its trail.
 	func _draw() -> void:
+		var view := Sight.shown(self)
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
 		for sign in range(-1, BLADES.size()):
+			if not view.intersects(rain(sign)):
+				continue
 			var area := zone(sign)
 			var slant := lean(_t, area.get_center().x, _reduced)
 			var streak := Vector2(slant, 1.).normalized() * STREAK
@@ -378,9 +394,12 @@ class Glints:
 				var light := shine(at, sign, lit, broken)
 				if light < .03:
 					continue
-				# Bright at the drop, fading up its trail.
-				draw_polyline_colors(
-					PackedVector2Array([at - streak, at - streak * .45, at]),
-					PackedColorArray([Color(tint, 0.), Color(tint, .5 * light), Color(tint, .9 * light)]),
-					.17, true
-				)
+				var mid := at - streak * .45
+				points.append(at - streak)
+				points.append(mid)
+				colors.append(Color(tint, .25 * light))
+				points.append(mid)
+				points.append(at)
+				colors.append(Color(tint, .7 * light))
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .17, true)

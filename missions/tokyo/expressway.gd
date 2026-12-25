@@ -36,7 +36,10 @@ const PIERS := [-276., -230., -184., -138., -92., -46., 0., 46., 92., 138., 184.
 const GANTRY := 148.
 ## Where the piers vanish behind the viaduct's parapet.
 const FOOT := 36.
+## The stage x where the inn's wall starts to hide the expressway.
+const INN := 505.
 const Sparks := preload("res://missions/tokyo/sparks.gd")
+const Sight := preload("res://missions/tokyo/sight.gd")
 const Breeze := preload("res://src/air/breeze.gd")
 ## Sparks off a lamp's glass and off steel.
 const GLASS := Color(.86, .93, 1.)
@@ -92,6 +95,8 @@ func _ready() -> void:
 		beams.material = add
 	beams_near.lane = near
 	beams_far.lane = far
+	for part in [glints, splashes, chase, mixers, beams_near, beams_far]:
+		part.road = self
 	for part in [deck, sheen, splashes, far, near, front, glints, sparks, gleam]:
 		part.visible = part != sheen and part != gleam
 		add_child(part)
@@ -162,6 +167,23 @@ func covers(at: Vector2, arrive: float) -> bool:
 	return near.covers(at, slide(arrive, NEAR_SPEED)) or far.covers(at, -SPAN - slide(arrive, FAR_SPEED))
 
 
+## The stretch of the deck in sight, in its own units: the screen's
+## breadth less what the inn hides. From past to when none of it shows.
+## The rain and the lamps that redraw every frame draw only here.
+func sight() -> Vector2:
+	var view := Sight.shown(self)
+	if view.end.y < LEVEL - 32. or view.position.y > FOOT:
+		return Vector2(INF, -INF)
+	return Vector2(view.position.x, minf(view.end.x, (INN - position.x) / SIZE))
+
+
+## Redraw everything that draws only what is in sight, for a new crop of a
+## frozen stage.
+func invalidate_view() -> void:
+	for part in [glints, splashes, chase, mixers, beams_near, beams_far]:
+		part.queue_redraw()
+
+
 ## Every lamp lit and no sparks for a new attempt.
 func mend() -> void:
 	outages.clear()
@@ -189,20 +211,21 @@ func present(t: float, drift: Vector2, flash := 0., reduced := false) -> void:
 		_holed = shown.size()
 		front.holes = shown
 		front.queue_redraw()
-	glints.present(t, reduced)
-	splashes.present(t)
+	var span := sight()
+	glints.present(t, reduced, span)
+	splashes.present(t, span)
 	sparks.present(t, reduced)
 	for lit in [sheen, gleam]:
 		lit.visible = flash > .002
 		lit.modulate.a = clampf(flash, 0., 1.)
 	var west := slide(t, NEAR_SPEED)
 	near.position = Vector2(west, west * SLOPE)
-	chase.present(t, reduced, west)
-	beams_near.present(t, reduced, west)
+	chase.present(t, reduced, west, span)
+	beams_near.present(t, reduced, west, span)
 	var east := -SPAN - slide(t, FAR_SPEED)
 	far.position = Vector2(east, east * SLOPE)
-	mixers.present(t, east)
-	beams_far.present(t, reduced, east)
+	mixers.present(t, east, span)
+	beams_far.present(t, reduced, east, span)
 
 
 ## Rain falling through each lamp's light. A drop catches the light as a
@@ -220,15 +243,45 @@ class Glints:
 	## The street's rain, which leans left as it falls.
 	const WIND := -.31
 	const TINT := Color(.86, .93, 1.)
+	## How far a lamp's lit rain reaches either side of its head.
+	const BREADTH := 12.
 	var dark := 0
+	var road: Node2D = null
 	var _t := 0.
 	var _reduced := false
+	## Each drop's key, the seconds its fall takes and where its first fall
+	## starts, fixed for the stage, so a frame only works out the rest.
+	var _keys := PackedFloat64Array()
+	var _periods := PackedFloat64Array()
+	var _starts := PackedFloat64Array()
 
-	func present(t: float, reduced: bool) -> void:
+	func _init() -> void:
+		for i in LAMPS.size():
+			for k in DROPS:
+				var key := i * 7.31 + k * 1.93
+				_keys.append(key)
+				_periods.append(FALL * (.85 + .3 * Sparks.hashed(key + 2.2)))
+				_starts.append(Sparks.hashed(key))
+
+	## The time and whether flashes are reduced, then the stretch of deck
+	## in sight: with no lit lamp in it there is nothing to redraw.
+	func present(t: float, reduced: bool, span := Vector2(LEFT - 60., RIGHT + 60.)) -> void:
 		_t = t
 		_reduced = reduced
-		queue_redraw()
+		if wants(span):
+			queue_redraw()
 
+	## Whether a lit lamp's rain reaches into a stretch of deck.
+	func wants(span: Vector2) -> bool:
+		for i in LAMPS.size():
+			if not dark & 1 << i and seen(i, span):
+				return true
+		return false
+
+	## Whether a lamp's lit rain reaches into a stretch of deck.
+	static func seen(lamp: int, span: Vector2) -> bool:
+		var x: float = LAMPS[lamp] - 3.15
+		return x + BREADTH >= span.x and x - BREADTH <= span.y
 	## How far the rain leans across the cone for each unit it falls.
 	static func lean(t: float, x: float, reduced := false) -> float:
 		if reduced:
@@ -249,9 +302,14 @@ class Glints:
 		var light := (1. - u * u) / (1. + fall * fall / 40.) * smoothstep(0., .06, phase) * (1. - smoothstep(.82, 1., phase))
 		return Vector3(u * spread + slant * fall, fall, light)
 
+	## Each lamp's drops as drop() places them, worked out together and
+	## drawn in one batch: bright at the drop, fading up its trail.
 	func _draw() -> void:
+		var span: Vector2 = road.sight() if road else Vector2(LEFT - 60., RIGHT + 60.)
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
 		for i in LAMPS.size():
-			if dark & 1 << i:
+			if dark & 1 << i or not seen(i, span):
 				continue
 			var x: float = LAMPS[i]
 			var head := Vector2(x - 3.15, LEVEL + SLOPE * x - 13.35)
@@ -259,17 +317,27 @@ class Glints:
 			var slant := lean(_t, ORIGIN.x + SIZE * x, _reduced)
 			var streak := Vector2(slant, 1.).normalized() * STREAK
 			for k in DROPS:
-				var each := drop(_t, i, k, slant)
-				if each.z < .03:
+				var j := i * DROPS + k
+				var run := _t / _periods[j] + _starts[j]
+				var phase := run - floorf(run)
+				var light := smoothstep(0., .06, phase) * (1. - smoothstep(.82, 1., phase))
+				if light < .03:
 					continue
-				var at := head + Vector2(each.x, each.y)
-				# Bright at the drop, fading up its trail.
-				var lit := Color(TINT, each.z)
-				draw_polyline_colors(
-					PackedVector2Array([at - streak, at - streak * .45, at]),
-					PackedColorArray([Color(TINT, 0.), Color(TINT, .55 * each.z), lit]),
-					.15, true
-				)
+				var u := fposmod(sin((_keys[j] + floorf(run) * 5.37) * 12.9898 + 78.233) * 43758.5453, 1.) * 2. - 1.
+				var fall := .9 + phase * (DEPTH - .9)
+				light *= (1. - u * u) / (1. + fall * fall / 40.)
+				if light < .03:
+					continue
+				var at := head + Vector2(u * (.45 + .5 * fall) + slant * fall, fall)
+				var mid := at - streak * .45
+				points.append(at - streak)
+				points.append(mid)
+				colors.append(Color(TINT, .275 * light))
+				points.append(mid)
+				points.append(at)
+				colors.append(Color(TINT, .775 * light))
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .15, true)
 
 
 ## Rain splashing on the wet carriageway in each lamp's pool, under the
@@ -287,11 +355,40 @@ class Splashes:
 	const NEAR := -1.9
 	const TINT := Color(.86, .93, 1.)
 	var dark := 0
+	var road: Node2D = null
 	var _t := 0.
+	## Each splash's key, the seconds between its landings and where its
+	## first one falls in that, fixed for the stage.
+	var _keys := PackedFloat64Array()
+	var _periods := PackedFloat64Array()
+	var _starts := PackedFloat64Array()
 
-	func present(t: float) -> void:
+	func _init() -> void:
+		for i in LAMPS.size():
+			for k in SPOTS:
+				var key := i * 5.17 + k * 3.41 + 11.
+				_keys.append(key)
+				_periods.append(.38 + .34 * Sparks.hashed(key))
+				_starts.append(Sparks.hashed(key + 1.7))
+
+	## The time, then the stretch of deck in sight: with no lit pool in it
+	## there is nothing to redraw.
+	func present(t: float, span := Vector2(LEFT - 60., RIGHT + 60.)) -> void:
 		_t = t
-		queue_redraw()
+		if wants(span):
+			queue_redraw()
+
+	## Whether a lit lamp's pool reaches into a stretch of deck.
+	func wants(span: Vector2) -> bool:
+		for i in LAMPS.size():
+			if not dark & 1 << i and seen(i, span):
+				return true
+		return false
+
+	## Whether a lamp's pool reaches into a stretch of deck.
+	static func seen(lamp: int, span: Vector2) -> bool:
+		var x: float = LAMPS[lamp] - 3.
+		return x + REACH + 1.5 >= span.x and x - REACH - 1.5 <= span.y
 
 	## Where a lamp's splash lands, along the road from the pool's heart
 	## and in height above the parapet's foot, how far through its life it
@@ -307,32 +404,54 @@ class Splashes:
 		var light := (1. - u * u) * (1. - .55 * absf(v - .5))
 		return Vector4(u * REACH, lerpf(FAR, NEAR, v), age / LIFE, light if age < LIFE else 0.)
 
+	## Each lamp's splashes as splash() places them, worked out together:
+	## the rings and crowns go in two batches, the flashes and beads as dots.
 	func _draw() -> void:
+		var span: Vector2 = road.sight() if road else Vector2(LEFT - 60., RIGHT + 60.)
+		var rings := PackedVector2Array()
+		var ring_light := PackedColorArray()
+		var crowns := PackedVector2Array()
+		var crown_light := PackedColorArray()
 		for i in LAMPS.size():
-			if dark & 1 << i:
+			if dark & 1 << i or not seen(i, span):
 				continue
 			var x: float = LAMPS[i]
 			var heart := Vector2(x - 3., LEVEL + SLOPE * x)
 			for k in SPOTS:
-				var each := splash(_t, i, k)
-				if each.w < .03:
+				var j := i * SPOTS + k
+				var period := _periods[j]
+				var run := _t / period + _starts[j]
+				var n := floorf(run)
+				var age := (run - n) * period
+				if age >= LIFE:
 					continue
-				var at := heart + Vector2(each.x, each.y + SLOPE * each.x)
-				var grown := each.z
-				var fade := each.w * (1. - grown) * (1. - grown)
+				var key := _keys[j]
+				var u := fposmod(sin((key + n * 2.93) * 12.9898 + 78.233) * 43758.5453, 1.) * 2. - 1.
+				var v := fposmod(sin((key + n * 4.11) * 12.9898 + 78.233) * 43758.5453, 1.)
+				var light := (1. - u * u) * (1. - .55 * absf(v - .5))
+				if light < .03:
+					continue
+				var along := u * REACH
+				var at := heart + Vector2(along, lerpf(FAR, NEAR, v) + SLOPE * along)
+				var grown := age / LIFE
+				var fade := light * (1. - grown) * (1. - grown)
 				var wide := .2 + .9 * grown
 				var crown := .38 * sin(PI * grown)
 				# The drop's own flash as it lands, then the ring spreading.
 				if grown < .35:
-					draw_circle(at, .2, Color(TINT, .7 * each.w * (1. - grown / .35)))
-				draw_line(at - Vector2(wide, 0.), at + Vector2(wide, 0.), Color(TINT, fade), .16, true)
+					draw_circle(at, .2, Color(TINT, .7 * light * (1. - grown / .35)))
+				rings.append(at - Vector2(wide, 0.))
+				rings.append(at + Vector2(wide, 0.))
+				ring_light.append(Color(TINT, fade))
 				for side: float in [-1., 1.]:
-					draw_line(
-						at + Vector2(side * wide * .7, 0.), at + Vector2(side * wide, -crown),
-						Color(TINT, .85 * fade), .12, true
-					)
+					crowns.append(at + Vector2(side * wide * .7, 0.))
+					crowns.append(at + Vector2(side * wide, -crown))
+					crown_light.append(Color(TINT, .85 * fade))
 					var bead := at + Vector2(side * (.25 + .8 * grown), -1.7 * grown + 1.5 * grown * grown)
 					draw_circle(bead, .085, Color(TINT, .8 * fade))
+		if not rings.is_empty():
+			draw_multiline_colors(rings, ring_light, .16, true)
+			draw_multiline_colors(crowns, crown_light, .12, true)
 
 
 class Strip:
@@ -955,18 +1074,31 @@ class Chase:
 	## Seconds between the belt's swaps.
 	const SWAP := .45
 	var lane: Lane = null
+	var road: Node2D = null
 	var _t := 0.
 	var _reduced := false
 	var _from := 0.
 	var _to := 0.
 
-	## Light the lamps for a time; only those over the deck in view draw.
-	func present(t: float, reduced: bool, shift: float) -> void:
+	## Light the lamps for a time; only those over the stretch of deck in
+	## sight draw, and with none there nothing redraws.
+	func present(t: float, reduced: bool, shift: float, span := Vector2(LEFT - 60., RIGHT + 60.)) -> void:
 		_t = t
 		_reduced = reduced
-		_from = LEFT - 60. - shift
-		_to = RIGHT + 60. - shift
-		queue_redraw()
+		_from = span.x - 2. - shift
+		_to = span.y + 2. - shift
+		if wants():
+			queue_redraw()
+
+	## Whether any of the truck's lamps is over the stretch of deck in
+	## sight.
+	func wants() -> bool:
+		if lane == null:
+			return false
+		for bulb in lane.bulbs:
+			if bulb.x >= _from and bulb.x <= _to:
+				return true
+		return false
 
 	## A lamp's colour at a time, with its brightness in the alpha.
 	static func shine(t: float, bulb: Vector4, reduced := false) -> Color:
@@ -989,6 +1121,10 @@ class Chase:
 	func _draw() -> void:
 		if lane == null:
 			return
+		if road:
+			var span: Vector2 = road.sight()
+			_from = span.x - 2. - lane.position.x
+			_to = span.y + 2. - lane.position.x
 		for bulb in lane.bulbs:
 			if bulb.x < _from or bulb.x > _to:
 				continue
@@ -1012,15 +1148,16 @@ class Mixer:
 	const STRIPE := Color("2453b8")
 	const STEPS := 10
 	var lane: Lane = null
+	var road: Node2D = null
 	var _t := 0.
 	var _from := 0.
 	var _to := 0.
 	var _shown := false
 
-	func present(t: float, shift: float) -> void:
+	func present(t: float, shift: float, span := Vector2(LEFT - 60., RIGHT + 60.)) -> void:
 		_t = t
-		_from = LEFT - 60. - shift
-		_to = RIGHT + 60. - shift
+		_from = span.x - 2. - shift
+		_to = span.y + 2. - shift
 		var any := false
 		if lane != null:
 			for drum in lane.drums:
@@ -1098,6 +1235,10 @@ class Mixer:
 	func _draw() -> void:
 		if lane == null:
 			return
+		if road:
+			var span: Vector2 = road.sight()
+			_from = span.x - 2. - lane.position.x
+			_to = span.y + 2. - lane.position.x
 		for drum in lane.drums:
 			if maxf(drum.x, drum.z) < _from or minf(drum.x, drum.z) > _to:
 				continue
@@ -1124,15 +1265,36 @@ class Beams:
 	const STREAK := 1.3
 	const TINT := Color(1., .97, .9)
 	var lane: Lane = null
+	var road: Node2D = null
 	var _t := 0.
 	var _shift := 0.
 	var _reduced := false
 
-	func present(t: float, reduced: bool, shift: float) -> void:
+	## The time, whether flashes are reduced, how far the lane has slid and
+	## the stretch of deck in sight: with no lamp's beam in it there is
+	## nothing to redraw.
+	func present(t: float, reduced: bool, shift: float, span := Vector2(LEFT, RIGHT)) -> void:
 		_t = t
 		_shift = shift
 		_reduced = reduced
-		queue_redraw()
+		if wants(span):
+			queue_redraw()
+
+	## Whether any of the lane's beams lights rain over a stretch of deck,
+	## the streaks leaning a little past the beam's reach.
+	func wants(span: Vector2) -> bool:
+		if lane == null:
+			return false
+		var wider := span + Vector2(-3., 3.)
+		for head in lane.heads:
+			if seen(head.x + _shift, wider):
+				return true
+		return false
+
+	## Whether a beam from a lamp at a place along the deck lights any rain
+	## over a stretch of it.
+	static func seen(at: float, span: Vector2) -> bool:
+		return at + REACH >= span.x and at - REACH <= span.y
 
 	## The beam's heart a distance ahead of its lamp, below the lamp's
 	## height, and half its depth there.
@@ -1142,14 +1304,15 @@ class Beams:
 	## Every lit drop at a time on a lane slid along the deck by a shift:
 	## where its streak starts and ends on the lane's plane, how bright it
 	## is, the drop's place along the deck and the gap it falls through.
-	static func drops(lane: Lane, t: float, shift: float, reduced := false) -> Array:
+	## Only beams lighting rain over a stretch of deck count.
+	static func drops(lane: Lane, t: float, shift: float, reduced := false, span := Vector2(LEFT, RIGHT)) -> Array:
 		var lit := []
 		if lane == null:
 			return lit
 		var forward := lane.heading
 		for head in lane.heads:
 			var at := head.x + shift
-			if at < LEFT - REACH or at > RIGHT + REACH:
+			if not seen(at, span):
 				continue
 			var slant := Glints.lean(t, ORIGIN.x + SIZE * at, reduced)
 			var streak := Vector2(slant, 1.).normalized() * STREAK
@@ -1184,7 +1347,9 @@ class Beams:
 	func _draw() -> void:
 		var points := PackedVector2Array()
 		var colors := PackedColorArray()
-		for each in drops(lane, _t, _shift, _reduced):
+		# The streaks lean a little past the beam's reach.
+		var span: Vector2 = road.sight() + Vector2(-3., 3.) if road else Vector2(LEFT, RIGHT)
+		for each in drops(lane, _t, _shift, _reduced, span):
 			var from: Vector2 = each[0]
 			var to: Vector2 = each[1]
 			var light: float = each[2]

@@ -118,6 +118,7 @@ func run() -> void:
 	check_surge(game.stage)
 	check_screen_shot(game.stage)
 	check_sky_sounds(game.stage)
+	await check_culled_crop(game.stage)
 	game.queue_free()
 	# Let the dummy mixer retire positional voices and the rain bed before shutdown.
 	await create_timer(.55).timeout
@@ -1092,6 +1093,7 @@ func check_bay_life(s) -> void:
 	check_car_carrier(road)
 	check_mixer(road)
 	check_beams(road)
+	check_sight(road)
 	check_out_of_service(road)
 	var towers = city._towers
 	var screen = towers.billboard
@@ -3044,6 +3046,149 @@ func check_car_carrier(road) -> void:
 # Its drum sits over its chassis, tilted up toward the mouth at the back
 # and no taller than any truck, and its stripes stay on the drum, wind
 # toward the head as it turns and come round again each turn.
+## The rain and lamps that redraw every frame draw only the stretch of deck
+## in sight, and nothing redraws while none of it is.
+func check_sight(road) -> void:
+	var Road = road.get_script()
+	var world: Node2D = game.get_node("World")
+	var kept := world.transform
+	# The whole stage: the deck shows from the screen's left edge to the inn.
+	world.scale = Vector2.ONE * game._cover
+	world.position = game.view_mid - Vector2(800., 450.) * world.scale
+	var span: Vector2 = road.sight()
+	var edge: float = ((world.transform.affine_inverse() * Vector2.ZERO).x - road.position.x) / Road.SIZE
+	var inn: float = (Road.INN - road.position.x) / Road.SIZE
+	check(
+		absf(span.x - edge) < .01 and absf(span.y - inn) < .01 and span.x < 0.5 and span.y > 300.,
+		"On the whole stage the deck is in sight from the screen's edge to the inn's wall"
+	)
+	var lamps := 0
+	for i in Road.LAMPS.size():
+		lamps += int(road.glints.seen(i, span))
+	check(
+		lamps >= 7 and lamps <= 10 and road.glints.wants(span) and road.splashes.wants(span),
+		"Only the lamps along the deck in sight light their rain and pools"
+	)
+	# Close on the inn the deck is out of sight, and nothing redraws.
+	world.scale = Vector2.ONE * game._cover * 3.
+	world.position = game.view_mid - Vector2(1250., 300.) * world.scale
+	span = road.sight()
+	road.present(10.6, Vector2.ZERO, 0.)
+	check(
+		span.x > span.y and not road.glints.wants(span) and not road.splashes.wants(span)
+		and not road.beams_near.wants(span) and not road.beams_far.wants(span) and not road.chase.wants(),
+		"Close on the inn the deck is out of sight and its rain and lamps skip redrawing"
+	)
+	# Aimed under the truss at 4×, only the stretch in view is in sight.
+	world.scale = Vector2.ONE * game._cover * 4.
+	world.position = game.view_mid - Vector2(250., 415.) * world.scale
+	span = road.sight()
+	var left: float = ((world.transform.affine_inverse() * Vector2.ZERO).x - road.position.x) / Road.SIZE
+	var right: float = ((world.transform.affine_inverse() * (game.view_mid * 2.)).x - road.position.x) / Road.SIZE
+	check(
+		absf(span.x - left) < .01 and absf(span.y - minf(right, inn)) < .01 and span.x > 0. and span.y - span.x < 300.,
+		"Aimed at the deck through the scope, only the stretch in view is in sight"
+	)
+	world.transform = kept
+
+
+## Scenery that draws only what is in sight skips redrawing while out of it,
+## and redraws for a new crop of a frozen stage, as the photograph after a
+## result makes, without the stage presenting.
+func check_culled_crop(s) -> void:
+	var city = s.rail._bay
+	var road = city.expressway
+	var world: Node2D = game.get_node("World")
+	var kept := world.transform
+	var pieces := {
+		"glints": road.glints, "splashes": road.splashes, "beams": road.beams_near,
+		"searchlights": city._bay.searchlights, "sign rain": city._bay.signs.glints,
+		"screen rain": city._towers.billboard.glass, "airliners": city.airliner,
+	}
+	var drawn := {}
+	var hooks := {}
+	for key in pieces:
+		hooks[key] = func(): drawn[key] = true
+		pieces[key].draw.connect(hooks[key])
+	# Close on the inn's right-hand rooms none of them is in sight.
+	world.scale = Vector2.ONE * game._cover * 3.
+	world.position = game.view_mid - Vector2(1300., 300.) * world.scale
+	var t: float = s.clock + s.offset
+	for frame in 3:
+		s.present(Vector2.ZERO)
+		await process_frame
+	drawn.clear()
+	s.present(Vector2.ZERO)
+	await process_frame
+	check(drawn.is_empty(), "Out of sight, the skyline's rain and beams skip redrawing (%s)" % ", ".join(drawn.keys()))
+	# A crop of the frozen stage over the skyline redraws them all.
+	world.scale = Vector2.ONE * game._cover * 1.6
+	world.position = game.view_mid - Vector2(360., 330.) * world.scale
+	city.invalidate_view()
+	await process_frame
+	var missing: Array = pieces.keys().filter(func(key): return not drawn.has(key))
+	check(missing.is_empty(), "A new crop of the frozen stage redraws what comes into sight (%s)" % ", ".join(missing))
+	for key in pieces:
+		pieces[key].draw.disconnect(hooks[key])
+	world.transform = kept
+	s.present(Vector2.ZERO)
+	check(is_equal_approx(s.clock + s.offset, t), "Reframing the stage leaves its clock alone")
+	await check_culled_movers(s, world, kept)
+
+
+# The airliners and the seated stray skip their redraws while out of sight
+# and catch up at the first look back.
+func check_culled_movers(s, world: Node2D, kept: Transform2D) -> void:
+	var air = s.rail._bay.airliner
+	var Air = air.get_script()
+	var cat = s.stray
+	var drawn := {"air": 0, "cat": 0}
+	var on_air := func(): drawn.air += 1
+	var on_cat := func(): drawn.cat += 1
+	air.draw.connect(on_air)
+	cat.draw.connect(on_cat)
+	var t: float = s.clock + s.offset
+	var whole := Transform2D(0., Vector2.ONE * game._cover, 0., game.view_mid - Vector2(800., 450.) * game._cover)
+	# On the whole stage, the arrival over the moon redraws as it moves.
+	world.transform = whole
+	for step in [24.8, 24.9]:
+		air.present(step, false)
+		await process_frame
+	var near: int = drawn.air
+	# Close on the inn's upper rooms neither the arrival nor its last
+	# drawing is in sight, and the seated cat is below the view.
+	world.scale = Vector2.ONE * game._cover * 4.
+	world.position = game.view_mid - Vector2(1300., 150.) * world.scale
+	drawn.air = 0
+	drawn.cat = 0
+	var seated: bool = cat.startled == INF and cat.visible
+	for i in 4:
+		air.present(25. + i * .1, false)
+		cat.present(t + i * .06, cat.light)
+		await process_frame
+	check(
+		near == 2 and drawn.air == 0 and air._stale and not Air.in_sight(25.3, Air.Sight.shown(air)),
+		"Out of sight, an airliner skips its redraws (%d, then %d)" % [near, drawn.air]
+	)
+	check(seated and drawn.cat == 0 and cat._stale, "Out of sight, the seated stray skips its redraws")
+	# The first look back catches both up, without a step of the clock.
+	world.transform = whole
+	air.present(25.3, false)
+	cat.present(t + .18, cat.light)
+	await process_frame
+	check(
+		drawn.air == 1 and not air._stale and air._drawn == Air.extent(25.3) and Air.extent(25.3).has_area(),
+		"Back in sight, an airliner redraws where it has got to"
+	)
+	check(drawn.cat == 1 and not cat._stale, "Back in sight, the stray redraws at once")
+	check(not Air.extent(Air.SERVICES[0][4] - .01).has_area(), "An empty sky reaches nowhere")
+	air.draw.disconnect(on_air)
+	cat.draw.disconnect(on_cat)
+	world.transform = kept
+	air.present(t, false)
+	cat.present(t, cat.light)
+
+
 func check_beams(road) -> void:
 	var Road = road.get_script()
 	var Beams = road.beams_near.get_script()
@@ -3516,8 +3661,9 @@ func check_art_truck(road) -> void:
 	check(steady, "With reduced flashes every lamp holds a steady glow")
 	road.present(10.6, Vector2.ZERO, 0.)
 	var shift: float = Road.slide(10.6, Road.NEAR_SPEED)
+	var span: Vector2 = road.sight()
 	check(
-		absf(road.chase._from - (Road.LEFT - 60. - shift)) < .001 and absf(road.chase._to - (Road.RIGHT + 60. - shift)) < .001,
-		"Only the lamps over the deck in view draw"
+		absf(road.chase._from - (span.x - 2. - shift)) < .001 and absf(road.chase._to - (span.y + 2. - shift)) < .001,
+		"Only the lamps over the deck in sight draw"
 	)
 
