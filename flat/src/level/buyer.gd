@@ -1,0 +1,251 @@
+extends "res://src/level/part.gd"
+## Early, bored and careful. Takes the letter, reads the seal, and strolls out
+## by the gate as if nothing had happened.
+const MARK := 1216.
+const DOOR := 1600.
+
+var letter: Node2D
+var has_hold := false
+var pocketed := false
+var groping := false
+
+
+func wait(_dt: float) -> void:
+	facing = 2.05
+	_pocket(LEFT)
+	var c: float = level.courier.place()
+	if c > 420.:
+		facing = 2.05 + .5 * smooth(420., 900., c)
+		watch(level.courier.who.on_stage(level.courier.who.skull), .95)
+		hand(RIGHT, Vector3(1., -24., 3.), .3, .2, Hands.RELAX, .5)
+	else:
+		_kill_time()
+	if level.courier.doing == &"greet":
+		go(&"greet")
+
+
+## Looks out over the yard, then at a watch.
+func _kill_time() -> void:
+	var u := fmod(level.clock, 7.6)
+	var look := smooth(1.4, 1.9, u) * (1. - smooth(3.3, 3.8, u))
+	var out := smooth(4.6, 5.2, u) * (1. - smooth(6.8, 7.4, u))
+	who.act.head = Vector3(.25 * look - .75 * out, .46 * look, 0.)
+	who.act.chest.y = .06 * look
+	hand(RIGHT, Vector3(1., -25., 2.).lerp(Vector3(12.5, -9., -7.), look), .35 + .5 * look, .1, Hands.RELAX, maxf(look, .5))
+
+
+func greet(_dt: float) -> void:
+	facing = 2.62
+	watch(level.courier.who.on_stage(level.courier.who.skull))
+	_pocket(RIGHT)
+	var nod := smooth(.45, .7, t) * (1. - smooth(.8, 1.1, t))
+	who.act.head.y += .3 * nod
+	# The hand comes out before the letter does.
+	var out := smooth(2.0, 2.6, t)
+	hand(LEFT, Vector3(1., -25., -2.).lerp(Vector3(20., -14., 0.), out), .1, -.15 * out, Hands.OPEN if t > 2.2 else Hands.RELAX, lerpf(.5, 1., out))
+	if level.courier.doing == &"offer" and level.courier.t > .42:
+		go(&"take")
+
+
+func take(_dt: float) -> void:
+	facing = 2.62
+	_pocket(RIGHT)
+	watch(level.courier.who.on_stage(level.courier.who.skull), .9)
+	hand(LEFT, Vector3(22., -13., 0.), .1, 0., Hands.PINCH)
+	var l: Node2D = level.letter
+	if letter == null:
+		# Their end of it.
+		var end: Vector2 = l.to_global(Vector2(level.Wares.LETTER.x - 2.5, 1.))
+		pin(LEFT, end + Vector2(5.4 * who.size, -.5), 0., smooth(0., .34, t))
+		if t > .36 and not has_hold:
+			has_hold = true
+			t = .36
+			level.publish("both")
+
+
+func inspect(_dt: float) -> void:
+	facing = 2.45
+	_pocket(RIGHT)
+	var up := smooth(0., .5, t)
+	var tilt := smooth(.7, 1., t) * (1. - smooth(1.4, 1.7, t))
+	hand(LEFT, Vector3(22., -13., 0.).lerp(Vector3(15., -8.5, -3.), up), .5 * up, .35 * up + .35 * tilt, Hands.PINCH)
+	who.act.head = Vector3(.12, .34 * up, 0.)
+	who.act.chest = Vector3(-.1, .05 * up, 0.)
+	if t > 1.9:
+		go(&"pocket")
+
+
+func pocket(_dt: float) -> void:
+	facing = 2.2
+	_pocket(RIGHT)
+	var inn := smooth(0., .42, t)
+	hand(LEFT, Vector3(15., -8.5, -3.).lerp(Vector3(5.5, -12., -7.), inn), .8, .9, Hands.PINCH, 1. - smooth(.75, 1.1, t))
+	who.act.head = Vector3(-.1, .2 * (1. - inn), 0.)
+	if t > .45 and letter:
+		who.carry(LEFT, null)
+		letter = null
+		pocketed = true
+		level.publish("pocketed")
+	if t > 1.1:
+		go(&"linger")
+
+
+## One look round, and a tug at each cuff.
+func linger(_dt: float) -> void:
+	facing = 1.7
+	var tug := smooth(.1, .4, t) * (1. - smooth(1.2, 1.5, t))
+	var pull := sin(clampf((t - .5) / .5, 0., 1.) * PI) * 2.
+	hand(RIGHT, Vector3(12., -14., 4.), .5, .1, Hands.RELAX, tug)
+	hand(LEFT, Vector3(13. - pull, -14.5, -5.), .7, .2, Hands.PINCH, tug)
+	var u := smooth(1.1, 1.5, t)
+	who.act.head = Vector3(lerpf(.7, -.9, u), .1 * tug, 0.)
+	if t > 1.75:
+		go(&"stroll")
+
+
+func stroll(_dt: float) -> void:
+	towards(DOOR, .30)
+	_pocket(LEFT, .9)
+	walk_to(DOOR, 50.)
+	if level.gate.shut and place() < 1524.:
+		go(&"start")
+
+
+## Frightened off with nothing in hand.
+func hurry(_dt: float) -> void:
+	if t < .75:
+		_flinch(1. - smooth(.45, .75, t))
+		facing = 2.3
+		return
+	towards(DOOR, .2)
+	who.gait.run = move_toward(who.gait.run, .7, .04)
+	walk_to(DOOR, 128.)
+	if level.gate.shut and place() < 1524.:
+		who.gait.run = 0.
+		go(&"start")
+
+
+## The gate's come down. Try it anyway.
+func start(_dt: float) -> void:
+	_flinch(1. - smooth(.3, .6, t))
+	facing = .5
+	watch(Vector2(1530., 220.), 1.)
+	if t > .7:
+		go(&"try_gate")
+
+
+func try_gate(_dt: float) -> void:
+	towards(1494., .18)
+	who.gait.run = move_toward(who.gait.run, .35, .03)
+	if walk_to(1484., 92.) or place() > 1478.:
+		go(&"rattle")
+
+
+func rattle(_dt: float) -> void:
+	facing = .16
+	who.gait.run = 0.
+	var on := smooth(.05, .3, t)
+	var shake := sin(t * 27.) * smooth(.4, .55, t) * (1. - smooth(1.5, 1.7, t)) + sin(t * 24.) * smooth(2.7, 2.8, t) * (1. - smooth(3.5, 3.7, t))
+	pin(LEFT, Vector2(1503. + shake * 2.2, 186.), -3., on)
+	pin(RIGHT, Vector2(1501. + shake * 2.2, 196.), 3., on)
+	hand(LEFT, Vector3(14., -4., 0.), .4, .5, Hands.GRIP)
+	hand(RIGHT, Vector3(14., -6., 0.), .4, .5, Hands.GRIP)
+	who.act.hip = Vector3(shake * .7 - 1.5, -2., 0.)
+	who.act.chest = Vector3(0., .14 + shake * .05, 0.)
+	level.gate.shake = shake
+	who.act.head = Vector3(.0, .1 * smooth(1.8, 2.2, t), 0.)
+	if t > .75 and level.gate.shut:
+		level.publish("trapped")
+
+
+## The lamp's out. Down, listen, then feel a way along the rail.
+func duck(_dt: float) -> void:
+	facing = 1.3
+	var d := smooth(0., .16, t) * (1. - smooth(1.15, 1.7, t))
+	who.act.hip = Vector3(-2., -15., 0.) * d
+	who.act.chest = Vector3(0., .42, 0.) * d
+	who.act.head = Vector3(0., .22, 0.) * d
+	hand(LEFT, Vector3(9., 13., 5.), 1.2, .7, Hands.PALM, d)
+	hand(RIGHT, Vector3(9., 12., -5.), 1.2, .7, Hands.PALM, d)
+	if t > 1.8:
+		go(&"peer")
+
+
+func peer(_dt: float) -> void:
+	facing = 1.2
+	var a := smooth(.1, .5, t) * (1. - smooth(.7, 1.1, t))
+	who.act.head = Vector3(1.1 * a - .8 * smooth(.9, 1.3, t), .05, 0.)
+	hand(LEFT, Vector3(16., -9., 3.), .3, -.2, Hands.OPEN, smooth(.6, 1.2, t))
+	if t > 1.6:
+		go(&"creep")
+
+
+func creep(_dt: float) -> void:
+	groping = true
+	towards(DOOR, .34)
+	var feel := sin(t * 2.7)
+	hand(LEFT, Vector3(22., -9. + 2. * feel, 2.), .2, -.2, Hands.OPEN)
+	hand(RIGHT, Vector3(15., -13. - 2. * feel, -4.), .4, -.2, Hands.OPEN)
+	who.act.hip.y = -5.
+	who.act.chest.y = .16
+	who.act.head = Vector3(.3 * sin(t * 1.3), .06, 0.)
+	if level.guard.up:
+		walk_to(1410., 24.)
+		if place() > 1330. or level.guard.doing == &"bar":
+			go(&"caught")
+			return
+	else:
+		walk_to(DOOR, 24.)
+	if level.gate.shut and place() > 1440.:
+		go(&"try_gate")
+
+
+func caught(_dt: float) -> void:
+	facing = .5
+	var up := smooth(.15, .5, t)
+	hand(LEFT, Vector3(8., 7., 5.), .9, .2, Hands.OPEN, up)
+	hand(RIGHT, Vector3(8., 6., -5.), .9, .2, Hands.OPEN, up)
+	who.act.hip = Vector3(-2., -2., 0.) * up
+	who.act.chest.y = -.08 * up
+	watch(level.guard.who.on_stage(level.guard.who.skull), 1.)
+	if t > .55:
+		level.publish("met")
+
+
+func _flinch(d: float) -> void:
+	who.act.hip = Vector3(-3., -7., 0.) * d
+	who.act.chest = Vector3(0., .2, 0.) * d
+	who.act.head = Vector3(0., .2, 0.) * d
+	hand(LEFT, Vector3(11., 3., 4.), .9, .5, Hands.OPEN, d)
+	hand(RIGHT, Vector3(11., 1., -4.), .9, .5, Hands.OPEN, d)
+
+
+func _pocket(i: int, share := 1.) -> void:
+	hand(i, Vector3(1.5, -22.5, 2.2 if i == LEFT else -2.2), 1.0, -.5, Hands.GRIP, share)
+
+
+func hear(at: Vector2, kind: String) -> void:
+	if doing in [&"rattle", &"caught", &"duck", &"hurry", &"try_gate", &"start"]:
+		return
+	if kind == "lamp" and at.distance_to(Vector2(1165., 100.)) < 90.:
+		if letter:
+			_stow()
+		go(&"duck" if pocketed else &"hurry")
+		return
+	if not pocketed and letter == null and not has_hold:
+		if level.courier.doing == &"bolt":
+			go(&"hurry")
+		return
+	if kind in ["rope", "metal"] and pocketed:
+		return
+	if at.distance_to(Vector2(1250., 200.)) < 300.:
+		if letter:
+			_stow()
+		go(&"hurry")
+
+
+func _stow() -> void:
+	who.carry(LEFT, null)
+	letter = null
+	pocketed = true
+	level.publish("pocketed")
