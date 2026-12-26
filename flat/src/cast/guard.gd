@@ -7,6 +7,7 @@ const MANTLE := E + 24
 const BORDER := E + 44
 const TEETH := E + 50
 const STRIPE := E + 82
+const CAPE := E + 90
 
 static var _cuts: Array = []
 
@@ -38,6 +39,7 @@ static func wear() -> Array:
 	Costumes._hat(top, cloak)
 	for side in 2:
 		Costumes._arm(c, side, ink, ink)
+		P.cut(c[side], P.run(CAPE + side * 6, 6), cloak if side else cloak.off())
 	_cuts = c
 	return c
 
@@ -73,6 +75,18 @@ func _dress_extra(_dt: float) -> void:
 	patch(MANTLE + 10, .1, [Vector2(.8, -.62), Vector2(1.55, .18), Vector2(1.62, -.02)])
 	between(BORDER, P.MID, P.HEM, .74)
 	# Steps along the border, four a side.
+	# The mantle comes down over both shoulders.
+	for side in 2:
+		var s := 1. if side == 0 else -1.
+		var m := P.ARM + side * P.ARM_SIZE + P.SLEEVE + 3
+		var out := 0 if (pts[m] - pts[m + 1]).x * s * chest_l.x > 0. else 1
+		var collar := _on_cloth(0, .1 * s, 0.)
+		var breast := _on_cloth(1, .5 * s, 0.)
+		lay(CAPE + side * 6, PackedVector2Array([
+			Vector2(collar.x, collar.y), pts[m - 2 + out], pts[m + out].lerp(pts[m + 2 + out], .34),
+			pts[m].lerp(pts[m + 1], .5).lerp(pts[m + 2].lerp(pts[m + 3], .5), .62), pts[m + 1 - out].lerp(pts[m + 3 - out], .1),
+			Vector2(breast.x, breast.y)
+		]))
 	var n := 0
 	for side in 2:
 		var s := -1. if side == 0 else 1.

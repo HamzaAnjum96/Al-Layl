@@ -3,6 +3,7 @@ extends RefCounted
 ## and four layers of shapes over the shared control points. Every garment is
 ## one flat paint with one straight-cut shaded side, and a few dark slivers.
 const P := preload("res://src/cast/parts.gd")
+const Hands := preload("res://src/cast/hands.gd")
 
 
 static func _new() -> Array:
@@ -30,7 +31,7 @@ static func _arm(cuts: Array, side: int, skin_: P.Ink, sleeve: P.Ink) -> void:
 	var into: P.Cut = cuts[side]
 	var at := P.ARM + side * P.ARM_SIZE
 	P.strip(into, PackedInt32Array([at, at + 2, at + 4]), PackedInt32Array([at + 1, at + 3, at + 5]), skin_)
-	P.cut(into, P.run(at + P.HAND, 9), skin_, PackedInt32Array([0, 1, 8, 1, 7, 8, 1, 2, 7, 2, 3, 7, 3, 6, 7, 3, 4, 6, 4, 5, 6]))
+	P.hand(into, at + P.HAND, skin_, Hands.SIZE, Hands.TIP, Hands.TRIS)
 	if not sleeve:
 		return
 	var c := at + P.SLEEVE
@@ -44,15 +45,15 @@ static func _arm(cuts: Array, side: int, skin_: P.Ink, sleeve: P.Ink) -> void:
 	for k in [[s, s + 2, s + 4, f + 1, f], [s + 1, f + 2, f + 3, s + 5, s + 3]]:
 		P.cut(
 			into, PackedInt32Array(k), dark, PackedInt32Array([0, 1, 4, 1, 2, 3, 1, 3, 4]), PackedInt32Array(),
-			PackedInt32Array([k[1], k[4], k[1], k[4], k[2], k[3], k[2], k[3], k[1], k[4]])
+			PackedInt32Array([k[1], k[4], k[1], k[4], k[2], k[3], k[2], k[3], k[1], k[4]]), false, true
 		)
 
 
 ## The shadow each arm throws over the body.
 static func _cast(core: P.Cut, ink: P.Ink) -> void:
 	for side in 2:
-		var at := P.CAST + side * 4
-		P.cut(core, P.run(at, 4), ink.off(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array([at + 1, at + 3, at + 1, at + 3, at + 1, at + 3, at + 1, at + 3]))
+		var at := P.CAST + side * 6
+		P.strip(core, P.run(at, 3), PackedInt32Array([at + 5, at + 4, at + 3]), ink.off(), true)
 
 
 static func _head(top: P.Cut, ink: P.Ink) -> void:

@@ -16,22 +16,22 @@ const MID := 30
 const HEM := 36
 const LEG := 42             # two legs of eleven
 const LEG_SIZE := 11
-const ARM := 64             # two arms of thirty
-const ARM_SIZE := 28
+const ARM := 64             # two arms of thirty-three
+const ARM_SIZE := 33
 const SLEEVE := 6           # within an arm: three round the shoulder, then pairs down it
 const FOLD_IN := 15         # where the sleeve's shaded side begins, at the elbow and cuff
 const HAND := 19
-const THROAT := 120
-const HEAD := 124
+const THROAT := 130
+const HEAD := 134
 const HEAD_SIZE := 16
-const HAT := 140
+const HAT := 150
 const HAT_SIZE := 12
-const CREASE := 152         # four folds in the hat, two a side
-const TERM := 164           # where the light ends on the body: seven to the right, seven to the left
-const FOOT := 178           # the hem's own corners inside that shade, two a side
-const CAST := 182           # each arm's shadow across the body
-const EXTRA := 190
-const COUNT := 288
+const CREASE := 162         # four folds in the hat, two a side
+const TERM := 174           # where the light ends on the body: seven to the right, seven to the left
+const FOOT := 188           # the hem's own corners inside that shade, two a side
+const CAST := 192           # each arm's shadow across the body: three down one side, three down the other
+const EXTRA := 204
+const COUNT := 308          # the shader's list is this long too
 
 enum Layer { ARM_LEFT, ARM_RIGHT, CORE, TOP }
 
@@ -75,17 +75,20 @@ static func pack(c: Color) -> float:
 
 ## A polygon over control points, in outline order. `tris` overrides the fan.
 ## `spans` names two points for each corner. As they close up the piece fades,
-## so a shadow with no width leaves no line behind.
-static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt32Array(), inner := PackedInt32Array(), spans := PackedInt32Array()) -> void:
+## so a shadow with no width leaves no line behind. A `tip` is the first corner
+## of a sliver, which goes first: a point finer than a pixel can only sparkle.
+## A shaded side is cut `over` size, or the paint under it would edge it in light.
+static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt32Array(), inner := PackedInt32Array(), spans := PackedInt32Array(), tip := false, over := false) -> void:
 	var n := order.size()
+	var grow := .5 if over else 0.
 	var first := into.v.size()
 	for side in 2:
 		for i in n:
 			into.v.append(Vector2.ZERO)
 			into.c.append(Color(ink.moon, 1. if side == 0 else 0.))
 			into.uv.append(Vector2(pack(ink.lamp), pack(ink.moon_off)))
-			into.k0.append_array([order[i], order[(i + n - 1) % n], order[(i + 1) % n], -.5 if side == 0 else .5])
-			into.k1.append_array([pack(ink.lamp_off), spans[i * 2] if spans.size() else 0, spans[i * 2 + 1] if spans.size() else 0, 0.])
+			into.k0.append_array([order[i], order[(i + n - 1) % n], order[(i + 1) % n], (-.5 if side == 0 else .5) + grow])
+			into.k1.append_array([pack(ink.lamp_off), spans[i * 2] if spans.size() else 0, spans[i * 2 + 1] if spans.size() else 0, 1. if tip and i == 0 else 0.])
 	for i in inner:
 		into.v.append(Vector2.ZERO)
 		into.c.append(ink.moon)
@@ -104,8 +107,8 @@ static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt3
 
 
 ## A strip between two runs of points that go the same way. A `thin` one may
-## close completely.
-static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink, thin := false) -> void:
+## close completely, and starts from a point.
+static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink, thin := false, over := false) -> void:
 	var n := a.size()
 	var order := a.duplicate()
 	for i in range(n - 1, -1, -1):
@@ -117,9 +120,20 @@ static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink,
 	var spans := PackedInt32Array()
 	if thin:
 		for i in 2 * n:
-			var k := i if i < n else 2 * n - 1 - i
+			var k := maxi(1, i if i < n else 2 * n - 1 - i)
 			spans.append_array([a[k], b[k]])
-	cut(into, order, ink, tris, PackedInt32Array(), spans)
+	cut(into, order, ink, tris, PackedInt32Array(), spans, false, over)
+
+
+## A hand. It's the one shape that gets turned over, so its corners name three
+## places the shader can tell its front from its back by.
+static func hand(into: Cut, at: int, ink: Ink, size: int, tip: int, tris: Array[int]) -> void:
+	var first := into.v.size()
+	cut(into, run(at, size), ink, PackedInt32Array(tris))
+	for i in range(first, into.v.size()):
+		into.k1[i * 4 + 1] = at
+		into.k1[i * 4 + 2] = at + tip
+		into.k1[i * 4 + 3] = 1. - size
 
 
 ## A sliver with its point first. The dark accents are all cut this way.
@@ -127,7 +141,7 @@ static func dart(into: Cut, at: int, ink: Ink, count := 3) -> void:
 	var spans := PackedInt32Array()
 	for i in count:
 		spans.append_array([at + 1, at + count - 1])
-	cut(into, run(at, count), ink, PackedInt32Array(), PackedInt32Array(), spans)
+	cut(into, run(at, count), ink, PackedInt32Array(), PackedInt32Array(), spans, true)
 
 
 static func run(from: int, count := COLS) -> PackedInt32Array:
@@ -147,6 +161,8 @@ static func garment(into: Cut, rings: Array, ink: Ink) -> void:
 		var edge := PackedInt32Array()
 		var term := PackedInt32Array()
 		for r in rings:
+			if r == NECK:
+				continue    # the tops of the shoulders are always lit
 			edge.append(int(r) + (COLS - 1 if side == 0 else 0))
 			term.append(TERM + side * 7 + int(r) / COLS)
 		if rings[-1] == HEM:
@@ -154,9 +170,9 @@ static func garment(into: Cut, rings: Array, ink: Ink) -> void:
 			edge.append(FOOT + side * 2 + 1)
 			term.append(FOOT + side * 2)
 		if side == 0:
-			strip(into, edge, term, dark, true)
+			strip(into, edge, term, dark, true, true)
 		else:
-			strip(into, term, edge, dark, true)
+			strip(into, term, edge, dark, true, true)
 
 
 static func panel(into: Cut, rings: Array, ink: Ink) -> void:

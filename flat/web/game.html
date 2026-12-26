@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>$GODOT_PROJECT_NAME</title>
+<meta name="claude:search" content="The game itself, loaded by the page Al Layl Flat. A night-time sniper puzzle drawn as cut paper, with a lantern-lit balcony, a coffee house and a scope.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+$GODOT_HEAD_INCLUDE
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f2b; touch-action: none; overscroll-behavior: none; }
+	canvas { display: block; outline: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+	#wait { position: fixed; inset: 0; display: grid; place-items: center; background: #0b0f2b; transition: opacity .5s; }
+	#wait.done { opacity: 0; pointer-events: none; }
+	#dial { --u: 0; position: relative; width: min(38vmin, 240px); aspect-ratio: 1; }
+	#dial img { width: 100%; height: 100%; display: block; }
+	/* The rim fills as the night arrives. */
+	#dial::after {
+		content: ""; position: absolute; inset: -9%; border-radius: 50%;
+		background: conic-gradient(#f3d8a4 calc(var(--u) * 360deg), #28335f 0);
+		-webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px));
+		mask: radial-gradient(closest-side, #0000 calc(100% - 4px), #000 calc(100% - 3px));
+	}
+	#say { position: absolute; left: 50%; top: 112%; translate: -50% 0; width: 78vw; text-align: center; color: #f8e6ca; font: 16px/1.5 Georgia, serif; }
+	@media (prefers-reduced-motion: reduce) { #wait { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="wait" role="progressbar" aria-label="Loading Al Layl Flat"><div id="dial"><img src="game.icon.png" alt=""><p id="say"></p></div></div>
+<script>
+// The engine can be cut in pieces for places that limit the size of a file.
+const PIECES = 1;
+if (PIECES > 1) {
+	const plain = self.fetch.bind(self);
+	self.fetch = (what, how) => {
+		const name = String(what.url || what);
+		if (!name.endsWith('.wasm')) return plain(what, how);
+		const all = Array.from({ length: PIECES }, (_, i) => plain(name.replace(/\.wasm$/, `.${i}.bin`), how));
+		let i = 0, from = null;
+		const body = new ReadableStream({
+			async pull(out) {
+				for (;;) {
+					if (!from) {
+						if (i === PIECES) return out.close();
+						const r = await all[i++];
+						if (!r.ok) throw new Error('Part of the game did not arrive.');
+						from = r.body.getReader();
+					}
+					const { done, value } = await from.read();
+					if (!done) return out.enqueue(value);
+					from = null;
+				}
+			},
+		});
+		return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'application/wasm' } }));
+	};
+}
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+{
+	const wait = document.getElementById('wait');
+	const dial = document.getElementById('dial');
+	const say = document.getElementById('say');
+	const fail = (why) => { console.error(why); say.textContent = `The game could not start here. ${why && why.message ? why.message : why || ''}`; };
+	const engine = new Engine($GODOT_CONFIG);
+	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+	if (missing.length) {
+		fail(`This browser lacks: ${missing.join(', ')}.`);
+	} else {
+		engine.startGame({
+			onProgress(now, all) { if (all > 0) dial.style.setProperty('--u', Math.min(1, now / all)); },
+		}).then(() => { wait.classList.add('done'); }, fail);
+	}
+}
+</script>
+</body>
+</html>

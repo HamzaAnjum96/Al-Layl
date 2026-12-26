@@ -17,7 +17,7 @@ var share := 1.             # picture pixels for each window pixel
 func _init(stage_: Node2D) -> void:
 	stage = stage_
 	layer = 0
-	_picture.disable_3d = true
+	_picture.set(&"disable_3d", true)    # an engine built without 3D doesn't have this
 	_picture.gui_disable_input = true
 	_picture.handle_input_locally = false
 	_picture.render_target_update_mode = SubViewport.UPDATE_ALWAYS

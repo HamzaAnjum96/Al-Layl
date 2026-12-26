@@ -42,7 +42,7 @@ func run() -> void:
 				v = (keys[i][1] as Vector3).lerp(keys[i + 1][1], smoothstep(0., 1., clampf((when - keys[i][0]) / (keys[i + 1][0] - keys[i][0]), 0., 1.)))
 		frame.look(Transform2D(0., Vector2.ONE * v.z, 0., full * .5 - Vector2(v.x, v.y) * v.z), v.z)
 		if arg("scope", "0") == "1":
-			frame.scope(full * .5, lerpf(980., 617., smoothstep(1.05, 2., v.z)), smoothstep(1.05, 1.5, v.z))
+			frame.scope(full * .5, lerpf(980., 617., smoothstep(1.05, 2., v.z)), 0.)
 		stage.present(Vector2.ZERO)
 		await process_frame
 		await RenderingServer.frame_post_draw

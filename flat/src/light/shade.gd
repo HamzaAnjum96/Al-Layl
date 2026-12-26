@@ -24,7 +24,7 @@ var _cast := {}
 
 
 func _init() -> void:
-	disable_3d = true
+	set(&"disable_3d", true)    # an engine built without 3D doesn't have this
 	transparent_bg = true
 	gui_disable_input = true
 	handle_input_locally = false

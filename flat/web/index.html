@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Al Layl Flat</title>
+<meta name="claude:search" content="Al Layl Flat, a one-level sniper puzzle game drawn as cut paper on a moonlit street. You watch a courier hand over a letter on a balcony and stop it leaving, with three rounds and nobody hurt. Drag to aim, zoom the scope, fire. Deep blue night, orange lantern light, flat angular figures.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" type="image/png" href="game.icon.png">
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f2b; overscroll-behavior: none; }
+	iframe { position: fixed; border: 0; left: 50%; top: 50%; translate: -50% -50%; width: 100vw; height: 100vh; height: 100dvh; }
+	/* A tall pane shows the street across its middle. */
+	@media (max-aspect-ratio: 5/4) { iframe { height: 75vw; } }
+	/* A phone held upright gets the street on its side, ready to be turned. */
+	@media (max-aspect-ratio: 1/1) and (max-width: 560px) {
+		iframe { width: 100vh; width: 100dvh; height: 100vw; rotate: 90deg; }
+	}
+</style>
+</head>
+<body>
+<iframe src="game.html" title="Al Layl Flat, the game" allow="autoplay; fullscreen"></iframe>
+</body>
+</html>

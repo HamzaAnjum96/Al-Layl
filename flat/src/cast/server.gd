@@ -36,7 +36,7 @@ func _init() -> void:
 	build.merge({
 		"open": 0.50, "neck": Vector2(3.6, 3.4), "shoulder": Vector2(10.2, 5.4), "chest": Vector2(9.4, 6.6), "waist": Vector2(7.4, 5.8),
 		"hip": Vector2(8.2, 6.8), "mid": Vector2(9.8, 8.6), "hem": Vector2(12.2, 11.0), "skirt": 44., "tail": 1.15,
-		"arm": Vector3(2.3, 1.9, 1.5), "sleeve": Vector3(4.2, 4.6, 4.9), "cuff": 1.52, "bell": 7.5, "head": Vector2(.94, .94),
+		"arm": Vector3(2.3, 1.9, 1.5), "sleeve": Vector3(4.2, 4.6, 4.9), "cuff": 1.52, "sash": P.WAIST, "bell": 7.5, "head": Vector2(.94, .94),
 		"hat": [
 			Vector2(0.6, 9.3), Vector2(3.2, 8), Vector2(5.9, 6.6), Vector2(5.7, 4.6), Vector2(4.9, 2.3), Vector2(2.4, 2.55),
 			Vector2(0, 2.8), Vector2(-2.6, 3.05), Vector2(-5.2, 3.3), Vector2(-4.9, 5.2), Vector2(-4.6, 7.2), Vector2(-2, 8.25)

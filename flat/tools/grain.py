@@ -1,6 +1,7 @@
-"""Makes art/grain.png, the painted paper. Red is the paper itself: a crinkled
-sheet lit from the top left, so every fine ridge has a light and a dark side.
-Green is the slow drift of tone a wide brush leaves. Both wrap without a seam.
+"""Makes art/grain.png, the painted paper. Red is the sheet itself: speckle and
+short crooked fibres, seen flat on with no light across them. Green is the
+drift of tone that a loaded brush leaves, from finger marks to broad washes.
+Both wrap without a seam.
 """
 import numpy as np
 from PIL import Image
@@ -25,23 +26,25 @@ def band(low, high, soft=.30, lean=None):
     return out / out.std()
 
 
-def ridges(low, high, bend, sharp):
-    """Thin crooked creases: where bent noise crosses nought."""
-    n = band(low, high, .22)
+def fibres(low, high, thin, share):
+    """Hairs in the pulp: the lines where bent noise crosses nought, broken up
+    so that only a share of each is left."""
+    n = band(low, high, .20)
     yy, xx = np.mgrid[0:N, 0:N].astype(float)
-    dx, dy = band(18, 34) * bend, band(18, 34) * bend
-    n = map_coordinates(n, [yy + dy, xx + dx], order=1, mode="grid-wrap")
-    return np.exp(-np.abs(n) * sharp)
+    n = map_coordinates(n, [yy + band(12, 26) * 2.6, xx + band(12, 26) * 2.6], order=1, mode="grid-wrap")
+    gy, gx = np.gradient(n)
+    line = np.exp(-(np.abs(n) / (np.hypot(gx, gy) + .02) / thin) ** 2)
+    keep = band(9, 22, .25)
+    return line * np.clip((keep - np.quantile(keep, 1. - share)) * 2.2, 0, 1)
 
 
-height = ridges(11, 18, 3.4, 3.2) * 1.0 + ridges(7, 11, 2.2, 2.6) * .55 + ridges(20, 34, 5., 4.) * .7
-height = gaussian_filter(height, .75, mode="wrap")
-# Light from the top left.
-gy, gx = np.gradient(height)
-tooth = -(gx * .8 + gy * .6)
-tooth = tooth / tooth.std() + band(2., 3.4) * .22 + (height - height.mean()) / height.std() * .28
-tooth /= tooth.std()
-blot = band(170, 420) * 1. + band(60, 130) * .42 + band(26, 50) * .16
+light = fibres(9, 15, .62, .34) + fibres(14, 24, .75, .26) * .9
+dark = fibres(10, 17, .60, .20)
+speck = rng.standard_normal((N, N))
+speck = speck - gaussian_filter(speck, 1.4, mode="wrap")
+tooth = speck / speck.std() * .55 + band(2.2, 4.5) * 1.25 + light * 4.2 - dark * 2.2
+tooth = (tooth - tooth.mean()) / tooth.std()
+blot = band(6, 12) * .55 + band(12, 26) * .70 + band(26, 60) * .85 + band(60, 150) * 1. + band(170, 420) * 1.05
 blot /= blot.std()
 # A soft knee: no stray dots.
 soft = lambda v: np.tanh(v * .5) / .5

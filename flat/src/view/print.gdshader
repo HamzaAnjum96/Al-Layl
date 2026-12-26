@@ -11,8 +11,8 @@ uniform vec2 canvas = vec2(1600., 900.);
 uniform vec4 scope = vec4(800., 450., 4000., 0.); // centre and radius on the canvas, and how far the dark outside goes to plain night
 uniform vec3 plate = vec3(0.);                   // where a round struck, and whether to cut to flat inks
 uniform float rich = .06;
-uniform float tooth = .085;
-uniform float blot = .055;
+uniform float tooth = .105;
+uniform float blot = .095;
 
 // Two or three frames in three flat inks: red paper, black shapes, pale light,
 // and long wedges flying out from the hit.

@@ -1,5 +1,5 @@
 extends SceneTree
-## Everyone, large, from several sides. Arguments: out=, who=, warm=, moon=, yaws=, zoom=, up=
+## Everyone, large, from several sides. Arguments: out=, who=, warm=, moon=, yaws=, zoom=, up=, grip= (hands held out)
 const Figure := preload("res://src/cast/figure.gd")
 
 func _initialize() -> void:
@@ -12,11 +12,11 @@ func arg(name: String, other: String) -> String:
 	return other
 
 func run() -> void:
-	root.content_scale_size = Vector2i(1600, 900)
-	RenderingServer.global_shader_parameter_set("px", .5)
+	root.content_scale_size = root.size / 2
+	RenderingServer.global_shader_parameter_set("px", .5 / float(arg("zoom", "2")))
 	var warm := float(arg("warm", "0"))
 	var back := ColorRect.new()
-	back.size = Vector2(1600, 900)
+	back.size = Vector2(root.size)
 	back.color = Color("#e98a48") if warm > .5 else Color("#5b6bd2")
 	root.add_child(back)
 	var holder := Node2D.new()
@@ -43,6 +43,12 @@ func run() -> void:
 					if i == 0:
 						f.gait.left.x += 19.
 						f.gait.right.x += 32.
+				if arg("grip", "") != "":
+					for h in 2:
+						f.act.grips[h] = int(arg("grip", "0"))
+					f.hold = Vector2.ONE
+					f.act.hands[0] = Vector3(20., -9., 3.)
+					f.act.hands[1] = Vector3(12., -19., -3.)
 				f.advance(1. / 60.)
 			f.position.x = 90. + n * 152.
 			f.light(Vector2(-.75, .35), warm, float(arg("moon", "1")))

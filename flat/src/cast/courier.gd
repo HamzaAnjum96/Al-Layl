@@ -44,6 +44,9 @@ static func wear() -> Array:
 	Costumes._hat(top, cream, cream.off())
 	for side in 2:
 		Costumes._arm(c, side, Costumes.skin(), lining)
+		# The scarf goes over whichever shoulder is nearer.
+		_tail(c[side], TAIL_A, red)
+		_tail(c[side], TAIL_B, red)
 	_cuts = c
 	return c
 
@@ -93,6 +96,13 @@ func _dress_extra(dt: float) -> void:
 	for i in 7:
 		var half: float = OPEN[i]
 		patch(E + i * 2, 0., [Vector2(i, half), Vector2(i, -half)])
+		# Teal that's only a line at the edge of them is left out.
+		for k in 2:
+			var p := pts[E + i * 2 + k]
+			var a := pts[i * P.COLS]
+			var b := pts[i * P.COLS + P.COLS - 1]
+			var rim := a if p.distance_to(a) < p.distance_to(b) else b
+			pts[E + i * 2 + k] = rim.lerp(p, smoothstep(.5, 1.9, p.distance_to(rim) / size))
 	_ring(COLLAR, on_stage(neck + chest_u * 2.6 + chest_f * .5), chest_l, chest_f, 3.7, 3.9)
 	_ring(COLLAR + 6, on_stage(neck - chest_u * 3.4 + chest_f * 1.2), chest_l, chest_f, 7.4, 5.8)
 	# Both ends of the scarf leave from behind the near shoulder.

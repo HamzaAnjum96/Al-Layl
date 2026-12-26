@@ -125,21 +125,21 @@ static func crate() -> Paper:
 	var w := 101.
 	var h := 104.
 	var e := Vector2(31., -11.)
-	var warm := Vector4(.30, 0., 0., 0.)
-	var frame := Paper.ramp(Paper.tone("#4457c8", "#8d72c4", warm, 1.), Paper.tone("#3346b4", "#7a62b8", warm, 1.), 0., -h, 0., 0.)
-	var deep := Paper.tone("#1f2d8e", null, Paper.DARK, 1.)
-	var plank := Paper.tone("#2b3ba4", "#5a4c9e", warm, 1.)
+	var warm := Vector4(.16, 0., 0., 0.)
+	var frame := Paper.ramp(Paper.tone("#3c4fc0", "#7a62b6", warm, 1.), Paper.tone("#2d3fa8", "#6a54a8", warm, 1.), 0., -h, 0., 0.)
+	var deep := Paper.tone("#17226f", null, Paper.DARK, 1.)
+	var plank := Paper.tone("#24338f", "#4c418c", warm, 1.)
 	# Side.
-	p.shape([w, -h, w + e.x, -h + e.y, w + e.x, e.y, w, 0], Paper.tone("#26349a"))
-	p.shape([w + 6, -h + 13, w + e.x - 5, -h + 4, w + e.x - 5, e.y - 7, w + 6, -11], Paper.tone("#1b2879"))
-	p.shape([w + 6, -h + 13, w + 12, -h + 11, w + e.x - 5, e.y - 14, w + e.x - 5, e.y - 7, w + e.x - 9, e.y - 6], Paper.tone("#2c3aa2"))
+	p.shape([w, -h, w + e.x, -h + e.y, w + e.x, e.y, w, 0], Paper.tone("#1f2c82"))
+	p.shape([w + 6, -h + 13, w + e.x - 5, -h + 4, w + e.x - 5, e.y - 7, w + 6, -11], Paper.tone("#141d5c"))
+	p.shape([w + 6, -h + 13, w + 12, -h + 11, w + e.x - 5, e.y - 14, w + e.x - 5, e.y - 7, w + e.x - 9, e.y - 6], Paper.tone("#24318c"))
 	# Front: planks set back in a frame.
 	p.shape([0, -h, w, -h, w, 0, 0, 0], deep)
 	for x in [11., 34., 57., 80.]:
 		p.shape([x, -h + 10, x + 21, -h + 10, x + 21, -10, x, -10], plank)
 	p.shape([57, -44, 58.4, -60, 59.6, -28], deep)
 	p.shape([34, -10, 35.4, -34, 36.4, -10], deep)
-	p.shape([13, -9, 24, -9, 92, -84, 92, -95, 80, -95, 11, -22, 11, -10], Paper.ramp(Paper.tone("#5a6dd8", "#a282cc", warm, 1.), Paper.tone("#4356c6", "#8a70c0", warm, 1.), 0., -95., 0., -9.))
+	p.shape([13, -9, 24, -9, 92, -84, 92, -95, 80, -95, 11, -22, 11, -10], Paper.ramp(Paper.tone("#4a5dce", "#8a70c2", warm, 1.), Paper.tone("#3648b6", "#745cb2", warm, 1.), 0., -95., 0., -9.))
 	p.shape([13, -9, 24, -9, 26, -11.4, 14, -11.4], deep)
 	p.shape([0, -h, w, -h, w, -h + 14, 0, -h + 14], frame)
 	p.shape([0, -12, w, -12, w, 0, 0, 0], frame)
@@ -147,8 +147,8 @@ static func crate() -> Paper:
 	p.shape([w - 11, -h + 14, w, -h + 14, w, -12, w - 11, -12], frame)
 	p.shape([11, -h + 14, w - 11, -h + 14, w - 11, -h + 16.4, 13, -h + 16.4, 13, -12, 11, -12], deep)
 	# The lid, full in the moon.
-	p.shape([0, -h, e.x, -h + e.y, w + e.x, -h + e.y, w, -h], Paper.ramp(Paper.tone("#a3aff0", "#d9b2d6", warm, 1.), Paper.tone("#8d9be6", "#c8a4d2", warm, 1.), 0., 0., w + e.x, 0.))
-	p.shape([0, -h, w, -h, w, -h + 1.6, 0, -h + 1.6], Paper.tone("#c2caf8"))
+	p.shape([0, -h, e.x, -h + e.y, w + e.x, -h + e.y, w, -h], Paper.ramp(Paper.tone("#7c8bea", "#b496d6", warm, 1.), Paper.tone("#6676dc", "#a088cc", warm, 1.), 0., 0., w + e.x, 0.))
+	p.shape([0, -h, w, -h, w, -h + 1.6, 0, -h + 1.6], Paper.tone("#a9b4f4"))
 	return p
 
 
