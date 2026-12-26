@@ -1,16 +1,17 @@
 shader_type canvas_item;
 render_mode unshaded, blend_disabled;
-// Prints the finished picture on paper. Fibre and brush blotches are pinned
-// to the scene but keep their size on the screen, so the scope never blows
-// them up. Through the scope, everything outside its circle goes dark.
+// Prints the finished picture on paper. The paper's crinkle and the brush's
+// drift of tone are pinned to the scene but keep their size on the screen, so
+// the scope never blows them up. Outside the scope's circle it goes dark.
 uniform sampler2D scene : filter_linear, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec4 view = vec4(0., 0., 1600., 900.);   // stage point at the top left, stage units across and down
 uniform float zoom = 1.;
 uniform vec2 canvas = vec2(1600., 900.);
 uniform vec4 scope = vec4(800., 450., 617., 0.); // centre and radius on the canvas, how far it is raised
-uniform float tooth = .080;
-uniform float blot = .075;
+uniform float rich = .06;
+uniform float tooth = .085;
+uniform float blot = .055;
 
 void fragment() {
 	vec2 at = view.xy + UV * view.zw;
@@ -23,8 +24,9 @@ void fragment() {
 	float mark = g.x * tooth + g.y * blot;
 	mark *= mix(1., .55, full);
 	c *= 1. + mark;
-	// Thin paint lets the warm paper through, thick paint cools.
-	c *= 1. + g.y * vec3(.035, -.012, -.022);
+	// Through the scope the paint is richer, the way a good lens shows it.
+	float grey = dot(c, vec3(.30, .55, .15));
+	c = max(vec3(0.), mix(vec3(grey), c, 1. + rich));
 	if (scope.w > 0.) {
 		float far = length(UV * canvas - scope.xy) - scope.z;
 		float edge = fwidth(far);

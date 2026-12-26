@@ -1,11 +1,10 @@
-"""Makes art/grain.png, the painted paper: red holds fine fibre and tooth,
-green holds the soft blotches a wide brush leaves. Both wrap without a seam.
-
-The strength of each size of mark follows measurements of gouache on rough
-paper: little at the pixel, most between 10 and 80 pixels across.
+"""Makes art/grain.png, the painted paper. Red is the paper itself: a crinkled
+sheet lit from the top left, so every fine ridge has a light and a dark side.
+Green is the slow drift of tone a wide brush leaves. Both wrap without a seam.
 """
 import numpy as np
 from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates
 
 N = 1024
 rng = np.random.default_rng(1001)
@@ -26,33 +25,23 @@ def band(low, high, soft=.30, lean=None):
     return out / out.std()
 
 
-def fibres(count, long, wide, field, spread):
-    """Short straight strokes, each a soft dash of light or shade."""
-    out = np.zeros((N, N))
-    x = rng.uniform(0, N, count)
-    y = rng.uniform(0, N, count)
-    a = field[y.astype(int) % N, x.astype(int) % N] + rng.normal(0, spread, count)
-    length = rng.uniform(*long, count)
-    width = rng.uniform(*wide, count)
-    ink = rng.choice([-1., 1.], count) * rng.uniform(.4, 1., count)
-    curl = rng.normal(0, .035, count)
-    for i in range(count):
-        reach = int(length[i] * .5 + 4)
-        ox, oy = int(x[i]), int(y[i])
-        yy, xx = np.mgrid[-reach:reach + 1, -reach:reach + 1]
-        dx, dy = xx - (x[i] - ox), yy - (y[i] - oy)
-        c, s = np.cos(a[i]), np.sin(a[i])
-        u, v = dx * c + dy * s, dy * c - dx * s
-        v = v - curl[i] * u * u * .5
-        g = np.exp(-(v / width[i]) ** 2) * np.clip((length[i] * .5 - np.abs(u)) / 2.5 + .5, 0, 1)
-        out[np.ix_((oy + yy[:, 0]) % N, (ox + xx[0]) % N)] += g * ink[i]
-    return out / out.std()
+def ridges(low, high, bend, sharp):
+    """Thin crooked creases: where bent noise crosses nought."""
+    n = band(low, high, .22)
+    yy, xx = np.mgrid[0:N, 0:N].astype(float)
+    dx, dy = band(18, 34) * bend, band(18, 34) * bend
+    n = map_coordinates(n, [yy + dy, xx + dx], order=1, mode="grid-wrap")
+    return np.exp(-np.abs(n) * sharp)
 
 
-turn = band(220, 420) * .5 + .6
-tooth = fibres(52000, (5., 17.), (.65, 1.35), turn, .75) * .82 + band(2., 3.2) * .30 + band(4., 9.) * .50
+height = ridges(11, 18, 3.4, 3.2) * 1.0 + ridges(7, 11, 2.2, 2.6) * .55 + ridges(20, 34, 5., 4.) * .7
+height = gaussian_filter(height, .75, mode="wrap")
+# Light from the top left.
+gy, gx = np.gradient(height)
+tooth = -(gx * .8 + gy * .6)
+tooth = tooth / tooth.std() + band(2., 3.4) * .22 + (height - height.mean()) / height.std() * .28
 tooth /= tooth.std()
-blot = band(9, 16, lean=(.94, .34, 1.7)) * .50 + band(16, 32, lean=(.8, .6, 1.6)) * .80 + band(32, 90) * .95 + band(110, 330) * .75
+blot = band(170, 420) * 1. + band(60, 130) * .42 + band(26, 50) * .16
 blot /= blot.std()
 # A soft knee: no stray dots.
 soft = lambda v: np.tanh(v * .5) / .5

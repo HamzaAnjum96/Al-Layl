@@ -25,7 +25,11 @@ static func wear() -> Array:
 	var red := P.Ink.new("#a02c50", "#701f48", "#cf3441", "#a02432")
 	var ink := P.Ink.new("#0e1238", "#0e1238", "#181225", "#181225")
 	var core: P.Cut = c[P.Layer.CORE]
-	Costumes._legs(core, ink)
+	# The robe hides everything above the shins.
+	for i in 2:
+		var at := P.LEG + i * P.LEG_SIZE
+		P.cut(core, P.run(at + 6, 5), ink)
+		P.strip(core, PackedInt32Array([at + 2, at + 4]), PackedInt32Array([at + 3, at + 5]), ink)
 	P.panel(core, [P.NECK, P.SHOULDER, P.CHEST, P.WAIST], ink)
 	P.cut(core, P.run(BREAST, 3), dusk)
 	P.cut(core, P.run(SASH, 5), red)
@@ -69,8 +73,8 @@ func _dress_extra(_dt: float) -> void:
 		for i in row.size():
 			var q: Vector2 = row[i]
 			pts[at + i] = h + Vector2(q.x, -q.y) * u
-	low.call(LAP, [Vector2(-1., 6.2), Vector2(34.4, 19. + lift), Vector2(33., 14.), Vector2(17.7, -2.6), Vector2(8.6, -3.), Vector2(4.6, 3.)])
-	low.call(FACET, [Vector2(34.2, 18.4 + lift), Vector2(49.4 + stir, -10. + stir * .4), Vector2(26.8 + stir * .5, -20.6), Vector2(24.6 + stir * .4, -22.2), Vector2(20.6, -3.), Vector2(17.4, -2.6)])
+	low.call(LAP, [Vector2(-1., 6.2), Vector2(34.4, 19. + lift), Vector2(33., 14.), Vector2(19.4, -3.4), Vector2(8.6, -3.4), Vector2(4.6, 3.)])
+	low.call(FACET, [Vector2(34.2, 18.4 + lift), Vector2(49.4 + stir, -10. + stir * .4), Vector2(26.8 + stir * .5, -20.6), Vector2(24.6 + stir * .4, -22.2), Vector2(20.6, -4.4), Vector2(17.4, -3.4)])
 	low.call(UNDER, [Vector2(-7., 6.4), Vector2(8., 6.4), Vector2(9.4, -3.4), Vector2(-7., -3.4)])
 	var high := func(at: int, row: Array) -> void:
 		for i in row.size():

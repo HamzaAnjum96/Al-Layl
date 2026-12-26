@@ -43,7 +43,7 @@ static func _arm(cuts: Array, side: int, skin_: P.Ink, sleeve: P.Ink) -> void:
 	var dark := sleeve.off()
 	for k in [[s, s + 2, s + 4, f + 1, f], [s + 1, f + 2, f + 3, s + 5, s + 3]]:
 		P.cut(
-			into, PackedInt32Array(k), dark, PackedInt32Array([0, 1, 4, 1, 2, 3, 1, 3, 4]), false, PackedInt32Array(),
+			into, PackedInt32Array(k), dark, PackedInt32Array([0, 1, 4, 1, 2, 3, 1, 3, 4]), PackedInt32Array(),
 			PackedInt32Array([k[1], k[4], k[1], k[4], k[2], k[3], k[2], k[3], k[1], k[4]])
 		)
 
@@ -52,7 +52,7 @@ static func _arm(cuts: Array, side: int, skin_: P.Ink, sleeve: P.Ink) -> void:
 static func _cast(core: P.Cut, ink: P.Ink) -> void:
 	for side in 2:
 		var at := P.CAST + side * 4
-		P.cut(core, P.run(at, 4), ink.off(), PackedInt32Array(), false, PackedInt32Array(), PackedInt32Array([at + 1, at + 3, at + 1, at + 3, at + 1, at + 3, at + 1, at + 3]))
+		P.cut(core, P.run(at, 4), ink.off(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array([at + 1, at + 3, at + 1, at + 3, at + 1, at + 3, at + 1, at + 3]))
 
 
 static func _head(top: P.Cut, ink: P.Ink) -> void:

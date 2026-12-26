@@ -1,10 +1,9 @@
 shader_type canvas_item;
 render_mode unshaded, blend_add;
-// The one flat shape a person's shadow makes along the ground, for up to two
-// lights. The corners are worked out afresh every frame.
+// Two flat shapes of shadow. Their corners are worked out afresh every frame.
 global uniform float shade_px;
 
-uniform vec2 pts[40];
+uniform vec2 pts[48];
 uniform vec3 ink[2];
 
 varying vec3 dye;

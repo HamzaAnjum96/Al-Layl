@@ -34,7 +34,7 @@ static func wear() -> Array:
 	for i in 7:
 		a.append(E + i * 2)
 		b.append(E + i * 2 + 1)
-	P.strip(core, a, b, lining, false)
+	P.strip(core, a, b, lining)
 	var top: P.Cut = c[P.Layer.TOP]
 	_tail(top, TAIL_A, red)
 	P.cut(top, P.run(P.THROAT, 4), Costumes.skin())
@@ -56,13 +56,13 @@ static func _tail(into: P.Cut, at: int, red: P.Ink) -> void:
 		up.append(at + i * 3)
 		mid.append(at + i * 3 + 1)
 		low.append(at + i * 3 + 2)
-	P.strip(into, up, low, red.off(), true)
+	P.strip(into, up, low, red.off())
 	var lit := P.Ink.new("#000", "#000", "#000", "#000")
 	lit.moon = red.moon
 	lit.moon_off = red.moon
 	lit.lamp = red.lamp
 	lit.lamp_off = red.lamp
-	P.strip(into, up, mid, lit, false)
+	P.strip(into, up, mid, lit)
 
 
 func _init() -> void:

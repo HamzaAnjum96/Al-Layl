@@ -80,6 +80,7 @@ func _brace(on: float, push: float) -> void:
 	var g := who.gait
 	g.stagger = lerpf(2.6, -12.5, on)
 	g.trail = lerpf(0., 9., on)
+	g.brace = on
 	var top: Vector2 = crate.position + Vector2(0., -104.)
 	pin(RIGHT, top + Vector2(3., -5.), 7., on)
 	pin(LEFT, top + Vector2(27., -9.), -4., on)

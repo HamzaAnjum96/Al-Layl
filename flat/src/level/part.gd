@@ -92,13 +92,9 @@ func place() -> float:
 func walk_to(x: float, pace: float) -> bool:
 	var g := who.gait
 	var d := x / who.size - g.x
-	var way := signf(d)
+	# Never faster than they could still stop from in the room that's left.
 	var room := absf(d) - 1.
-	var stop := g.v * g.v / (2. * g.pull * .8)
-	if room <= 0. or (signf(g.v) == way and room <= stop):
-		g.pace = 0.
-	else:
-		g.pace = way * pace
+	g.pace = 0. if room < .5 else signf(d) * minf(pace, sqrt(1.1 * g.pull * room))
 	return absf(d) < 4. and absf(g.v) < 4.
 
 

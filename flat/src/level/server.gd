@@ -17,7 +17,8 @@ func serve(_dt: float) -> void:
 	_bend(bend)
 	var high := smooth(2.2, 4.4, u) * (1. - smooth(5.2, 5.9, u))
 	hand(LEFT, Vector3(15., -19., 2.).lerp(Vector3(20.5, -14. + 5. * high, 1.), bend), .5, -.1, Hands.GRIP)
-	hand(RIGHT, Vector3(-6., -20., 4.), .5, -.6, Hands.GRIP, .9)
+	# The other hand rests on the small of the back.
+	hand(RIGHT, Vector3(-5., -21., 1.).lerp(Vector3(-17., -13., -2.), bend), .5, -.6, Hands.GRIP)
 	var a := smooth(8.2, 8.7, u) * (1. - smooth(9.7, 10.3, u))
 	who.act.head = Vector3(.5 * a, .30 * bend - .05 * a, 0.)
 	tip = pour

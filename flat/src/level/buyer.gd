@@ -1,7 +1,7 @@
 extends "res://src/level/part.gd"
 ## Early, bored and careful. Takes the letter, reads the seal, and strolls out
 ## by the gate as if nothing had happened.
-const MARK := 1216.
+const MARK := 1230.
 const DOOR := 1600.
 
 var letter: Node2D
@@ -57,7 +57,7 @@ func take(_dt: float) -> void:
 		# Their end of it.
 		var end: Vector2 = l.to_global(Vector2(level.Wares.LETTER.x - 2.5, 1.))
 		pin(RIGHT, end + Vector2(5.4 * who.size, -.5), 0., smooth(0., .34, t))
-		if t > .36 and not has_hold:
+		if t > .44 and not has_hold:
 			has_hold = true
 			t = .36
 			level.publish("both")
@@ -221,7 +221,8 @@ func _flinch(d: float) -> void:
 
 
 func _pocket(i: int, share := 1.) -> void:
-	hand(i, Vector3(1.5, -22.5, 2.2 if i == LEFT else -2.2), 1.0, -.5, Hands.GRIP, share)
+	# The fist goes into the coat and is lost from sight.
+	hand(i, Vector3(2.5, -22., 2.2 if i == LEFT else -2.2), 1.0, -.5, Hands.HIDDEN, share)
 
 
 func hear(at: Vector2, kind: String) -> void:

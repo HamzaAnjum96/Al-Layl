@@ -1,6 +1,6 @@
 extends "res://src/level/part.gd"
 ## In along the rampart, over the letter, and away the same way.
-const MARK := 1080.
+const MARK := 1058.
 const DRAW := .62
 
 var letter: Node2D

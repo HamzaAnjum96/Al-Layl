@@ -96,6 +96,9 @@ var _elbows := Spring.new(2.4, .9)
 var _palms := Spring.new(3.2, .6)
 var _bend := Spring.new(1.6, .85)
 var _hold := Spring.new(2.6, 1.)
+var _pinned := Spring.new(3.4, 1.)
+var _pin: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _cloth := PackedVector2Array()
 var _fingers: Array[PackedVector2Array] = []
 var _hem_x := PackedFloat32Array()
 var _hem_v := PackedFloat32Array()
@@ -235,6 +238,7 @@ func _carry(dt: float) -> void:
 		_elbows.snap(Vector3(act.elbows.x, act.elbows.y, 0.))
 		_palms.snap(Vector3(act.palms.x, act.palms.y, 0.))
 		_hold.snap(Vector3(hold.x, hold.y, 0.))
+		_pinned.snap(Vector3(pinned.x, pinned.y, 0.))
 		for i in 2:
 			_hand[i].snap(act.hands[i])
 	pose.hip = hip + _hip.step(act.hip, dt)
@@ -244,6 +248,7 @@ func _carry(dt: float) -> void:
 	var el := _elbows.step(Vector3(act.elbows.x, act.elbows.y, 0.), dt)
 	var pa := _palms.step(Vector3(act.palms.x, act.palms.y, 0.), dt)
 	var h := _hold.step(Vector3(hold.x, hold.y, 0.), dt)
+	_pinned.step(Vector3(pinned.x, pinned.y, 0.), dt)
 	for i in 2:
 		var asked: Vector3 = _hand[i].step(act.hands[i], dt)
 		var share := clampf(h.x if i == 0 else h.y, 0., 1.)
@@ -297,15 +302,17 @@ func _solve() -> void:
 	# and the hips follow some of the way. A walk squares them up again.
 	_open = float(build.open) * cos(g.yaw) * (1. - .45 * clampf(absf(g.v) / Gait.BRISK, 0., 1.))
 	var pelvis := _frame(g.yaw + _open * .3 + pose.pelvis.x, pose.pelvis.y, pose.pelvis.z)
-	# Never higher than a planted leg can hold.
+	# Never higher than a planted leg can hold. A foot about to land already
+	# draws the hips down to meet it, and one that has just left lets go slowly.
 	if seat < .5:
+		var drop := 0.
 		for foot in [g.left, g.right]:
-			if foot.planted:
-				var joint: Vector3 = hips + pelvis[2] * (Gait.HIP_HALF * foot.side)
-				var most := g.reach_limit(joint, foot)
-				var over := joint.y - most
-				if over > -.9:
-					hips.y -= (over + .9) * (over + .9) / 3.6 if over < .9 else over
+			var bears := 1. if foot.planted else maxf(1. - smoothstep(0., .75, foot.t), smoothstep(.4, 1., foot.t))
+			var joint: Vector3 = hips + pelvis[2] * (Gait.HIP_HALF * foot.side)
+			var over := joint.y - g.reach_limit(joint, foot)
+			if over > -.9:
+				drop = maxf(drop, bears * ((over + .9) * (over + .9) / 3.6 if over < .9 else over))
+		hips.y -= drop
 	for i in 2:
 		var foot: Gait.Foot = g.left if i == 0 else g.right
 		var joint := hips + pelvis[2] * (Gait.HIP_HALF * foot.side)
@@ -328,11 +335,16 @@ func _solve() -> void:
 		var s := 1. if i == 0 else -1.
 		var joint := shoulders + chest_l * (s * (wide - .6)) - chest_u * .4
 		var goal := joint + f0 * pose.hands[i].x + Vector3.UP * pose.hands[i].y + l0 * pose.hands[i].z
-		var hold_on: float = pinned.x if i == 0 else pinned.y
-		if hold_on > 0.:
-			goal = goal.lerp(pin[i], hold_on)
+		# A hand let go of something leaves from where it was.
+		if (pinned.x if i == 0 else pinned.y) > 0.:
+			_pin[i] = pin[i]
+		var hold_on := clampf(_pinned.at.x if i == 0 else _pinned.at.y, 0., 1.)
+		if hold_on > .002:
+			goal = goal.lerp(_pin[i], hold_on)
+		# Elbows sit behind a low hand and underneath a raised one.
 		var out: float = pose.elbows[i]
-		var pole := (-f0 * .62 - Vector3.UP * .62) * cos(out) + l0 * (s * (.36 + sin(out))) + Vector3.UP * maxf(0., out - 1.) * .7
+		var back := lerpf(.62, -.12, smoothstep(-10., 6., goal.y - joint.y))
+		var pole := (-f0 * back - Vector3.UP * .62) * cos(out) + l0 * (s * (.36 + sin(out))) + Vector3.UP * maxf(0., out - 1.) * .7
 		var arm := _bend_at(joint, goal, UPPER, FORE, pole)
 		elbow[i] = arm[0]
 		wrist[i] = arm[1]
@@ -549,6 +561,15 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 		var outward := signf(k - .5)
 		if (mid_.x - line.x) * outward < 1.5 * size:
 			pts[Parts.MID + k] = mid_.lerp(Vector2(line.x, mid_.y), .62 * build.square)
+	# Cloth has weight: it takes up a knock over a few frames.
+	var root := on_stage(hips)
+	var take := 1. - exp(-24. * dt)
+	if _cloth.size() != Parts.COLS * 2:
+		_cloth.resize(Parts.COLS * 2)
+	for k in Parts.COLS * 2:
+		var at := pts[Parts.MID + k] - root
+		_cloth[k] = at if _fresh else _cloth[k].lerp(at, take)
+		pts[Parts.MID + k] = root + _cloth[k]
 
 
 func _face() -> void:
@@ -625,7 +646,7 @@ func _arm(i: int) -> void:
 	pts[m - 1] = joint - (out + dir) * .707 * sleeve.x * size
 	# Seen from the front, body and sleeve share one straight shoulder line.
 	var tip := on_stage(shoulders + chest_l * (s * (wide + .5)) - chest_u * .3)
-	var trap := on_stage(neck + chest_l * (s * build.neck.x) - chest_u * .4).lerp(tip, .5)
+	var trap := on_stage(neck + chest_l * (s * build.neck.x) - chest_u * 1.6).lerp(on_stage(shoulders + chest_l * (s * wide) - chest_u * 1.4), .5)
 	var spread := smoothstep(.25, .8, absf(chest_l.x))
 	var outer := m - 2 if out.x * (tip.x - trap.x) > 0. else m - 1
 	pts[m - 3] = pts[m - 3].lerp(trap, spread)

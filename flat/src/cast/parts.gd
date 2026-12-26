@@ -67,7 +67,6 @@ class Cut:
 	var k0 := PackedFloat32Array()
 	var k1 := PackedFloat32Array()
 	var ix := PackedInt32Array()
-	var solids: Array = []       # what throws a shadow: outline, triangles, inner corners
 
 
 static func pack(c: Color) -> float:
@@ -77,7 +76,7 @@ static func pack(c: Color) -> float:
 ## A polygon over control points, in outline order. `tris` overrides the fan.
 ## `spans` names two points for each corner. As they close up the piece fades,
 ## so a shadow with no width leaves no line behind.
-static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt32Array(), solid := true, inner := PackedInt32Array(), spans := PackedInt32Array()) -> void:
+static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt32Array(), inner := PackedInt32Array(), spans := PackedInt32Array()) -> void:
 	var n := order.size()
 	var first := into.v.size()
 	for side in 2:
@@ -102,13 +101,11 @@ static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt3
 	for i in n:
 		var j := (i + 1) % n
 		into.ix.append_array([first + i, first + j, first + n + i, first + j, first + n + j, first + n + i])
-	if solid:
-		into.solids.append([order, tris, inner])
 
 
 ## A strip between two runs of points that go the same way. A `thin` one may
 ## close completely.
-static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink, solid := true, thin := false) -> void:
+static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink, thin := false) -> void:
 	var n := a.size()
 	var order := a.duplicate()
 	for i in range(n - 1, -1, -1):
@@ -122,7 +119,7 @@ static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink,
 		for i in 2 * n:
 			var k := i if i < n else 2 * n - 1 - i
 			spans.append_array([a[k], b[k]])
-	cut(into, order, ink, tris, solid, PackedInt32Array(), spans)
+	cut(into, order, ink, tris, PackedInt32Array(), spans)
 
 
 ## A sliver with its point first. The dark accents are all cut this way.
@@ -130,7 +127,7 @@ static func dart(into: Cut, at: int, ink: Ink, count := 3) -> void:
 	var spans := PackedInt32Array()
 	for i in count:
 		spans.append_array([at + 1, at + count - 1])
-	cut(into, run(at, count), ink, PackedInt32Array(), false, PackedInt32Array(), spans)
+	cut(into, run(at, count), ink, PackedInt32Array(), PackedInt32Array(), spans)
 
 
 static func run(from: int, count := COLS) -> PackedInt32Array:
@@ -157,9 +154,9 @@ static func garment(into: Cut, rings: Array, ink: Ink) -> void:
 			edge.append(FOOT + side * 2 + 1)
 			term.append(FOOT + side * 2)
 		if side == 0:
-			strip(into, edge, term, dark, false, true)
+			strip(into, edge, term, dark, true)
 		else:
-			strip(into, term, edge, dark, false, true)
+			strip(into, term, edge, dark, true)
 
 
 static func panel(into: Cut, rings: Array, ink: Ink) -> void:
@@ -195,37 +192,7 @@ static func _sheet(into: Cut, rings: Array, ink: Ink) -> void:
 			var c: int = place[rings[r + 1] + i + 1]
 			var d: int = place[rings[r + 1] + i]
 			tris.append_array([a, b, d, b, c, d])
-	cut(into, order, ink, tris, true, inner)
-
-
-## Every solid piece of a costume in one mesh, once for each of three lights.
-## The shader throws each copy away from its light. A thrown piece can come out
-## turned over or drawn into a sliver, so its edges carry a soft ridge that
-## works from either side.
-static func caster(cuts: Array, lights: int) -> ArrayMesh:
-	var all := Cut.new()
-	for light in lights:
-		for from in cuts:
-			for piece in from.solids:
-				var order: PackedInt32Array = piece[0]
-				var tris: PackedInt32Array = piece[1]
-				var inner: PackedInt32Array = piece[2]
-				var n := order.size()
-				var first := all.v.size()
-				for i in n:
-					shade_corner(all, order[i], order[i], order[i], 0., light)
-				if tris.is_empty():
-					for i in range(1, n - 1):
-						all.ix.append_array([first, first + i, first + i + 1])
-				else:
-					# Middle corners were numbered after two rounds of the outline.
-					for t in tris:
-						all.ix.append(first + (t if t < n else t - n))
-				for i in inner:
-					shade_corner(all, i, i, i, 0., light)
-				for i in n:
-					shade_edge(all, order[i], order[(i + 1) % n], light)
-	return mesh(all)
+	cut(into, order, ink, tris, inner)
 
 
 ## One soft ridge along an edge. Every edge has its own, so a sharp tip can't

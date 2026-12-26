@@ -4,10 +4,9 @@ extends SubViewport
 ## lamp blue. Lit surfaces look themselves up in it.
 const Sheet := preload("res://src/paint/sheet.gd")
 const Parts := preload("res://src/cast/parts.gd")
-const CASTER := preload("res://src/light/caster.gdshader")
 const STILL := preload("res://src/light/still.gdshader")
 const WEDGE := preload("res://src/light/wedge.gdshader")
-const WEDGE_SIZE := 20
+const WEDGE_SIZE := 24
 const MOON := Vector3(1., 0., 0.)
 const ROOM := Vector3(0., 1., 0.)
 const HALL := Vector3(0., 0., 1.)
@@ -17,6 +16,10 @@ const MOON_SLOPE := Vector2(1.55, .115)
 const GROUND_TILT := .25    # how far one unit towards the viewer moves down the screen
 
 static var OUTLINE := _outline()
+static var BODY := PackedInt32Array([
+	Parts.NECK, Parts.NECK + Parts.COLS - 1, Parts.SHOULDER, Parts.SHOULDER + Parts.COLS - 1,
+	Parts.HIP, Parts.HIP + Parts.COLS - 1, Parts.HEM, Parts.HEM + Parts.COLS - 1
+])
 var _cast := {}
 
 
@@ -44,24 +47,21 @@ func look(view: Transform2D, canvas: Vector2) -> void:
 	RenderingServer.global_shader_parameter_set("shade_px", 1. / (k.x * view.x.length()))
 
 
-## Gives a person shadows: a silhouette on the wall behind them, and along the
-## ground one bold wedge for each light, the way a poster would cut it.
+## Gives a person shadows the way a poster would cut them: head and body on the
+## wall behind, and along the ground one bold wedge for each light.
 func follow(figure) -> void:
-	var wall := MeshInstance2D.new()
-	wall.mesh = Parts.caster(figure.cuts, 1)
-	var on_wall := ShaderMaterial.new()
-	on_wall.shader = CASTER
-	wall.material = on_wall
-	var ground := MeshInstance2D.new()
-	ground.mesh = _wedges()
-	var on_ground := ShaderMaterial.new()
-	on_ground.shader = WEDGE
-	ground.material = on_ground
-	for made in [wall, ground]:
+	var row := []
+	for i in 2:
+		var made := MeshInstance2D.new()
+		made.mesh = _wedges()
+		var paint := ShaderMaterial.new()
+		paint.shader = WEDGE
+		made.material = paint
 		made.visible = false
 		RenderingServer.canvas_item_set_custom_rect(made.get_canvas_item(), true, Sheet.EVERYWHERE)
 		add_child(made)
-	_cast[figure] = [wall, on_wall, ground, on_ground]
+		row.append_array([made, paint])
+	_cast[figure] = row
 
 
 ## A lamp's shadow on a wall `behind` them.
@@ -70,10 +70,23 @@ func on_wall(figure, lamp: Vector3, behind: float) -> void:
 	row[0].visible = figure.visible
 	if not figure.visible:
 		return
-	row[1].set_shader_parameter("lamp", [Vector4(lamp.x, lamp.y, lamp.z, 1.)])
-	row[1].set_shader_parameter("onto", [Vector4(behind, 0., 1., 1.)])
-	row[1].set_shader_parameter("ink", [HALL])
-	row[1].set_shader_parameter("pts", figure.pts)
+	var from := Vector2(lamp.x, lamp.y)
+	var grow := (lamp.z - behind) / lamp.z
+	var head := PackedVector2Array([figure.pts[Parts.NECK], figure.pts[Parts.NECK + Parts.COLS - 1]])
+	for i in Parts.HAT + 12 - Parts.HEAD:
+		if i < 16 or not (figure.bare_head or (figure.build.hat as Array).is_empty()):
+			head.append(figure.pts[Parts.HEAD + i])
+	var body := PackedVector2Array()
+	for i in BODY:
+		body.append(figure.pts[i])
+	var out := PackedVector2Array()
+	for part in [head, body]:
+		var thrown := PackedVector2Array()
+		for p in part:
+			thrown.append(from + (p - from) * grow)
+		_wind(out, thrown)
+	row[1].set_shader_parameter("pts", out)
+	row[1].set_shader_parameter("ink", [HALL, HALL])
 
 
 ## Their shadows along the ground: the moon's, and a lamp's.
@@ -87,12 +100,17 @@ func on_ground(figure, ground: float, lamp: Vector3, ink: Vector3, far := 6.2) -
 		body.append(figure.pts[i])
 	var out := PackedVector2Array()
 	for light in [Vector3.INF, lamp]:
-		var hull := fall(body, ground, light, far)
-		var n := hull.size()
-		for i in WEDGE_SIZE:
-			out.append(hull[mini(i, n - 1)])
+		_wind(out, fall(body, ground, light, far))
 	row[3].set_shader_parameter("pts", out)
 	row[3].set_shader_parameter("ink", [MOON, ink])
+
+
+## Adds one shape's hull, padded to the size the mesh expects.
+static func _wind(out: PackedVector2Array, shape: PackedVector2Array) -> void:
+	var hull := Geometry2D.convex_hull(shape)
+	var n := hull.size() - 1    # the last point repeats the first
+	for i in WEDGE_SIZE:
+		out.append(hull[mini(i, n - 1)])
 
 
 ## Feet, hem, hips, shoulders and head are enough for a whole person.

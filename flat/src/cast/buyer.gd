@@ -26,7 +26,7 @@ static func wear() -> Array:
 	Costumes._head(top, Costumes.skin())
 	for side in 2:
 		Costumes._arm(c, side, black, white)
-		P.cut(c[side], P.run(E + 30 + side * 6, 6), gold, PackedInt32Array(), false)
+		P.cut(c[side], P.run(E + 30 + side * 6, 6), gold)
 	_cuts = c
 	return c
 

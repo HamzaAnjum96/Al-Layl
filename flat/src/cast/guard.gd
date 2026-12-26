@@ -25,11 +25,11 @@ static func wear() -> Array:
 	P.garment(core, [P.NECK, P.SHOULDER, P.CHEST, P.WAIST, P.HIP, P.MID, P.HEM], robe)
 	P.panel(core, [BORDER, P.HEM], indigo)
 	for i in 8:
-		P.cut(core, P.run(TEETH + i * 4, 4), indigo, PackedInt32Array(), false)
+		P.cut(core, P.run(TEETH + i * 4, 4), indigo)
 	for i in 2:
-		P.cut(core, P.run(STRIPE + i * 4, 4), indigo, PackedInt32Array(), false)
-	P.cut(core, P.run(MANTLE + 5, 5), cloak.off(), PackedInt32Array(), false)
-	P.cut(core, P.run(MANTLE, 5), cloak, PackedInt32Array(), false)
+		P.cut(core, P.run(STRIPE + i * 4, 4), indigo)
+	P.cut(core, P.run(MANTLE + 5, 5), cloak.off())
+	P.cut(core, P.run(MANTLE, 5), cloak)
 	P.dart(core, MANTLE + 10, robe)
 	P.panel(core, [BELT, BELT + 6], band)
 	P.panel(core, [BELT + 12, BELT + 18], band)

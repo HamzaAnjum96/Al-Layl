@@ -133,7 +133,7 @@ func _cast_all() -> void:
 
 
 static func buyer_mark() -> float:
-	return 1216.
+	return 1230.
 
 
 func _enter(kind: String, into: Node2D, x: float, faces: float, line: float) -> Part:

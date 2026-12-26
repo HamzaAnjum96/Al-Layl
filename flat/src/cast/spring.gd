@@ -1,7 +1,9 @@
 extends RefCounted
 ## A value that follows its goal like a weight on a spring. `hz` is how fast
 ## it answers, `ease` how much it rings (1 doesn't), `lead` how eagerly it
-## starts: above 1 it overshoots, below 0 it winds up first.
+## starts: above 1 it overshoots, below 0 it winds up first. A goal that jumps
+## is taken up over a few frames, since nothing alive starts at full speed.
+const TAKE_UP := 20.
 
 var at := Vector3.ZERO
 var speed := Vector3.ZERO
@@ -27,12 +29,13 @@ func tune(hz: float, ease := 1., lead := 0.) -> void:
 func step(want: Vector3, dt: float) -> Vector3:
 	if dt <= 0.:
 		return at
-	var drift := (want - goal) / dt
-	goal = want
+	var next := goal.lerp(want, 1. - exp(-TAKE_UP * dt))
+	var drift := (next - goal) / dt
+	goal = next
 	# Long frames stay stable.
 	var k2 := maxf(_k2, maxf(dt * dt * .5 + dt * _k1 * .5, dt * _k1))
 	at += speed * dt
-	speed += (want + drift * _k3 - at - speed * _k1) * (dt / k2)
+	speed += (goal + drift * _k3 - at - speed * _k1) * (dt / k2)
 	return at
 
 

@@ -73,11 +73,11 @@ static func stairs() -> Paper:
 	out.append(Vector2(2000., 338.))
 	out.append(Vector2(2000., BASE + 10.))
 	out.append(Vector2(1500., BASE + 10.))
-	var wall := Paper.ramp(Paper.tone("#5e70dc", "#b98cc4", Vector4(.32, 0., 0., 0.), 1.), Paper.tone("#5061cc", null, Paper.DARK, 1.), 900., 740., 1420., 420.)
+	var wall := Paper.ramp(Paper.tone("#6b74d9"), Paper.tone("#5061cc"), 900., 740., 1420., 420.)
 	p.shape(out, wall)
 	# A raking shade across the flank.
-	p.shape([914, 754, 1176, 527, 1042, 756], Paper.ramp(Paper.tone("#3d4dbb", null, Paper.DARK, .5), Paper.tone("#4152c0", null, Paper.DARK, .5), 960., 750., 1170., 540.))
-	p.shape([1240, 498, 1452, 372, 1500, 372, 1500, 410, 1300, 756, 1186, 756], Paper.tone("#5567d3", null, Paper.DARK, 1.))
+	p.shape([914, 754, 1176, 527, 1042, 756], Paper.ramp(Paper.tone("#3d4dbb"), Paper.tone("#4152c0"), 960., 750., 1170., 540.))
+	p.shape([1240, 498, 1452, 372, 1500, 372, 1500, 410, 1300, 756, 1186, 756], Paper.tone("#5567d3"))
 	# Rosy treads and a hairline down each riser.
 	for i in steps.size():
 		var s: Vector3 = steps[i]

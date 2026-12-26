@@ -55,6 +55,7 @@ var right := Foot.new()
 var stance := 4.2           # half the distance between standing feet
 var stagger := 2.6          # how far the left foot stands ahead, negative for the right
 var trail := 0.             # both feet this far behind the body, to lean on something
+var brace := 0.             # 1 pushes: the feet keep their stance and shuffle after the body
 var toe_out := .16
 var rooted := false         # seated or braced: the feet stay where they are
 var treads: Array = []      # stairs, as (left, right, height) in body units
@@ -113,7 +114,7 @@ func advance(dt: float) -> void:
 	elif walking:
 		_walk(dt)
 	else:
-		if absf(pace) > 4.:
+		if absf(pace) > 4. and brace < .5:
 			_set_off()
 			_walk(dt)
 		else:
@@ -134,7 +135,11 @@ func _set_off() -> void:
 		trail = left
 	elif not right.planted:
 		trail = right
-	phase = fposmod(_duty_at(absf(pace)) - (0. if trail == left else .5) + .0005, 1.)
+	phase = fposmod(_duty_at(maxf(absf(v), maxf(absf(pace) * .5, 34.))) - (0. if trail == left else .5) + .0005, 1.)
+	# A foot already in the air carries on from there.
+	if not trail.planted:
+		_lift(trail)
+		trail.from_height = trail.hop
 
 
 func _duty_at(speed: float) -> float:
@@ -169,12 +174,16 @@ func _walk(dt: float) -> void:
 			var left_over := (1. - u) * (1. - _duty) * cycle
 			var reach := v * _duty * cycle * .5
 			foot.goal = Vector3(
-				x + v * left_over + reach - signf(v) * 2.2, base,
-				-cos(yaw) * foot.side * lerpf(2.4, 1.2, run) + sin(yaw) * foot.side * 0.
+				x + v * left_over + reach - clampf(v / 20., -1., 1.) * 2.2 + sin(yaw) * foot.side * 2.4, 0.,
+				-cos(yaw) * foot.side * lerpf(2.4, 1.2, run)
 			)
-			foot.goal.x += sin(yaw) * foot.side * 2.4
-			foot.goal.y = level(foot.goal.x)
 			foot.goal_yaw = yaw - foot.side * .07
+			# The last step of a walk goes straight to where they'll stand.
+			var last := 1. - smoothstep(4., 30., maxf(speed, absf(pace)))
+			if last > 0.:
+				foot.goal = foot.goal.lerp(_home(foot), last)
+				foot.goal_yaw = lerp_angle(foot.goal_yaw, yaw - foot.side * toe_out, last)
+			foot.goal.y = level(foot.goal.x)
 			_swing(foot, u)
 			foot.load = 0.
 	if absf(pace) < 1. and speed < 26.:
@@ -219,6 +228,7 @@ func _swing(foot: Foot, u: float) -> void:
 	foot.pitch = lerpf(back, reach, smoothstep(.26, .86, u))
 	var low := sin(PI * u)
 	foot.hop = (1.5 * low * low + .6 * low) * (1. - run) + run * 17. * pow(sin(PI * pow(u, .82)), 1.6)
+	foot.hop += foot.from_height * (1. - u) * (1. - u)
 
 
 ## Fast off the ground, slow to land.
@@ -238,6 +248,7 @@ func _stand(dt: float) -> void:
 	if moving:
 		moving.t = minf(1., moving.t + dt / moving.span)
 		var home := _home(moving)
+		home.x += v * .30
 		moving.goal = moving.goal.lerp(home, 1. - exp(-14. * dt)) if moving.t < .7 else moving.goal
 		moving.goal_yaw = yaw - moving.side * toe_out
 		var u := moving.t
@@ -262,7 +273,7 @@ func _stand(dt: float) -> void:
 		foot.pitch = move_toward(foot.pitch, 0., dt * 5.)
 		foot.load = .5
 		var home := _home(foot)
-		var off := Vector2(home.x - foot.x, home.z - foot.z).length() / 3.6
+		var off := Vector2(home.x - foot.x, home.z - foot.z).length() / lerpf(3.6, 7.5, brace)
 		off = maxf(off, absf(angle_difference(foot.yaw, yaw - foot.side * toe_out)) / .55)
 		if off > most:
 			most = off
@@ -270,7 +281,7 @@ func _stand(dt: float) -> void:
 	if worst:
 		_lift(worst)
 		worst.t = 0.
-		worst.goal = _home(worst)
+		worst.goal = _home(worst) + Vector3(v * .30, 0., 0.)
 		worst.span = clampf(.46 - most * .035, .27, .42)
 
 
