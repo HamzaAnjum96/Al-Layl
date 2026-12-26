@@ -3,6 +3,7 @@ extends SceneTree
 ## second and reports the moments a hand, knee, foot, head or hem changes
 ## speed too sharply. Arguments: to= shots=time:x:y;... limit=
 const Handoff := preload("res://src/level/handoff.gd")
+const Aim := preload("res://tests/aim.gd")
 const P := preload("res://src/cast/parts.gd")
 const WATCH := {
 	"palm0": -1, "palm1": -2, "elbow0": -3, "elbow1": -4, "knee0": -5, "knee1": -6, "foot0": -7, "foot1": -8,
@@ -39,19 +40,14 @@ func run() -> void:
 	var stage := Handoff.new()
 	root.add_child(stage)
 	stage.start()
-	var shots := []
-	for s in arg("shots", "").split(";", false):
-		var q := s.split(":")
-		shots.append([float(q[0]), Vector2(float(q[1]), float(q[2]))])
+	var shots := Aim.read(arg("shots", ""))
 	var cast := {"courier": stage.courier, "buyer": stage.buyer, "guard": stage.guard, "porter": stage.porter, "server": stage.server, "patron": stage.patron}
 	var was := {}
 	var speed := {}
 	var limit := float(arg("limit", "2.2"))
 	var found := {}
 	while stage.clock < float(arg("to", "40")):
-		if not shots.is_empty() and stage.clock >= shots[0][0]:
-			stage.shoot(shots[0][1])
-			shots.pop_front()
+		Aim.fire(stage, shots)
 		stage.advance(1. / 60.)
 		stage.present(Vector2.ZERO)
 		if arg("trace", "") != "":

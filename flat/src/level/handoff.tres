@@ -1,0 +1,91 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://src/runtime/contract.gd" id="1"]
+[ext_resource type="Script" path="res://src/runtime/rule.gd" id="2"]
+[ext_resource type="PackedScene" path="res://src/level/handoff.tscn" id="3"]
+
+[sub_resource type="Resource" id="hit"]
+script = ExtResource("2")
+id = "hit"
+requires = PackedStringArray("hurt", "shot.body")
+title = "Somebody was hit"
+description = "The letter was the job. Nobody gets hurt tonight."
+
+[sub_resource type="Resource" id="crushed"]
+script = ExtResource("2")
+id = "crushed"
+requires = PackedStringArray("hurt")
+title = "The guard was under it"
+description = "A load that heavy needs a clear street below."
+
+[sub_resource type="Resource" id="torn"]
+script = ExtResource("2")
+id = "torn"
+requires = PackedStringArray("letter.gone")
+title = "Nothing left to read"
+description = "The letter went to pieces before it could go anywhere."
+success = true
+
+[sub_resource type="Resource" id="gate"]
+script = ExtResource("2")
+id = "gate"
+requires = PackedStringArray("trapped")
+title = "The gate is down"
+description = "The buyer has the letter, and nowhere to take it."
+success = true
+
+[sub_resource type="Resource" id="dark"]
+script = ExtResource("2")
+id = "dark"
+requires = PackedStringArray("met")
+title = "Caught in the dark"
+description = "The guard came up about the lamp and found the buyer."
+success = true
+
+[sub_resource type="Resource" id="bolted"]
+script = ExtResource("2")
+id = "bolted"
+requires = PackedStringArray("bolted")
+title = "Gone before the handoff"
+description = "The letter is still out there, and now they are careful."
+
+[sub_resource type="Resource" id="away"]
+script = ExtResource("2")
+id = "away"
+requires = PackedStringArray("away")
+title = "Out by the gate"
+description = "The buyer strolled off with the letter in a pocket."
+
+[sub_resource type="Resource" id="late"]
+script = ExtResource("2")
+id = "late"
+requires = PackedStringArray("timeout")
+title = "The street is empty"
+description = "Whatever was going to happen has happened."
+
+[sub_resource type="Resource" id="exit"]
+script = ExtResource("2")
+id = "exit"
+requires = PackedStringArray("handed")
+excludes = PackedStringArray("letter.gone")
+title = "Block the exit"
+
+[sub_resource type="Resource" id="watch"]
+script = ExtResource("2")
+id = "watch"
+requires = PackedStringArray("letter.out")
+excludes = PackedStringArray("letter.gone")
+title = "Watch the handoff"
+
+[resource]
+script = ExtResource("1")
+id = "handoff"
+title = "The Handoff"
+objective = "Find the courier"
+brief = "A courier is bringing a letter to the balcony. It must not leave by the gate. Three rounds, and nobody gets hurt."
+stage = ExtResource("3")
+rounds = 3
+deadline = 42.0
+recovery = 0.62
+endings = Array[ExtResource("2")]([SubResource("hit"), SubResource("crushed"), SubResource("torn"), SubResource("gate"), SubResource("dark"), SubResource("bolted"), SubResource("away"), SubResource("late")])
+hints = Array[ExtResource("2")]([SubResource("exit"), SubResource("watch")])

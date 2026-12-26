@@ -61,5 +61,12 @@ func look(at: Transform2D, zoom_: float) -> void:
 	RenderingServer.global_shader_parameter_set("px", 1. / (k.x * at.x.length()))
 
 
-func scope(centre: Vector2, radius: float, raised: float) -> void:
-	_ink.set_shader_parameter("scope", Vector4(centre.x, centre.y, radius, raised))
+## A bright circle on the canvas with dark round it. `night` runs from the dim
+## town outside a scope to the plain dark behind a card.
+func scope(centre: Vector2, radius: float, night: float) -> void:
+	_ink.set_shader_parameter("scope", Vector4(centre.x, centre.y, radius, night))
+
+
+## Cuts the picture to three flat inks while a round strikes.
+func plate(at: Vector2, on: float) -> void:
+	_ink.set_shader_parameter("plate", Vector3(at.x, at.y, on))

@@ -9,6 +9,8 @@ const Balcony := preload("res://src/set/balcony.gd")
 const Court := preload("res://src/set/court.gd")
 const Front := preload("res://src/set/front.gd")
 
+const REST := Vector2(420., 858.)       # what the rifle lies and turns on
+
 var doorway := Node2D.new()     # the gate, inside its opening
 var upstairs := Node2D.new()    # rampart, balcony and gallery
 var indoors := Node2D.new()     # the coffee house's furniture
@@ -17,12 +19,16 @@ var eaves := Node2D.new()       # hung from the awning's timber
 var yard := Node2D.new()        # everyone on the ground
 var steps := Node2D.new()       # whoever is on the stairs
 var hanging := Node2D.new()     # rope and load, nearest of all
+var far := Node2D.new()         # the sky and the far town
+var tree := Node2D.new()        # the palm in front of it all
+var nest := Node2D.new()        # the ledge and the rifle
 var palm: Array[Node2D] = []
 var rifle: Node2D
 
 
 func _init() -> void:
-	_lay(Backdrop.paint())
+	add_child(far)
+	far.add_child(Sheet.new(Backdrop.paint()))
 	_lay(Balcony.room(), Sheet.GROUND)
 	_lay(Court.gate_back())
 	add_child(doorway)
@@ -46,19 +52,21 @@ func _init() -> void:
 	add_child(eaves)
 	_lay(Court.crane())
 	add_child(hanging)
-	_lay(Front.trunk())
+	add_child(tree)
+	tree.add_child(Sheet.new(Front.trunk()))
 	for f in Front.fronds():
 		var p := Paper.new()
 		var root: Vector2 = f.root
 		p.shape(f.shape, Paper.ramp(Paper.tone("#0a0f2b"), Paper.tone("#101a4a"), 0., 0., 420., 160.))
 		var leaf := Sheet.new(p)
 		leaf.position = root
-		add_child(leaf)
+		tree.add_child(leaf)
 		palm.append(leaf)
-	_lay(Front.ledge())
+	add_child(nest)
+	nest.add_child(Sheet.new(Front.ledge()))
 	rifle = Sheet.new(Front.rifle())
-	rifle.position = Vector2(420., 858.)
-	add_child(rifle)
+	rifle.position = REST
+	nest.add_child(rifle)
 
 
 func _lay(painting: Paper, shader: Shader = Sheet.SET) -> Node2D:

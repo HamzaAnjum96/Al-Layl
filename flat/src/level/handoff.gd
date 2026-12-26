@@ -38,7 +38,9 @@ var lantern: Lantern
 var hall: Lantern
 var crate: Node2D
 var last_shot := Vector2(800., 450.)
+var last_brass := false     # the metal it struck was only a coffee pot
 var facts := {}
+var raise := 0.             # 1 once the eye is at the scope: the rifle's out of the picture
 
 var _pots: Array[Dictionary] = []
 var _up_bits := Bits.new()
@@ -55,7 +57,8 @@ var _moon_of := {}
 var _crate_shade: Node2D
 var _load_shade: Node2D
 var _rays: Node2D
-var _ready_for := false
+var _kick := 0.
+var _kick_v := 0.
 
 
 func _ready() -> void:
@@ -223,6 +226,9 @@ func start() -> void:
 	server.who.carry(Part.LEFT, _dallah)
 	_dallah.rotation = 0.
 	_dallah_v = Vector2.INF
+	_kick = 0.
+	_kick_v = 0.
+	last_brass = false
 	patron.glass = _glass
 	patron.who.carry(Part.LEFT, _glass)
 	for row in [[courier, -260., .24, &"offstage"], [buyer, buyer.MARK, 2.05, &"wait"], [guard, 1290., 1.75, &"patrol"], [porter, 548., .2, &"shove"], [server, 484., PI - .22, &"serve"], [patron, 184., .30, &"sit"]]:
@@ -275,6 +281,9 @@ func advance(dt: float) -> void:
 			w.wind = Vector2(-120. - 150. * wind - w.gait.v * w.size * .75, -6.)
 		part.advance(dt)
 	_props(dt)
+	# The rifle jumps back and settles on its rest.
+	_kick_v += (-_kick * 420. - _kick_v * 30.) * dt
+	_kick += _kick_v * dt
 	if courier.place() < -330. and courier.doing == &"bolt" and not facts.get("letter.gone", false) and not facts.get("handed", false):
 		publish("bolted")
 	if buyer.place() > 1556. and buyer.who.visible:
@@ -305,7 +314,7 @@ func _props(dt: float) -> void:
 		if _dallah.position.y > 730.:
 			_dallah.position.y = 730.
 			if _dallah_v.y > 200.:
-				cue.emit("metal", _dallah.position)
+				cue.emit("brass", _dallah.position)
 				_dallah_v = Vector2(_dallah_v.x * .5, -_dallah_v.y * .28)
 				_spin *= .5
 			else:
@@ -329,8 +338,15 @@ func move_to_steps(part: Part) -> void:
 # --- Light ---------------------------------------------------------------------
 
 
-func present(_drift: Vector2) -> void:
+func present(drift: Vector2) -> void:
 	lamps.show()
+	# Three sheets at three distances, as on an animator's bench.
+	town.far.position = drift * Vector2(5., 2.)
+	town.tree.position = drift * Vector2(-15., -5.)
+	town.nest.position = drift * Vector2(-24., -9.) + Vector2(-60., 260.) * raise * raise
+	town.nest.visible = raise < .999
+	town.rifle.position = town.REST + Vector2(-1., .16) * _kick * 26.
+	town.rifle.rotation = -.085 * _kick
 	var ground := [lamps.cafe, lamps.lantern, lamps.gate]
 	var above := [lamps.hall]
 	for part in parts:
@@ -366,6 +382,29 @@ func present(_drift: Vector2) -> void:
 # --- Shots -----------------------------------------------------------------------
 
 
+## The rifle's own recoil.
+func kick() -> void:
+	_kick_v = 38.
+
+
+## Where to look once a round is decided: a place on the stage and a zoom.
+func finale(ending: String) -> Vector3:
+	match ending:
+		"torn": return Vector3(1165., 232., 2.05)
+		"gate": return Vector3(1462., 232., 2.2)
+		"dark": return Vector3(clampf(buyer.place() + 30., 1330., 1440.), 232., 2.2)
+		"crushed": return Vector3(gate.load_at.x - 20., 650., 1.9)
+		"hit":
+			for part in parts:
+				if part.doing == &"struck":
+					var at := part.who.on_stage(part.who.waist)
+					return Vector3(at.x, at.y + 20., 2.2)
+			return Vector3(last_shot.x, last_shot.y, 2.2)
+		"away": return Vector3(1500., 235., 2.2)
+		"bolted": return Vector3(1080., 235., 1.7)
+	return Vector3(1165., 232., 1.8)
+
+
 func shoot(at: Vector2) -> String:
 	last_shot = at
 	var kind := _find(at)
@@ -377,6 +416,7 @@ func shoot(at: Vector2) -> String:
 ## Nearest first.
 func _find(at: Vector2) -> String:
 	var from_left := at.x > 420.
+	last_brass = false
 	var g := gate.hit(at)
 	if g == "rope":
 		gate.sever(at)
@@ -407,6 +447,7 @@ func _find(at: Vector2) -> String:
 		town.yard.add_child(_dallah)
 		_dallah_v = Vector2(-60., -150.)
 		_spin = -5.
+		last_brass = true
 		return "metal"
 	for p in _pots:
 		if p.whole and Rect2(-p.w * .5, -p.h, p.w, p.h).has_point(at - p.node.position):

@@ -2,6 +2,7 @@ extends SceneTree
 ## Plays the level and saves frames. Arguments: out=prefix at=t1,t2,...
 ## shots=time:x:y;... view=x,y,zoom size=1600x900
 const Handoff := preload("res://src/level/handoff.gd")
+const Aim := preload("res://tests/aim.gd")
 const Print := preload("res://src/view/print.gd")
 
 func _initialize() -> void:
@@ -24,20 +25,15 @@ func run() -> void:
 	frame.fit(Vector2(root.size), full)
 	frame.look(Transform2D(0., Vector2.ONE * zoom, 0., full * .5 - Vector2(float(view[0]), float(view[1])) * zoom), zoom)
 	if arg("scope", "0") == "1":
-		frame.scope(full * .5, 617., 1.)
+		frame.scope(full * .5, 617., 0.)
 	stage.fact.connect(func(k: String, v: bool) -> void: print("%.2f %s %s" % [stage.clock, k, v]))
 	stage.start()
-	var shots := []
-	for s in arg("shots", "").split(";", false):
-		var q := s.split(":")
-		shots.append([float(q[0]), Vector2(float(q[1]), float(q[2]))])
+	var shots := Aim.read(arg("shots", ""))
 	var times := arg("at", "0").split(",")
 	var n := 0
 	for when in times:
 		while stage.clock < float(when) - .0001:
-			if not shots.is_empty() and stage.clock >= shots[0][0]:
-				print("%.2f shot %s -> %s" % [stage.clock, shots[0][1], stage.shoot(shots[0][1])])
-				shots.pop_front()
+			Aim.fire(stage, shots)
 			stage.advance(1. / 60.)
 		stage.present(Vector2.ZERO)
 		for i in 3:

@@ -2,6 +2,7 @@ extends SceneTree
 ## Saves a run of frames for a film. Arguments: out=folder from= to= fps=
 ## shots=time:x:y;... view=t:x,y,zoom;t:x,y,zoom scope=1
 const Handoff := preload("res://src/level/handoff.gd")
+const Aim := preload("res://tests/aim.gd")
 const Print := preload("res://src/view/print.gd")
 
 func _initialize() -> void:
@@ -26,19 +27,14 @@ func run() -> void:
 		var v := q[1].split(",")
 		keys.append([float(q[0]), Vector3(float(v[0]), float(v[1]), float(v[2]))])
 	stage.start()
-	var shots := []
-	for s in arg("shots", "").split(";", false):
-		var q := s.split(":")
-		shots.append([float(q[0]), Vector2(float(q[1]), float(q[2]))])
+	var shots := Aim.read(arg("shots", ""))
 	var fps := float(arg("fps", "30"))
 	var n := int(round(float(arg("from", "0")) * fps))
 	var last := int(round(float(arg("to", "4")) * fps))
 	while n < last:
 		var when := n / fps
 		while stage.clock < when - .0001:
-			if not shots.is_empty() and stage.clock >= shots[0][0]:
-				stage.shoot(shots[0][1])
-				shots.pop_front()
+			Aim.fire(stage, shots)
 			stage.advance(1. / 60.)
 		var v: Vector3 = keys[0][1]
 		for i in keys.size() - 1:

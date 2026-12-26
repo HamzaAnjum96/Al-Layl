@@ -1,6 +1,6 @@
 extends RefCounted
-## A dedicated finger owns the drag. A different finger may operate the
-## trigger or scope without moving the aim point on release.
+## One finger owns the aim. Another may work the trigger or the lens without
+## moving it. Mouse and keys do the same jobs on a desk.
 const MIN_SPAN := 44.
 var game
 var finger := -1
@@ -11,142 +11,112 @@ var moved := false
 var other := -1
 var second := Vector2.ZERO
 var span := 0.
-var _title_down := -1
+var tapped := {}            # buttons pressed by a second finger, for the drawing
 
 
 func clear() -> void:
-	_title_down = -1
 	finger = -1
 	other = -1
 	held = ""
 	moved = false
+	tapped.clear()
 
 
 func handle(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	# Godot splits Android's ACTION_CANCEL into one event per pointer.
+	# Godot splits Android's ACTION_CANCEL into one event for each pointer.
 	# The first ends the gesture, even if later releases are lost.
 	if event is InputEventScreenTouch and event.canceled:
-		if finger >= 0:
-			clear()
-		if game.options.finger >= 0:
-			game.options.finger = -1
-		if game.photo:
-			game.photo.contacts.clear()
-		game.hud.queue_redraw()
+		clear()
 		return
-	if event is InputEventKey and event.keycode == KEY_B and not event.echo:
-		if not event.pressed and game.options.finger == -3:
-			game.options.finger = -1
-		elif event.pressed and game.hud.can_steady():
-			game.options.press(-3)
-		return
-	if event is InputEventScreenTouch or event is InputEventMouseButton:
-		var owner: int = event.index if event is InputEventScreenTouch else -2
-		if owner == game.options.finger and not event.pressed:
-			game.options.finger = -1
-			return
-	if game.photo:
-		game.photo.handle(event)
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		game.sound.unseal()
-		match event.keycode:
-			KEY_ESCAPE:
-				game._back()
-			KEY_H:
-				game.command("photo")
-			KEY_P:
-				game.command("pause")
-			KEY_SPACE, KEY_ENTER:
-				if game.ledger_open:
-					game.command("book")
-				elif game.readying:
-					game.start()
-				elif game.impact.active and not game.paused:
-					game.command("skip_impact")
-				elif game.finish > game.RESULTS_AT:
-					game.command(game.hud.primary_action())
-				elif game.paused:
-					game.pause(false)
-				else:
-					game.fire(game.sight_point())
-			KEY_LEFT, KEY_RIGHT, KEY_TAB:
-				if game.readying:
-					game.command("prev" if event.keycode == KEY_LEFT else "next")
-			KEY_Z, KEY_SHIFT:
-				game.change_power()
-			KEY_F:
-				game.command("skip")
-			KEY_R:
-				if not game.readying:
-					game.command("replay")
-			KEY_M:
-				game.command("mute")
+	if event is InputEventKey:
+		if event.pressed and not event.echo:
+			_key(event.keycode)
 		return
 	if event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			game.sound.unseal()
-			if event.button_index == MOUSE_BUTTON_RIGHT:
-				game.change_power()
-			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and game.power > 1:
-				game.change_power(-1)
-			elif event.button_index == MOUSE_BUTTON_WHEEL_UP and game.power < game.lens_stops().back():
-				game.change_power()
+			match event.button_index:
+				MOUSE_BUTTON_RIGHT:
+					game.change_power()
+				MOUSE_BUTTON_WHEEL_DOWN:
+					if game.power > 1:
+						game.change_power(-1)
+				MOUSE_BUTTON_WHEEL_UP:
+					if game.power < game.STOPS.back():
+						game.change_power()
 		return
-	if not (
-		event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag
-	):
+	if not (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
 		return
 	var id: int = -2 if event is InputEventMouse else event.index
-	var pixel: Vector2 = event.position
+	var at: Vector2 = event.position
 	if event is InputEventMouseMotion or event is InputEventScreenDrag:
-		if _title_down >= 0 and id == finger and down.distance_to(pixel) > 38.:
-			_title_down = -1
-		if other != -1:
-			if id == finger:
-				pointer = pixel
-			elif id == other:
-				second = pixel
+		_drag(id, at, event is InputEventMouseMotion)
+	else:
+		_contact(event, at, id)
+
+
+func _key(code: int) -> void:
+	game.sound.unseal()
+	match code:
+		KEY_ESCAPE:
+			game.back()
+		KEY_P:
+			game.command("pause")
+		KEY_SPACE, KEY_ENTER:
+			if game.playing():
+				game.command("fire")
 			else:
-				return
-			_pinch()
+				game.command(game.card.primary())
+		KEY_Z, KEY_SHIFT:
+			game.change_power()
+		KEY_R:
+			game.command("again")
+		KEY_M:
+			game.command("sound")
+
+
+func _drag(id: int, at: Vector2, mouse: bool) -> void:
+	if other != -1:
+		if id == finger:
+			pointer = at
+		elif id == other:
+			second = at
+		else:
 			return
-		if id == finger and held == "aim":
-			var origin := pointer if moved else down
-			pointer = pixel
-			if down.distance_to(pixel) > 4.:
-				moved = true
-			if moved:
-				# Integrate only this drag at the scale visible under the finger.
-				# A second thumb can change the lens while a drag is in progress.
-				game.drag_aim(pixel - origin)
-				game.refresh()
+		_pinch()
 		return
-	_contact(event, pixel, id)
+	if id == finger and held == "aim":
+		var from := pointer if moved else down
+		pointer = at
+		if down.distance_to(at) > 4.:
+			moved = true
+		if moved:
+			# Each movement counts at the scale that's under the finger now. The
+			# lens can change halfway through a drag.
+			game.drag_aim(at - from)
+	elif mouse:
+		game.hover = game.button_at(at)
 
 
 func _pinch() -> void:
-	# Keep both measurements on the same floor. Once the fingertips meet,
-	# one more motion sample must not spend another zoom stop.
 	var distance := maxf(MIN_SPAN, pointer.distance_to(second))
-	var limit: int = game.lens_stops().back()
+	var most: int = game.STOPS.back()
 	var dir := 1 if distance > span * 1.34 else -1 if distance < span * .74 else 0
-	if (dir == 1 and game.power < limit) or (dir == -1 and game.power > 1):
+	if (dir == 1 and game.power < most) or (dir == -1 and game.power > 1):
 		game.change_power(dir)
 		span = distance
-	# Reverse from the actual end of a pinch, even past the lens limit.
-	elif game.power == limit:
+	elif game.power == most:
 		span = maxf(span, distance)
 	elif game.power == 1:
 		span = minf(span, distance)
 
 
-func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
+func _contact(event: InputEvent, at: Vector2, id: int) -> void:
 	if other != -1:
-		# Continue from the thumb still on the glass. Neither release may
-		# turn into an aim tap, trigger or menu command.
+		# Carry on with the thumb still on the glass. Neither release may turn
+		# into a tap.
 		if not event.pressed and id in [finger, other]:
 			if id == finger:
 				finger = other
@@ -156,64 +126,48 @@ func _contact(event: InputEvent, pixel: Vector2, id: int) -> void:
 			moved = true
 		return
 	if event.pressed:
-		if not Rect2(Vector2.ZERO, game.view_size).has_point(pixel):
+		if not Rect2(Vector2.ZERO, game.canvas).has_point(at):
 			return
 		game.sound.unseal()
-		var button: String = game.hud.button_at(pixel)
-		# The support thumb holds breath independently of a drag, a trigger
-		# tap or the other two contacts of a pinch. It never aims on release.
-		if button == "steady":
-			game.options.press(id)
-			return
+		var button: String = game.button_at(at)
 		if id != finger and finger != -1:
-			if button == "pause" and held == "aim":
-				game.command("pause")
+			if held != "aim":
 				return
-			if held == "aim":
-				if button == "aim" and id >= 0 and finger >= 0:
-					other = id
-					second = pixel
-					span = maxf(MIN_SPAN, pointer.distance_to(pixel))
-					if game.power == 1:
-						game.tap_aim((pointer + second) * .5)
-						game.refresh()
-					return
-				if button == "fire":
-					# A shot commits the sight now. Releasing the aim thumb
-					# after recoil must not retarget it at the resting thumb.
+			match button:
+				"pause":
+					game.command("pause")
+				"aim":
+					if id >= 0 and finger >= 0:
+						other = id
+						second = at
+						span = maxf(MIN_SPAN, pointer.distance_to(at))
+				"fire":
+					# The sight is committed now. Lifting the aiming thumb after
+					# the recoil must not move it.
 					moved = true
-					game.fire(game.sight_point())
-				if button == "zoom":
-					game.change_power()
+					game.command("fire")
+				"zoom":
 					moved = true
+					game.command("zoom")
 			return
 		finger = id
 		held = button
-		if button.is_empty() and game.ledger_open and not game.preview:
-			var at: Vector2 = game.hud.transform.affine_inverse() * pixel - game.hud.top_center
-			if Rect2(600, 45, 400, 110).has_point(at):
-				_title_down = Time.get_ticks_msec()
-		down = pixel
-		pointer = pixel
+		down = at
+		pointer = at
 		moved = false
 		if held == "aim" and game.power == 1:
-			game.tap_aim(pixel)
-			game.refresh()
-		game.hud.queue_redraw()
+			game.tap_aim(at)
+		elif held in ["fire", "zoom"]:
+			# A trigger answers when it's pressed, not when it's let go.
+			game.command(held)
 	elif id == finger:
-		var cmd := held
+		var was := held
 		var dragged := moved
-		var test := _title_down >= 0 and Time.get_ticks_msec() - _title_down >= 2000
 		clear()
-		if not event.canceled:
-			if test and game.ledger_open and pixel.distance_to(down) < 38.:
-				game.benchmark = preload("res://src/runtime/benchmark.gd").new()
-				game.hud.add_child(game.benchmark)
-				return
-			if cmd == "aim":
-				if not dragged and game.power != 1:
-					game.tap_aim(pixel)
-				game.refresh()
-			elif game.hud.button_at(pixel) == cmd:
-				game.command(cmd)
-		game.hud.queue_redraw()
+		if event is InputEventScreenTouch and event.canceled:
+			return
+		if was == "aim":
+			if not dragged and game.power != 1:
+				game.tap_aim(at)
+		elif was != "" and not was in ["fire", "zoom"] and game.button_at(at) == was:
+			game.command(was)
