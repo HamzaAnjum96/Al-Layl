@@ -34,14 +34,31 @@ static func ground() -> Paper:
 		var v := clampf((at.y - 744.) / 160., 0., 1.)
 		var u := clampf((at.x - 200.) / 1300., 0., 1.)
 		var back := Color("#4a57c0").lerp(Color("#3a46a8"), u)
-		var front := Color("#4250bd").lerp(Color("#2d3c9f"), u)
+		var front := Color("#4250bd").lerp(Color("#2a389b"), u)
 		var w := spill(at)
-		var warm := Color("#ff9d6e").lerp(Color("#d98fa0"), smoothstep(.75, .2, w))
 		var g := clampf(1. - Vector2((at.x - 1580.) / 260., (at.y - 742.) / 40.).length(), 0., 1.)
-		return Paper.tone(back.lerp(front, v), warm.lerp(Color("#ffa078"), g), Vector4(w * w * (3. - 2. * w), 0., 0., g), 1.)
+		# Beyond the light's edge the ground still blushes.
+		return Paper.tone(back.lerp(front, v), Color("#9a78c2").lerp(Color("#ffa078"), g), Vector4(.85 * w * w * (3. - 2. * w), 0., 0., g), 1.)
 	p.field(Rect2(-400., 735., 2400., 30.), 72, 3, tone)
 	p.field(Rect2(-400., 765., 2400., 60.), 72, 5, tone)
 	p.field(Rect2(-400., 825., 2400., 325.), 36, 3, tone)
+	# The light itself leaves the arch as one long wedge with a cut edge. It
+	# goes from orange through rose to nothing.
+	var rungs := [
+		[-90., 735., 744.6, "#c987a0", .3], [40., 735., 751., "#f79d7c", .85], [180., 735., 764., "#ffb07a", 1.], [350., 735., 779., "#ffaf79", 1.],
+		[520., 735., 784., "#fda580", .97], [700., 735., 790., "#eb9a92", .85], [880., 741., 802., "#c88cae", .72], [1060., 744., 816., "#a47cc4", .58],
+		[1230., 752., 829., "#8a72cc", .40], [1450., 792., 838., "#7468cc", 0.]
+	]
+	var top := PackedVector2Array()
+	var low := PackedVector2Array()
+	var paint := []
+	for r in rungs:
+		var x: float = r[0]
+		top.append(Vector2(x, r[1]))
+		low.append(Vector2(x if x < 1300. else 1340., r[2]))
+		var base: Paper.Tone = tone.call(Vector2(x, lerpf(r[1], r[2], .5)))
+		paint.append(Paper.tone(base.cool, r[3], Vector4(r[4], 0., 0., 0.), 1.))
+	p.band(top, low, paint)
 	return p
 
 

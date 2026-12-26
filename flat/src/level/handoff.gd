@@ -116,7 +116,7 @@ func _cast_all() -> void:
 	buyer = _enter("buyer", town.upstairs, buyer_mark(), 2.05, 360.)
 	town.upstairs.add_child(hall)
 	town.upstairs.add_child(_up_bits)
-	patron = _enter("patron", town.indoors, 188., .42, 748.)
+	patron = _enter("patron", town.indoors, 184., .30, 748.)
 	_put(town.indoors, Wares.chair_seat(), Vector2(195., 748.))
 	server = _enter("server", town.yard, 484., PI - .22, 748.)
 	town.yard.add_child(crate)
@@ -157,11 +157,11 @@ func _shadows() -> void:
 		p.shade = shade.lay([Shade.fall(out, at.y)], Shade.MOON)
 	sun.append(Shade.fall(Paper.pts([581, 727, 581, 652, 602, 617, 627, 530, 683, 531, 710, 545, 710, 720]), 727.))
 	shade.lay(sun, Shade.MOON)
-	# The coffee house's lamp throws the furniture out across the yard.
+	# The coffee house's lamp throws its doorpost out across the yard, and
+	# lays the furniture down short beside itself.
 	var lamp := Vector3(lamps.cafe.at.x, lamps.cafe.at.y, lamps.cafe.z)
 	shade.lay([
-		Shade.fall(Paper.pts([285, 655, 403, 655, 403, 663, 285, 663]), 748., lamp),
-		Shade.fall(Paper.pts([335, 664, 352, 664, 356, 748, 334, 748]), 748., lamp),
+		Shade.fall(Paper.pts([285, 655, 403, 655, 379, 748, 330, 748]), 748., lamp, 1.45),
 		Shade.fall(Paper.pts([443, 402, 468, 402, 468, 748, 443, 748]), 748., lamp),
 	], Shade.ROOM)
 	var box := Paper.pts([0, 0, 0, -104, 31, -115, 132, -115, 132, -11, 101, 0])
@@ -169,15 +169,14 @@ func _shadows() -> void:
 	lit.append(Shade.fall(box, 0.))
 	_crate_shade = shade.lay(lit, Shade.MOON)
 	_load_shade = shade.lay([Paper.pts([-50, -6, 34, -10, 56, 2, -30, 8])], Shade.MOON)
-	# What the hall lamp's own frame keeps dark: the roof over it, the base
-	# below, and a bar either side.
-	var rays := []
-	for w in [[-13., 13.], [33., 38.], [-38., -33.], [66., 72.], [-72., -66.]]:
-		rays.append(PackedVector2Array([
-			Vector2(0., 8.).rotated(deg_to_rad((w[0] + w[1]) * .5)), Vector2(0., 620.).rotated(deg_to_rad(w[0])), Vector2(0., 620.).rotated(deg_to_rad(w[1]))
+	# The hall lamp's frame throws one broad bar each way across the wall.
+	var bars := []
+	for w in [[36., 47.], [-49., -39.]]:
+		bars.append(PackedVector2Array([
+			Vector2(0., 9.).rotated(deg_to_rad(w[0])), Vector2(0., 9.).rotated(deg_to_rad(w[1])),
+			Vector2(0., 620.).rotated(deg_to_rad(w[1])), Vector2(0., 620.).rotated(deg_to_rad(w[0]))
 		]))
-	rays.append(PackedVector2Array([Vector2(0., -7.), Vector2(0., 620.).rotated(deg_to_rad(104.)), Vector2(0., 700.).rotated(deg_to_rad(180.)), Vector2(0., 620.).rotated(deg_to_rad(-104.))]))
-	_rays = shade.lay(rays, Shade.HALL)
+	_rays = shade.lay(bars, Shade.HALL)
 
 
 # --- A round -----------------------------------------------------------------
@@ -204,7 +203,7 @@ func start() -> void:
 	buyer.has_hold = false
 	buyer.pocketed = false
 	buyer.groping = false
-	buyer.who.carry(Part.LEFT, null)
+	buyer.who.carry(Part.RIGHT, null)
 	guard.up = false
 	guard.climbing = false
 	guard.goal = guard.NEAR
@@ -226,7 +225,7 @@ func start() -> void:
 	_dallah_v = Vector2.INF
 	patron.glass = _glass
 	patron.who.carry(Part.LEFT, _glass)
-	for row in [[courier, -260., .24, &"offstage"], [buyer, buyer.MARK, 2.05, &"wait"], [guard, 1290., 1.75, &"patrol"], [porter, 548., .2, &"shove"], [server, 484., PI - .22, &"serve"], [patron, 188., .42, &"sit"]]:
+	for row in [[courier, -260., .24, &"offstage"], [buyer, buyer.MARK, 2.05, &"wait"], [guard, 1290., 1.75, &"patrol"], [porter, 548., .2, &"shove"], [server, 484., PI - .22, &"serve"], [patron, 184., .30, &"sit"]]:
 		var part: Part = row[0]
 		part.who.gait.run = 0.
 		part.who.bare_head = false
@@ -241,8 +240,8 @@ func start() -> void:
 	if patron:
 		# The feet of someone sitting are out in front of the chair.
 		var g := patron.who.gait
-		g.left.x += 23.
-		g.right.x += 33.
+		g.left.x += 35.
+		g.right.x += 47.
 	for part in parts:
 		for i in 40:
 			part.advance(1. / 60.)
@@ -271,6 +270,7 @@ func advance(dt: float) -> void:
 	for part in parts:
 		var w := part.who
 		w.breeze = wind * (.5 if part == buyer or part == courier else .8)
+		w.gust = wind
 		if part == courier:
 			w.wind = Vector2(-120. - 150. * wind - w.gait.v * w.size * .75, -6.)
 		part.advance(dt)
@@ -292,8 +292,9 @@ func _props(dt: float) -> void:
 	if letter.visible and letter.get_parent():
 		var who: Figure = courier.who if courier.letter else buyer.who
 		var side := 1. if courier.letter else -1.
-		letter.position = who.palm_at[Part.LEFT]
-		letter.rotation = who.palm_turn[Part.LEFT] + (0. if side > 0. else PI)
+		var fist := Part.LEFT if courier.letter else Part.RIGHT
+		letter.position = who.palm_at[fist]
+		letter.rotation = who.palm_turn[fist] + (0. if side > 0. else PI)
 		letter.scale = Vector2(side, 1.)
 	_bits.advance(dt)
 	_up_bits.advance(dt)
@@ -315,7 +316,7 @@ func _props(dt: float) -> void:
 func pass_letter() -> void:
 	courier.who.carry(Part.LEFT, null)
 	buyer.letter = letter
-	buyer.who.carry(Part.LEFT, letter)
+	buyer.who.carry(Part.RIGHT, letter)
 	buyer.go(&"inspect")
 	publish("handed")
 
@@ -340,7 +341,8 @@ func present(_drift: Vector2) -> void:
 			var l := lamps.upon(chest, above)
 			var open := 1. - smoothstep(812., 892., x) * (1. - smoothstep(1418., 1470., x))
 			w.light(Vector2(l.x, l.y), l.z * smoothstep(800., 900., x), open)
-			shade.throw(w, [{"ink": Shade.HALL, "at": lamps.hall.at, "z": lamps.hall.z, "wall": -52.}] if x > 700. else [])
+			if x > 700.:
+				shade.on_wall(w, Vector3(lamps.hall.at.x, lamps.hall.at.y, lamps.hall.z), -52.)
 			continue
 		var l := lamps.upon(w.on_stage(w.shoulders), ground)
 		var moon := lerpf(.30, 1., smoothstep(400., 610., x)) * (1. - .42 * smoothstep(880., 960., x) * (1. - smoothstep(1380., 1460., x)))
@@ -348,10 +350,7 @@ func present(_drift: Vector2) -> void:
 			moon = 1.
 		w.light(Vector2(l.x, l.y), l.z, moon)
 		var line := w.on_stage(Vector3(0., w.gait.base, 0.)).y
-		shade.throw(w, [
-			{"ink": Shade.MOON, "ground": line},
-			{"ink": Shade.ROOM, "at": lamps.cafe.at, "z": lamps.cafe.z, "ground": line}
-		])
+		shade.on_ground(w, line, Vector3(lamps.cafe.at.x, lamps.cafe.at.y, lamps.cafe.z), Shade.ROOM, 1.7 if part == patron else 6.2)
 	_crate_shade.position = crate.position
 	var high := gate.height()
 	_load_shade.position = Vector2(gate.load_at.x + 8., 757.)
@@ -459,7 +458,7 @@ func _tear(at: Vector2) -> void:
 	letter.visible = false
 	courier.who.carry(Part.LEFT, null)
 	courier.letter = null
-	buyer.who.carry(Part.LEFT, null)
+	buyer.who.carry(Part.RIGHT, null)
 	buyer.letter = null
 	publish("letter.gone")
 

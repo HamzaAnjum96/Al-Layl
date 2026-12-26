@@ -4,10 +4,10 @@ render_mode unshaded, blend_add;
 // one light, either flat along the ground or back onto a wall.
 global uniform float shade_px;
 
-uniform vec2 pts[256];
-uniform vec4 lamp[3];      // xy on the stage, depth, reach. No reach is the moon.
-uniform vec4 onto[3];      // ground: line, foreshortening, 0. wall: depth, 0, 1. w switches it on
-uniform vec3 ink[3];
+uniform vec2 pts[288];
+uniform vec4 lamp[1];      // xy on the stage, depth, reach. No reach is the moon.
+uniform vec4 onto[1];      // ground: line, foreshortening, 0. wall: depth, 0, 1. w switches it on
+uniform vec3 ink[1];
 
 varying vec3 dye;
 
@@ -32,15 +32,11 @@ vec2 cast(vec2 p, int i) {
 void vertex() {
 	int i = int(CUSTOM1.x + .5);
 	vec2 p = cast(pts[int(CUSTOM0.x + .5)], i);
-	vec2 a = p - cast(pts[int(CUSTOM0.y + .5)], i);
-	vec2 b = cast(pts[int(CUSTOM0.z + .5)], i) - p;
-	vec2 m = vec2(0.);
 	if (CUSTOM0.w != 0.) {
-		m = a / max(length(a), .001) + b / max(length(b), .001);
+		vec2 d = cast(pts[int(CUSTOM0.z + .5)], i) - cast(pts[int(CUSTOM0.y + .5)], i);
+		p += vec2(d.y, -d.x) / max(length(d), .001) * CUSTOM0.w * shade_px;
 	}
-	m = vec2(m.y, -m.x);
-	m /= max(.45, dot(m, m) * .5);
-	VERTEX = (p + m * CUSTOM0.w * shade_px) * onto[i].w;
+	VERTEX = p * onto[i].w;
 	dye = ink[i];
 }
 

@@ -4,7 +4,7 @@ render_mode unshaded, blend_add;
 global uniform float shade_px;
 
 void vertex() {
-	VERTEX += CUSTOM0.xy * (shade_px + CUSTOM0.z);
+	VERTEX += CUSTOM0.xy * shade_px;
 }
 
 void fragment() {

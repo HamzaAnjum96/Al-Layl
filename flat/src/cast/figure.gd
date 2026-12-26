@@ -14,17 +14,21 @@ const UPPER := 15.6
 const FORE := 14.2
 const TILT := .15           # how much depth lowers a point on the screen
 
-# Face in profile, clockwise from the crown, and from the front.
+# A head thirteen units tall in profile, clockwise from the crown, and from
+# the front. The chin leads and the skull trails, like a seed.
 const PROFILE: Array[Vector2] = [
-	Vector2(.6, 8.2), Vector2(4.0, 7.0), Vector2(5.8, 4.2), Vector2(6.0, 1.2), Vector2(6.0, -1.8), Vector2(5.4, -4.6),
-	Vector2(4.4, -8.0), Vector2(1.2, -7.0), Vector2(-1.9, -5.4), Vector2(-4.8, -3.2), Vector2(-6.4, .5), Vector2(-5.9, 4.4),
-	Vector2(-3.5, 7.1), Vector2(-1.3, 8.1)
+	Vector2(-.6, 6.0), Vector2(1.7, 5.6), Vector2(3.5, 4.1), Vector2(4.4, 1.8), Vector2(4.6, -.6), Vector2(4.4, -3.0),
+	Vector2(3.9, -5.4), Vector2(3.2, -7.0), Vector2(2.3, -6.9), Vector2(-.2, -5.3), Vector2(-1.9, -3.9), Vector2(-3.4, -2.2),
+	Vector2(-4.4, .1), Vector2(-4.6, 2.3), Vector2(-3.9, 4.3), Vector2(-2.5, 5.5)
 ]
 const FRONT: Array[Vector2] = [
-	Vector2(0., 8.2), Vector2(3.1, 7.2), Vector2(5.1, 4.2), Vector2(5.4, .7), Vector2(5.1, -2.3), Vector2(4.0, -5.0),
-	Vector2(2.1, -7.5), Vector2(0., -8.1), Vector2(-2.1, -7.5), Vector2(-4.0, -5.0), Vector2(-5.1, -2.3), Vector2(-5.4, .7),
-	Vector2(-5.1, 4.2), Vector2(-3.1, 7.2)
+	Vector2(.7, 6.0), Vector2(2.4, 5.4), Vector2(3.7, 3.9), Vector2(4.2, 1.8), Vector2(4.1, -.6), Vector2(3.5, -3.0),
+	Vector2(2.3, -5.3), Vector2(.8, -6.8), Vector2(-.8, -6.8), Vector2(-2.3, -5.3), Vector2(-3.5, -3.0), Vector2(-4.1, -.6),
+	Vector2(-4.2, 1.8), Vector2(-3.7, 3.9), Vector2(-2.4, 5.4), Vector2(-.7, 6.0)
 ]
+# Where the neck meets the head: nape and throat.
+const NAPE := Vector2(-2.7, -2.6)
+const GULLET := Vector2(1.1, -4.4)
 
 # A foot from the front, clockwise from the instep's left.
 const BLUNT: Array[Vector2] = [Vector2(-1.7, 1.2), Vector2(1.7, 1.2), Vector2(2.9, -4.0), Vector2(0., -5.0), Vector2(-2.9, -4.0)]
@@ -33,8 +37,10 @@ const BLUNT: Array[Vector2] = [Vector2(-1.7, 1.2), Vector2(1.7, 1.2), Vector2(2.
 var build := {
 	"neck": Vector2(3.0, 3.0), "shoulder": Vector2(9.6, 4.6), "chest": Vector2(9.0, 6.0), "waist": Vector2(6.8, 5.0),
 	"hip": Vector2(7.8, 6.2), "mid": Vector2(9.2, 8.0), "hem": Vector2(11.5, 9.5), "skirt": 40., "tail": 1.,
-	"thigh": 4.2, "knee": 3.0, "ankle": 1.9, "arm": Vector3(2.7, 2.1, 1.5), "sleeve": Vector3(3.8, 3.4, 3.0), "cuff": 1.72,
-	"head": Vector2(.84, .92), "hat": []
+	"thigh": 4.0, "knee": 2.8, "ankle": 1.8, "arm": Vector3(2.4, 2.0, 1.5), "sleeve": Vector3(3.8, 3.4, 3.0), "cuff": 1.72,
+	"head": Vector2(1., 1.), "sweep": 0., "slant": 0., "open": .5, "square": 1.,
+	# The hat in profile and from the front, twelve corners each, and two folds.
+	"hat": [], "hat_front": [], "crease": [], "crease_front": []
 }
 var size := 2.55            # stage units per body unit
 var floor_at := 360.        # stage height of the ground at gait height zero
@@ -72,6 +78,8 @@ var hip_f := Vector3.RIGHT
 var hip_l := Vector3.BACK
 
 var held: Array[Node2D] = [null, null]     # drawn under the fist that has it
+var lit_from := -.72        # across the screen, where the light comes from
+var gust := 0.              # how hard the wind has the cloth, for sweeping hems
 var bare_head := false      # the hat has gone
 
 var pts := PackedVector2Array()
@@ -96,7 +104,8 @@ var _mid_v := PackedFloat32Array()
 var _fresh := true
 var _order := -1
 var _last_v := 0.
-var _step_dip := 0.
+var _shade_from := 0.
+var _open := 0.
 
 
 func _init() -> void:
@@ -124,8 +133,9 @@ func dress(from: Array) -> void:
 ## How the light falls on them: the lamps as a direction (across, towards the
 ## viewer) and a strength, and how much moon reaches them.
 func light(lamp: Vector2, warmth: float, moon: float) -> void:
-	material_.set_shader_parameter("lamp_key", Vector4(lamp.x, lamp.y, -.06, warmth))
-	material_.set_shader_parameter("moon_key", Vector4(-.72, .30, 0., moon))
+	material_.set_shader_parameter("warmth", warmth)
+	material_.set_shader_parameter("moon", moon)
+	lit_from = lerpf(-.72 * moon, lamp.x, warmth)
 
 
 func stand(x: float, facing: float) -> void:
@@ -151,6 +161,7 @@ func advance(dt: float) -> void:
 	_carry(dt)
 	_solve()
 	_draw_points(dt)
+	_terminator(dt)
 	_dress_extra(dt)
 	material_.set_shader_parameter("pts", pts)
 	_fresh = false
@@ -174,7 +185,7 @@ func _carry(dt: float) -> void:
 	var pelvis := Vector3(.03 * drift * still, 0., -.045 * drift * still)
 	var chest := Vector3(.03 * sin(t * .43 + .8) * still, .012 - .012 * breath, .022 * drift * still)
 	var head := Vector3(0., .012 * sin(t * 1.62 - .6), -.012 * drift * still)
-	var swing := [Vector3(1.6, -27.6 + .25 * breath, 1.8), Vector3(1.6, -27.6 + .25 * breath, -1.8)]
+	var swing := [Vector3(.8, -28.8 + .2 * breath, 1.2), Vector3(.8, -28.8 + .2 * breath, -1.2)]
 	var bend := Vector2(.34, .34)
 	if g.walking or going > 0.:
 		var p := g.phase * TAU
@@ -282,7 +293,10 @@ func _solve() -> void:
 	var f0 := Vector3(cos(g.yaw), 0., sin(g.yaw))
 	var l0 := Vector3(sin(g.yaw), 0., -cos(g.yaw))
 	hips = Vector3(g.x, g.base + Gait.HIP + pose.hip.y, 0.) + f0 * pose.hip.x + l0 * pose.hip.z
-	var pelvis := _frame(g.yaw + pose.pelvis.x, pose.pelvis.y, pose.pelvis.z)
+	# The chest stays a little open to the viewer, whichever way they face,
+	# and the hips follow some of the way. A walk squares them up again.
+	_open = float(build.open) * cos(g.yaw) * (1. - .45 * clampf(absf(g.v) / Gait.BRISK, 0., 1.))
+	var pelvis := _frame(g.yaw + _open * .3 + pose.pelvis.x, pose.pelvis.y, pose.pelvis.z)
 	# Never higher than a planted leg can hold.
 	if seat < .5:
 		for foot in [g.left, g.right]:
@@ -299,7 +313,7 @@ func _solve() -> void:
 		var leg := _bend_at(joint, foot.ankle, Gait.THIGH, Gait.SHIN, ahead + l0 * foot.side * .12)
 		knee[i] = leg[0]
 	waist = hips + pelvis[1] * 9.4
-	var chest := _frame(g.yaw + pose.chest.x, pose.chest.y, pose.chest.z)
+	var chest := _frame(g.yaw + _open + pose.chest.x, pose.chest.y, pose.chest.z)
 	chest_f = chest[0]
 	chest_u = chest[1]
 	chest_l = chest[2]
@@ -307,7 +321,8 @@ func _solve() -> void:
 	neck = waist + chest_u * 22.4
 	head_turn = g.yaw + pose.head.x
 	var face := _frame(head_turn, pose.head.y + pose.chest.y * .35, pose.head.z)
-	skull = neck + chest_u * 1.6 + face[1] * 9.0 + face[0] * 1.3
+	var small: float = build.head.y
+	skull = neck + chest_u * .6 + face[1] * (2.3 + 6.6 * small) + face[0] * 2.4
 	var wide: float = build.shoulder.x
 	for i in 2:
 		var s := 1. if i == 0 else -1.
@@ -355,7 +370,7 @@ func _limb(at: int, a: Vector2, b: Vector2, c: Vector2, wa: float, wb: float, wc
 
 func _draw_points(dt: float) -> void:
 	var g := gait
-	var pelvis := _frame(g.yaw + pose.pelvis.x, pose.pelvis.y, pose.pelvis.z)
+	var pelvis := _frame(g.yaw + _open * .3 + pose.pelvis.x, pose.pelvis.y, pose.pelvis.z)
 	var pf := pelvis[0]
 	var pl := pelvis[2]
 	hip_f = pf
@@ -375,14 +390,6 @@ func _draw_points(dt: float) -> void:
 		_limb(at, on_stage(joint), on_stage(knee[i]), on_stage(foot.ankle), build.thigh, build.knee, build.ankle)
 		_foot(at + 6, foot)
 	_skirt(dt, pf, pl)
-	# Neck and head.
-	var n0 := on_stage(neck - chest_u * 1.5)
-	var n1 := on_stage(skull - chest_u * 3.)
-	var across := (n1 - n0).normalized().orthogonal() * size
-	pts[Parts.THROAT] = n1 + across * 1.9
-	pts[Parts.THROAT + 1] = n1 - across * 1.9
-	pts[Parts.THROAT + 2] = n0 - across * 2.5
-	pts[Parts.THROAT + 3] = n0 + across * 2.5
 	_face()
 	for i in 2:
 		_arm(i)
@@ -463,6 +470,8 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 	var lo_m := minf(mid - left_m, reach[2] - 4.4)
 	var hi_m := maxf(mid + right_m, reach[3] + 4.4)
 	var w := TAU * cloth_hz
+	var sweep: float = build.sweep
+	var slant: float = build.slant
 	var steps := maxi(1, ceili(dt / .009))
 	var h := dt / steps
 	for k in Parts.COLS:
@@ -471,6 +480,11 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 		var goal_m := lerpf(lo_m, hi_m, u)
 		# Folds answer the wind one after another.
 		var air := breeze * (1. + .35 * sin(clock * 5.1 - k * 1.1 + phase_offset))
+		# The wind gets under the back of a long coat and holds it out.
+		var rear := (.5 - (u - .5) * signf(c)) * ahead
+		var out := -signf(c) * sweep * pow(rear, 1.6) * (.74 + .20 * gust + .06 * sin(clock * 4.3 - rear * 2. + phase_offset))
+		goal += out
+		goal_m += out * .42
 		if _fresh:
 			_hem_x[k] = goal
 			_hem_v[k] = 0.
@@ -501,7 +515,8 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 		var top := pts[Parts.HIP + k]
 		var near: float = Parts.COS[k]
 		var dx := _mid_x[k] * size - top.x
-		var half := long * .5 * size
+		var behind := (.5 - ((Parts.SIN[k] + 1.) * .5 - .5) * signf(c)) * ahead + .5 * (1. - ahead)
+		var half := long * .5 * size * (1. + slant * (behind * 2. - 1.))
 		var my := top.y + sqrt(maxf(half * half * .1, half * half - dx * dx * .8))
 		var u: float = (Parts.SIN[k] + 1.) * .5
 		if out_r > 0.:
@@ -516,6 +531,24 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 		if seat > 0.:
 			hy = lerpf(hy, minf(hy, top.y + 7. * size), seat * smoothstep(.62, .2, u))
 		pts[Parts.HEM + k] = Vector2(_hem_x[k] * size, hy + near * 1.6 * size)
+	# Paper is cut straight: one line for the hem, and sides without a bulge.
+	var last := Parts.COLS - 1
+	var l0 := pts[Parts.HEM]
+	var l1 := pts[Parts.HEM + last]
+	var low := maxf(0., pts[Parts.HEM + 2].lerp(pts[Parts.HEM + 3], .5).y - (l0.y + l1.y) * .5) * .55
+	l0.y += low * build.square
+	l1.y += low * build.square
+	pts[Parts.HEM] = l0
+	pts[Parts.HEM + last] = l1
+	for k in range(1, last):
+		var on := lerpf(l0.y, l1.y, clampf((pts[Parts.HEM + k].x - l0.x) / maxf(1., l1.x - l0.x), 0., 1.))
+		pts[Parts.HEM + k].y = lerpf(pts[Parts.HEM + k].y, on, build.square)
+	for k in [0, last]:
+		var line := pts[Parts.HIP + k].lerp(pts[Parts.HEM + k], .5)
+		var mid_ := pts[Parts.MID + k]
+		var outward := signf(k - .5)
+		if (mid_.x - line.x) * outward < 1.5 * size:
+			pts[Parts.MID + k] = mid_.lerp(Vector2(line.x, mid_.y), .62 * build.square)
 
 
 func _face() -> void:
@@ -526,58 +559,98 @@ func _face() -> void:
 	var turn := (pitch * c) + pose.head.z * -sin(yaw)
 	var mid := on_stage(skull) + Vector2(0., pitch * sin(yaw) * 2.) * size
 	var k: Vector2 = build.head * size
+	var way := 1. if c >= 0. else -1.
+	var lay := func(p: Vector2) -> Vector2: return mid + Vector2(p.x * k.x, -p.y * k.y).rotated(turn)
 	for i in Parts.HEAD_SIZE:
-		var p := PROFILE[i]
-		if c < 0.:
-			var q := PROFILE[(Parts.HEAD_SIZE - i) % Parts.HEAD_SIZE]
-			p = Vector2(-q.x, q.y)
-		p = FRONT[i].lerp(p, side)
-		pts[Parts.HEAD + i] = mid + Vector2(p.x * k.x, -p.y * k.y).rotated(turn)
+		var p := PROFILE[i] if way > 0. else PROFILE[(Parts.HEAD_SIZE - i) % Parts.HEAD_SIZE] * Vector2(-1., 1.)
+		pts[Parts.HEAD + i] = lay.call(FRONT[i].lerp(p, side))
+	# The neck runs from under the jaw into the collar.
+	var n0 := on_stage(neck - chest_u * 1.5)
+	var left := Vector2(-2.0, -3.6).lerp(NAPE if way > 0. else GULLET * Vector2(-1., 1.), side)
+	var right := Vector2(2.0, -3.6).lerp(GULLET if way > 0. else NAPE * Vector2(-1., 1.), side)
+	pts[Parts.THROAT] = lay.call(left)
+	pts[Parts.THROAT + 1] = lay.call(right)
+	pts[Parts.THROAT + 2] = n0 + Vector2(2.3 * size, 0.)
+	pts[Parts.THROAT + 3] = n0 - Vector2(2.3 * size, 0.)
 	var hat: Array = build.hat
 	if hat.is_empty():
 		return
 	if bare_head:
-		for i in Parts.COLS * 3:
+		for i in Parts.HAT_SIZE:
 			pts[Parts.HAT + i] = mid
+		for i in 6:
+			pts[Parts.CREASE + i] = mid
 		return
-	var face := _frame(yaw, pitch, pose.head.z)
-	for r in 3:
-		var ring: Array = hat[r]        # ahead, up, half width, half depth, tip
-		var c3 := skull + face[0] * float(ring[0]) + face[1] * float(ring[1])
-		var tip: float = ring[4]
-		var f := face[0] * cos(tip) + face[1] * sin(tip)
-		_ring(Parts.HAT + r * Parts.COLS, on_stage(c3), face[2], f, ring[2], ring[3])
+	var full: Array = build.hat_front
+	var n := hat.size()
+	for i in Parts.HAT_SIZE:
+		var j := mini(i, n - 1)
+		var p: Vector2 = hat[j] if way > 0. else hat[(n - j) % n] * Vector2(-1., 1.)
+		pts[Parts.HAT + i] = lay.call((full[j] as Vector2).lerp(p, side))
+	var crease: Array = build.crease
+	var straight: Array = build.crease_front
+	for i in 6:
+		if crease.is_empty():
+			break
+		# Three corners a fold, its point first. Mirrored, the other two swap.
+		var j := i if way > 0. or i % 3 == 0 else i + (1 if i % 3 == 1 else -1)
+		var p: Vector2 = crease[j] * Vector2(way, 1.)
+		pts[Parts.CREASE + i] = lay.call((straight[i] as Vector2).lerp(p, side))
 
 
 func _arm(i: int) -> void:
 	var at := Parts.ARM + i * Parts.ARM_SIZE
 	var s := 1. if i == 0 else -1.
 	var wide: float = build.shoulder.x
-	var joint := on_stage(shoulders + chest_l * (s * (wide - 1.8)) - chest_u * 1.6)
+	var sleeve: Vector3 = build.sleeve
+	var joint := on_stage(shoulders + chest_l * (s * (wide - sleeve.x * .62)) - chest_u * (sleeve.x * .80))
 	var e := on_stage(elbow[i])
 	var w := on_stage(wrist[i])
 	var arm: Vector3 = build.arm
 	_limb(at, joint, e, w, arm.x, arm.y, arm.z)
-	# The sleeve, as far as it goes.
-	var sleeve: Vector3 = build.sleeve
+	# The sleeve, as far as it goes. Its top is round, so a shoulder never
+	# shows a corner however the arm hangs.
 	var cuff: float = build.cuff
+	var m := at + Parts.SLEEVE + 3
+	var bend := e
+	var end := e.lerp(w, cuff - 1.)
 	if cuff <= 1.:
-		var end := joint.lerp(e, cuff)
-		_limb(at + Parts.SLEEVE, joint, joint.lerp(end, .55), end, sleeve.x, sleeve.y, sleeve.z)
-	else:
-		_limb(at + Parts.SLEEVE, joint, e, e.lerp(w, cuff - 1.), sleeve.x, sleeve.y, sleeve.z)
+		end = joint.lerp(e, cuff)
+		bend = joint.lerp(end, .5)
+	_limb(m, joint, bend, end, sleeve.x, sleeve.y, sleeve.z)
+	var dir := (bend - joint).normalized()
+	var out := Vector2(dir.y, -dir.x)
+	pts[m - 3] = joint - dir * sleeve.x * size
+	pts[m - 2] = joint + (out - dir) * .707 * sleeve.x * size
+	pts[m - 1] = joint - (out + dir) * .707 * sleeve.x * size
+	# Seen from the front, body and sleeve share one straight shoulder line.
+	var tip := on_stage(shoulders + chest_l * (s * (wide + .5)) - chest_u * .3)
+	var trap := on_stage(neck + chest_l * (s * build.neck.x) - chest_u * .4).lerp(tip, .5)
+	var spread := smoothstep(.25, .8, absf(chest_l.x))
+	var outer := m - 2 if out.x * (tip.x - trap.x) > 0. else m - 1
+	pts[m - 3] = pts[m - 3].lerp(trap, spread)
+	pts[outer] = pts[outer].lerp(tip, spread)
 	var bell: float = build.get("bell", 0.)
+	var last := (end - bend).normalized()
 	if bell > 0.:
 		# A wide cuff hangs from the underside of the arm.
-		var m := at + Parts.SLEEVE + 4
-		var low := smoothstep(-1., 1., (pts[m].y - pts[m + 1].y) / (sleeve.z * size * 1.4))
+		var low := smoothstep(-1., 1., (pts[m + 4].y - pts[m + 5].y) / (sleeve.z * size * 1.4))
 		var back := (e - w).normalized() * bell * .35
-		pts[m] += (Vector2(0., bell) + back) * size * low
-		pts[m + 1] += (Vector2(0., bell) + back) * size * (1. - low)
+		pts[m + 4] += (Vector2(0., bell) + back) * size * low
+		pts[m + 5] += (Vector2(0., bell) + back) * size * (1. - low)
+	# The side of it the light misses opens from nothing at the shoulder.
+	var key := Vector2(_shade_from, .62).normalized()
+	var n1 := (out + Vector2(last.y, -last.x)).normalized()
+	var n2 := Vector2(last.y, -last.x)
+	var f := at + Parts.FOLD_IN
+	pts[f] = pts[m + 2].lerp(pts[m + 3], clampf(n1.dot(key) * 1.2, 0., 1.) * .46)
+	pts[f + 1] = pts[m + 4].lerp(pts[m + 5], clampf(n2.dot(key) * 1.2, 0., 1.) * .52)
+	pts[f + 2] = pts[m + 3].lerp(pts[m + 2], clampf(-n1.dot(key) * 1.2, 0., 1.) * .46)
+	pts[f + 3] = pts[m + 5].lerp(pts[m + 4], clampf(-n2.dot(key) * 1.2, 0., 1.) * .52)
 	# The hand carries on from the forearm.
 	var c := cos(gait.yaw)
 	var flip := 1. if c >= 0. else -1.
-	var dir := (w - e).normalized()
+	dir = (w - e).normalized()
 	if (w - e).length_squared() < 4.:
 		dir = Vector2(flip, 0.)
 	dir = dir.rotated(-pose.palms[i] * flip)
@@ -588,6 +661,74 @@ func _arm(i: int) -> void:
 		pts[at + Parts.HAND + j] = w + (dir * q.x + up * q.y) * size
 	palm_at[i] = w + dir * 5.2 * size + up * .2 * size
 	palm_turn[i] = dir.angle()
+
+
+# --- Light on the cloth -------------------------------------------------------
+
+
+# How much of the width the light misses, from the neck to the hem. It widens
+# on the way down, so its edge is a slanted cut.
+const MISSED: Array[float] = [.24, .16, .20, .26, .20, .22, .25]
+
+
+func _terminator(dt: float) -> void:
+	var want := clampf(-lit_from * 1.5, -1., 1.)
+	_shade_from = want if _fresh else lerpf(_shade_from, want, 1. - exp(-7. * dt))
+	for r in 7:
+		var at := r * Parts.COLS
+		pts[Parts.TERM + r] = _across(at, 1. - 2. * MISSED[r] * maxf(0., _shade_from))
+		pts[Parts.TERM + 7 + r] = _across(at, -1. + 2. * MISSED[r] * maxf(0., -_shade_from))
+		if r == 6:
+			for k in 2:
+				pts[Parts.FOOT + k] = _across(at, maxf(1. - 2. * MISSED[r] * maxf(0., _shade_from), Parts.SIN[3 + k]))
+				pts[Parts.FOOT + 2 + k] = _across(at, minf(-1. + 2. * MISSED[r] * maxf(0., -_shade_from), Parts.SIN[2 - k]))
+	for i in 2:
+		_cast_arm(i)
+
+
+## A place across a ring, from its left edge, -1, to its right, 1.
+func _across(at: int, u: float) -> Vector2:
+	for k in range(1, Parts.COLS):
+		if u <= Parts.SIN[k] or k == Parts.COLS - 1:
+			return pts[at + k - 1].lerp(pts[at + k], clampf((u - Parts.SIN[k - 1]) / (Parts.SIN[k] - Parts.SIN[k - 1]), 0., 1.))
+	return pts[at]
+
+
+## The arm nearer the viewer throws one bold shadow over the body. Its corners
+## are kept inside the cloth.
+func _cast_arm(i: int) -> void:
+	var at := Parts.CAST + i * 4
+	var m := Parts.ARM + i * Parts.ARM_SIZE + Parts.SLEEVE + 3
+	var joint := (pts[m] + pts[m + 1]) * .5
+	if _order & (1 << i):
+		for k in 4:
+			pts[at + k] = joint
+		return
+	var off := Vector2(_shade_from * 3.4, 3.2) * size
+	var out := PackedVector2Array([joint, pts[m + 2] + off * .8, (pts[m + 4] + pts[m + 5]) * .5 + off, pts[m + 3] + off * .8])
+	var area := 0.
+	for k in 4:
+		out[k] = _inside(out[k])
+	for k in 4:
+		area += out[k].cross(out[(k + 1) % 4])
+	for k in 4:
+		pts[at + k] = out[k] if area >= 0. else out[(4 - k) % 4]
+
+
+## The nearest place that's still on the body's cloth.
+func _inside(p: Vector2) -> Vector2:
+	var last := Parts.COLS - 1
+	for r in range(1, 7):
+		var a := r * Parts.COLS
+		var top := (pts[a].y + pts[a + last].y) * .5
+		if r == 6 or p.y < (pts[a + 6].y + pts[a + 6 + last].y) * .5:
+			var low := (pts[a + 6].y + pts[a + 6 + last].y) * .5 if r < 6 else top + 1.
+			var t := clampf((p.y - top) / maxf(1., low - top), 0., 1.)
+			var b := a + 6 if r < 6 else a
+			var left := pts[a].lerp(pts[b], t)
+			var right := pts[a + last].lerp(pts[b + last], t)
+			return Vector2(clampf(p.x, minf(left.x, right.x) + .6 * size, maxf(left.x, right.x) - .6 * size), lerpf(left.y, right.y, .5) if p.y < top or t >= 1. else p.y)
+	return p
 
 
 ## Puts something in a hand. It's drawn just under the fist.
@@ -640,14 +781,7 @@ func hit(at: Vector2) -> String:
 	if not visible:
 		return ""
 	if not (build.hat as Array).is_empty() and not bare_head:
-		var hat := PackedVector2Array()
-		for k in Parts.COLS:
-			hat.append(pts[Parts.HAT + 12 + k])
-		hat.append(pts[Parts.HAT + 11])
-		for k in range(Parts.COLS - 1, -1, -1):
-			hat.append(pts[Parts.HAT + k])
-		hat.append(pts[Parts.HAT + 6])
-		if Geometry2D.is_point_in_polygon(at, hat):
+		if Geometry2D.is_point_in_polygon(at, pts.slice(Parts.HAT, Parts.HAT + mini(Parts.HAT_SIZE, build.hat.size()))):
 			return "hat"
 	if Geometry2D.is_point_in_polygon(at, pts.slice(Parts.HEAD, Parts.HEAD + Parts.HEAD_SIZE)):
 		return "body"
@@ -662,7 +796,7 @@ func hit(at: Vector2) -> String:
 		trunk.append(pts[r * Parts.COLS])
 	if Geometry2D.is_point_in_polygon(at, trunk):
 		return "body"
-	for limb in [Parts.LEG, Parts.LEG + Parts.LEG_SIZE, Parts.ARM, Parts.ARM + Parts.SLEEVE, Parts.ARM + Parts.ARM_SIZE, Parts.ARM + Parts.ARM_SIZE + Parts.SLEEVE]:
+	for limb in [Parts.LEG, Parts.LEG + Parts.LEG_SIZE, Parts.ARM, Parts.ARM + Parts.SLEEVE + 3, Parts.ARM + Parts.ARM_SIZE, Parts.ARM + Parts.ARM_SIZE + Parts.SLEEVE + 3]:
 		var q: int = limb
 		if Geometry2D.is_point_in_polygon(at, PackedVector2Array([pts[q], pts[q + 2], pts[q + 4], pts[q + 5], pts[q + 3], pts[q + 1]])):
 			return "body"
@@ -699,6 +833,14 @@ func patch(at: int, about: float, places: Array) -> void:
 			pts[at + i] = edge
 
 
+## A long fold on one side of the body: its point up at `ring`, its foot on the
+## hem. `lean` carries the foot round towards the back.
+func fold(at: int, side: float, ring: float, angle: float, half: float, lean := .06) -> void:
+	var a := angle * side
+	var foot := (angle + lean) * side
+	patch(at, a, [Vector2(ring, a), Vector2(6., foot + half * .5), Vector2(6., foot - half * .5)])
+
+
 ## Screen place on one ring, with z above 0 where it shows.
 func _on_cloth(r: int, angle: float, about: float) -> Vector3:
 	var at := r * Parts.COLS
@@ -731,35 +873,6 @@ func _on_cloth(r: int, angle: float, about: float) -> Vector3:
 			var q := pts[at + k - 1].lerp(pts[at + k], clampf((u - Parts.SIN[k - 1]) / (Parts.SIN[k] - Parts.SIN[k - 1]), 0., 1.))
 			return Vector3(q.x, q.y, 1.)
 	return Vector3.ZERO
-
-
-## Folds on a wrapped hat: they start at the brow and open towards the back.
-func hat_folds(at: int) -> void:
-	var c := clampf(cos(head_turn) * 1.6, -1., 1.)
-	var t := .5 + .5 * c
-	var h := Parts.HAT
-	if bare_head:
-		for i in 6:
-			pts[at + i] = pts[Parts.HAT]
-		return
-	var row := func(ring: int, u: float) -> Vector2:
-		# 0 is the back of the head, 1 the front, whichever way it faces.
-		var x := (lerpf(1. - u, u, t)) * 5.
-		var i := clampi(int(x), 0, 4)
-		return pts[h + ring * 6 + i].lerp(pts[h + ring * 6 + i + 1], x - i)
-	var apex: Vector2 = row.call(2, .93).lerp(row.call(1, .95), .35)
-	pts[at] = apex
-	pts[at + 1] = row.call(1, .16).lerp(row.call(0, .16), .45)
-	pts[at + 2] = row.call(1, .20).lerp(row.call(0, .20), .12)
-	pts[at + 3] = apex
-	pts[at + 4] = row.call(0, .42)
-	pts[at + 5] = row.call(0, .24)
-	if c < 0.:
-		# Keep the corners running clockwise.
-		for i in [0, 3]:
-			var q := pts[at + i + 1]
-			pts[at + i + 1] = pts[at + i + 2]
-			pts[at + i + 2] = q
 
 
 ## Costume pieces a figure adds for itself.

@@ -2,11 +2,12 @@ extends SubViewport
 ## The moving shadows, drawn small and out of sight. Each light has a channel:
 ## the moon red, the coffee house and the gate green, the lantern and the hall
 ## lamp blue. Lit surfaces look themselves up in it.
-const Paper := preload("res://src/paint/paper.gd")
 const Sheet := preload("res://src/paint/sheet.gd")
 const Parts := preload("res://src/cast/parts.gd")
 const CASTER := preload("res://src/light/caster.gdshader")
 const STILL := preload("res://src/light/still.gdshader")
+const WEDGE := preload("res://src/light/wedge.gdshader")
+const WEDGE_SIZE := 20
 const MOON := Vector3(1., 0., 0.)
 const ROOM := Vector3(0., 1., 0.)
 const HALL := Vector3(0., 0., 1.)
@@ -15,6 +16,7 @@ const SHARE := .5
 const MOON_SLOPE := Vector2(1.55, .115)
 const GROUND_TILT := .25    # how far one unit towards the viewer moves down the screen
 
+static var OUTLINE := _outline()
 var _cast := {}
 
 
@@ -42,78 +44,138 @@ func look(view: Transform2D, canvas: Vector2) -> void:
 	RenderingServer.global_shader_parameter_set("shade_px", 1. / (k.x * view.x.length()))
 
 
-## Gives a person shadows. Lights are set with `throw`.
+## Gives a person shadows: a silhouette on the wall behind them, and along the
+## ground one bold wedge for each light, the way a poster would cut it.
 func follow(figure) -> void:
-	var made := MeshInstance2D.new()
-	made.mesh = Parts.caster(figure.cuts)
-	var mat := ShaderMaterial.new()
-	mat.shader = CASTER
-	mat.set_shader_parameter("lamp", [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
-	mat.set_shader_parameter("onto", [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
-	mat.set_shader_parameter("ink", [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
-	made.material = mat
-	RenderingServer.canvas_item_set_custom_rect(made.get_canvas_item(), true, Sheet.EVERYWHERE)
-	add_child(made)
-	_cast[figure] = [made, mat]
+	var wall := MeshInstance2D.new()
+	wall.mesh = Parts.caster(figure.cuts, 1)
+	var on_wall := ShaderMaterial.new()
+	on_wall.shader = CASTER
+	wall.material = on_wall
+	var ground := MeshInstance2D.new()
+	ground.mesh = _wedges()
+	var on_ground := ShaderMaterial.new()
+	on_ground.shader = WEDGE
+	ground.material = on_ground
+	for made in [wall, ground]:
+		made.visible = false
+		RenderingServer.canvas_item_set_custom_rect(made.get_canvas_item(), true, Sheet.EVERYWHERE)
+		add_child(made)
+	_cast[figure] = [wall, on_wall, ground, on_ground]
 
 
-## Up to three lights: [channel, lamp xy, lamp depth, "ground" line or wall depth, on a wall]
-func throw(figure, lights: Array) -> void:
-	var mat: ShaderMaterial = _cast[figure][1]
-	var lamps := []
-	var onto := []
-	var inks := []
-	for i in 3:
-		if i >= lights.size():
-			lamps.append(Vector4.ZERO)
-			onto.append(Vector4.ZERO)
-			inks.append(Vector3.ZERO)
-			continue
-		var l: Dictionary = lights[i]
-		inks.append(l.ink)
-		if l.has("wall"):
-			lamps.append(Vector4(l.at.x, l.at.y, l.z, 1.))
-			onto.append(Vector4(l.wall, 0., 1., 1.))
-		elif l.has("at"):
-			lamps.append(Vector4(l.at.x, l.at.y, l.z, 1.))
-			onto.append(Vector4(l.ground, GROUND_TILT, 0., 1.))
-		else:
-			lamps.append(Vector4(MOON_SLOPE.x, MOON_SLOPE.y, 0., 0.))
-			onto.append(Vector4(l.ground, GROUND_TILT, 0., 1.))
-	mat.set_shader_parameter("lamp", lamps)
-	mat.set_shader_parameter("onto", onto)
-	mat.set_shader_parameter("ink", inks)
-	mat.set_shader_parameter("pts", figure.pts)
-	_cast[figure][0].visible = figure.visible and not lights.is_empty()
+## A lamp's shadow on a wall `behind` them.
+func on_wall(figure, lamp: Vector3, behind: float) -> void:
+	var row: Array = _cast[figure]
+	row[0].visible = figure.visible
+	if not figure.visible:
+		return
+	row[1].set_shader_parameter("lamp", [Vector4(lamp.x, lamp.y, lamp.z, 1.)])
+	row[1].set_shader_parameter("onto", [Vector4(behind, 0., 1., 1.)])
+	row[1].set_shader_parameter("ink", [HALL])
+	row[1].set_shader_parameter("pts", figure.pts)
 
 
-## Where a point's shadow falls on the ground.
-static func land(p: Vector2, ground: float, lamp := Vector3.INF) -> Vector2:
+## Their shadows along the ground: the moon's, and a lamp's.
+func on_ground(figure, ground: float, lamp: Vector3, ink: Vector3, far := 6.2) -> void:
+	var row: Array = _cast[figure]
+	row[2].visible = figure.visible
+	if not figure.visible:
+		return
+	var body := PackedVector2Array()
+	for i in OUTLINE:
+		body.append(figure.pts[i])
+	var out := PackedVector2Array()
+	for light in [Vector3.INF, lamp]:
+		var hull := fall(body, ground, light, far)
+		var n := hull.size()
+		for i in WEDGE_SIZE:
+			out.append(hull[mini(i, n - 1)])
+	row[3].set_shader_parameter("pts", out)
+	row[3].set_shader_parameter("ink", [MOON, ink])
+
+
+## Feet, hem, hips, shoulders and head are enough for a whole person.
+static func _outline() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for leg in 2:
+		for i in 5:
+			out.append(Parts.LEG + leg * Parts.LEG_SIZE + 6 + i)
+	for ring in [Parts.HEM, Parts.HIP, Parts.SHOULDER]:
+		out.append_array([ring, ring + Parts.COLS - 1])
+	for i in [0, 4, 12]:
+		out.append(Parts.HEAD + i)
+	return out
+
+
+static func _wedges() -> ArrayMesh:
+	var into := Parts.Cut.new()
+	var n := WEDGE_SIZE
+	for light in 2:
+		var first := into.v.size()
+		var from := light * n
+		for i in n:
+			Parts.shade_corner(into, from + i, from + i, from + i, 0., light)
+		for i in range(1, n - 1):
+			into.ix.append_array([first, first + i, first + i + 1])
+		for i in n:
+			Parts.shade_edge(into, from + i, from + (i + 1) % n, light)
+	return Parts.mesh(into)
+
+
+## Where a point's shadow falls on the ground. `far` is how many times further
+## from the lamp it can land than what throws it.
+static func land(p: Vector2, ground: float, lamp := Vector3.INF, far := 6.2) -> Vector2:
 	var h := maxf(0., ground - p.y)
 	if not lamp.is_finite():
 		return Vector2(p.x + MOON_SLOPE.x * h, ground + MOON_SLOPE.y * h)
 	var top := ground - lamp.y
-	var t := top / maxf(top - h, top * .16)
+	var t := top / maxf(top - h, top / far)
 	return Vector2(lamp.x + (p.x - lamp.x) * t, ground + (lamp.z - lamp.z * t) * GROUND_TILT)
 
 
 ## The shadow of something that stands still, from its outline. It's the hull,
 ## which is what a flat shape on a flat floor leaves.
-static func fall(outline: PackedVector2Array, ground: float, lamp := Vector3.INF) -> PackedVector2Array:
+static func fall(outline: PackedVector2Array, ground: float, lamp := Vector3.INF, far := 6.2) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for p in outline:
-		out.append(land(p, ground, lamp))
+		out.append(land(p, ground, lamp, far))
 	var hull := Geometry2D.convex_hull(out)
 	hull.remove_at(hull.size() - 1)
 	return hull
 
 
 ## Lays cut shapes into the mask and returns the sheet they're on.
-func lay(shapes: Array, ink: Vector3) -> Sheet:
-	var p := Paper.new()
-	var tone := Paper.tone(Color(ink.x, ink.y, ink.z))
+func lay(shapes: Array, ink: Vector3) -> MeshInstance2D:
+	var into := Parts.Cut.new()
 	for s in shapes:
-		p.shape(s, tone)
-	var sheet := Sheet.new(p, STILL)
-	add_child(sheet)
-	return sheet
+		var poly: PackedVector2Array = s
+		var n := poly.size()
+		var first := into.v.size()
+		for p in poly:
+			_corner(into, p, Vector2.ZERO, ink)
+		for t in Geometry2D.triangulate_polygon(poly):
+			into.ix.append(first + t)
+		for i in n:
+			var a := poly[i]
+			var b := poly[(i + 1) % n]
+			var out := (b - a).normalized().orthogonal()
+			var at := into.v.size()
+			for side in [-1., 0., 1.]:
+				_corner(into, a, out * side, ink)
+				_corner(into, b, out * side, ink)
+			into.ix.append_array([at, at + 1, at + 2, at + 1, at + 3, at + 2, at + 2, at + 3, at + 4, at + 3, at + 5, at + 4])
+	var made := MeshInstance2D.new()
+	made.mesh = Parts.mesh(into)
+	made.material = Sheet.shared(STILL)
+	RenderingServer.canvas_item_set_custom_rect(made.get_canvas_item(), true, Sheet.EVERYWHERE)
+	add_child(made)
+	return made
+
+
+static func _corner(into: Parts.Cut, p: Vector2, out: Vector2, ink: Vector3) -> void:
+	into.v.append(p)
+	into.c.append(Color(ink.x, ink.y, ink.z, 1. if out == Vector2.ZERO else 0.))
+	into.uv.append(Vector2.ZERO)
+	into.k0.append_array([out.x, out.y, 0., 0.])
+	into.k1.append_array([0., 0., 0., 0.])

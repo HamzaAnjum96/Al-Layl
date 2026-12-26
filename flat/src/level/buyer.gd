@@ -37,26 +37,26 @@ func _kill_time() -> void:
 func greet(_dt: float) -> void:
 	facing = 2.62
 	watch(level.courier.who.on_stage(level.courier.who.skull))
-	_pocket(RIGHT)
+	_pocket(LEFT)
 	var nod := smooth(.45, .7, t) * (1. - smooth(.8, 1.1, t))
 	who.act.head.y += .3 * nod
 	# The hand comes out before the letter does.
 	var out := smooth(2.0, 2.6, t)
-	hand(LEFT, Vector3(1., -25., -2.).lerp(Vector3(20., -14., 0.), out), .1, -.15 * out, Hands.OPEN if t > 2.2 else Hands.RELAX, lerpf(.5, 1., out))
+	hand(RIGHT, Vector3(1., -25., -2.).lerp(Vector3(20., -14., 0.), out), .1, -.15 * out, Hands.OPEN if t > 2.2 else Hands.RELAX, lerpf(.5, 1., out))
 	if level.courier.doing == &"offer" and level.courier.t > .42:
 		go(&"take")
 
 
 func take(_dt: float) -> void:
 	facing = 2.62
-	_pocket(RIGHT)
+	_pocket(LEFT)
 	watch(level.courier.who.on_stage(level.courier.who.skull), .9)
-	hand(LEFT, Vector3(22., -13., 0.), .1, 0., Hands.PINCH)
+	hand(RIGHT, Vector3(22., -13., 0.), .1, 0., Hands.PINCH)
 	var l: Node2D = level.letter
 	if letter == null:
 		# Their end of it.
 		var end: Vector2 = l.to_global(Vector2(level.Wares.LETTER.x - 2.5, 1.))
-		pin(LEFT, end + Vector2(5.4 * who.size, -.5), 0., smooth(0., .34, t))
+		pin(RIGHT, end + Vector2(5.4 * who.size, -.5), 0., smooth(0., .34, t))
 		if t > .36 and not has_hold:
 			has_hold = true
 			t = .36
@@ -65,10 +65,10 @@ func take(_dt: float) -> void:
 
 func inspect(_dt: float) -> void:
 	facing = 2.45
-	_pocket(RIGHT)
+	_pocket(LEFT)
 	var up := smooth(0., .5, t)
 	var tilt := smooth(.7, 1., t) * (1. - smooth(1.4, 1.7, t))
-	hand(LEFT, Vector3(22., -13., 0.).lerp(Vector3(15., -8.5, -3.), up), .5 * up, .35 * up + .35 * tilt, Hands.PINCH)
+	hand(RIGHT, Vector3(22., -13., 0.).lerp(Vector3(15., -8.5, 3.), up), .5 * up, .35 * up + .35 * tilt, Hands.PINCH)
 	who.act.head = Vector3(.12, .34 * up, 0.)
 	who.act.chest = Vector3(-.1, .05 * up, 0.)
 	if t > 1.9:
@@ -77,12 +77,12 @@ func inspect(_dt: float) -> void:
 
 func pocket(_dt: float) -> void:
 	facing = 2.2
-	_pocket(RIGHT)
+	_pocket(LEFT)
 	var inn := smooth(0., .42, t)
-	hand(LEFT, Vector3(15., -8.5, -3.).lerp(Vector3(5.5, -12., -7.), inn), .8, .9, Hands.PINCH, 1. - smooth(.75, 1.1, t))
+	hand(RIGHT, Vector3(15., -8.5, 3.).lerp(Vector3(5.5, -12., 7.), inn), .8, .9, Hands.PINCH, 1. - smooth(.75, 1.1, t))
 	who.act.head = Vector3(-.1, .2 * (1. - inn), 0.)
 	if t > .45 and letter:
-		who.carry(LEFT, null)
+		who.carry(RIGHT, null)
 		letter = null
 		pocketed = true
 		level.publish("pocketed")
@@ -245,7 +245,7 @@ func hear(at: Vector2, kind: String) -> void:
 
 
 func _stow() -> void:
-	who.carry(LEFT, null)
+	who.carry(RIGHT, null)
 	letter = null
 	pocketed = true
 	level.publish("pocketed")

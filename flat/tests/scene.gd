@@ -2,6 +2,7 @@ extends SceneTree
 ## Plays the level and saves frames. Arguments: out=prefix at=t1,t2,...
 ## shots=time:x:y;... view=x,y,zoom size=1600x900
 const Handoff := preload("res://src/level/handoff.gd")
+const Print := preload("res://src/view/print.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -15,28 +16,15 @@ func arg(name: String, other: String) -> String:
 func run() -> void:
 	root.content_scale_size = Vector2i(1600, 900)
 	var stage := Handoff.new()
-	root.add_child(stage)
+	var frame := Print.new(stage)
+	root.add_child(frame)
 	var view := arg("view", "800,450,1").split(",")
 	var zoom := float(view[2])
 	var full := root.get_visible_rect().size
-	var t := Transform2D(0., Vector2.ONE * zoom, 0., full * .5 - Vector2(float(view[0]), float(view[1])) * zoom)
-	root.canvas_transform = t
-	stage.shade.fit(Vector2(root.size))
-	stage.shade.look(t, full)
-	RenderingServer.global_shader_parameter_set("px", full.x / root.size.x / zoom)
-	if arg("grain", "1") == "1":
-		var top := CanvasLayer.new()
-		var film := ColorRect.new()
-		film.size = full
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://src/ui/film.gdshader")
-		mat.set_shader_parameter("grain", load("res://art/grain.png"))
-		mat.set_shader_parameter("zoom", zoom)
-		var corner := t.affine_inverse() * Vector2.ZERO
-		mat.set_shader_parameter("view", Vector4(corner.x, corner.y, full.x / zoom, full.y / zoom))
-		film.material = mat
-		top.add_child(film)
-		root.add_child(top)
+	frame.fit(Vector2(root.size), full)
+	frame.look(Transform2D(0., Vector2.ONE * zoom, 0., full * .5 - Vector2(float(view[0]), float(view[1])) * zoom), zoom)
+	if arg("scope", "0") == "1":
+		frame.scope(full * .5, 617., 1.)
 	stage.fact.connect(func(k: String, v: bool) -> void: print("%.2f %s %s" % [stage.clock, k, v]))
 	stage.start()
 	var shots := []

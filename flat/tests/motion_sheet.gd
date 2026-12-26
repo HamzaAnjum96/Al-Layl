@@ -55,7 +55,7 @@ func run() -> void:
 		# Pan so the planted feet can be compared between frames.
 		f.position.x = 100. + (i % 8) * 200. - (f.place() if arg("follow", "1") == "1" else 0.)
 		var warm := float(arg("warm", "0"))
-		f.material_.set_shader_parameter("lamp_key", Vector4(-.75, .35, 0., warm))
+		f.light(Vector2(-.75, .35), warm, 1. - warm)
 		root.add_child(f)
 		var line := ColorRect.new()
 		line.position = Vector2((i % 8) * 200. + 4., 285. + row * row_h)

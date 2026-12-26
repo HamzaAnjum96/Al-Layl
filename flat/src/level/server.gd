@@ -10,15 +10,15 @@ var spilt := false
 
 func serve(_dt: float) -> void:
 	facing = PI - .22
-	var u := fmod(t + 1.6, 8.4)
+	var u := fmod(t + 1.6, 10.6)
 	# Bend, pour, lift away, straighten.
-	var bend := smooth(.3, 1.2, u) * (1. - smooth(4.3, 5.4, u))
-	var pour := smooth(1.4, 1.9, u) * (1. - smooth(3.4, 3.8, u))
+	var bend := smooth(.3, 1.3, u) * (1. - smooth(7.0, 8.1, u))
+	var pour := smooth(1.5, 2.0, u) * (1. - smooth(5.6, 6.0, u))
 	_bend(bend)
-	var high := smooth(2., 3.1, u) * (1. - smooth(3.3, 3.7, u))
-	hand(LEFT, Vector3(15., -19., 2.).lerp(Vector3(20.5, -13. + 4. * high, 1.), bend), .5, -.1, Hands.GRIP)
-	hand(RIGHT, Vector3(-3., -19., -5.), 1., -.6, Hands.GRIP, .8)
-	var a := smooth(5.6, 6.1, u) * (1. - smooth(7.2, 7.8, u))
+	var high := smooth(2.2, 4.4, u) * (1. - smooth(5.2, 5.9, u))
+	hand(LEFT, Vector3(15., -19., 2.).lerp(Vector3(20.5, -14. + 5. * high, 1.), bend), .5, -.1, Hands.GRIP)
+	hand(RIGHT, Vector3(-6., -20., 4.), .5, -.6, Hands.GRIP, .9)
+	var a := smooth(8.2, 8.7, u) * (1. - smooth(9.7, 10.3, u))
 	who.act.head = Vector3(.5 * a, .30 * bend - .05 * a, 0.)
 	tip = pour
 
@@ -40,7 +40,7 @@ func fright(_dt: float) -> void:
 	watch(level.last_shot, smooth(.5, .9, t))
 	if t > 2.6:
 		go(&"serve" if pot else &"idle")
-		t = 4.6
+		t = 6.6
 
 
 ## Nothing left to pour.

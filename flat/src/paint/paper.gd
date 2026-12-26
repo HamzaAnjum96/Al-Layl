@@ -363,6 +363,10 @@ func lattice(quad: PackedVector2Array, cols: int, rows: int, paint, open_w := .7
 				_ix.append_array([first + 4 + k, first + 4 + n, first + 8 + k, first + 4 + n, first + 8 + n, first + 8 + k])
 
 
+## How far past a sharp corner its soft edge may reach.
+const SHARP := 3.
+
+
 static func _between(mid: Vector2, a: Vector2, b: Vector2, p: Vector2) -> bool:
 	var u := (a - mid).cross(p - mid)
 	var v := (p - mid).cross(b - mid)
@@ -416,7 +420,7 @@ static func _miters(poly: PackedVector2Array) -> PackedVector2Array:
 		var a := (poly[i] - poly[(i + n - 1) % n]).normalized()
 		var b := (poly[(i + 1) % n] - poly[i]).normalized()
 		var m := Vector2(a.y + b.y, -a.x - b.x) * turn
-		out.append(m / maxf(.42, m.length_squared() * .5))
+		out.append(m.normalized() * minf(SHARP, 2. / maxf(.0001, m.length())))
 	return out
 
 

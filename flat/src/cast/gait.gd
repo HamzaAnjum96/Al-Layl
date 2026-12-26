@@ -54,6 +54,7 @@ var left := Foot.new()
 var right := Foot.new()
 var stance := 4.2           # half the distance between standing feet
 var stagger := 2.6          # how far the left foot stands ahead, negative for the right
+var trail := 0.             # both feet this far behind the body, to lean on something
 var toe_out := .16
 var rooted := false         # seated or braced: the feet stay where they are
 var treads: Array = []      # stairs, as (left, right, height) in body units
@@ -100,7 +101,7 @@ func settle(at: float, facing: float) -> void:
 
 func _home(foot: Foot) -> Vector3:
 	# The body's weight falls through the middle of the foot, not the heel.
-	var fwd := stagger * foot.side - 3.1
+	var fwd := stagger * foot.side - 3.1 - trail
 	var at := x + cos(yaw) * fwd + sin(yaw) * foot.side * stance
 	return Vector3(at, level(at), sin(yaw) * fwd - cos(yaw) * foot.side * stance)
 

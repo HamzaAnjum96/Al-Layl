@@ -1,10 +1,12 @@
 extends "res://src/cast/figure.gd"
-## The guard: near black, an indigo mantle, two orange bands, a tall spear.
+## The guard: near black, an indigo mantle, two orange bands, a stepped hem.
 const P := Parts
 const E := P.EXTRA
 const BELT := E
-const STRIPE := E + 27
-const BORDER := E + 39
+const MANTLE := E + 24
+const BORDER := E + 44
+const TEETH := E + 50
+const STRIPE := E + 82
 
 static var _cuts: Array = []
 
@@ -13,25 +15,29 @@ static func wear() -> Array:
 	if not _cuts.is_empty():
 		return _cuts
 	var c := Costumes._new()
-	var robe := P.Ink.new("#141d57", "#0d1238", "#251c4e", "#120f2a")
-	var indigo := P.Ink.new("#3340a4", "#202a78", "#54479e", "#2b2566")
-	var band := P.Ink.new("#c4764f", "#8d4f5c", "#f39a50", "#c4683f")
+	var robe := P.Ink.new("#111a4c", "#0c1238", "#1f1a3f", "#120f28")
+	var indigo := P.Ink.new("#3340ac", "#222b80", "#4a43a0", "#2c2768")
+	var cloak := P.Ink.new("#242c86", "#181f62", "#3a3286", "#231d54")
+	var band := P.Ink.new("#d2743f", "#9a5038", "#f08a45", "#b45a32")
 	var ink := Costumes.skin()
 	var core: P.Cut = c[P.Layer.CORE]
 	Costumes._legs(core, ink)
-	P.panel(core, [P.CHEST, P.WAIST, P.HIP, P.MID, P.HEM], robe)
+	P.garment(core, [P.NECK, P.SHOULDER, P.CHEST, P.WAIST, P.HIP, P.MID, P.HEM], robe)
 	P.panel(core, [BORDER, P.HEM], indigo)
-	for i in 3:
-		P.cut(core, P.run(STRIPE + i * 4, 4), indigo, Vector2(-.4, .9), PackedInt32Array(), false)
-	P.panel(core, [P.NECK, P.SHOULDER, P.CHEST], indigo)
-	P.dart(core, E + 24, robe.off())
+	for i in 8:
+		P.cut(core, P.run(TEETH + i * 4, 4), indigo, PackedInt32Array(), false)
+	for i in 2:
+		P.cut(core, P.run(STRIPE + i * 4, 4), indigo, PackedInt32Array(), false)
+	P.cut(core, P.run(MANTLE + 5, 5), cloak.off(), PackedInt32Array(), false)
+	P.cut(core, P.run(MANTLE, 5), cloak, PackedInt32Array(), false)
+	P.dart(core, MANTLE + 10, robe)
 	P.panel(core, [BELT, BELT + 6], band)
 	P.panel(core, [BELT + 12, BELT + 18], band)
 	var top: P.Cut = c[P.Layer.TOP]
 	Costumes._head(top, ink)
-	P.panel(top, [P.HAT + 12, P.HAT + 6, P.HAT], indigo)
+	Costumes._hat(top, 4, cloak)
 	for side in 2:
-		Costumes._arm(c, side, ink, robe.off(), true)
+		Costumes._arm(c, side, ink, ink)
 	_cuts = c
 	return c
 
@@ -41,23 +47,33 @@ func _init() -> void:
 	size = 3.05
 	cloth_hz = 1.7
 	build.merge({
-		"neck": Vector2(3.2, 3.2), "shoulder": Vector2(11.2, 5.0), "chest": Vector2(9.8, 6.2), "waist": Vector2(6.8, 5.0),
-		"hip": Vector2(8.0, 6.2), "mid": Vector2(10.4, 8.4), "hem": Vector2(13.6, 11.2), "skirt": 34., "tail": 1.7,
-		"arm": Vector3(3.2, 2.7, 1.7), "sleeve": Vector3(3.8, 3.7, 2.9), "cuff": 1.72,
-		"hat": [[.3, 3.0, 5.4, 6.2, .26], [-.5, 5.9, 5.7, 7.1, .34], [-.2, 8.9, 5.0, 6.0, .30]]
+		"open": 0.72, "neck": Vector2(3.4, 3.2), "shoulder": Vector2(11.6, 5.0), "chest": Vector2(9.6, 5.8), "waist": Vector2(6.8, 4.8),
+		"hip": Vector2(8.0, 6.4), "mid": Vector2(10.6, 9.4), "hem": Vector2(14.0, 13.0), "skirt": 35., "tail": 1.9, "slant": .12,
+		"sweep": 2.5, "arm": Vector3(2.8, 2.4, 1.7), "sleeve": Vector3(3.3, 3.2, 2.9), "cuff": 1.72, "bell": .8, "head": Vector2(.82, .82),
+		"hat": [Vector2(5.6, 3.7), Vector2(-5.4, .7), Vector2(-9.6, 5.5), Vector2(5.0, 9.8)],
+		"hat_front": [Vector2(5.4, 2.8), Vector2(-5.4, 2.8), Vector2(-6.3, 8.0), Vector2(6.3, 8.0)]
 	}, true)
 	dress(wear())
 
 
 func _dress_extra(_dt: float) -> void:
 	between(BELT, P.WAIST, P.CHEST, .30)
-	between(BELT + 6, P.WAIST, P.CHEST, .03)
-	between(BELT + 12, P.WAIST, P.HIP, .10)
-	between(BELT + 18, P.WAIST, P.HIP, .52)
-	patch(E + 24, 0., [Vector2(2., .10), Vector2(0., -.62), Vector2(0., .62)])
-	# Stripes down the robe, wider at the foot.
+	between(BELT + 6, P.WAIST, P.CHEST, .02)
+	between(BELT + 12, P.WAIST, P.HIP, .12)
+	between(BELT + 18, P.WAIST, P.HIP, .58)
+	# One end of the mantle crosses the chest over the other.
+	patch(MANTLE, -.1, [Vector2(.0, -1.2), Vector2(.2, -.1), Vector2(2.95, .95), Vector2(2.75, -.15), Vector2(1.45, -1.75)])
+	patch(MANTLE + 5, .1, [Vector2(.2, .1), Vector2(.0, 1.2), Vector2(1.5, 1.75), Vector2(2.4, .75), Vector2(1.5, .1)])
+	patch(MANTLE + 10, .1, [Vector2(.8, -.62), Vector2(1.55, .18), Vector2(1.62, -.02)])
+	between(BORDER, P.MID, P.HEM, .74)
+	# Steps along the border, four a side.
 	var n := 0
-	for a in [-1.0, -.12, .80]:
-		patch(STRIPE + n * 4, a, [Vector2(4., a - .05), Vector2(4., a + .05), Vector2(6., a + .16), Vector2(6., a - .10)])
-		n += 1
-	between(BORDER, P.MID, P.HEM, .80)
+	for side in 2:
+		var s := -1. if side == 0 else 1.
+		for a in [.72, 1.22, 1.72, 2.25]:
+			var at: float = a * s
+			var w := .13
+			patch(TEETH + n * 4, at, [Vector2(5.46, at - w), Vector2(5.46, at + w), Vector2(5.78, at + w * 1.1), Vector2(5.78, at - w * 1.1)])
+			n += 1
+		# A straight band down the front opening.
+		patch(STRIPE + side * 4, .3 * s, [Vector2(3.7, minf(.12 * s, .30 * s)), Vector2(3.7, maxf(.12 * s, .30 * s)), Vector2(6., maxf(.20 * s, .50 * s)), Vector2(6., minf(.20 * s, .50 * s))])

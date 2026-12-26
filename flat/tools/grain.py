@@ -1,55 +1,63 @@
-"""Makes art/grain.png: a seamless sheet of paper fibre and mottle.
+"""Makes art/grain.png, the painted paper: red holds fine fibre and tooth,
+green holds the soft blotches a wide brush leaves. Both wrap without a seam.
 
-Fibres are noise smeared along a slowly turning direction field, so they curl
-the way pulp does. Everything wraps, so the sheet tiles without a seam.
+The strength of each size of mark follows measurements of gouache on rough
+paper: little at the pixel, most between 10 and 80 pixels across.
 """
 import numpy as np
 from PIL import Image
 
-N = 512
+N = 1024
 rng = np.random.default_rng(1001)
 f = np.fft.fftfreq(N) * N
 fx, fy = np.meshgrid(f, f)
 r = np.hypot(fx, fy)
 
 
-def band(low, high, soft=.35):
+def band(low, high, soft=.30, lean=None):
     """Seamless noise between two wavelengths, in pixels."""
+    k = r if lean is None else np.hypot(fx * lean[0] + fy * lean[1], (fy * lean[0] - fx * lean[1]) * lean[2])
     spec = np.fft.fft2(rng.standard_normal((N, N)))
-    k = np.log(np.maximum(r, 1e-6) / (N / np.sqrt(low * high)))
+    d = np.log(np.maximum(k, 1e-6) / (N / np.sqrt(low * high)))
     half = .5 * np.log(high / low)
-    gain = np.exp(-np.maximum(0, np.abs(k) - half) ** 2 / (2 * soft ** 2))
+    gain = np.exp(-np.maximum(0, np.abs(d) - half) ** 2 / (2 * soft ** 2)) / np.maximum(k, 1.)
     gain[0, 0] = 0
     out = np.fft.ifft2(spec * gain).real
     return out / out.std()
 
 
-def take(img, x, y):
-    x0 = np.floor(x).astype(int)
-    y0 = np.floor(y).astype(int)
-    u, v = x - x0, y - y0
-    a, b, c, d = x0 % N, (x0 + 1) % N, y0 % N, (y0 + 1) % N
-    return (img[c, a] * (1 - u) + img[c, b] * u) * (1 - v) + (img[d, a] * (1 - u) + img[d, b] * u) * v
+def fibres(count, long, wide, field, spread):
+    """Short straight strokes, each a soft dash of light or shade."""
+    out = np.zeros((N, N))
+    x = rng.uniform(0, N, count)
+    y = rng.uniform(0, N, count)
+    a = field[y.astype(int) % N, x.astype(int) % N] + rng.normal(0, spread, count)
+    length = rng.uniform(*long, count)
+    width = rng.uniform(*wide, count)
+    ink = rng.choice([-1., 1.], count) * rng.uniform(.4, 1., count)
+    curl = rng.normal(0, .035, count)
+    for i in range(count):
+        reach = int(length[i] * .5 + 4)
+        ox, oy = int(x[i]), int(y[i])
+        yy, xx = np.mgrid[-reach:reach + 1, -reach:reach + 1]
+        dx, dy = xx - (x[i] - ox), yy - (y[i] - oy)
+        c, s = np.cos(a[i]), np.sin(a[i])
+        u, v = dx * c + dy * s, dy * c - dx * s
+        v = v - curl[i] * u * u * .5
+        g = np.exp(-(v / width[i]) ** 2) * np.clip((length[i] * .5 - np.abs(u)) / 2.5 + .5, 0, 1)
+        out[np.ix_((oy + yy[:, 0]) % N, (ox + xx[0]) % N)] += g * ink[i]
+    return out / out.std()
 
 
-angle = band(26, 60) * 1.5 + band(110, 220) * 1.2
-seed = band(2.1, 3.6)
-yy, xx = np.mgrid[0:N, 0:N].astype(float)
-fibre = seed.copy()
-for way in (1, -1):
-    x, y = xx.copy(), yy.copy()
-    for step in range(1, 5):
-        a = take(angle, x, y)
-        x += np.cos(a) * way * .9
-        y += np.sin(a) * way * .9
-        fibre += take(seed, x, y) * (1 - step / 5.5)
-fibre /= fibre.std()
-mottle = band(24, 60) * .55 + band(90, 200) * .65
-speck = band(2., 2.6)
-grain = fibre * .84 + mottle * .52 + speck * .24
-grain /= grain.std()
-# A soft knee: no stray bright dots.
-grain = np.tanh(grain * .55) / .55
-out = np.clip(128 + grain * 34, 0, 255).astype(np.uint8)
-Image.fromarray(out, "L").save("art/grain.png", optimize=True)
-print("grain: mean %.1f, spread %.1f" % (out.mean(), out.std()))
+turn = band(220, 420) * .5 + .6
+tooth = fibres(52000, (5., 17.), (.65, 1.35), turn, .75) * .82 + band(2., 3.2) * .30 + band(4., 9.) * .50
+tooth /= tooth.std()
+blot = band(9, 16, lean=(.94, .34, 1.7)) * .50 + band(16, 32, lean=(.8, .6, 1.6)) * .80 + band(32, 90) * .95 + band(110, 330) * .75
+blot /= blot.std()
+# A soft knee: no stray dots.
+soft = lambda v: np.tanh(v * .5) / .5
+out = np.stack([
+    np.clip(128 + soft(tooth) * 42, 0, 255), np.clip(128 + soft(blot) * 42, 0, 255), np.full((N, N), 128.)
+], -1).astype(np.uint8)
+Image.fromarray(out, "RGB").save("art/grain.png", optimize=True)
+print("tooth %.1f blot %.1f" % (out[..., 0].std(), out[..., 1].std()))
