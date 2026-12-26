@@ -26,11 +26,11 @@ const HEAD := 124
 const HEAD_SIZE := 16
 const HAT := 140
 const HAT_SIZE := 12
-const CREASE := 152         # two folds in the hat
-const TERM := 158           # where the light ends on the body: seven to the right, seven to the left
-const FOOT := 172           # the hem's own corners inside that shade, two a side
-const CAST := 176           # each arm's shadow across the body
-const EXTRA := 184
+const CREASE := 152         # four folds in the hat, two a side
+const TERM := 164           # where the light ends on the body: seven to the right, seven to the left
+const FOOT := 178           # the hem's own corners inside that shade, two a side
+const CAST := 182           # each arm's shadow across the body
+const EXTRA := 190
 const COUNT := 288
 
 enum Layer { ARM_LEFT, ARM_RIGHT, CORE, TOP }

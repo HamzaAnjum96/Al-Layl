@@ -112,7 +112,7 @@ static func arch() -> Paper:
 ## what the gate comes down over.
 static func gate_back() -> Paper:
 	var p := Paper.new()
-	p.shape([1500, 40, 1562, 34, 1562, 348, 1500, 346], Paper.tone("#241a4c"))
+	p.shape([1500, -200, 1562, -206, 1562, 348, 1500, 346], Paper.tone("#241a4c"))
 	p.shape([1506, 60, 1556, 60, 1556, 347, 1506, 345], Paper.ramp(Paper.tone("#2a1d52", "#8d3f58", GATE), Paper.tone("#2b1f58", "#ff9a58", GATE), 0., 90., 0., 345.))
 	# The far jamb catches the light inside.
 	p.shape([1506, 60, 1519, 60, 1515, 148, 1515, 345, 1506, 345], Paper.ramp(Paper.tone("#4a3a88", "#e07a58", GATE), Paper.tone("#4a3a88", "#ffb870", GATE), 0., 90., 0., 340.))
@@ -122,10 +122,10 @@ static func gate_back() -> Paper:
 ## The tower's lit face, cut away where the doorway stands.
 static func gate_face() -> Paper:
 	var p := Paper.new()
-	var lit := Paper.ramp(Paper.tone("#7682de"), Paper.tone("#6470d2"), 1490., -40., 1560., 345.)
+	var lit := Paper.ramp(Paper.tone("#7c88e2"), Paper.tone("#6470d2"), 1490., -170., 1560., 345.)
 	var left := Paper.curve([1508, 146, 1510, 122, 1518, 97, 1531, 74], 5)
 	var right := Paper.curve([1531, 74, 1543, 92, 1550, 113, 1553, 136], 5)
-	p.shape(Paper.join([[1500, -40, 1566, -62, 1566, 349, 1553, 346], Paper.flip(right), Paper.flip(left), [1508, 344, 1500, 344]]), lit)
+	p.shape(Paper.join([[1500, -220, 1566, -242, 1566, 349, 1553, 346], Paper.flip(right), Paper.flip(left), [1508, 344, 1500, 344]]), lit)
 	_merlons(p)
 	# Where the rope goes in.
 	p.shape([1525, 57, 1537, 54.6, 1537, 69, 1525, 70.6], Paper.tone("#241a4c"))
@@ -134,27 +134,27 @@ static func gate_face() -> Paper:
 
 
 static func _merlons(p: Paper) -> void:
-	var lit := Paper.ramp(Paper.tone("#7d88e2"), Paper.tone("#7480dc"), 0., -90., 0., -40.)
-	p.shape([1500, -66, 1518, -72, 1518, -44, 1500, -38], lit)
-	p.shape([1540, -80, 1566, -89, 1566, -60, 1540, -52], lit)
-	p.shape([1500, -66, 1518, -72, 1518, -69.6, 1500, -63.6], Paper.tone("#bcc2f6"))
-	p.shape([1540, -80, 1566, -89, 1566, -86.4, 1540, -77.4], Paper.tone("#bcc2f6"))
+	var lit := Paper.ramp(Paper.tone("#838ee6"), Paper.tone("#7c88e2"), 0., -270., 0., -220.)
+	p.shape([1500, -246, 1518, -252, 1518, -224, 1500, -218], lit)
+	p.shape([1540, -260, 1566, -269, 1566, -240, 1540, -232], lit)
+	p.shape([1500, -246, 1518, -252, 1518, -249.6, 1500, -243.6], Paper.tone("#bcc2f6"))
+	p.shape([1540, -260, 1566, -269, 1566, -266.4, 1540, -257.4], Paper.tone("#bcc2f6"))
 
 
 ## Its near part, which hides whoever has gone through.
 static func gate_front() -> Paper:
 	var p := Paper.new()
-	p.shape([1553, 0, 1566, 0, 1566, 349, 1553, 346], Paper.ramp(Paper.tone("#727ddb"), Paper.tone("#6470d2"), 0., 0., 0., 345.))
+	p.shape([1553, 0, 1566, 0, 1566, 349, 1553, 346], Paper.ramp(Paper.tone("#757fdd"), Paper.tone("#6470d2"), 0., 0., 0., 345.))
 	p.shape(Paper.join([[1553, 0], Paper.curve([1531, 74, 1543, 92, 1550, 113, 1553, 136], 5), [1553, 10]]), Paper.tone("#6e7ad9"))
 	var dark := Paper.ramp(Paper.tone("#2b399d"), Paper.tone("#33429f"), 0., -60., 0., 350.)
-	p.shape([1566, -62, 1786, -22, 1786, 350, 1566, 349], dark)
-	for m in [[1566., 1596., -89., -58.], [1628., 1660., -77., -46.], [1692., 1724., -65., -34.], [1756., 1786., -53., -24.]]:
+	p.shape([1566, -242, 1786, -202, 1786, 350, 1566, 349], dark)
+	for m in [[1566., 1596., -269., -238.], [1628., 1660., -257., -226.], [1692., 1724., -245., -214.], [1756., 1786., -233., -204.]]:
 		p.shape([m[0], m[2], m[1], m[2] + 5.6, m[1], m[3] + 5., m[0], m[3]], dark)
 	# A slot with a lamp somewhere behind it.
 	p.shape([1652, 118, 1660, 104, 1668, 119, 1668, 186, 1652, 186], Paper.tone("#1a225f"))
 	p.shape([1652, 146, 1668, 146, 1668, 186, 1652, 186], Paper.ramp(Paper.tone("#1a225f"), Paper.tone("#1a225f", "#f39358", GATE), 0., 138., 0., 176.))
 	# The near corner's edge, sharp with moonlight.
-	p.shape([1564.6, -61, 1567, -61.4, 1567, 349, 1564.6, 349], Paper.tone("#aab2f1"))
+	p.shape([1564.6, -241, 1567, -241.4, 1567, 349, 1564.6, 349], Paper.tone("#aab2f1"))
 	# The terrace's lip under the tower.
 	p.shape([1553, 344, 1800, 349, 2000, 337, 2000, 341, 1800, 353, 1553, 348.6], Paper.tone("#c9a9cc"))
 	return p

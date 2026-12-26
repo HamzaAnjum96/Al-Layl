@@ -91,7 +91,6 @@ func give(_dt: float) -> void:
 func leave(_dt: float) -> void:
 	towards(-420.)
 	walk_to(-420., 84.)
-	who.gait.run = move_toward(who.gait.run, 0., .02)
 
 
 ## The letter's in pieces, or the light's gone. Run.
@@ -106,7 +105,7 @@ func bolt(_dt: float) -> void:
 		return
 	facing = PI - .16
 	if t > .5:
-		who.gait.run = move_toward(who.gait.run, 1., .06)
+		who.gait.haste = 1.
 		walk_to(-520., 168.)
 	if letter and t > .5:
 		letter.visible = false
@@ -140,7 +139,6 @@ func _akimbo(share: float) -> void:
 func hear(at: Vector2, kind: String) -> void:
 	if doing in [&"offstage", &"bolt", &"leave", &"give"]:
 		if doing == &"leave":
-			who.gait.run = 1.
 			go(&"bolt")
 			t = .5
 		return

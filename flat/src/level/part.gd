@@ -12,7 +12,9 @@ var doing := &""
 var t := 0.
 var facing := 0.            # yaw wanted: 0 right, half a turn left, between them the viewer
 var quick := 6.5            # how fast they turn
-var gaze := 0.              # where the head turns, off the way they face
+var down := false           # hurt: nothing they hear changes what they do
+var near := RIGHT           # the hand on the viewer's side when they were hit
+var _steps := 0
 var _spin := 0.
 var _was := &""
 
@@ -43,6 +45,10 @@ func advance(dt: float) -> void:
 	_spin += pull * dt
 	g.yaw += _spin * dt
 	who.advance(dt)
+	if g.landed != _steps:
+		_steps = g.landed
+		if who.visible and level.clock > 0. and (absf(g.v) > 12. or g.climbing):
+			level.cue.emit("run" if g.run > .4 else "step", Vector2(place(), who.floor_at))
 
 
 ## Back to what the body does by itself.
@@ -59,6 +65,41 @@ func ease_off() -> void:
 	who.hold = Vector2.ZERO
 	who.pinned = Vector2.ZERO
 	who.gait.pace = 0.
+	who.gait.haste = 0.
+
+
+## A round finds them. It's a shoulder, not a life.
+func wound() -> void:
+	down = true
+	var right := cos(who.gait.yaw) >= 0.
+	near = RIGHT if right else LEFT
+	facing = .38 if right else PI - .38
+	who.gait.rear = -1. if near == RIGHT else 1.
+	go(&"struck")
+
+
+## Knocked round, then down on one knee with a hand to it.
+func struck(_dt: float) -> void:
+	var g := who.gait
+	if t > .20 and not g.walking:
+		g.kneel = 1.
+	var s := 1. if near == RIGHT else -1.
+	var jolt := smooth(0., .05, t) * (1. - smooth(.10, .60, t))
+	var fold := smooth(.16, .92, t)
+	var breath := sin(t * 3.3) * smooth(.9, 1.6, t)
+	var up := smooth(2.4, 3.3, t) * (1. - smooth(5.2, 6.4, t))
+	who.act.hip = Vector3(-5. * jolt, -26. * fold, 0.)
+	who.act.pelvis = Vector3(-.30 * jolt * s, .12 * fold, 0.)
+	who.act.chest = Vector3(-.75 * jolt * s, -.34 * jolt + (.50 + .035 * breath) * fold, -.10 * fold * s)
+	who.act.head = Vector3(-.4 * jolt * s, -.30 * jolt + (.52 - .34 * up + .02 * breath) * fold, 0.)
+	# One hand goes across to the far shoulder. That arm ends on the raised knee.
+	var far := LEFT if near == RIGHT else RIGHT
+	var clutch := smooth(.10, .36, t)
+	hand(near, Vector3(8.5, -5.5, 15. * s), .35, .7, Hands.OPEN if t < .3 else Hands.GRIP, clutch)
+	hand(far, Vector3(15., -10., 8. * s).lerp(Vector3(6., -26., 0.), smooth(.1, .5, t)), .2, .4, Hands.OPEN if t < .4 else Hands.RELAX, smooth(0., .12, t))
+	var rest := smooth(.62, 1.05, t)
+	if rest > 0.:
+		pin(far, who.on_stage(who.knee[far] + Vector3(0., 3.2, 0.)), who.knee[far].z, rest * .92)
 
 
 ## Puts a hand somewhere off its shoulder: ahead, up, and to their left.

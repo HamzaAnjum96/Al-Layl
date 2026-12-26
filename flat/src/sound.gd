@@ -30,6 +30,7 @@ const CUES := {
 	"stone": [preload("res://audio/stone.ogg"), 0., 1.],
 	"metal": [preload("res://audio/metal.ogg"), 0., 1.],
 	"brass": [preload("res://audio/metal.ogg"), -5., 1.42],
+	"clatter": [preload("res://audio/metal.ogg"), -8., 1.2],
 	"crash": [preload("res://audio/crate.ogg"), -1., .92],
 	"gate": [preload("res://audio/metal.ogg"), 2., .56],
 	"thud": [preload("res://audio/crate.ogg"), -3., .66],

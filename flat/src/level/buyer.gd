@@ -8,6 +8,7 @@ var letter: Node2D
 var has_hold := false
 var pocketed := false
 var groping := false
+var _shaking := false
 
 
 func wait(_dt: float) -> void:
@@ -118,10 +119,9 @@ func hurry(_dt: float) -> void:
 		facing = 2.3
 		return
 	towards(DOOR, .2)
-	who.gait.run = move_toward(who.gait.run, .7, .04)
+	who.gait.haste = .7
 	walk_to(DOOR, 128.)
 	if level.gate.shut and place() < 1524.:
-		who.gait.run = 0.
 		go(&"start")
 
 
@@ -136,14 +136,13 @@ func start(_dt: float) -> void:
 
 func try_gate(_dt: float) -> void:
 	towards(1494., .18)
-	who.gait.run = move_toward(who.gait.run, .35, .03)
+	who.gait.haste = .35
 	if walk_to(1484., 92.) or place() > 1478.:
 		go(&"rattle")
 
 
 func rattle(_dt: float) -> void:
 	facing = .16
-	who.gait.run = 0.
 	var on := smooth(.05, .3, t)
 	var shake := sin(t * 27.) * smooth(.4, .55, t) * (1. - smooth(1.5, 1.7, t)) + sin(t * 24.) * smooth(2.7, 2.8, t) * (1. - smooth(3.5, 3.7, t))
 	pin(LEFT, Vector2(1503. + shake * 2.2, 186.), -3., on)
@@ -154,8 +153,58 @@ func rattle(_dt: float) -> void:
 	who.act.chest = Vector3(0., .14 + shake * .05, 0.)
 	level.gate.shake = shake
 	who.act.head = Vector3(.0, .1 * smooth(1.8, 2.2, t), 0.)
+	if absf(shake) > .3 and not _shaking:
+		level.cue.emit("rattle", Vector2(1503., 190.))
+	_shaking = absf(shake) > .02
 	if t > .75 and level.gate.shut:
 		level.publish("trapped")
+	if t > 4.2:
+		t = .4
+	# There's a guard behind him now.
+	if level.guard.up:
+		level.gate.shake = 0.
+		go(&"caught")
+
+
+## It went to pieces in front of him. He looks at his hand, then at the floor.
+func dismay(_dt: float) -> void:
+	facing = 2.35
+	var j := smooth(0., .06, t) * (1. - smooth(.28, .75, t))
+	who.act.hip = Vector3(-4., -6., 0.) * j
+	who.act.chest = Vector3(0., -.24 * j + .10 * smooth(.8, 1.3, t), 0.)
+	var up := smooth(.35, .7, t)
+	var shrug := smooth(1.15, 1.45, t) * (1. - smooth(1.9, 2.2, t))
+	hand(RIGHT, Vector3(17., -4., -8.).lerp(Vector3(15., -10. + 5. * shrug, -9.), up), .5 + .3 * shrug, .5 * up, Hands.OPEN)
+	hand(LEFT, Vector3(13., 6., 9.).lerp(Vector3(14., -11. + 5. * shrug, 11.), up), .7 + .3 * shrug, .5 * up, Hands.OPEN)
+	who.act.head = Vector3(.10, -.12 * j + .34 * smooth(.4, .75, t) - .30 * shrug, .06 * shrug)
+	if t > 2.25:
+		go(&"gather")
+
+
+## Down on one knee after the pieces. Two of them might fit.
+func gather(_dt: float) -> void:
+	facing = 2.55
+	var g := who.gait
+	g.rear = 1.
+	g.kneel = 1.
+	var fold := smooth(0., .72, t)
+	who.act.hip = Vector3(0., -26. * fold, 0.)
+	var u := fmod(maxf(0., t - .7), 4.4)
+	var reach := smooth(0., .5, u) * (1. - smooth(.8, 1.35, u))
+	var show := smooth(.8, 1.4, u) * (1. - smooth(3.0, 3.4, u)) * float(t > .7)
+	var turn := sin(u * 5.) * smooth(1.5, 1.8, u) * (1. - smooth(2.5, 2.9, u))
+	who.act.chest = Vector3(0., (.24 + .55 * reach + .12 * show) * fold, 0.)
+	who.act.head = Vector3(.12 * turn, (.30 + .10 * reach + .06 * show) * fold, .05 * turn)
+	hand(RIGHT, Vector3(13., -17., -4.).lerp(Vector3(19., -33., -2.), reach).lerp(Vector3(16., -8.5, 3.), show), .35 + .3 * show, .25 * show + .4 * turn, Hands.PINCH)
+	hand(LEFT, Vector3(8., -26., 0.), .2, .4, Hands.RELAX)
+	pin(LEFT, who.on_stage(who.knee[LEFT if g.rear < 0. else RIGHT] + Vector3(0., 3.2, 0.)), 2., .9 * smooth(.6, 1., t))
+	var holding := u > .62 and u < 3.2 and t > .7
+	if holding and who.held[RIGHT] == null:
+		who.carry(RIGHT, level._scrap)
+	level._scrap.visible = holding
+	if holding:
+		level._scrap.position = who.palm_at[RIGHT]
+		level._scrap.rotation = who.palm_turn[RIGHT] + PI
 
 
 ## The lamp's out. Down, listen, then feel a way along the rail.
@@ -201,7 +250,7 @@ func creep(_dt: float) -> void:
 
 
 func caught(_dt: float) -> void:
-	facing = .5
+	facing = .5 if place() < level.guard.place() else PI - .5
 	var up := smooth(.15, .5, t)
 	hand(LEFT, Vector3(8., 7., 5.), .9, .2, Hands.OPEN, up)
 	hand(RIGHT, Vector3(8., 6., -5.), .9, .2, Hands.OPEN, up)
@@ -232,6 +281,12 @@ func hear(at: Vector2, kind: String) -> void:
 		if letter:
 			_stow()
 		go(&"duck" if pocketed else &"hurry")
+		return
+	if kind == "letter":
+		letter = null
+		go(&"dismay")
+		return
+	if doing in [&"dismay", &"gather"]:
 		return
 	if not pocketed and letter == null and not has_hold:
 		if level.courier.doing == &"bolt":

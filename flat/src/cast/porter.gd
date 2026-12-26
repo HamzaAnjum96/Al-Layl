@@ -23,7 +23,7 @@ static func wear() -> Array:
 	P.dart(core, E + 18, ink)
 	var top: P.Cut = c[P.Layer.TOP]
 	Costumes._head(top, ink)
-	Costumes._hat(top, 7, gold, gold.off())
+	Costumes._hat(top, gold, gold.off())
 	for side in 2:
 		Costumes._arm(c, side, ink, gold)
 	_cuts = c
@@ -38,10 +38,18 @@ func _init() -> void:
 		"hip": Vector2(8.4, 6.8), "mid": Vector2(10.4, 9.2), "hem": Vector2(12.8, 11.4), "skirt": 27., "tail": 1.3, "slant": .10,
 		"arm": Vector3(2.5, 2.1, 1.5), "sleeve": Vector3(4.6, 5.2, 6.0), "cuff": .86, "thigh": 4.0, "knee": 2.7, "ankle": 1.7,
 		"head": Vector2(.92, .92),
-		"hat": [Vector2(5.0, 2.7), Vector2(-4.7, 2.4), Vector2(-6.2, 6.6), Vector2(-3.3, 7.5), Vector2(-3.0, 9.4), Vector2(1.2, 10.4), Vector2(6.2, 7.4)],
-		"hat_front": [Vector2(4.9, 2.6), Vector2(-4.9, 2.6), Vector2(-6.1, 6.4), Vector2(-3.8, 8.2), Vector2(-2.6, 9.8), Vector2(1.6, 10.2), Vector2(6.1, 6.8)],
-		"crease": [Vector2(5.6, 7.7), Vector2(-5.2, 4.7), Vector2(-5.6, 5.8), Vector2(5.4, 4.6), Vector2(-1.6, 3.4), Vector2(-1.8, 4.0)],
-		"crease_front": [Vector2(5.4, 7.2), Vector2(-4.6, 4.2), Vector2(-5.0, 5.2), Vector2(4.8, 4.4), Vector2(-1.2, 3.2), Vector2(-1.4, 3.8)]
+		"hat": [
+			Vector2(1.2, 10.4), Vector2(3.7, 8.9), Vector2(6.2, 7.4), Vector2(5.6, 5), Vector2(5, 2.7), Vector2(2.2, 2.6),
+			Vector2(0, 2.55), Vector2(-2.4, 2.5), Vector2(-4.7, 2.4), Vector2(-6.2, 6.6), Vector2(-3.3, 7.5), Vector2(-3, 9.4)
+		],
+		"hat_front": [
+			Vector2(0.4, 10.3), Vector2(2.7, 9.7), Vector2(4.8, 8.1), Vector2(6.1, 6.2), Vector2(4.9, 2.6), Vector2(2.4, 2.5),
+			Vector2(0, 2.5), Vector2(-2.4, 2.5), Vector2(-4.9, 2.6), Vector2(-6.1, 6.3), Vector2(-4.4, 8), Vector2(-2.5, 9.7)
+		],
+		"folds": [
+			[Vector3(-0.4, 7.6, 7.6), Vector3(-2.62, 4.7, 4.4), Vector3(-2.86, 5.8, 5.6)],
+			[Vector3(-0.24, 4.6, 4.8), Vector3(-1.95, 3.4, 3.2), Vector3(-2, 4, 3.9)]
+		]
 	}, true)
 	dress(wear())
 

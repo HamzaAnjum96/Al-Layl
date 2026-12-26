@@ -60,11 +60,15 @@ static func _head(top: P.Cut, ink: P.Ink) -> void:
 	P.cut(top, P.run(P.HEAD, P.HEAD_SIZE), ink)
 
 
-static func _hat(top: P.Cut, count: int, ink: P.Ink, fold: P.Ink = null) -> void:
-	P.cut(top, P.run(P.HAT, count), ink)
+## A hat is joined across from its left corners to its right ones.
+static func _hat(top: P.Cut, ink: P.Ink, fold: P.Ink = null) -> void:
+	var tris := PackedInt32Array([0, 1, 11, 5, 6, 7])
+	for i in range(1, 5):
+		tris.append_array([i, i + 1, 11 - i, i, 11 - i, 12 - i])
+	P.cut(top, P.run(P.HAT, P.HAT_SIZE), ink, tris)
 	if fold:
-		P.dart(top, P.CREASE, fold)
-		P.dart(top, P.CREASE + 3, fold)
+		for i in 4:
+			P.dart(top, P.CREASE + i * 3, fold)
 
 
 ## A plain figure for testing movement.

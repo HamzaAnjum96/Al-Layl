@@ -250,6 +250,16 @@ static func letter() -> Paper:
 	return p
 
 
+## A corner of it with half the seal, torn down one side.
+static func scrap() -> Paper:
+	var p := Paper.new()
+	var paper := Paper.ramp(Paper.tone("#c3bfe8", "#ffe6c2", Paper.HALL), Paper.tone("#aaa6dc", "#f6cfa2", Paper.HALL), 0., -9., 0., 7.)
+	p.shape([-1, -8, 12, -9, 14.6, -4.4, 12.6, -1.6, 15.4, 2.6, 11.8, 6.4, 0, 7], paper)
+	p.shape([-.6, -7.4, 13.2, 1.2, 13.8, .2, .8, -8], Paper.tone("#7d78bd", "#b98a64", Paper.HALL))
+	p.disc(Vector2(12.4, .6), 3.2, Paper.tone("#7c2550", "#c9282e", Paper.HALL), 1., 10)
+	return p
+
+
 static func spearhead() -> Paper:
 	var p := Paper.new()
 	p.shape([0, -37, 6.6, -10, 2.6, -1, -2.6, -1, -6.6, -10], Paper.tone("#10153f"))

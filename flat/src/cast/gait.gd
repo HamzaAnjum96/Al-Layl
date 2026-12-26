@@ -14,6 +14,8 @@ const ANKLE := 3.6
 const HEEL := -2.8          # sole points along the foot, from the ankle
 const BALL := 6.2
 const TOE := 10.8
+const KNEE_DOWN := -32.     # where the feet go for a knee on the ground
+const KNEE_UP := 19.
 const BRISK := 80.          # 1.4 m/s for a person 1.75 m tall
 
 
@@ -49,7 +51,8 @@ var pull := 170.            # how hard it speeds up and slows down
 var phase := 0.             # the left foot lands at 0, the right at .5
 var yaw := 0.               # 0 faces right, half a turn faces left
 var walking := false
-var run := 0.               # 0 walks, 1 runs
+var haste := 0.             # 0 asks for a walk, 1 for a run
+var run := 0.               # how far into a run they are
 var left := Foot.new()
 var right := Foot.new()
 var stance := 4.2           # half the distance between standing feet
@@ -57,6 +60,8 @@ var stagger := 2.6          # how far the left foot stands ahead, negative for t
 var trail := 0.             # both feet this far behind the body, to lean on something
 var brace := 0.             # 1 pushes: the feet keep their stance and shuffle after the body
 var toe_out := .16
+var kneel := 0.             # 1 goes down on one knee
+var rear := -1.             # which one: 1 the left, -1 the right
 var rooted := false         # seated or braced: the feet stay where they are
 var treads: Array = []      # stairs, as (left, right, height) in body units
 var climbing := false
@@ -68,6 +73,7 @@ var step_length := 42.
 var _cadence := 1.9
 var _duty := .6
 var _tread := -1
+var _rolling := false
 
 
 func _init() -> void:
@@ -87,6 +93,7 @@ func settle(at: float, facing: float) -> void:
 	v = 0.
 	pace = 0.
 	walking = false
+	_rolling = false
 	for foot in [left, right]:
 		var home := _home(foot)
 		foot.x = home.x
@@ -103,12 +110,15 @@ func settle(at: float, facing: float) -> void:
 func _home(foot: Foot) -> Vector3:
 	# The body's weight falls through the middle of the foot, not the heel.
 	var fwd := stagger * foot.side - 3.1 - trail
+	if kneel > 0.:
+		fwd = lerpf(fwd, KNEE_DOWN if foot.side == rear else KNEE_UP, kneel)
 	var at := x + cos(yaw) * fwd + sin(yaw) * foot.side * stance
 	return Vector3(at, level(at), sin(yaw) * fwd - cos(yaw) * foot.side * stance)
 
 
 func advance(dt: float) -> void:
 	v = move_toward(v, pace, pull * dt)
+	run = move_toward(run, haste, 3.6 * dt)
 	if climbing:
 		_climb(dt)
 	elif walking:
@@ -121,7 +131,7 @@ func advance(dt: float) -> void:
 			x += v * dt
 			_stand(dt)
 	if not climbing:
-		base = level(x)
+		base = move_toward(base, level(x), 12. * dt)
 	for foot in [left, right]:
 		_solve(foot)
 
@@ -129,6 +139,10 @@ func advance(dt: float) -> void:
 ## Which foot leads off: whichever is behind.
 func _set_off() -> void:
 	walking = true
+	if _rolling:
+		# Off the stairs the next step follows from the last one.
+		_rolling = false
+		return
 	var d := signf(pace)
 	var trail := left if (left.x - right.x) * d < 0. else right
 	if not left.planted:
@@ -157,7 +171,9 @@ func _walk(dt: float) -> void:
 	var cycle := 2. / _cadence
 	for foot in [left, right]:
 		var f := fposmod(phase + (0. if foot.side > 0. else .5), 1.)
-		if f < _duty:
+		# A change of pace moves the moment a foot should land. One in the air
+		# finishes its swing before it takes any weight.
+		if f < _duty and (foot.planted or foot.t > .97):
 			if not foot.planted:
 				_land(foot)
 			var q := f / _duty
@@ -170,7 +186,7 @@ func _walk(dt: float) -> void:
 		else:
 			if foot.planted:
 				_lift(foot)
-			var u := (f - _duty) / (1. - _duty)
+			var u := clampf((f - _duty) / (1. - _duty) if f >= _duty else 1., foot.t, foot.t + 4. * dt)
 			var left_over := (1. - u) * (1. - _duty) * cycle
 			var reach := v * _duty * cycle * .5
 			foot.goal = Vector3(
@@ -198,6 +214,7 @@ func _lift(foot: Foot) -> void:
 	foot.from_yaw = foot.yaw
 	foot.from_pitch = foot.pitch
 	foot.from_height = 0.
+	foot.t = 0.
 
 
 func _land(foot: Foot) -> void:
@@ -270,7 +287,7 @@ func _stand(dt: float) -> void:
 	var worst: Foot = null
 	var most := 1.
 	for foot in [left, right]:
-		foot.pitch = move_toward(foot.pitch, 0., dt * 5.)
+		foot.pitch = move_toward(foot.pitch, -1.35 * kneel if foot.side == rear else 0., dt * 5.)
 		foot.load = .5
 		var home := _home(foot)
 		var off := Vector2(home.x - foot.x, home.z - foot.z).length() / lerpf(3.6, 7.5, brace)
@@ -280,7 +297,6 @@ func _stand(dt: float) -> void:
 			worst = foot
 	if worst:
 		_lift(worst)
-		worst.t = 0.
 		worst.goal = _home(worst) + Vector3(v * .30, 0., 0.)
 		worst.span = clampf(.46 - most * .035, .27, .42)
 
@@ -302,13 +318,13 @@ func _climb(dt: float) -> void:
 			_tread = next
 			var tread: Vector3 = treads[next]
 			_lift(low)
-			low.t = 0.
 			low.goal = Vector3(minf((tread.x + tread.y) * .5 - 3., tread.x + 9.), tread.z, low.side * -2.6)
 			low.goal_yaw = yaw - low.side * .06
-			low.span = clampf(absf(low.goal.x - low.from.x) / maxf(30., absf(v)) * .56, .20, .52)
+			low.span = clampf(absf(low.goal.x - low.from.x) / maxf(30., absf(v)) * .47, .20, .52)
 		elif next == _tread:
 			climbing = false
 			walking = false
+			_rolling = true
 			plane = treads[treads.size() - 1].z
 			slope = 0.
 	else:
@@ -322,7 +338,10 @@ func _climb(dt: float) -> void:
 		moving.ground = lerpf(moving.from.y, moving.goal.y, up)
 		moving.hop = 4.2 * sin(PI * u)
 		moving.yaw = lerp_angle(moving.from_yaw, moving.goal_yaw, u)
-		moving.pitch = -.95 * sin(PI * minf(1., u * 1.5)) * (1. - u) + .12 * sin(PI * u)
+		var toe := -.95 * sin(PI * minf(1., u * 1.5)) * (1. - u) + .12 * sin(PI * u)
+		moving.pitch = lerpf(moving.from_pitch, toe, smoothstep(0., .42, u))
+		# The arms go with the legs here too.
+		phase = fposmod((1. if moving == left else .5) - .5 * (1. - u), 1.)
 		if u >= 1.:
 			_land(moving)
 			moving.pitch = 0.
@@ -339,6 +358,7 @@ func start_climb(steps: Array) -> void:
 	_tread = -1
 	climbing = true
 	walking = false
+	_rolling = false
 
 
 ## Ankle from the sole: the foot rolls about its heel or its ball.

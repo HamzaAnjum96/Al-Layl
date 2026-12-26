@@ -50,6 +50,7 @@ var _glass_bits: Array = []
 var _hall_bits: Array = []
 var _tea_bits: Array = []
 var _glass: Node2D
+var _scrap: Node2D          # a corner of the letter, for whoever picks it up
 var _dallah: Node2D
 var _spin := 0.
 var _dallah_v := Vector2.INF
@@ -88,6 +89,7 @@ func _furnish() -> void:
 	cup.shape([-5, -8, 5, -8, 3.6, 0, -3.6, 0], Paper.room("#ffe0b0", Paper.CAFE))
 	cup.shape([-5, -8, 5, -8, 4.7, -6.4, -4.7, -6.4], Paper.room("#8a3f30", Paper.CAFE))
 	_put(town.indoors, cup, Vector2(352., 655.))
+	_scrap = Sheet.new(Wares.scrap())
 	_dallah = Sheet.new(Wares.dallah())
 	_glass = Sheet.new(Wares.glass())
 	letter = Sheet.new(Wares.letter())
@@ -201,17 +203,18 @@ func start() -> void:
 	courier.letter = null
 	courier.who.carry(Part.LEFT, null)
 	courier.who.visible = true
+	letter.scale = Vector2.ONE
+	_scrap.visible = false
 	letter.visible = false
 	buyer.letter = null
 	buyer.has_hold = false
 	buyer.pocketed = false
 	buyer.groping = false
 	buyer.who.carry(Part.RIGHT, null)
-	guard.up = false
-	guard.climbing = false
-	guard.goal = guard.NEAR
-	guard.raised = 0.
-	guard.tilt = .07
+	guard.begin()
+	guard.spear.hold()
+	if guard.spear.get_parent() != guard.who:
+		guard.who.carry(Part.LEFT, guard.spear)
 	if guard.who.get_parent() != town.yard:
 		guard.who.get_parent().remove_child(guard.who)
 		town.yard.add_child(guard.who)
@@ -233,7 +236,10 @@ func start() -> void:
 	patron.who.carry(Part.LEFT, _glass)
 	for row in [[courier, -260., .24, &"offstage"], [buyer, buyer.MARK, 2.05, &"wait"], [guard, 1290., 1.75, &"patrol"], [porter, 548., .2, &"shove"], [server, 484., PI - .22, &"serve"], [patron, 184., .30, &"sit"]]:
 		var part: Part = row[0]
+		part.down = false
 		part.who.gait.run = 0.
+		part.who.gait.kneel = 0.
+		part.who.gait.rooted = part == patron
 		part.who.bare_head = false
 		if part == courier or part == buyer:
 			part.who.gait.slope = .0285
@@ -296,9 +302,13 @@ func advance(dt: float) -> void:
 
 func _props(dt: float) -> void:
 	guard.set_spear()
+	var rang: int = guard.spear.rang
+	guard.spear.advance(dt, 757.)
+	if guard.spear.rang != rang and rang < 3:
+		cue.emit("clatter", guard.spear.butt)
 	server.set_pot()
 	patron.set_glass()
-	if letter.visible and letter.get_parent():
+	if letter.visible and letter.get_parent() in [courier.who, buyer.who]:
 		var who: Figure = courier.who if courier.letter else buyer.who
 		var side := 1. if courier.letter else -1.
 		var fist := Part.LEFT if courier.letter else Part.RIGHT
@@ -390,15 +400,15 @@ func kick() -> void:
 ## Where to look once a round is decided: a place on the stage and a zoom.
 func finale(ending: String) -> Vector3:
 	match ending:
-		"torn": return Vector3(1165., 232., 2.05)
-		"gate": return Vector3(1462., 232., 2.2)
-		"dark": return Vector3(clampf(buyer.place() + 30., 1330., 1440.), 232., 2.2)
-		"crushed": return Vector3(gate.load_at.x - 20., 650., 1.9)
+		"torn": return Vector3(buyer.place() - 14., 236., 2.3)
+		"gate": return Vector3(1545., 226., 2.1)
+		"dark": return Vector3(1545., 226., 2.1)
+		"crushed": return Vector3(guard.place() * .55 + gate.load_at.x * .45, 640., 2.)
 		"hit":
 			for part in parts:
-				if part.doing == &"struck":
+				if part.down:
 					var at := part.who.on_stage(part.who.waist)
-					return Vector3(at.x, at.y + 20., 2.2)
+					return Vector3(at.x, at.y + 34., 2.4)
 			return Vector3(last_shot.x, last_shot.y, 2.2)
 		"away": return Vector3(1500., 235., 2.2)
 		"bolted": return Vector3(1080., 235., 1.7)
@@ -409,7 +419,8 @@ func shoot(at: Vector2) -> String:
 	last_shot = at
 	var kind := _find(at)
 	for part in parts:
-		part.hear(at, kind)
+		if not part.down:
+			part.hear(at, kind)
 	return kind
 
 
@@ -434,19 +445,13 @@ func _find(at: Vector2) -> String:
 	for part in [guard, porter, server, patron]:
 		var h: String = part.who.hit(at)
 		if h != "":
-			publish("hurt")
+			_wound(part, at)
 			return "body"
 	if patron.glass and at.distance_to(_glass.position + Vector2(0., -9.)) < 12.:
-		patron.glass = null
-		patron.who.carry(Part.LEFT, null)
-		_bits.scatter(_tea_bits, _glass.transform, at, 752., 130., 80.)
+		_break_glass(at)
 		return "glass"
 	if server.pot and at.distance_to(_dallah.transform * Vector2(-16., 14.)) < 24.:
-		server.pot = null
-		server.who.carry(Part.LEFT, null)
-		town.yard.add_child(_dallah)
-		_dallah_v = Vector2(-60., -150.)
-		_spin = -5.
+		_drop_pot(Vector2(-60., -150.))
 		last_brass = true
 		return "metal"
 	for p in _pots:
@@ -487,11 +492,47 @@ func _find_upstairs(at: Vector2) -> String:
 			return "letter"
 	for part in [courier, buyer]:
 		if part.who.hit(at) != "":
-			publish("hurt")
+			_wound(part, at)
 			return "body"
 	if gate.cut and Wares.GATE.has_point(at):
 		return "metal"
 	return ""
+
+
+func _break_glass(at: Vector2) -> void:
+	patron.glass = null
+	patron.who.carry(Part.LEFT, null)
+	_bits.scatter(_tea_bits, _glass.transform, at, 752., 130., 80.)
+
+
+func _drop_pot(v: Vector2) -> void:
+	server.pot = null
+	server.who.carry(Part.LEFT, null)
+	town.yard.add_child(_dallah)
+	_dallah_v = v
+	_spin = -5.
+
+
+## Somebody's hit. Whatever they held falls.
+func _wound(part: Part, at: Vector2) -> void:
+	publish("hurt")
+	part.wound()
+	_let_go(part, at)
+
+
+func _let_go(part: Part, at: Vector2) -> void:
+	if part == guard:
+		guard.who.carry(Part.LEFT, null)
+		guard.who.get_parent().add_child(guard.spear)
+		guard.spear.drop(1. if cos(guard.who.gait.yaw) > 0. else -1.)
+	elif part == server and server.pot:
+		_drop_pot(Vector2(-30., 40.))
+	elif part == patron and patron.glass:
+		_break_glass(at)
+	elif part.get("letter"):
+		part.letter = null
+		part.who.carry(Part.LEFT if part == courier else Part.RIGHT, null)
+		_up_bits.flutter([[letter, Vector2.ZERO]], letter.transform, at, 356.)
 
 
 func _tear(at: Vector2) -> void:
@@ -529,15 +570,22 @@ func _landed(what: String, at: Vector2) -> void:
 	if what == "crash":
 		_bits.dust(at, Paper.tone("#7f8ae0"), 12, 62., 17.)
 		_bits.chip(at + Vector2(0., -8.), Paper.tone("#8a5a96"), 6, 757., 240.)
-		if absf(guard.place() - at.x) < 58. and not guard.climbing:
+		if absf(guard.place() - at.x) < 58. and not guard.climbing and not guard.down:
 			publish("hurt")
+			guard.wound()
+			guard.go(&"floored")
+			_let_go(guard, at)
+		elif not guard.down:
+			guard.hear(at, "crash")
 		impact.emit(at, "crate")
 		for part in [porter, server, patron]:
-			part.hear(at, "crash")
+			if not part.down:
+				part.hear(at, "crash")
 	else:
 		_up_bits.dust(at, Paper.tone("#b98cc4"), 5, 18., 8.)
 		impact.emit(at, "gate")
-		guard.hear(at, "gate")
+		if not guard.down:
+			guard.hear(at, "gate")
 
 
 func burst(_at: Vector2, _kind: String) -> void:

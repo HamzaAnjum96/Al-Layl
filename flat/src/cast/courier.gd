@@ -41,7 +41,7 @@ static func wear() -> Array:
 	_tail(top, TAIL_B, red)
 	P.panel(top, [COLLAR, COLLAR + 6], red)
 	P.cut(top, P.run(P.HEAD, P.HEAD_SIZE), Costumes.skin())
-	Costumes._hat(top, 9, cream, cream.off())
+	Costumes._hat(top, cream, cream.off())
 	for side in 2:
 		Costumes._arm(c, side, Costumes.skin(), lining)
 	_cuts = c
@@ -73,15 +73,17 @@ func _init() -> void:
 		"hip": Vector2(7.0, 5.4), "mid": Vector2(8.6, 7.6), "hem": Vector2(11., 9.6), "skirt": 43., "tail": 2.2, "sweep": 27., "slant": .10,
 		"arm": Vector3(2.0, 1.7, 1.4), "sleeve": Vector3(2.9, 2.7, 3.3), "cuff": 1.84, "bell": 5.2,
 		"hat": [
-			Vector2(6.6, 1.9), Vector2(-5.2, -3.6), Vector2(-6.6, -2.4), Vector2(-10.6, 1.6), Vector2(-8.4, 3.0), Vector2(-9.0, 4.8),
-			Vector2(-3.4, 8.3), Vector2(1.2, 9.2), Vector2(4.9, 8.4)
+			Vector2(1.2, 9.2), Vector2(4.9, 8.4), Vector2(6.1, 5), Vector2(6.6, 1.9), Vector2(3, 0.2), Vector2(-1.1, -1.7),
+			Vector2(-5.2, -3.6), Vector2(-6.6, -2.4), Vector2(-10.6, 1.6), Vector2(-8.4, 3), Vector2(-9, 4.8), Vector2(-3.4, 8.3)
 		],
 		"hat_front": [
-			Vector2(5.6, 1.6), Vector2(-5.6, 1.6), Vector2(-6.8, 2.8), Vector2(-7.7, 4.6), Vector2(-7.2, 6.2), Vector2(-6.4, 7.6),
-			Vector2(-2.6, 9.6), Vector2(2.4, 9.8), Vector2(7.2, 6.4)
+			Vector2(0.2, 9.9), Vector2(3.8, 9.4), Vector2(7.2, 6.8), Vector2(7.6, 4.4), Vector2(6, 2), Vector2(3, 1.5),
+			Vector2(0, 1.3), Vector2(-3, 1.5), Vector2(-6, 1.9), Vector2(-7.7, 4.2), Vector2(-7, 7), Vector2(-3.6, 9.5)
 		],
-		"crease": [Vector2(4.6, 7.6), Vector2(-8.0, 1.2), Vector2(-8.4, 2.3), Vector2(5.0, 6.4), Vector2(-5.8, -2.8), Vector2(-7.4, -1.6)],
-		"crease_front": [Vector2(6.4, 7.0), Vector2(-6.2, 3.4), Vector2(-6.6, 4.6), Vector2(6.0, 5.2), Vector2(-3.6, 1.8), Vector2(-5.0, 2.2)]
+		"folds": [
+			[Vector3(-0.5, 7.6, 8.4), Vector3(-2.36, 1.2, 3.6), Vector3(-2.6, 2.3, 4.9)],
+			[Vector3(-0.45, 6.4, 5.6), Vector3(-2.36, -2.8, 1.9), Vector3(-3, -1.6, 2.6)]
+		]
 	}, true)
 	dress(wear())
 

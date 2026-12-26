@@ -39,8 +39,10 @@ var build := {
 	"hip": Vector2(7.8, 6.2), "mid": Vector2(9.2, 8.0), "hem": Vector2(11.5, 9.5), "skirt": 40., "tail": 1.,
 	"thigh": 4.0, "knee": 2.8, "ankle": 1.8, "arm": Vector3(2.4, 2.0, 1.5), "sleeve": Vector3(3.8, 3.4, 3.0), "cuff": 1.72,
 	"head": Vector2(1., 1.), "sweep": 0., "slant": 0., "open": .5, "square": 1.,
-	# The hat in profile and from the front, twelve corners each, and two folds.
-	"hat": [], "hat_front": [], "crease": [], "crease_front": []
+	# The hat in profile and from the front: twelve corners each, clockwise from
+	# the top. Its folds lie round it: angle from the front, height from the
+	# side and height from the front.
+	"hat": [], "hat_front": [], "folds": []
 }
 var size := 2.55            # stage units per body unit
 var floor_at := 360.        # stage height of the ground at gait height zero
@@ -109,6 +111,8 @@ var _order := -1
 var _last_v := 0.
 var _shade_from := 0.
 var _open := 0.
+var _drop := 0.
+var _tread := 0.            # 1 on the stairs, which lift the body themselves
 
 
 func _init() -> void:
@@ -162,7 +166,7 @@ func advance(dt: float) -> void:
 	clock += dt
 	gait.advance(dt)
 	_carry(dt)
-	_solve()
+	_solve(dt)
 	_draw_points(dt)
 	_terminator(dt)
 	_dress_extra(dt)
@@ -196,8 +200,8 @@ func _carry(dt: float) -> void:
 		var w := going
 		# Down as the front foot takes the weight, up as the body passes over.
 		var bob := lerpf(-.85, -2.7, r) * cos(2. * (p - lerpf(.30, 1.12, r) * 1.)) * minf(1., brisk + .25)
-		if g.climbing:
-			bob = 0.
+		_tread = move_toward(_tread, float(g.climbing), dt * 4.)
+		bob *= 1. - _tread
 		hip.y += (lerpf(-1.15, -3.6, r) + bob) * w
 		hip.x += (lerpf(.4, 1.4, r) + .55 * sin(2. * p - 1.1)) * w
 		hip.z += -1.5 * cos(p - .55) * w * (1. - r * .6)
@@ -293,7 +297,7 @@ static func _bend_at(a: Vector3, b: Vector3, one: float, two: float, pole: Vecto
 	return [a + dir * along + out * sqrt(maxf(0., one * one - along * along)), a + dir * far]
 
 
-func _solve() -> void:
+func _solve(dt: float) -> void:
 	var g := gait
 	var f0 := Vector3(cos(g.yaw), 0., sin(g.yaw))
 	var l0 := Vector3(sin(g.yaw), 0., -cos(g.yaw))
@@ -312,7 +316,9 @@ func _solve() -> void:
 			var over := joint.y - g.reach_limit(joint, foot)
 			if over > -.9:
 				drop = maxf(drop, bears * ((over + .9) * (over + .9) / 3.6 if over < .9 else over))
-		hips.y -= drop
+		# A leg pulls the hips down at once and lets them up gently.
+		_drop = drop if drop > _drop or _fresh else lerpf(_drop, drop, 1. - exp(-13. * dt))
+		hips.y -= _drop
 	for i in 2:
 		var foot: Gait.Foot = g.left if i == 0 else g.right
 		var joint := hips + pelvis[2] * (Gait.HIP_HALF * foot.side)
@@ -523,6 +529,7 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 		_mid_x[0] = lerpf(_mid_x[0], minf(_mid_x[0], lift_l.x - clear), out_l)
 	if out_r > 0.:
 		_mid_x[Parts.COLS - 1] = lerpf(_mid_x[Parts.COLS - 1], maxf(_mid_x[Parts.COLS - 1], lift_r.x + clear), out_r)
+	var ground := on_stage(Vector3(0., g.base, 0.)).y
 	for k in Parts.COLS:
 		var top := pts[Parts.HIP + k]
 		var near: float = Parts.COS[k]
@@ -537,12 +544,21 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 			my = lerpf(my, lerpf(minf(my, lift_l.y - 4.8 * size), lift_l.y, robe), out_l * smoothstep(.55, 0., u))
 		if seat > 0.:
 			my = lerpf(my, minf(my, top.y + 5. * size), seat * smoothstep(.75, .3, u))
+		my = minf(my, ground - 2. * size)
 		pts[Parts.MID + k] = Vector2(_mid_x[k] * size, my + near * .8 * size)
 		var ex := _hem_x[k] * size - _mid_x[k] * size
 		var hy := my + sqrt(maxf(half * half * .1, half * half - ex * ex * .8))
 		if seat > 0.:
 			hy = lerpf(hy, minf(hy, top.y + 7. * size), seat * smoothstep(.62, .2, u))
-		pts[Parts.HEM + k] = Vector2(_hem_x[k] * size, hy + near * 1.6 * size)
+		# What reaches the ground lies out on it.
+		var over := hy - ground
+		if over > 0.:
+			hy = ground
+			var way := (u - .5) * 2.
+			pts[Parts.HEM + k].x = _hem_x[k] * size + way * over * .45
+			pts[Parts.HEM + k].y = hy + near * 1.2 * size
+			continue
+		pts[Parts.HEM + k] = Vector2(_hem_x[k] * size, minf(ground, hy + near * 1.6 * size) if over > -2. * size else hy + near * 1.6 * size)
 	# Paper is cut straight: one line for the hem, and sides without a bulge.
 	var last := Parts.COLS - 1
 	var l0 := pts[Parts.HEM]
@@ -597,26 +613,46 @@ func _face() -> void:
 	if hat.is_empty():
 		return
 	if bare_head:
-		for i in Parts.HAT_SIZE:
+		for i in Parts.HAT_SIZE + 12:
 			pts[Parts.HAT + i] = mid
-		for i in 6:
-			pts[Parts.CREASE + i] = mid
 		return
 	var full: Array = build.hat_front
-	var n := hat.size()
+	var shape := PackedVector2Array()
 	for i in Parts.HAT_SIZE:
-		var j := mini(i, n - 1)
-		var p: Vector2 = hat[j] if way > 0. else hat[(n - j) % n] * Vector2(-1., 1.)
-		pts[Parts.HAT + i] = lay.call((full[j] as Vector2).lerp(p, side))
-	var crease: Array = build.crease
-	var straight: Array = build.crease_front
-	for i in 6:
-		if crease.is_empty():
-			break
-		# Three corners a fold, its point first. Mirrored, the other two swap.
-		var j := i if way > 0. or i % 3 == 0 else i + (1 if i % 3 == 1 else -1)
-		var p: Vector2 = crease[j] * Vector2(way, 1.)
-		pts[Parts.CREASE + i] = lay.call((straight[i] as Vector2).lerp(p, side))
+		var p: Vector2 = hat[i] if way > 0. else hat[(Parts.HAT_SIZE - i) % Parts.HAT_SIZE] * Vector2(-1., 1.)
+		shape.append((full[i] as Vector2).lerp(p, side))
+		pts[Parts.HAT + i] = lay.call(shape[i])
+	var folds: Array = build.folds
+	for f in folds.size():
+		for about in 2:
+			# Three corners a fold, its point first. On their left the other two swap.
+			var at := Parts.CREASE + (f * 2 + about) * 3
+			var gone := false
+			for i in 3:
+				var q: Vector3 = folds[f][i if about == 0 or i == 0 else 3 - i]
+				var angle := q.x if about == 0 else -q.x
+				var h := lerpf(q.z, q.y, side)
+				var span := _across_hat(shape, h)
+				var u := cos(yaw - angle)
+				if sin(yaw - angle) <= 0.:
+					# Round the back it waits on the edge it went over.
+					u = -1. if about == 0 else 1.
+					gone = gone or i == 0
+				pts[at + i] = pts[at] if gone and i > 0 else lay.call(Vector2(lerpf(span.x, span.y, .5 + .5 * u), h))
+
+
+## How far a hat reaches left and right at one height.
+static func _across_hat(shape: PackedVector2Array, h: float) -> Vector2:
+	var lo := INF
+	var hi := -INF
+	for i in shape.size():
+		var a := shape[i]
+		var b := shape[(i + 1) % shape.size()]
+		if (a.y - h) * (b.y - h) <= 0. and a.y != b.y:
+			var x := lerpf(a.x, b.x, (h - a.y) / (b.y - a.y))
+			lo = minf(lo, x)
+			hi = maxf(hi, x)
+	return Vector2(lo, hi) if lo <= hi else Vector2.ZERO
 
 
 func _arm(i: int) -> void:
@@ -802,7 +838,7 @@ func hit(at: Vector2) -> String:
 	if not visible:
 		return ""
 	if not (build.hat as Array).is_empty() and not bare_head:
-		if Geometry2D.is_point_in_polygon(at, pts.slice(Parts.HAT, Parts.HAT + mini(Parts.HAT_SIZE, build.hat.size()))):
+		if Geometry2D.is_point_in_polygon(at, pts.slice(Parts.HAT, Parts.HAT + Parts.HAT_SIZE)):
 			return "hat"
 	if Geometry2D.is_point_in_polygon(at, pts.slice(Parts.HEAD, Parts.HEAD + Parts.HEAD_SIZE)):
 		return "body"

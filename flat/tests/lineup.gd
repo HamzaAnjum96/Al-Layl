@@ -1,5 +1,5 @@
 extends SceneTree
-## Everyone, large, from several sides. Arguments: out=, who=, warm=, moon=
+## Everyone, large, from several sides. Arguments: out=, who=, warm=, moon=, yaws=, zoom=, up=
 const Figure := preload("res://src/cast/figure.gd")
 
 func _initialize() -> void:
@@ -20,10 +20,13 @@ func run() -> void:
 	back.color = Color("#e98a48") if warm > .5 else Color("#5b6bd2")
 	root.add_child(back)
 	var holder := Node2D.new()
-	holder.scale = Vector2(2., 2.)
+	holder.scale = Vector2.ONE * float(arg("zoom", "2"))
+	holder.position.y = -float(arg("up", "0"))
 	root.add_child(holder)
 	var who := arg("who", "server").split(",")
-	var yaws := [0.12, .55, 1.57, 2.5, 3.02]
+	var yaws := []
+	for y in arg("yaws", "0.12,.55,1.57,2.5,3.02").split(","):
+		yaws.append(float(y))
 	var n := 0
 	for kind in who:
 		for yaw in yaws:
@@ -41,7 +44,7 @@ func run() -> void:
 						f.gait.left.x += 19.
 						f.gait.right.x += 32.
 				f.advance(1. / 60.)
-			f.position.x = 90. + n * 152. if who.size() == 1 else 90. + n * 152.
+			f.position.x = 90. + n * 152.
 			f.light(Vector2(-.75, .35), warm, float(arg("moon", "1")))
 			holder.add_child(f)
 			n += 1

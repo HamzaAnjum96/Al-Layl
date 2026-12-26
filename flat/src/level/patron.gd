@@ -34,6 +34,18 @@ func fright(_dt: float) -> void:
 		t = 5.
 
 
+func struck(_dt: float) -> void:
+	facing = .42
+	_seat()
+	var jolt := smooth(0., .05, t) * (1. - smooth(.10, .55, t))
+	var fold := smooth(.20, .95, t)
+	var breath := sin(t * 3.3) * smooth(.9, 1.6, t)
+	who.act.chest = Vector3(-.5 * jolt, -.34 * jolt + (.38 + .03 * breath) * fold, -.08 * fold)
+	who.act.head = Vector3(-.3 * jolt, -.3 * jolt + (.46 + .02 * breath) * fold, 0.)
+	hand(RIGHT, Vector3(13., -15., -3.).lerp(Vector3(8.5, -5., 14.), smooth(.06, .36, t)), .4, .6, Hands.OPEN if t < .3 else Hands.GRIP)
+	hand(LEFT, Vector3(15., -4., 7.).lerp(Vector3(15., -20., 1.), smooth(.1, .55, t)), .2, .5, Hands.OPEN if t < .4 else Hands.RELAX)
+
+
 func set_glass() -> void:
 	if glass:
 		glass.position = who.palm_at[LEFT] + Vector2(.5, -2.)

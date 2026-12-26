@@ -425,9 +425,10 @@ func _round_pose() -> Pose:
 	p.focus = _centre()
 	p.anchor = canvas * .5
 	p.eye = p.anchor + (aim - p.focus) * zoom * cover
-	# The scope's rim sweeps in from beyond the corners.
+	# The scope's rim sweeps in from beyond the furthest corner.
 	var up := smoothstep(1.02, 1.75, zoom)
-	p.radius = exp(lerpf(log(canvas.length() * .5 + 60.), log(lerpf(SCOPE, 572., smoothstep(2., 4., zoom)) * canvas.y / 900.), up))
+	var far := (p.eye.abs().max((canvas - p.eye).abs())).length()
+	p.radius = exp(lerpf(log(far + 60.), log(lerpf(SCOPE, 572., smoothstep(2., 4., zoom)) * canvas.y / 900.), up))
 	return p
 
 
