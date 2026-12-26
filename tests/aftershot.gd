@@ -116,6 +116,8 @@ func run() -> void:
 	check_airship(game.stage)
 	check_airship_rain(game.stage)
 	check_wheel_rain(game.stage)
+	check_tower_rain(game.stage)
+	check_far_rooms(game.stage)
 	check_ticker(game.stage)
 	check_lift(game.stage)
 	check_surge(game.stage)
@@ -2115,6 +2117,162 @@ func check_wheel_rain(s) -> void:
 	check(reaches and places.size() > 80 and steady, "Its drops come and go in the dark, take a new line each fall and hold their slant with reduced flashes")
 
 
+# A few dark rooms in the far blocks have lights that go on and off over the
+# minutes: rooms no near tower hides over most of the scope's drift, clear of
+# the lantern, the lamp arm and the signal, a little apart. They sit under
+# the tower, sink into the veil over the blocks and dip with the district.
+func check_far_rooms(s) -> void:
+	var city = s.rail._bay
+	var bay = city._bay
+	var rooms: Array = bay.rooms.rooms
+	var fit: bool = rooms.size() >= 5 and rooms.size() <= bay.ROOMS
+	for i in rooms.size():
+		var rect: Rect2 = rooms[i].rect
+		var reach := rect.grow_individual(bay.DRIFT.x, bay.DRIFT.y, bay.DRIFT.x, bay.DRIFT.y)
+		fit = fit and bay.ROOMS_VIEW.encloses(rect) and rooms[i].lum > .3
+		fit = fit and not city._towers.covered(rect.grow_individual(bay.PAST.x, bay.PAST.y, bay.PAST.x, bay.PAST.y), 0)
+		for area: Rect2 in bay.KEEP:
+			fit = fit and not area.intersects(reach)
+		for j in i:
+			fit = fit and rooms[j].rect.get_center().distance_to(rect.get_center()) >= 16.
+	check(fit, "A few far rooms in sight and clear of the lantern, the lamp arm and the signal have lights that change (%d)" % rooms.size())
+	var Lights = bay.rooms.get_script()
+	var lively := true
+	for room in rooms:
+		var seen := {}
+		for n in 900:
+			seen[Lights.lit(room, n * .4, true)] = true
+		lively = lively and seen.size() == 2
+	check(lively and bay.rooms.get_index() < bay.tower.get_index(), "Each goes on and off within minutes, under the tower")
+	var full: float = bay.haze(Rect2(bay.VEIL - Vector2.ONE, Vector2.ONE * 2.))
+	check(
+		is_equal_approx(full, bay.VEIL_ALPHA * bay.MIDDLE) and bay.haze(Rect2(0., 0., 1., 1.)) == 0.
+		and bay.rooms.modulate == bay.self_modulate,
+		"A far room's light sinks into the veil over the blocks and dips with the district"
+	)
+
+
+# Rain falling through the lattice tower's floodlights catches their orange
+# over the steel and just off it, by height, dims with the floodlights and
+# lifts as the climbing light passes. The tight pass draws exactly what
+# drop() and shine() say, only for drops in sight, every other one at lower
+# powers. It redraws at most thirty times a second, only through the higher
+# powers, and once more to clear when the scope draws back.
+func check_tower_rain(s) -> void:
+	var tower = s.rail._bay._bay.tower
+	var shower = tower.shower
+	var Shower = shower.get_script()
+	var Tower = tower.get_script()
+	check(
+		shower.get_index() == tower.get_child_count() - 1 and shower.material is CanvasItemMaterial
+		and shower.material.blend_mode == CanvasItemMaterial.BLEND_MODE_ADD,
+		"The rain the tower's floodlights light is added over the steel"
+	)
+	var lengths: PackedFloat32Array = Shower.drops()[2]
+	var everywhere := Rect2(-1e5, -1e5, 2e5, 2e5)
+	var matched := true
+	var near := true
+	var inside := true
+	var compared := 0
+	var thinned := true
+	for n in 40:
+		var t := n * 1.73 + .2
+		for calm in [false, true]:
+			var slant: float = Shower.lean(t, calm)
+			var want := PackedFloat32Array()
+			var every := PackedFloat32Array()
+			for d in lengths.size():
+				var v: Vector3 = Shower.drop(t, d, slant)
+				var light: float = Shower.shine(Vector2(v.x, v.y)) * smoothstep(0., Shower.EASE, v.z) * smoothstep(0., Shower.EASE, lengths[d] - v.z)
+				if light < .02:
+					continue
+				var streak := PackedFloat32Array([v.x, v.y, v.x - slant * Shower.STREAK, v.y - Shower.STREAK, light])
+				want.append_array(streak)
+				if d % 2 == 0:
+					every.append_array(streak)
+			var got: PackedFloat32Array = Shower.streaks(t, calm, everywhere)
+			var sparse: PackedFloat32Array = Shower.streaks(t, calm, everywhere, 2)
+			matched = matched and got.size() == want.size()
+			thinned = thinned and sparse.size() == every.size()
+			for k in mini(got.size(), want.size()):
+				matched = matched and is_equal_approx(got[k], want[k])
+			for k in mini(sparse.size(), every.size()):
+				thinned = thinned and is_equal_approx(sparse[k], every[k])
+			compared += got.size() / 5
+			for k in range(0, got.size(), 5):
+				var tip := Vector2(got[k], got[k + 1])
+				var tail := Vector2(got[k + 2], got[k + 3])
+				inside = inside and Shower.AREA.has_point(tip) and Shower.AREA.has_point(tail)
+				near = near and absf(tip.x - Tower.AXIS) - Tower.half(tip.y) < Shower.CUT
+				near = near and tip.y >= 151. and tip.y <= Tower.FOOT + 3. and got[k + 4] <= 1.
+	check(matched and compared > 20000, "The tower's lit rain draws exactly what drop() and shine() say (%d compared)" % compared)
+	check(thinned, "At lower powers it draws every other drop, exactly")
+	check(near and inside, "Only rain near the steel is lit, and all of it falls within the tower's area")
+	# Only the drops in sight are worked out.
+	var culled := true
+	for view: Rect2 in [Rect2(280., 240., 50., 28.), Rect2(300., 150., 25., 60.), Rect2(250., 330., 60., 40.)]:
+		for n in 15:
+			var t := n * 2.9 + .4
+			var all: PackedFloat32Array = Shower.streaks(t, false, everywhere)
+			var some: PackedFloat32Array = Shower.streaks(t, false, view)
+			var expect := PackedFloat32Array()
+			for k in range(0, all.size(), 5):
+				var x := all[k]
+				var y := all[k + 1]
+				if x >= view.position.x and x <= view.end.x and y >= view.position.y and y <= view.end.y:
+					expect.append_array(all.slice(k, k + 5))
+			culled = culled and some == expect
+	check(culled, "It works out only the drops in sight")
+	# Over the steel the light is full, by height: brightest round the
+	# decks and low down, fainter up the mast, none below the foot.
+	var bright: float = Shower.shine(Vector2(Tower.AXIS, 268.))
+	var mast: float = Shower.shine(Vector2(Tower.AXIS, 170.))
+	var leg: float = Shower.shine(Vector2(Tower.AXIS - Tower.half(340.) + .5, 340.))
+	var off: float = Shower.shine(Vector2(Tower.AXIS + Tower.half(300.) + 2., 300.))
+	check(
+		bright > leg and leg > mast and mast > .3 and off > .2 and off < Shower.shine(Vector2(Tower.AXIS, 300.))
+		and Shower.shine(Vector2(Tower.AXIS + Tower.half(300.) + Shower.CUT + .1, 300.)) == 0.
+		and Shower.shine(Vector2(Tower.AXIS, Tower.FOOT + 4.)) == 0.,
+		"The floodlights light the rain most round the decks and low down, fading off the steel"
+	)
+	# The floodlights' level dims it after a strike, and the climbing light
+	# lifts it where the light passes.
+	var keep := [shower.dim, shower.fade, shower.top]
+	shower.dim = 1.
+	shower.fade = 0.
+	var plain: float = shower.strength(.4, 300.)
+	shower.dim = .28
+	var dipped: float = shower.strength(.4, 300.)
+	shower.dim = 1.
+	shower.fade = 1.
+	shower.top = 300.
+	var crest: float = shower.strength(.4, 300.)
+	var below: float = shower.strength(.4, 380.)
+	shower.dim = keep[0]
+	shower.fade = keep[1]
+	shower.top = keep[2]
+	check(
+		is_equal_approx(plain, .4) and is_equal_approx(dipped, .4 * .28) and crest > .85 and below > .4 and below < crest,
+		"It dims with the floodlights after a strike and brightens as the climbing light passes"
+	)
+	# Thirty times a second at most, only through the higher powers, and
+	# once more to clear.
+	var state := [shower._drawn, shower._calm, shower._on]
+	shower._drawn = -INF
+	shower._calm = false
+	shower._on = false
+	var paced: bool = shower.due(1., false, true) and not shower.due(1.02, false, true) and shower.due(1.04, false, true)
+	paced = paced and shower.due(1.08, false, false) and not shower.due(1.12, false, false) and not shower.due(1.2, true, false)
+	paced = paced and shower.due(1.21, false, true) and shower.due(1.22, true, true)
+	shower._drawn = state[0]
+	shower._calm = state[1]
+	shower._on = state[2]
+	var steady := true
+	for n in 40:
+		steady = steady and Shower.lean(n * 1.1, true) == Shower.WIND
+	check(paced and steady, "It redraws at most thirty times a second through the higher powers, clears once below them and holds its slant with reduced flashes")
+
+
 func check_airship(s) -> void:
 	# An advertising airship cruises out from behind the inn, comes about
 	# short of the lattice tower and cruises back, its LED panel scrolling
@@ -3715,6 +3873,7 @@ func check_culled_crop(s) -> void:
 		"screen rain": city._towers.billboard.glass, "airliners": city.airliner,
 		"runoff": road.runoff, "wheel": city._towers.wheel.frame, "wheel cabins": city._towers.wheel.cars,
 		"wheel lights": city._towers.wheel.lights, "wheel rain": city._towers.wheel.rain,
+		"tower rain": city._bay.tower.shower,
 	}
 	var drawn := {}
 	var hooks := {}

@@ -8,6 +8,9 @@ const Searchlights := preload("res://missions/tokyo/searchlights.gd")
 const Sparks := preload("res://missions/tokyo/sparks.gd")
 const Roofs := preload("res://missions/tokyo/rooftops.gd")
 const Wheel := preload("res://missions/tokyo/wheel.gd")
+const Sight := preload("res://missions/tokyo/sight.gd")
+const Breeze := preload("res://src/air/breeze.gd")
+const Windows := preload("res://missions/tokyo/windows.gd")
 ## Seconds a stray round takes to cross the bay.
 const FLIGHT := .7
 ## The sparks a round throws off steel, a neon tube, the screen's glass and
@@ -82,6 +85,10 @@ func present(t: float, drift: Vector2, reduced: bool) -> void:
 	# its floodlights. The obstruction lamps, on their own planes, stay lit.
 	var district := lerpf(1., _bay.tower.dim, .4)
 	_bay.self_modulate = Color(district, district, district)
+	_bay.rooms.modulate = _bay.self_modulate
+	if _bay._choosing and not _towers._solid.is_empty():
+		_bay.choose(_towers)
+	_bay.rooms.present(t, reduced)
 	_towers.pulse(t, reduced)
 	_towers.billboard.present(t, reduced, _bay.tower.since)
 	_towers.windows.present(t, reduced)
@@ -198,6 +205,7 @@ func invalidate_view() -> void:
 	_towers.wheel.invalidate_view()
 	_bay.searchlights.queue_redraw()
 	_bay.signs.glints.queue_redraw()
+	_bay.tower.shower.queue_redraw()
 	_towers.billboard.glass.queue_redraw()
 
 
@@ -483,6 +491,26 @@ class Distance:
 	var signs := Skysigns.new()
 	## Sparks from rounds that reach the sign.
 	var sparks := Sparks.new()
+	## A few rooms in the far blocks whose lights go on and off over the
+	## minutes, like the near towers' rooms, under the tower and the signs.
+	var rooms := Windows.Lights.new()
+	## Where the far blocks show between the near towers, and how many of
+	## their dark rooms have lights that change.
+	const ROOMS_VIEW := Rect2(0., 215., 520., 135.)
+	const ROOMS := 12
+	## How far the scope's drift can carry this plane across the stage, and
+	## across the near towers in front of it.
+	const DRIFT := Vector2(22., 7.)
+	const PAST := Vector2(4., 1.5)
+	## The lamp post's lantern and arm and the signal, which no light that
+	## changes may sit behind at any drift.
+	const KEEP: Array[Rect2] = [Rect2(125., 200., 60., 100.), Rect2(0., 180., 200., 100.), Rect2(405., 310., 12., 43.)]
+	## The veil painted over the blocks' windows: its middle, its reach
+	## across and how much of it there is.
+	const VEIL := Vector2(308., 312.)
+	const VEIL_REACH := 234.
+	const VEIL_RATIO := .49
+	const VEIL_ALPHA := 127. / 255.
 
 	func _init() -> void:
 		super()
@@ -496,6 +524,59 @@ class Distance:
 		sparks.material = _additive()
 		sparks.size = 1.8
 		add_child(sparks)
+		add_child(rooms)
+		move_child(rooms, 0)
+
+	## How much of the veil lies over a slot: the light of the glow painted
+	## over the windows, read off its rings where the slot's middle falls.
+	static func haze(rect: Rect2) -> float:
+		var r := ((rect.get_center() - VEIL) / Vector2(VEIL_REACH, VEIL_REACH * VEIL_RATIO)).length()
+		var a := MIDDLE
+		var from := 0.
+		for ring: Vector2 in RINGS[2]:
+			if r <= ring.x:
+				return VEIL_ALPHA * lerpf(a, ring.y, (r - from) / (ring.x - from))
+			a = ring.y
+			from = ring.x
+		return 0.
+
+	## The dark rooms lit enough, in sight, uncovered by anything this plane
+	## painted after them and clear of the lantern, the lamp arm and the
+	## signal at any drift, waiting for the near towers to be painted.
+	var _open: Array = []
+	var _choosing := false
+
+	func _publish() -> void:
+		super()
+		_open.clear()
+		for each in dark:
+			var rect: Rect2 = each[0]
+			if each[2] <= .3 or not ROOMS_VIEW.encloses(rect) or covered(rect, each[5]):
+				continue
+			var reach := rect.grow_individual(DRIFT.x, DRIFT.y, DRIFT.x, DRIFT.y)
+			if KEEP.any(func(area: Rect2) -> bool: return area.intersects(reach)):
+				continue
+			_open.append(each)
+		_choosing = true
+
+	## Give the rooms that no near tower can hide at any drift a light that
+	## changes, a little apart. The choice depends only on the painting.
+	func choose(near: City) -> void:
+		_choosing = false
+		var open := _open.filter(func(each: Array) -> bool:
+			return not near.covered((each[0] as Rect2).grow_individual(PAST.x, PAST.y, PAST.x, PAST.y), 0))
+		open.sort_custom(func(a: Array, b: Array) -> bool: return Windows._rank(a) < Windows._rank(b))
+		var chosen := []
+		var hazes := []
+		for each in open:
+			var centre: Vector2 = each[0].get_center()
+			if chosen.any(func(other: Array) -> bool: return other[0].get_center().distance_to(centre) < 16.):
+				continue
+			chosen.append(each)
+			hazes.append(haze(each[0]))
+			if chosen.size() == ROOMS:
+				break
+		rooms.setup(chosen, hazes)
 
 	func beats() -> Array[Vector2]:
 		return [Vector2(2., .02), Vector2(1.91, .71)]
@@ -596,6 +677,8 @@ class Tower:
 	var glints: Array[Glint] = []
 	var bloom := Bloom.new()
 	var corona := Corona.new()
+	## The rain the floodlights light, over the steel.
+	var shower := Shower.new()
 	var _rest := false
 
 	func _init() -> void:
@@ -619,6 +702,8 @@ class Tower:
 			light.material = add
 			light.visible = false
 			add_child(light)
+		shower.material = add
+		add_child(shower)
 
 	## The floodlights' level at an age after a strike on the mast.
 	static func brownout(age: float) -> float:
@@ -666,6 +751,7 @@ class Tower:
 		if into >= 0.:
 			fade = smoothstep(0., .4, into) * (1. - smoothstep(RISE - .2, RISE + .5, into))
 			top = crest(into)
+		shower.present(t, reduced, dim, fade, top)
 		bloom.visible = fade > .004
 		if bloom.visible:
 			bloom.position = Vector2(Storm.MAST.x, top)
@@ -871,6 +957,282 @@ class Corona:
 		for spoke: Vector2 in [V(-5., -2.), V(4., -3.5), V(-3., 3.), V(5., 2.5)]:
 			l(Color(.9, .94, 1., .8), [tip.x, tip.y, tip.x + spoke.x, tip.y + spoke.y], .45)
 		dot(Color.WHITE, tip.x, tip.y, 1.1)
+
+## Rain falling through the floodlights round the lattice tower catches
+## their orange: short streaks, as bright over the steel as anywhere,
+## fading off it into the night, brighter low down where the floodlights
+## stand and round the two decks. They dim with the floodlights after a
+## strike and brighten as the climbing light passes. Too fine to see
+## through less than twice the scope's power, they are drawn only through
+## more, at most thirty times a second and only while in sight. The drops
+## belong to the sky: they slant with the street's rain, lean further in a
+## gust and hold their slant with reduced flashes, and rounds pass through.
+class Shower:
+	extends Node2D
+	## How far off the steel the floodlights reach into the rain, and how
+	## far off it a drop can be lit at all.
+	const REACH := 2.8
+	const CUT := 5.5
+	## The rain: how fast it falls, how far apart its lines stand, how far
+	## past the light each line's rain reaches, the longest stretch a drop
+	## runs before a new one starts, how many drops fall in each square
+	## unit, how far a drop takes to come and go at a stretch's ends, and
+	## how long its streak is.
+	const FALL := 16.
+	const COLUMN := 1.
+	const MARGIN := 4.
+	const STRETCH := 24.
+	const DENSITY := .07
+	const EASE := 2.
+	const STREAK := 1.6
+	## The street's rain, which leans left as it falls.
+	const WIND := -.31
+	## The floodlights' orange, a little paler in the water.
+	const TINT := Color(1., .63, .33)
+	## The rain is too fine to see through less of the scope than this,
+	## and through less than SPARSE every other drop is enough.
+	const FINE := 3.
+	const SPARSE := 5.
+	## Everywhere the lit rain can fall, streaks and all.
+	const AREA := Rect2(Tower.AXIS - 54., 151. - 3., 108., Tower.FOOT - 151. + 6.)
+	## Each drop, worked out once: its line's middle off the tower's axis,
+	## its band's top and length, how fast it runs down the band, where in
+	## its run it starts, and its key.
+	static var _drops: Array[PackedFloat32Array] = []
+	## How strongly the floodlights light the rain at each unit of height
+	## from the mast's tip down past the foot.
+	static var _levels := PackedFloat64Array()
+	var t := 0.
+	var reduced := false
+	var dim := 1.
+	var fade := 0.
+	var top := 0.
+	var _drawn := -INF
+	var _calm := false
+	var _on := false
+
+	static func hashed(x: float) -> float:
+		return fposmod(sin(x * 12.9898 + 78.233) * 43758.5453, 1.)
+
+	## How far the rain leans across for each unit it falls. The gust
+	## reaches the tower at its own place along the bay.
+	static func lean(at: float, calm := false) -> float:
+		if calm:
+			return WIND
+		return -WIND * Breeze.flow(at, Tower.AXIS) / .75
+
+	## How strongly the floodlights light the rain at a height: more low
+	## down where they stand and round the two decks, less up the mast,
+	## and none below the foot. Read between whole units of a table made
+	## once.
+	static func height(y: float) -> float:
+		var levels := heights()
+		var u := clampf(y - 151., 0., levels.size() - 1.001)
+		var i := int(u)
+		return levels[i] + (levels[i + 1] - levels[i]) * (u - i)
+
+	static func heights() -> PackedFloat64Array:
+		if _levels.is_empty():
+			for k in int(Tower.FOOT + 3. - 151.) + 2:
+				var y := 151. + k
+				var level := .45 + .4 * smoothstep(151., Tower.FOOT, y)
+				level += .35 * exp(-pow((y - 268.) / 9., 2.)) + .25 * exp(-pow((y - 211.) / 6., 2.))
+				_levels.append(minf(level, 1.) * (1. - smoothstep(Tower.FOOT - 2., Tower.FOOT + 3., y)))
+		return _levels
+
+	## How brightly the floodlights light the rain at a point: fully over
+	## the steel, fading off it to nothing at CUT, by height.
+	static func shine(at: Vector2) -> float:
+		if at.y < 151. or at.y > Tower.FOOT + 3.:
+			return 0.
+		var off := maxf(0., absf(at.x - Tower.AXIS) - Tower.half(at.y))
+		if off >= CUT:
+			return 0.
+		return exp(-off * off / (REACH * REACH)) * (1. - smoothstep(CUT - 1., CUT, off)) * height(at.y)
+
+	## How far a drop can lean off its line across a stretch, in the
+	## strongest gust.
+	static func sway() -> float:
+		return absf(WIND) / .75 * STRETCH * .5
+
+	## Where the lit rain falls: in each line a little apart across the
+	## tower, from MARGIN above where the light first reaches within a
+	## drop's lean of the line to MARGIN below the foot, in equal stretches
+	## no longer than STRETCH so that a drop leans only a little off its
+	## line. As (line's middle off the axis, top, foot, drops in it).
+	static func bands() -> Array[Vector4]:
+		var out: Array[Vector4] = []
+		var widest := Tower.half(Tower.FOOT) + CUT + sway()
+		var lines := ceili(widest / COLUMN)
+		for c in range(-lines, lines):
+			var lo := c * COLUMN
+			var hi := lo + COLUMN
+			var near := 0. if lo < 0. and hi > 0. else minf(absf(lo), absf(hi))
+			if near >= widest:
+				continue
+			var reach := near - sway()
+			var first := 151.
+			if reach >= 3.17 + CUT:
+				first = 211. + 137.2 * pow((reach - CUT - 3.17) / 36., 1. / 2.45)
+			elif reach >= 2.2 + CUT:
+				first = 211.
+			var top := first - MARGIN
+			var foot := Tower.FOOT + MARGIN
+			var pieces := ceili((foot - top) / STRETCH)
+			var each := (foot - top) / pieces
+			for k in pieces:
+				out.append(Vector4(lo + COLUMN * .5, top + k * each, top + (k + 1) * each, maxf(1., roundf(each * COLUMN * DENSITY))))
+		return out
+
+	## Every drop of the lit rain, worked out once.
+	static func drops() -> Array[PackedFloat32Array]:
+		if _drops.is_empty():
+			var lines := PackedFloat32Array()
+			var tops := PackedFloat32Array()
+			var lengths := PackedFloat32Array()
+			var rates := PackedFloat32Array()
+			var starts := PackedFloat32Array()
+			var keys := PackedFloat32Array()
+			var each := bands()
+			for b in each.size():
+				var band := each[b]
+				for j in int(band.w):
+					var key := b * 2.93 + j * 1.37 + 11.
+					lines.append(band.x)
+					tops.append(band.y)
+					lengths.append(band.z - band.y)
+					rates.append(FALL * (.85 + .3 * hashed(key + 4.1)) / (band.z - band.y))
+					starts.append(hashed(key))
+					keys.append(key)
+			_drops.assign([lines, tops, lengths, rates, starts, keys])
+		return _drops
+
+	## Drop d at a time: it runs down its band, crossing its line half way
+	## down, each run on a new place across the line. Answers its tip and
+	## how far down the band it has fallen.
+	static func drop(at: float, d: int, slant: float) -> Vector3:
+		var each := drops()
+		var u := at * each[3][d] + each[4][d]
+		var cycle := floorf(u)
+		var length := each[2][d]
+		var fall := (u - cycle) * length
+		var x := Tower.AXIS + each[0][d] + (hashed(each[5][d] + cycle * 3.71) - .5) * COLUMN + slant * (fall - length * .5)
+		return Vector3(x, each[1][d] + fall, fall)
+
+	## The drops the floodlights light at a time whose tip falls within a
+	## view, every step'th of them, five numbers each: its tip, the tail of
+	## its streak and how brightly it is lit. A drop eases in and out at its
+	## stretch's ends. The same sums as drop() and shine(), run inline over
+	## the whole rain.
+	static func streaks(at: float, calm: bool, view: Rect2, step := 1) -> PackedFloat32Array:
+		var slant := lean(at, calm)
+		var each := drops()
+		var lines := each[0]
+		var tops := each[1]
+		var lengths := each[2]
+		var rates := each[3]
+		var starts := each[4]
+		var keys := each[5]
+		var levels := heights()
+		var last := levels.size() - 1.001
+		var back := Vector2(slant, 1.) * STREAK
+		var left := view.position.x
+		var right := view.end.x
+		var high := maxf(view.position.y, 151.)
+		var low := minf(view.end.y, Tower.FOOT + 3.)
+		var out := PackedFloat32Array()
+		for d in range(0, lengths.size(), step):
+			var u := at * rates[d] + starts[d]
+			var cycle := floorf(u)
+			var length := lengths[d]
+			var fall := (u - cycle) * length
+			var y := tops[d] + fall
+			if y < high or y > low:
+				continue
+			var x := Tower.AXIS + lines[d] + (fposmod(sin((keys[d] + cycle * 3.71) * 12.9898 + 78.233) * 43758.5453, 1.) - .5) * COLUMN + slant * (fall - length * .5)
+			if x < left or x > right:
+				continue
+			var off := absf(x - Tower.AXIS) - (2.2 if y < 211. else 3.17 + pow(minf(y - 211., 147.) / 137.2, 2.45) * 36.)
+			if off >= CUT:
+				continue
+			var light := 1.
+			if off > 0.:
+				light = exp(-off * off / (REACH * REACH)) * (1. - smoothstep(CUT - 1., CUT, off))
+			var v := clampf(y - 151., 0., last)
+			var i := int(v)
+			light = light * (levels[i] + (levels[i + 1] - levels[i]) * (v - i)) * smoothstep(0., EASE, fall) * smoothstep(0., EASE, length - fall)
+			if light < .02:
+				continue
+			out.append(x)
+			out.append(y)
+			out.append(x - back.x)
+			out.append(y - back.y)
+			out.append(light)
+		return out
+
+	## Redraw at most thirty times a second while in sight and fine enough
+	## to see, and once more to clear when the scope draws back.
+	func present(at: float, calm: bool, level: float, wave: float, crest: float) -> void:
+		t = at
+		reduced = calm
+		dim = level
+		fade = wave
+		top = crest
+		if not Sight.shown(self).intersects(AREA):
+			return
+		if due(at, calm, get_global_transform_with_canvas().get_scale().x >= FINE):
+			queue_redraw()
+
+	## Whether to redraw now: at most thirty times a second, or at once when
+	## reduced flashes changes, while fine enough to see, and once more to
+	## clear when the scope draws back below it.
+	func due(at: float, calm: bool, fine: bool) -> bool:
+		if absf(at - _drawn) < 1. / 30. and calm == _calm:
+			return false
+		_drawn = at
+		_calm = calm
+		var was := _on
+		_on = fine
+		return fine or was
+
+	## How brightly a streak shows: its light, by the floodlights' level,
+	## lifted where the climbing light passes.
+	func strength(light: float, y: float) -> float:
+		var lift := 1.
+		if fade > 0.:
+			lift += 1.2 * fade * exp(-pow((y - top) / 22., 2.))
+		return minf(1., light * dim * lift)
+
+	## The lit drops in sight in one batch: bright at the drop, fading up
+	## its trail.
+	func _draw() -> void:
+		var zoom := get_global_transform_with_canvas().get_scale().x
+		if zoom < FINE:
+			return
+		var each := streaks(t, reduced, Sight.shown(self).grow(STREAK), 1 if zoom >= SPARSE else 2)
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		# strength(), inline.
+		for k in range(0, each.size(), 5):
+			var y: float = each[k + 1]
+			var lift := 1.
+			if fade > 0.:
+				lift += 1.2 * fade * exp(-pow((y - top) / 22., 2.))
+			var s := minf(1., each[k + 4] * dim * lift)
+			if s < .02:
+				continue
+			var tip := Vector2(each[k], y)
+			var tail := Vector2(each[k + 2], each[k + 3])
+			var middle := (tip + tail) * .5
+			points.append(tail)
+			points.append(middle)
+			points.append(middle)
+			points.append(tip)
+			colors.append(Color(TINT, .32 * s))
+			colors.append(Color(TINT, .95 * s))
+		if not points.is_empty():
+			draw_multiline_colors(points, colors, .26, true)
+
 
 class Beacon:
 	extends "res://missions/tokyo/batch.gd"
