@@ -14,6 +14,7 @@ var facing := 0.            # yaw wanted: 0 right, half a turn left, between the
 var quick := 6.5            # how fast they turn
 var down := false           # hurt: nothing they hear changes what they do
 var near := RIGHT           # the hand on the viewer's side when they were hit
+var jolt := 0.              # a start they get over without breaking off
 var _steps := 0
 var _spin := 0.
 var _was := &""
@@ -39,6 +40,12 @@ func advance(dt: float) -> void:
 	if doing:
 		call(doing, dt)
 	t += dt
+	if jolt > 0.:
+		jolt = maxf(0., jolt - dt / .75)
+		var j := smooth(0., .16, 1. - jolt) * smooth(0., .6, jolt)
+		who.act.hip.y -= 4.6 * j
+		who.act.chest.y -= .10 * j
+		who.act.head.y -= .42 * j
 	# A turn starts and ends softly.
 	var g := who.gait
 	var pull := (facing - g.yaw) * quick * quick - _spin * 2. * quick

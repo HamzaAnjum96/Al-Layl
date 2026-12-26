@@ -118,7 +118,7 @@ func freeze(_dt: float) -> void:
 	var j := smooth(0., .12, t) * (1. - smooth(.5, .9, t))
 	who.act.hip = Vector3(-1.4, -4.5, 0.) * j
 	who.act.chest = Vector3(0., .12, 0.) * j
-	watch(level.last_shot, .9)
+	watch(level.noise, .9)
 	hand(RIGHT, Vector3(9.5, -14.5, 5.5), .5, 1.0, Hands.PALM, .85)
 	if t > 1.25:
 		go(&"come")

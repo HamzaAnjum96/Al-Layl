@@ -12,6 +12,7 @@ const Lantern := preload("res://src/props/lantern.gd")
 const Gate := preload("res://src/props/gate.gd")
 const Spear := preload("res://src/props/spear.gd")
 const Cord := preload("res://src/props/cord.gd")
+const Doves := preload("res://src/props/doves.gd")
 const Lamps := preload("res://src/light/lamps.gd")
 const Shade := preload("res://src/light/shade.gd")
 const Figure := preload("res://src/cast/figure.gd")
@@ -37,7 +38,9 @@ var gate := Gate.new()
 var lantern: Lantern
 var hall: Lantern
 var crate: Node2D
+var doves: Doves
 var last_shot := Vector2(800., 450.)
+var noise := Vector2(800., 450.)    # the last thing worth turning round for
 var last_brass := false     # the metal it struck was only a coffee pot
 var facts := {}
 var raise := 0.             # 1 once the eye is at the scope: the rifle's out of the picture
@@ -60,6 +63,7 @@ var _load_shade: Node2D
 var _rays: Node2D
 var _kick := 0.
 var _kick_v := 0.
+var _flushed := -9.
 
 
 func _ready() -> void:
@@ -78,10 +82,20 @@ func _ready() -> void:
 func _furnish() -> void:
 	town.doorway.add_child(gate.grille)
 	town.hanging.add_child(gate)
-	lantern = Lantern.new(lamps.lantern, Vector2(78., 322.), 24., 1.02, Paper.LANTERN, Vector4(0., .8, 0., 0.))
+	lantern = Lantern.new(lamps.lantern, Vector2(78., 322.), 24., 1.02, Paper.LANTERN, Vector4(0., .8, 0., 0.), 757.)
 	town.eaves.add_child(lantern)
-	hall = Lantern.new(lamps.hall, Vector2(1165., 38.), 15., .60, Paper.HALL, Vector4(0., 0., .8, 0.))
+	lantern.smashed.connect(_smashed.bind(lantern))
+	hall = Lantern.new(lamps.hall, Vector2(1165., 38.), 15., .60, Paper.HALL, Vector4(0., 0., .8, 0.), 354.)
+	hall.smashed.connect(_smashed.bind(hall))
 	town.shade_side.add_child(Sheet.new(Wares.stack()))
+	doves = Doves.new([
+		Vector3(386., 22., 0.), Vector3(588., 24., .1), Vector3(622., 26., 1.), Vector3(712., 34., 0.), Vector3(742., 30., .55), Vector3(172., 22., .4),
+	], func(x: float) -> float: return _parapet(x) - 3.4)
+	town.perch.add_child(doves)
+	doves.went.connect(func(at: Vector2) -> void:
+		if clock - _flushed > 1.2:
+			_flushed = clock
+			cue.emit("doves", at))
 	_put(town.indoors, Wares.chair_back(), Vector2(195., 748.))
 	_put(town.indoors, Wares.table(), Vector2(345., 748.))
 	_put(town.indoors, Wares.teapot(), Vector2(312., 655.))
@@ -194,6 +208,8 @@ func start() -> void:
 	lantern.begin_round()
 	hall.begin_round()
 	gate.begin_round()
+	doves.begin_round()
+	_flushed = -9.
 	_bits.clear()
 	_up_bits.clear()
 	for p in _pots:
@@ -237,6 +253,7 @@ func start() -> void:
 	for row in [[courier, -260., .24, &"offstage"], [buyer, buyer.MARK, 2.05, &"wait"], [guard, 1290., 1.75, &"patrol"], [porter, 548., .2, &"shove"], [server, 484., PI - .22, &"serve"], [patron, 184., .30, &"sit"]]:
 		var part: Part = row[0]
 		part.down = false
+		part.jolt = 0.
 		part.who.gait.run = 0.
 		part.who.gait.kneel = 0.
 		part.who.gait.rooted = part == patron
@@ -278,6 +295,7 @@ func advance(dt: float) -> void:
 	lamps.advance(dt, now)
 	lantern.simulate(dt, now, wind * .9)
 	hall.simulate(dt, now, wind * .30)
+	_under_lanterns()
 	gate.simulate(dt, now, wind * .16)
 	for part in parts:
 		var w := part.who
@@ -286,6 +304,9 @@ func advance(dt: float) -> void:
 		if part == courier:
 			w.wind = Vector2(-120. - 150. * wind - w.gait.v * w.size * .75, -6.)
 		part.advance(dt)
+	if courier.who.visible and courier.place() < 860.:
+		doves.pass_by(courier.who.on_stage(courier.who.waist), courier.doing == &"bolt")
+	doves.advance(dt)
 	_props(dt)
 	# The rifle jumps back and settles on its rest.
 	_kick_v += (-_kick * 420. - _kick_v * 30.) * dt
@@ -329,6 +350,41 @@ func _props(dt: float) -> void:
 				_spin *= .5
 			else:
 				_dallah_v = Vector2.INF
+
+
+## Whatever a falling lantern meets on its way down.
+func _under_lanterns() -> void:
+	if lantern.falling():
+		for p in _pots:
+			var at: Vector2 = p.node.position
+			var top := Vector2(lantern.lamp.at.x, lantern.lamp.at.y + 48.)
+			if p.whole and absf(top.x - at.x) < p.w * .5 + 14. and top.y > at.y - p.h + 6.:
+				_break_pot(p, top)
+				impact.emit(top, "pot")
+				lantern.check(.42)
+	if hall.falling() and letter.visible and letter.get_parent() in [courier.who, buyer.who]:
+		for u in [.25, .6, .95]:
+			var at: Vector2 = letter.transform * Vector2(Wares.LETTER.x * u, 0.)
+			if hall.covers(at):
+				_tear(at, lamps.hall.alive)
+				courier.hear(at, "letter")
+				buyer.hear(at, "letter")
+				return
+
+
+func _smashed(at: Vector2, which: Lantern) -> void:
+	if which == hall:
+		_up_bits.scatter(_hall_bits, hall.glass_at(), at, 356., 150., 70.)
+		_up_bits.dust(at, Paper.tone("#b98cc4"), 4, 20., 7.)
+	else:
+		_bits.scatter(_glass_bits, lantern.glass_at(), at, 757., 170., 80.)
+		_bits.dust(at, Paper.tone("#8b94e0"), 5, 30., 9.)
+	noise = at
+	impact.emit(at, "lamp")
+	doves.startle(at)
+	for part in parts:
+		if not part.down:
+			part.hear(at, "lamp")
 
 
 ## The buyer has it now.
@@ -382,7 +438,7 @@ func present(drift: Vector2) -> void:
 	_load_shade.position = Vector2(gate.load_at.x + 8., 757.)
 	_load_shade.scale = Vector2.ONE * lerpf(1., .84, clampf(high / 420., 0., 1.))
 	_rays.position = lamps.hall.at
-	_rays.rotation = hall.angle * 1.5
+	_rays.rotation = hall.lean() * 1.5
 	for i in town.palm.size():
 		var leaf := town.palm[i]
 		var s := sin((clock + offset) * (1.1 + i * .13) + i * 1.7)
@@ -400,7 +456,7 @@ func kick() -> void:
 ## Where to look once a round is decided: a place on the stage and a zoom.
 func finale(ending: String) -> Vector3:
 	match ending:
-		"torn": return Vector3(buyer.place() - 14., 236., 2.3)
+		"torn", "burnt": return Vector3(buyer.place() - 14., 236., 2.3)
 		"gate": return Vector3(1592., 232., 2.)
 		"dark": return Vector3(1592., 232., 2.)
 		"crushed": return Vector3(guard.place() * .7 + gate.load_at.x * .3, 636., 2.)
@@ -417,9 +473,16 @@ func finale(ending: String) -> Vector3:
 
 func shoot(at: Vector2) -> String:
 	last_shot = at
+	noise = at
 	var kind := _find(at)
+	doves.startle(at)
 	for part in parts:
-		if not part.down:
+		if part.down:
+			continue
+		# With the lamp coming down over them they only look up.
+		if hall.falling() and part in [courier, buyer]:
+			part.jolt = 1.
+		else:
 			part.hear(at, kind)
 	return kind
 
@@ -438,8 +501,14 @@ func _find(at: Vector2) -> String:
 		return "crate"
 	if g == "metal":
 		return "metal"
-	if lantern.holds(at) and not lantern.broken:
+	if lantern.on_chain(at):
+		lantern.sever(at)
+		return "metal"
+	if lantern.holds(at):
+		var whole := not lantern.broken
 		lantern.strike(from_left)
+		if not whole:
+			return "metal"
 		_bits.scatter(_glass_bits, lantern.glass_at(), at, 752., 120., 60.)
 		return "lamp"
 	for part in [guard, porter, server, patron]:
@@ -456,10 +525,7 @@ func _find(at: Vector2) -> String:
 		return "metal"
 	for p in _pots:
 		if p.whole and Rect2(-p.w * .5, -p.h, p.w, p.h).has_point(at - p.node.position):
-			p.whole = false
-			p.node.visible = false
-			p.shade.visible = false
-			_bits.scatter(p.bits, p.node.transform, at, p.node.position.y + 3., 230., 150.)
+			_break_pot(p, at)
 			return "pot"
 	if Rect2(0., -116., 132., 116.).has_point(at - crate.position):
 		_bits.chip(at, Paper.tone("#7f90e6"), 7, 757.)
@@ -468,6 +534,13 @@ func _find(at: Vector2) -> String:
 	if up != "":
 		return up
 	return _find_wall(at)
+
+
+func _break_pot(p: Dictionary, at: Vector2) -> void:
+	p.whole = false
+	p.node.visible = false
+	p.shade.visible = false
+	_bits.scatter(p.bits, p.node.transform, at, p.node.position.y + 3., 230., 150.)
 
 
 func _find_upstairs(at: Vector2) -> String:
@@ -481,8 +554,14 @@ func _find_upstairs(at: Vector2) -> String:
 				return "crate"
 	elif at.x <= 868. and at.y > _parapet(at.x):
 		return ""
-	if not hall.broken and hall.holds(at):
+	if hall.on_chain(at):
+		hall.sever(at)
+		return "metal"
+	if hall.holds(at):
+		var whole := not hall.broken
 		hall.strike(at.x < 1165.)
+		if not whole:
+			return "metal"
 		_up_bits.scatter(_hall_bits, hall.glass_at(), at, 352., 100., 40.)
 		return "lamp"
 	if letter.visible and letter.get_parent():
@@ -535,8 +614,12 @@ func _let_go(part: Part, at: Vector2) -> void:
 		_up_bits.flutter([[letter, Vector2.ZERO]], letter.transform, at, 356.)
 
 
-func _tear(at: Vector2) -> void:
-	_up_bits.flutter(_paper_bits, letter.transform, at, 356.)
+func _tear(at: Vector2, alight := false) -> void:
+	if alight:
+		_up_bits.burn(_paper_bits, letter.transform, at, 356.)
+		publish("burnt")
+	else:
+		_up_bits.flutter(_paper_bits, letter.transform, at, 356.)
 	letter.visible = false
 	courier.who.carry(Part.LEFT, null)
 	courier.letter = null
@@ -567,6 +650,8 @@ func _find_wall(at: Vector2) -> String:
 
 
 func _landed(what: String, at: Vector2) -> void:
+	noise = at
+	doves.startle(at)
 	if what == "crash":
 		_bits.dust(at, Paper.tone("#7f8ae0"), 12, 62., 17.)
 		_bits.chip(at + Vector2(0., -8.), Paper.tone("#8a5a96"), 6, 757., 240.)

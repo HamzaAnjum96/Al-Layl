@@ -45,7 +45,16 @@ static func lantern(lamp: Vector4, warm: Vector4) -> Array:
 	bars.shape([2, 105.4, 23, 105.4, 24, 109, 14, 118, 3, 118], dark)
 	bars.shape([-8, 118, 8, 118, 5, 123, 9, 127, 0, 144, -9, 127, -5, 123], iron)
 	bars.shape([0, 118, 8, 118, 5, 123, 9, 127, 0, 144], dark)
-	return [p, glass, bars]
+	# Broken, it keeps a few teeth along the frame and the wick's little cup.
+	var teeth := Paper.new()
+	for q in [
+		[-27, 57, -11, 57, -13, 63, -17, 60, -20, 68, -24, 63, -25.4, 74], [-20.6, 104.6, -22.6, 92, -18, 98, -14.6, 95, -12, 103, -8.4, 106],
+		[-11, 57, 2, 57, -3, 62, -6, 60, -9.6, 72], [8.4, 106, 9.4, 88, 5, 97, 1, 101, -3, 106], [11, 57, 27, 57, 25, 70, 20, 62, 16, 66, 13, 60], [20, 104.6, 22.4, 86, 16, 99, 12, 102, 9, 106]
+	]:
+		teeth.shape(q, Paper.tone("#3a2f68", "#c98a4a", warm))
+	teeth.shape([-6, 106, -5, 99.5, 5, 99.5, 6, 106], iron)
+	teeth.shape([-.8, 99.5, -.8, 95.5, .8, 95.5, .8, 99.5], Paper.tone("#120d2c"))
+	return [p, glass, bars, teeth]
 
 
 ## The pedestal table, standing on its origin. The top is its own piece.

@@ -18,6 +18,7 @@ var shade_side := Node2D.new()  # what stands against the middle wall
 var eaves := Node2D.new()       # hung from the awning's timber
 var yard := Node2D.new()        # everyone on the ground
 var steps := Node2D.new()       # whoever is on the stairs
+var perch := Node2D.new()       # along the top of the wall
 var hanging := Node2D.new()     # rope and load, nearest of all
 var far := Node2D.new()         # the sky and the far town
 var tree := Node2D.new()        # the palm in front of it all
@@ -37,6 +38,7 @@ func _init() -> void:
 	_lay(Court.gate_front())
 	_lay(Wall.paint(), Sheet.GROUND)
 	_lay(Wall.windows())
+	add_child(perch)
 	_lay(Balcony.frame())
 	_lay(Cafe.room(), Sheet.GROUND)
 	_lay(Court.ground(), Sheet.GROUND)

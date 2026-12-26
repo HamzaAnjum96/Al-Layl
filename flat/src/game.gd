@@ -217,7 +217,7 @@ func _decided(rule) -> void:
 
 ## How long the scene plays on before the card comes up.
 func _beat() -> float:
-	return {"torn": 1.35, "gate": 1.5, "dark": 1.1, "hit": 1.15, "crushed": 1.0}.get(session.outcome.id, .7)
+	return {"torn": 1.35, "burnt": 1.9, "gate": 1.5, "dark": 1.1, "hit": 1.15, "crushed": 1.0}.get(session.outcome.id, .7)
 
 
 func fire(at: Vector2) -> String:

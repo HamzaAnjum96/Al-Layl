@@ -3,6 +3,7 @@ extends Node2D
 ## scraps of paper and flat puffs of dust. They fall, land and stay.
 const Paper := preload("res://src/paint/paper.gd")
 const Sheet := preload("res://src/paint/sheet.gd")
+const Fire := preload("res://src/props/fire.gd")
 const FALL := 1650.
 
 
@@ -21,6 +22,8 @@ class Bit:
 	var down := false
 	var lie := 0.
 	var kept := false       # belongs to a prop and goes back into its box
+	var alight := 0.        # seconds it still burns, blackening as it goes
+	var flame: Node2D
 
 
 var _bits: Array[Bit] = []
@@ -30,6 +33,8 @@ var _rng := RandomNumberGenerator.new()
 
 func clear() -> void:
 	for b in _bits:
+		if b.flame:
+			b.flame.queue_free()
 		if b.kept:
 			remove_child(b.node)
 		else:
@@ -133,6 +138,17 @@ func flutter(pieces: Array, from: Transform2D, hit: Vector2, floor_at: float) ->
 		b.floor_at = floor_at + _rng.randf_range(-2., 4.)
 
 
+## The same, on fire.
+func burn(pieces: Array, from: Transform2D, hit: Vector2, floor_at: float) -> void:
+	var first := _bits.size()
+	flutter(pieces, from, hit, floor_at)
+	for i in range(first, _bits.size()):
+		var b := _bits[i]
+		b.alight = _rng.randf_range(1.1, 1.9)
+		b.flame = Sheet.new(Fire.tongue())
+		add_child(b.flame)
+
+
 func dust(at: Vector2, tone: Paper.Tone, count: int, wide: float, big := 12.) -> void:
 	for i in count:
 		var p := Paper.new()
@@ -155,6 +171,15 @@ func advance(dt: float) -> void:
 	for i in range(_bits.size() - 1, -1, -1):
 		var b := _bits[i]
 		b.age += dt
+		if b.alight > 0.:
+			b.alight -= dt
+			b.node.modulate = Color("#33203c").lerp(Color.WHITE, clampf(b.alight / 1.1 - .15, 0., 1.))
+			var high := 13. * smoothstep(0., .5, b.alight) * smoothstep(0., .12, b.age)
+			b.flame.scale = Vector2(high * .8, high * (.85 + .3 * sin(b.age * 23. + b.phase)))
+			b.flame.skew = .3 * sin(b.age * 13. + b.phase)
+			if b.alight <= 0.:
+				b.flame.queue_free()
+				b.flame = null
 		if not b.down:
 			if b.flutter > 0.:
 				var s := sin(b.age * 5.2 * b.flutter + b.phase)
@@ -208,6 +233,8 @@ func _place() -> void:
 	for b in _bits:
 		b.node.position = b.at
 		b.node.rotation = b.turn
+		if b.flame:
+			b.flame.position = b.at + Vector2(0., 1.)
 
 
 func busy() -> bool:

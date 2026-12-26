@@ -11,6 +11,7 @@ class Lamp:
 	var level := 1.
 	var beat := 0.
 	var out_for := 0.
+	var spill := 0.             # seconds of oil still burning on the ground
 
 	func _init(at_: Vector2, z_: float, reach_: float, beat_: float) -> void:
 		at = at_
@@ -23,13 +24,27 @@ class Lamp:
 			alive = false
 			out_for = 0.
 
+	## Smashed with the flame still in it.
+	func spill_out(seconds: float) -> void:
+		kill()
+		spill = seconds
+
 	func advance(dt: float, clock: float) -> void:
+		if spill > 0.:
+			# Up in a flare, then lower and lower.
+			spill = maxf(0., spill - dt)
+			out_for += dt
+			var f := sin(clock * 17. + beat) * .5 + sin(clock * 27.3 + beat * 2.) * .3
+			level = smoothstep(0., 1.9, spill) * (.80 + .20 * exp(-out_for * 5.) + .11 * f)
+			return
 		if alive:
 			# A flame is never quite still.
 			var f := sin(clock * 7.3 + beat) * .5 + sin(clock * 11.9 + beat * 2.3) * .3 + sin(clock * 3.1 + beat) * .4
 			level = 1. - .028 * (1. + f)
 			return
 		out_for += dt
+		if level <= 0.:
+			return
 		# It gutters once and goes.
 		level = maxf(0., 1. - out_for / .07) + .34 * maxf(0., sin((out_for - .07) * 34.)) * float(out_for > .07 and out_for < .165)
 
@@ -46,6 +61,7 @@ func reset() -> void:
 		lamp.alive = true
 		lamp.level = 1.
 		lamp.out_for = 0.
+		lamp.spill = 0.
 
 
 func advance(dt: float, clock: float) -> void:

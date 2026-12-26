@@ -69,7 +69,7 @@ func fright(_dt: float) -> void:
 	who.act.chest = Vector3(0., .35, 0.) * j
 	hand(LEFT, Vector3(9., 11., 5.), 1.2, .6, Hands.PALM, j)
 	hand(RIGHT, Vector3(9., 10., -5.), 1.2, .6, Hands.PALM, j)
-	watch(level.last_shot, smooth(.7, 1.1, t))
+	watch(level.noise, smooth(.7, 1.1, t))
 	if t > 2.4:
 		go(&"rest" if place() < FAR - 6. else &"lean")
 		t = 3.2 if doing == &"rest" else 0.

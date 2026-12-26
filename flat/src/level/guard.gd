@@ -167,7 +167,7 @@ func hear(at: Vector2, kind: String) -> void:
 	if kind == "rope" and absf(place() - level.gate.load_at.x) < 96.:
 		cause = level.gate.load_at
 		go(&"beneath")
-	elif kind == "lamp" and at.y < 200. and at.x > 1000.:
+	elif kind == "lamp" and at.y < 380. and at.x > 1000.:
 		cause = at
 		go(&"run_up")
 	elif kind == "gate":

@@ -18,6 +18,14 @@ requires = PackedStringArray("hurt")
 title = "The guard was under it"
 description = "A load that heavy needs a clear street below."
 
+[sub_resource type="Resource" id="burnt"]
+script = ExtResource("2")
+id = "burnt"
+requires = PackedStringArray("burnt")
+title = "Up in smoke"
+description = "The lantern came down on the letter. Nobody will read it now."
+success = true
+
 [sub_resource type="Resource" id="torn"]
 script = ExtResource("2")
 id = "torn"
@@ -87,5 +95,5 @@ stage = ExtResource("3")
 rounds = 3
 deadline = 42.0
 recovery = 0.62
-endings = Array[ExtResource("2")]([SubResource("hit"), SubResource("crushed"), SubResource("torn"), SubResource("gate"), SubResource("dark"), SubResource("bolted"), SubResource("away"), SubResource("late")])
+endings = Array[ExtResource("2")]([SubResource("hit"), SubResource("crushed"), SubResource("burnt"), SubResource("torn"), SubResource("gate"), SubResource("dark"), SubResource("bolted"), SubResource("away"), SubResource("late")])
 hints = Array[ExtResource("2")]([SubResource("exit"), SubResource("watch")])

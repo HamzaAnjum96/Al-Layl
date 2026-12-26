@@ -178,7 +178,17 @@ func dismay(_dt: float) -> void:
 	hand(LEFT, Vector3(13., 6., 9.).lerp(Vector3(14., -11. + 5. * shrug, 11.), up), .7 + .3 * shrug, .5 * up, Hands.OPEN)
 	who.act.head = Vector3(.10, -.12 * j + .34 * smooth(.4, .75, t) - .30 * shrug, .06 * shrug)
 	if t > 2.25:
-		go(&"gather")
+		go(&"rue" if level.facts.get("burnt", false) else &"gather")
+
+
+## Nothing left to pick up. Both hands on the head, and down at the ashes.
+func rue(_dt: float) -> void:
+	facing = 1.95
+	var up := smooth(0., .5, t)
+	hand(RIGHT, Vector3(15., -10., -9.).lerp(Vector3(1.5, 15., 3.), up), 1.5 * up, .4 * up, Hands.PALM)
+	hand(LEFT, Vector3(14., -11., 11.).lerp(Vector3(1., 13.5, -9.), up), 1.5 * up, .7 * up, Hands.PALM)
+	who.act.head = Vector3(.30 + .14 * sin(t * 2.2) * smooth(.8, 1.2, t), .36 * up, 0.)
+	who.act.chest = Vector3(0., .08 * up, 0.)
 
 
 ## Down on one knee after the pieces. Two of them might fit.
@@ -277,7 +287,9 @@ func _pocket(i: int, share := 1.) -> void:
 func hear(at: Vector2, kind: String) -> void:
 	if doing in [&"rattle", &"caught", &"duck", &"hurry", &"try_gate", &"start"]:
 		return
-	if kind == "lamp" and at.distance_to(Vector2(1165., 100.)) < 90.:
+	if kind == "lamp" and doing in [&"dismay", &"gather", &"rue"]:
+		return
+	if kind == "lamp" and at.y < 380. and at.x > 1000.:
 		if letter:
 			_stow()
 		go(&"duck" if pocketed else &"hurry")

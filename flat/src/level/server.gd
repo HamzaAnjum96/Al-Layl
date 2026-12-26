@@ -38,8 +38,8 @@ func fright(_dt: float) -> void:
 	who.act.chest = Vector3(0., -.12, 0.) * j
 	hand(LEFT, Vector3(14., -12., 5.), .8, .2, Hands.GRIP if pot else Hands.OPEN)
 	hand(RIGHT, Vector3(9., 8., -4.), 1.1, .7, Hands.OPEN, j)
-	watch(level.last_shot, smooth(.5, .9, t))
-	if t > 2.6:
+	watch(level.noise, smooth(.5, .9, t))
+	if t > 3.2:
 		go(&"serve" if pot else &"idle")
 		t = 6.6
 

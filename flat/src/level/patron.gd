@@ -21,15 +21,21 @@ func _seat() -> void:
 	who.act.pelvis = Vector3(0., -.12, 0.)
 
 
+## Glass up out of harm's way, the other hand thrown out, and then a look
+## round at whatever that was.
 func fright(_dt: float) -> void:
-	facing = .55
+	var behind: bool = level.noise.x < place()
+	facing = .62 if behind else .30
 	_seat()
-	var j := smooth(0., .12, t) * (1. - smooth(1., 1.8, t))
-	who.act.chest = Vector3(0., -.26, 0.) * j
-	hand(LEFT, Vector3(15., -2., 4.), .8, .9, Hands.OPEN)
-	hand(RIGHT, Vector3(10., 8., -4.), 1.2, .7, Hands.OPEN, lerpf(.6, 1., j))
-	watch(level.last_shot, smooth(.4, .8, t))
-	if t > 2.8:
+	var j := smooth(0., .10, t) * (1. - smooth(.8, 1.7, t))
+	var look := smooth(.30, .75, t) * (1. - smooth(3.4, 4.1, t))
+	who.act.hip.x -= 2.6 * j
+	who.act.chest = Vector3((.55 if behind else -.10) * look, -.20 * j, -.08 * j)
+	hand(LEFT, Vector3(12.6, 1.6, -2.).lerp(Vector3(17.5, 6.5, 1.), j), .3, -1.0, Hands.OPEN)
+	# It ends up on the arm of the chair, to turn round by.
+	hand(RIGHT, Vector3(21., -5.5, -7.).lerp(Vector3(5., -21., -7.), smooth(.8, 1.4, t)), .5, .5 * j, Hands.OPEN if t < 1.1 else Hands.GRIP, smooth(0., .06, t))
+	watch(level.noise, look)
+	if t > 4.2:
 		go(&"sit")
 		t = 5.
 
@@ -54,4 +60,8 @@ func set_glass() -> void:
 
 func hear(at: Vector2, _kind: String) -> void:
 	if at.distance_to(Vector2(260., 600.)) < 420.:
+		# A second bang finds them already looking.
+		if doing == &"fright" and t < 1.2:
+			t = minf(t, .06)
+			return
 		go(&"fright")
