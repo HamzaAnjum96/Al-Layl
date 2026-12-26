@@ -2,6 +2,7 @@ extends SceneTree
 ## Plays the whole app from a list of moves and saves pictures of it.
 ## out=prefix at=t1,t2,...           single pictures
 ## out=folder from= to= fps=         every frame, numbered
+## to= with --write-movie            the sound, in step with those frames
 ## do=time:what[:args];...           start, zoom, fire, pause, again, title,
 ##    aim:x:y, aim:letter, track:letter (follows a thing), free
 const Aim := preload("res://tests/aim.gd")
@@ -89,6 +90,11 @@ func run() -> void:
 	var fps := float(arg("fps", "0"))
 	if fps > 0.:
 		await film(fps)
+	elif arg("at", "") == "":
+		while game.time < float(arg("to", "1")):
+			act()
+			game.step(DT)
+			await process_frame
 	else:
 		var n := 0
 		for when in arg("at", "0").split(","):
