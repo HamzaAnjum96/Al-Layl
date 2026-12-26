@@ -17,6 +17,7 @@ var eye_r := EYE_R
 var _fit := 1.
 var _y := 0.
 var _spots := {}
+var _columns := {}
 var _found := {}
 var _new := ""
 var _rule
@@ -82,8 +83,28 @@ func _line(text: String, y: float, size: float, tint: Color, n: float, gap := 0)
 func _words(text: String, y: float, size: float, tint: Color, n: float, room := WIDE, gap := 0) -> float:
 	var u := _come(n)
 	var font := spaced(gap)
+	room = _even(font, text, room, int(size))
 	draw_multiline_string(font, Vector2(LEFT, y + 22. * (1. - u)), text, HORIZONTAL_ALIGNMENT_LEFT, room, int(size), -1, Color(tint, tint.a * u))
 	return font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, room, int(size)).y
+
+
+## The narrowest column that takes no more lines, so no word is left alone.
+func _even(font: Font, text: String, room: float, size: int) -> float:
+	var key := "%s %d %d" % [text, room, size]
+	if not _columns.has(key):
+		var tall := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, room, size).y
+		var a := 0.
+		for word in text.split(" "):
+			a = maxf(a, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1., size).x + 2.)
+		var b := room
+		while b - a > 2.:
+			var m := (a + b) * .5
+			if font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, m, size).y > tall + 1.:
+				a = m
+			else:
+				b = m
+		_columns[key] = b + 1.
+	return _columns[key]
 
 
 func _draw() -> void:
@@ -186,7 +207,7 @@ func _result() -> void:
 	var good: bool = _rule.success
 	_ways(238., 0.)
 	var tall := _words(_rule.title, 342., 70., CREAM if good else Color("#ffc1a8"), 1., 560.)
-	var y := 342. + tall - 40.
+	var y := 342. + tall - 32.
 	y += _words(_rule.description, y, 27., DUSK, 2., 480.)
 	_button("again", "Again" if good else "Try again", maxf(560., y + 26.), 3.)
 	_switch("title", "Leave", false, LEFT, maxf(560., y + 26.) + 150., 4.)

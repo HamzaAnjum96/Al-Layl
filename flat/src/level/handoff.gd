@@ -401,9 +401,9 @@ func kick() -> void:
 func finale(ending: String) -> Vector3:
 	match ending:
 		"torn": return Vector3(buyer.place() - 14., 236., 2.3)
-		"gate": return Vector3(1545., 226., 2.1)
-		"dark": return Vector3(1545., 226., 2.1)
-		"crushed": return Vector3(guard.place() * .55 + gate.load_at.x * .45, 640., 2.)
+		"gate": return Vector3(1592., 232., 2.)
+		"dark": return Vector3(1592., 232., 2.)
+		"crushed": return Vector3(guard.place() * .7 + gate.load_at.x * .3, 636., 2.)
 		"hit":
 			for part in parts:
 				if part.down:

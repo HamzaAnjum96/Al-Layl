@@ -3,7 +3,7 @@ extends "res://src/level/part.gd"
 const NEAR := 1180.
 const FAR := 1462.
 const FOOT := 842.
-const POST := 1652.         # where he turns, beyond the door
+const POST := 1704.         # where he turns, beyond the door
 const Court := preload("res://src/set/court.gd")
 
 var spear: Node2D
@@ -156,7 +156,7 @@ func bar(_dt: float) -> void:
 	who.act.chest = Vector3(-.18, .16 + .012 * sin(t * 2.6), 0.) * lunge
 	hand(LEFT, Vector3(13., -11.7, 7.).lerp(Vector3(15., -13.5, 2.), level_), .2, .1, Hands.GRIP)
 	var shaft := Vector2.UP.rotated(spear.angle)
-	pin(RIGHT, spear.butt + shaft * 64., -4., smooth(.30, .6, t))
+	pin(RIGHT, who.palm_at[LEFT] - shaft * 74., -4., smooth(.30, .6, t))
 	hand(RIGHT, Vector3(4., -14., -7.), .9, .2, Hands.GRIP)
 	watch(level.buyer.who.on_stage(level.buyer.who.skull), level_)
 
@@ -216,4 +216,6 @@ func set_spear() -> void:
 	var palm := who.palm_at[LEFT]
 	var ground: float = who.on_stage(Vector3(0., who.gait.base, 0.)).y
 	var long := (ground - palm.y) / maxf(.3, cos(tilt)) + 3.
-	spear.lay(palm, tilt * (1. if cos(who.gait.yaw) >= 0. or doing == &"bar" else -1.), lerpf(lerpf(long, 176., raised), 116., level_))
+	# Levelled, its point stops a hand short of whoever it's meant for.
+	var short: float = spear.LONG + 37. - clampf((palm.x - level.buyer.place() - 44.) / sin(1.4), 60., 200.)
+	spear.lay(palm, tilt * (1. if cos(who.gait.yaw) >= 0. or doing == &"bar" else -1.), lerpf(lerpf(long, 176., raised), short, level_))
