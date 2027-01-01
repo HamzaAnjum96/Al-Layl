@@ -6,6 +6,8 @@ const Pose := preload("res://src/cast/pose.gd")
 const Spring := preload("res://src/cast/spring.gd")
 const Hands := preload("res://src/cast/hands.gd")
 const Costumes := preload("res://src/cast/costumes.gd")
+const Paper := preload("res://src/paint/paper.gd")
+const Sheet := preload("res://src/paint/sheet.gd")
 const SHADER := preload("res://src/cast/figure.gdshader")
 const RINGS: Array[String] = ["neck", "shoulder", "chest", "waist", "hip", "mid", "hem"]
 const EVERYWHERE := Rect2(-2000., -2000., 6000., 5000.)
@@ -83,6 +85,7 @@ var held: Array[Node2D] = [null, null]     # drawn under the fist that has it
 var lit_from := -.72        # across the screen, where the light comes from
 var gust := 0.              # how hard the wind has the cloth, for sweeping hems
 var bare_head := false      # the hat has gone
+var _lit := Vector2(0., 1.) # how much of a lamp and of the moon reaches them
 
 var pts := PackedVector2Array()
 var material_: ShaderMaterial
@@ -140,6 +143,7 @@ func dress(from: Array) -> void:
 ## How the light falls on them: the lamps as a direction (across, towards the
 ## viewer) and a strength, and how much moon reaches them.
 func light(lamp: Vector2, warmth: float, moon: float) -> void:
+	_lit = Vector2(warmth, moon)
 	material_.set_shader_parameter("warmth", warmth)
 	material_.set_shader_parameter("moon", moon)
 	lit_from = lerpf(-.72 * moon, lamp.x, warmth)
@@ -378,6 +382,7 @@ func _limb(at: int, a: Vector2, b: Vector2, c: Vector2, wa: float, wb: float, wc
 	var nc := Vector2(bc.y, -bc.x)
 	var nb := na + nc
 	nb /= maxf(.62, nb.length_squared() * .5)
+	nb = nb.limit_length(1.2)
 	pts[at] = a + na * wa * size
 	pts[at + 1] = a - na * wa * size
 	pts[at + 2] = b + nb * wb * size
@@ -878,6 +883,23 @@ func _depth() -> void:
 			row.append(layers[side])
 	for i in row.size():
 		move_child(row[i], i)
+
+
+## The hat as a thing by itself, cut the way it's seen now, with its outline.
+## It goes on answering to the same lamp.
+func doff(lamp: Vector4) -> Array:
+	var ink: Parts.Ink = call(&"hat_ink")
+	var top := Paper.tone(ink.moon_off.lerp(ink.moon, _lit.y), ink.lamp, lamp * _lit.x)
+	var dark := Paper.tone(ink.moon_off, ink.lamp_off, lamp * _lit.x)
+	var ring := pts.slice(Parts.HAT, Parts.HAT + Parts.HAT_SIZE)
+	var p := Paper.new()
+	p.shape(ring, top)
+	for i in (build.folds as Array).size() * 2:
+		var fold := pts.slice(Parts.CREASE + i * 3, Parts.CREASE + i * 3 + 3)
+		if absf((fold[1] - fold[0]).cross(fold[2] - fold[0])) > 6.:
+			p.shape(fold, dark)
+	bare_head = true
+	return [Sheet.new(p), ring]
 
 
 ## What a round finds here: "hat", "body" or nothing.

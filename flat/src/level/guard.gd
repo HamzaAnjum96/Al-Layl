@@ -182,14 +182,20 @@ func hear(at: Vector2, kind: String) -> void:
 
 
 func _plant() -> void:
-	hand(LEFT, Vector3(12., -10.5, 11.), .15, .5, Hands.GRIP)
+	hand(LEFT, _clear(12., -10.5, 11.), .15, .5, Hands.GRIP)
 	tilt = lerpf(tilt, .07, .06)
 	raised = move_toward(raised, 0., .05)
 	grip = -1.
 
 
+## Turned to the street, he holds it out to the side of him, not across his chest.
+func _clear(ahead: float, up_: float, out: float) -> Vector3:
+	var broad := smoothstep(.1, .8, absf(sin(who.gait.yaw)))
+	return Vector3(lerpf(ahead, 4.5, broad), up_ - 1.5 * broad, lerpf(out, 20., broad))
+
+
 func _carry_spear(lean: float, high: float) -> void:
-	hand(LEFT, Vector3(13., -13. + high * .1, 7.), .2, .5, Hands.GRIP)
+	hand(LEFT, _clear(13., -13. + high * .1, 7.), .2, .5, Hands.GRIP)
 	tilt = lerpf(tilt, lean, .10)
 	raised = move_toward(raised, 1., .06)
 

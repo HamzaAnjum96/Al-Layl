@@ -13,11 +13,17 @@ const Gate := preload("res://src/props/gate.gd")
 const Spear := preload("res://src/props/spear.gd")
 const Cord := preload("res://src/props/cord.gd")
 const Doves := preload("res://src/props/doves.gd")
+const Tumble := preload("res://src/props/tumble.gd")
+const Scar := preload("res://src/props/scar.gd")
 const Lamps := preload("res://src/light/lamps.gd")
 const Shade := preload("res://src/light/shade.gd")
 const Figure := preload("res://src/cast/figure.gd")
 const Part := preload("res://src/level/part.gd")
 const ENTER := 2.2
+const TEAPOT := Vector2(312., 655.)
+const CUP := Vector2(352., 655.)
+const TABLE := Vector3(284., 404., 655.)
+const BOX := Vector2(655., 580.)
 const YARD := 750.
 
 var town := Town.new()
@@ -55,8 +61,15 @@ var _tea_bits: Array = []
 var _glass: Node2D
 var _scrap: Node2D          # a corner of the letter, for whoever picks it up
 var _dallah: Node2D
-var _spin := 0.
-var _dallah_v := Vector2.INF
+var _in_bits := Bits.new()  # against the coffee house's back wall
+var _leaves := Bits.new()   # off the palm
+var _box: Node2D            # the small one on top of the stack
+var _teapot: Node2D
+var _lid: Node2D
+var _cup: Node2D
+var _cup_bits: Array = []
+var _set_down := {}         # the table: which of its things still stand
+var _ware := {}
 var _moon_of := {}
 var _crate_shade: Node2D
 var _load_shade: Node2D
@@ -88,6 +101,18 @@ func _furnish() -> void:
 	hall = Lantern.new(lamps.hall, Vector2(1165., 38.), 15., .60, Paper.HALL, Vector4(0., 0., .8, 0.), 354.)
 	hall.smashed.connect(_smashed.bind(hall))
 	town.shade_side.add_child(Sheet.new(Wares.stack()))
+	_box = _put(town.shade_side, Wares.stack_box(), BOX)
+	for which: String in Cafe.WARE:
+		var draw: Callable = Cafe.ware.bind(which)
+		var big: Vector2 = Cafe.WARE[which][1]
+		var row := {"node": _put(town.shelf, draw.call(), Cafe.WARE[which][0]), "big": big, "stands": true}
+		if which != "pot":
+			row.bits = Bits.cut(draw, Vector2(0., -big.y * .5), 5, 1, 3 + _ware.size())
+		_ware[which] = row
+	town.shelf.add_child(_in_bits)
+	town.tree.add_child(_leaves)
+	for bits in [_bits, _up_bits, _in_bits]:
+		bits.knocked.connect(func(what: String, at: Vector2) -> void: cue.emit(what, at))
 	doves = Doves.new([
 		Vector3(386., 22., 0.), Vector3(588., 24., .1), Vector3(622., 26., 1.), Vector3(712., 34., 0.), Vector3(742., 30., .55), Vector3(172., 22., .4),
 	], func(x: float) -> float: return _parapet(x) - 3.4)
@@ -98,11 +123,10 @@ func _furnish() -> void:
 			cue.emit("doves", at))
 	_put(town.indoors, Wares.chair_back(), Vector2(195., 748.))
 	_put(town.indoors, Wares.table(), Vector2(345., 748.))
-	_put(town.indoors, Wares.teapot(), Vector2(312., 655.))
-	var cup := Paper.new()
-	cup.shape([-5, -8, 5, -8, 3.6, 0, -3.6, 0], Paper.room("#ffe0b0", Paper.CAFE))
-	cup.shape([-5, -8, 5, -8, 4.7, -6.4, -4.7, -6.4], Paper.room("#8a3f30", Paper.CAFE))
-	_put(town.indoors, cup, Vector2(352., 655.))
+	_teapot = _put(town.indoors, Wares.teapot(), TEAPOT)
+	_lid = _put(town.indoors, Wares.teapot_lid(), TEAPOT - Vector2(0., 15.))
+	_cup = _put(town.indoors, Wares.cup(), CUP)
+	_cup_bits = Bits.cut(Wares.cup, Vector2(0., -4.), 4, 1, 6)
 	_scrap = Sheet.new(Wares.scrap())
 	_dallah = Sheet.new(Wares.dallah())
 	_glass = Sheet.new(Wares.glass())
@@ -210,8 +234,19 @@ func start() -> void:
 	gate.begin_round()
 	doves.begin_round()
 	_flushed = -9.
-	_bits.clear()
-	_up_bits.clear()
+	for bits in [_bits, _up_bits, _in_bits, _leaves]:
+		bits.clear()
+	for place in [town.scars, town.rents]:
+		for mark in place.get_children():
+			mark.queue_free()
+	town.regrow()
+	town.neighbour.begin_round()
+	for row in [[_box, BOX], [_teapot, TEAPOT], [_lid, TEAPOT - Vector2(0., 15.)], [_cup, CUP]]:
+		_stand(row[0], row[1])
+		_set_down[row[0]] = true
+	for which: String in _ware:
+		_stand(_ware[which].node, Cafe.WARE[which][0])
+		_ware[which].stands = true
 	for p in _pots:
 		p.whole = true
 		p.node.visible = true
@@ -244,7 +279,6 @@ func start() -> void:
 	server.tip = 0.
 	server.who.carry(Part.LEFT, _dallah)
 	_dallah.rotation = 0.
-	_dallah_v = Vector2.INF
 	_kick = 0.
 	_kick_v = 0.
 	last_brass = false
@@ -254,6 +288,7 @@ func start() -> void:
 		var part: Part = row[0]
 		part.down = false
 		part.jolt = 0.
+		part.feel = 0.
 		part.who.gait.run = 0.
 		part.who.gait.kneel = 0.
 		part.who.gait.rooted = part == patron
@@ -279,6 +314,12 @@ func start() -> void:
 		part.go(part.doing)
 	_props(0.)
 	present(Vector2.ZERO)
+
+
+static func _stand(node: Node2D, at: Vector2) -> void:
+	node.position = at
+	node.rotation = 0.
+	node.visible = true
 
 
 func publish(key: String, value := true) -> void:
@@ -307,6 +348,7 @@ func advance(dt: float) -> void:
 	if courier.who.visible and courier.place() < 860.:
 		doves.pass_by(courier.who.on_stage(courier.who.waist), courier.doing == &"bolt")
 	doves.advance(dt)
+	town.neighbour.advance(dt)
 	_props(dt)
 	# The rifle jumps back and settles on its rest.
 	_kick_v += (-_kick * 420. - _kick_v * 30.) * dt
@@ -336,20 +378,14 @@ func _props(dt: float) -> void:
 		letter.position = who.palm_at[fist]
 		letter.rotation = who.palm_turn[fist] + (0. if side > 0. else PI)
 		letter.scale = Vector2(side, 1.)
-	_bits.advance(dt)
-	_up_bits.advance(dt)
-	if _dallah_v.is_finite():
-		_dallah_v.y += 1650. * dt
-		_dallah.position += _dallah_v * dt
-		_dallah.rotation += _spin * dt
-		if _dallah.position.y > 730.:
-			_dallah.position.y = 730.
-			if _dallah_v.y > 200.:
-				cue.emit("brass", _dallah.position)
-				_dallah_v = Vector2(_dallah_v.x * .5, -_dallah_v.y * .28)
-				_spin *= .5
-			else:
-				_dallah_v = Vector2.INF
+	for bits in [_bits, _up_bits, _in_bits, _leaves]:
+		bits.advance(dt)
+	# The teapot takes the cup along if it goes that way.
+	if _set_down.get(_cup, false) and not _set_down.get(_teapot, true) and _teapot.position.distance_to(CUP) < 30.:
+		_set_down[_cup] = false
+		_cup.visible = false
+		_in_front(_cup_bits, Transform2D(0., CUP), _teapot.position)
+		cue.emit("glass", CUP)
 
 
 ## Whatever a falling lantern meets on its way down.
@@ -476,6 +512,11 @@ func shoot(at: Vector2) -> String:
 	noise = at
 	var kind := _find(at)
 	doves.startle(at)
+	town.neighbour.alarm()
+	# A leaf in the way loses its end, and the round goes on.
+	var ends := town.lop(at)
+	if not ends.is_empty():
+		_shed_leaf(ends, at)
 	for part in parts:
 		if part.down:
 			continue
@@ -511,16 +552,25 @@ func _find(at: Vector2) -> String:
 			return "metal"
 		_bits.scatter(_glass_bits, lantern.glass_at(), at, 752., 120., 60.)
 		return "lamp"
+	if Geometry2D.is_point_in_polygon(at, Paper.pts(Cafe.CLOTH)):
+		_mark(town.rents, "cloth", at)
+		return "cloth"
 	for part in [guard, porter, server, patron]:
 		var h: String = part.who.hit(at)
+		if h == "hat":
+			_doff(part, at)
+			return "hat"
 		if h != "":
 			_wound(part, at)
 			return "body"
+	if not guard.spear.loose and Geometry2D.get_closest_point_to_segment(at, guard.spear.butt, guard.spear.tip()).distance_to(at) < 5.:
+		guard.tilt += .34 if from_left else -.34
+		return "metal"
 	if patron.glass and at.distance_to(_glass.position + Vector2(0., -9.)) < 12.:
 		_break_glass(at)
 		return "glass"
 	if server.pot and at.distance_to(_dallah.transform * Vector2(-16., 14.)) < 24.:
-		_drop_pot(Vector2(-60., -150.))
+		_drop_pot(Vector2(-90., -190.), -5.)
 		last_brass = true
 		return "metal"
 	for p in _pots:
@@ -530,10 +580,103 @@ func _find(at: Vector2) -> String:
 	if Rect2(0., -116., 132., 116.).has_point(at - crate.position):
 		_bits.chip(at, Paper.tone("#7f90e6"), 7, 757.)
 		return "crate"
+	var near := _find_indoors(at)
+	if near != "":
+		return near
+	if town.neighbour.hit(at):
+		_bits.scatter(_tea_bits, Transform2D(0., at), at, 752., 60., 20.)
+		return "lamp"
+	if _set_down[_box] and Rect2(-28., -50., 56., 50.).has_point(at - BOX):
+		_knock(_bits, _box, Paper.pts([-28, -50, 28, -50, 28, 0, -28, 0]), 731., "box", Vector2(120. if at.x < BOX.x + 6. else -96., -110.), 2.6 if at.x < BOX.x + 6. else -2.4)
+		_bits.chip(at, Paper.tone("#4a56b4"), 5, 740.)
+		return "crate"
 	var up := _find_upstairs(at)
 	if up != "":
 		return up
 	return _find_wall(at)
+
+
+## The table and the shelves.
+func _find_indoors(at: Vector2) -> String:
+	if _set_down[_teapot] and Rect2(-26., -43., 50., 43.).has_point(at - TEAPOT):
+		var way := 1. if at.x < TEAPOT.x + 4. else -1.
+		_knock(_bits, _lid, Paper.pts([-14, 0, -8, -11, 0, -28, 8, -11, 15, 0]), 752., "brass", Vector2(60. * way, -330.), 9. * way)
+		_knock(_bits, _teapot, Paper.pts([-14, -16, -8, -3, -4, 0, 7, 0, 12, -3, 16, -16, 0, -19]), 752., "brass", Vector2(390. * way, -210.), 5.6 * way, TABLE)
+		_bits.spill(Vector2(TEAPOT.x + 122. * way, 755.), Paper.tone("#4a3a86", "#a8502c", Paper.CAFE), 26.)
+		last_brass = true
+		return "metal"
+	if _set_down[_cup] and Rect2(-7., -11., 14., 13.).has_point(at - CUP):
+		_set_down[_cup] = false
+		_cup.visible = false
+		_in_front(_cup_bits, Transform2D(0., CUP), at)
+		return "glass"
+	for which: String in _ware:
+		var row: Dictionary = _ware[which]
+		var foot: Vector2 = Cafe.WARE[which][0]
+		if not row.stands or not Rect2(foot - Vector2(row.big.x * .5 + 2., row.big.y), row.big + Vector2(4., 1.)).has_point(at):
+			continue
+		row.stands = false
+		if which == "pot":
+			var way := 1. if at.x < foot.x else -1.
+			_knock(_in_bits, row.node, Paper.pts([-14, 0, -20, -36, -8, -48, 0, -62, 9, -48, 22, -42, 14, 0]), 741., "brass", Vector2(54. * way, -90.), 3.2 * way)
+			last_brass = true
+			return "metal"
+		row.node.visible = false
+		_in_bits.scatter(row.bits, row.node.transform, at, 739., 110., 60.)
+		return "crock"
+	return ""
+
+
+## Sets a whole thing going.
+func _knock(bits: Bits, node: Node2D, hull: PackedVector2Array, ground: float, says: String, v: Vector2, roll: float, over := Vector3.ZERO) -> void:
+	_set_down[node] = false
+	var thing := Tumble.new(node, hull, ground, says)
+	thing.ledge = over
+	thing.throw(v, roll)
+	bits.toss(thing)
+
+
+func _in_front(pieces: Array, from: Transform2D, at: Vector2) -> void:
+	_bits.scatter(pieces, from, at, 754., 120., 90.)
+
+
+## Off comes the hat. They're a good deal more careful after that.
+func _doff(part: Part, at: Vector2) -> void:
+	var high: bool = part in [courier, buyer]
+	var bits := _up_bits if high else _bits
+	var way := 1. if at.x < part.who.on_stage(part.who.skull).x else -1.
+	var hat: Array = part.who.doff(Paper.HALL if high else Paper.CAFE)
+	bits.add_child(hat[0])
+	var ground: float = part.who.on_stage(Vector3(0., part.who.gait.base, 0.)).y - (6. if high else -3.)
+	var thing := Tumble.new(hat[0], hat[1], ground)
+	thing.kept = false
+	thing.bounce = .18
+	thing.throw(Vector2(95. * way, -285.), 7.5 * way)
+	bits.toss(thing)
+	part.feel = 2.1
+
+
+func _mark(place: Node2D, what: String, at: Vector2) -> void:
+	var mark := Sheet.new(Scar.of(what, int(at.x * 7. + at.y * 13.)))
+	mark.position = at
+	place.add_child(mark)
+
+
+func _shed_leaf(ends: Array, at: Vector2) -> void:
+	var pieces := []
+	for row in ends:
+		var leaf: Node2D = row[0]
+		var shape: PackedVector2Array = row[1]
+		var mid := Vector2.ZERO
+		for p in shape:
+			mid += p / shape.size()
+		var sheet := Sheet.new(town.leaf_of(shape))
+		sheet.position = -mid
+		var node := Node2D.new()
+		node.add_child(sheet)
+		pieces.append([node, leaf.transform * mid])
+	_leaves.shed(pieces, at, 1200.)
+	cue.emit("cloth", at)
 
 
 func _break_pot(p: Dictionary, at: Vector2) -> void:
@@ -547,10 +690,12 @@ func _find_upstairs(at: Vector2) -> String:
 	if at.x > 868. and at.x < 1500.:
 		if at.y > Balcony.rail_y(at.x) and at.y < Balcony.beam_y(at.x) + 22. and at.x < 1456.:
 			_up_bits.chip(at, Paper.tone("#7b4a83"), 7, 380.)
+			_mark(town.scars, "wood", at)
 			return "crate"
 		for x in [878., 1345.]:
 			if at.x > x - 2. and at.x < x + 35. and at.y > 60. and at.y < 380.:
 				_up_bits.chip(at, Paper.tone("#7b4a83"), 7, 380.)
+				_mark(town.scars, "wood", at)
 				return "crate"
 	elif at.x <= 868. and at.y > _parapet(at.x):
 		return ""
@@ -570,7 +715,11 @@ func _find_upstairs(at: Vector2) -> String:
 			_tear(at)
 			return "letter"
 	for part in [courier, buyer]:
-		if part.who.hit(at) != "":
+		var h: String = part.who.hit(at)
+		if h == "hat":
+			_doff(part, at)
+			return "hat"
+		if h != "":
 			_wound(part, at)
 			return "body"
 	if gate.cut and Wares.GATE.has_point(at):
@@ -584,12 +733,12 @@ func _break_glass(at: Vector2) -> void:
 	_bits.scatter(_tea_bits, _glass.transform, at, 752., 130., 80.)
 
 
-func _drop_pot(v: Vector2) -> void:
+func _drop_pot(v: Vector2, roll: float) -> void:
 	server.pot = null
 	server.who.carry(Part.LEFT, null)
 	town.yard.add_child(_dallah)
-	_dallah_v = v
-	_spin = -5.
+	town.yard.move_child(_bits, -1)
+	_knock(_bits, _dallah, Paper.pts([-24, 36, -28, 0, -46, 6, -18, -24, -6, -8, 4, 2, 5, 38]), 754., "brass", v, roll)
 
 
 ## Somebody's hit. Whatever they held falls.
@@ -605,7 +754,7 @@ func _let_go(part: Part, at: Vector2) -> void:
 		guard.who.get_parent().add_child(guard.spear)
 		guard.spear.drop(1. if cos(guard.who.gait.yaw) > 0. else -1.)
 	elif part == server and server.pot:
-		_drop_pot(Vector2(-30., 40.))
+		_drop_pot(Vector2(-30., 40.), -1.5)
 	elif part == patron and patron.glass:
 		_break_glass(at)
 	elif part.get("letter"):
@@ -642,11 +791,21 @@ func _find_wall(at: Vector2) -> String:
 		_bits.dust(at, Paper.tone("#8b94e0"), 5, 14., 8.)
 		return "stone"
 	var solid := at.y > _parapet(at.x) if at.x < 868. else (at.y > 384. or at.x > 1500. and at.y > -40. or at.x < 1356. and at.y > 60.)
+	if solid and _is_wood(at):
+		_bits.chip(at, Paper.tone("#7b4a83"), 6, 748.)
+		_mark(town.scars, "wood", at)
+		return "crate"
 	if solid:
+		_mark(town.scars, "stone", at)
 		_bits.chip(at, Paper.tone("#9aa4ec"), 5, 748., 130., 3.)
 		_bits.dust(at, Paper.tone("#7d88dd"), 3, 5., 7.)
 		return "stone"
 	return "air"
+
+
+## The bay window's box and the timber round the awning.
+static func _is_wood(at: Vector2) -> bool:
+	return Rect2(674., 236., 156., 164.).has_point(at) or Rect2(110., 372., 23., 150.).has_point(at) or Rect2(443., 409., 25., 118.).has_point(at) or Rect2(562., 408., 23., 77.).has_point(at)
 
 
 func _landed(what: String, at: Vector2) -> void:

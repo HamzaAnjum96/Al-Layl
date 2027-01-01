@@ -10,7 +10,7 @@ static func wear() -> Array:
 	if not _cuts.is_empty():
 		return _cuts
 	var c := Costumes._new()
-	var gold := P.Ink.new("#e08a3a", "#8c5036", "#f59a3a", "#9d5729")
+	var gold := hat_ink()
 	var ink := Costumes.skin()
 	var core: P.Cut = c[P.Layer.CORE]
 	Costumes._legs(core, ink)
@@ -29,6 +29,9 @@ static func wear() -> Array:
 	_cuts = c
 	return c
 
+
+static func hat_ink() -> P.Ink:
+	return P.Ink.new("#e08a3a", "#8c5036", "#f59a3a", "#9d5729")
 
 func _init() -> void:
 	super()

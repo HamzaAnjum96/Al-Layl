@@ -1,9 +1,12 @@
 extends Node2D
 ## What's left when something breaks: pieces cut from the same drawing, chips,
 ## scraps of paper and flat puffs of dust. They fall, land and stay.
+signal knocked(sound: String, at: Vector2)
+
 const Paper := preload("res://src/paint/paper.gd")
 const Sheet := preload("res://src/paint/sheet.gd")
 const Fire := preload("res://src/props/fire.gd")
+const Tumble := preload("res://src/props/tumble.gd")
 const FALL := 1650.
 
 
@@ -28,6 +31,8 @@ class Bit:
 
 var _bits: Array[Bit] = []
 var _puffs: Array = []
+var _things: Array[Tumble] = []
+var _spills: Array = []
 var _rng := RandomNumberGenerator.new()
 
 
@@ -41,8 +46,15 @@ func clear() -> void:
 			b.node.queue_free()
 	for p in _puffs:
 		p.node.queue_free()
+	for t in _things:
+		if not t.kept:
+			t.node.queue_free()
+	for s in _spills:
+		s.node.queue_free()
 	_bits.clear()
 	_puffs.clear()
+	_things.clear()
+	_spills.clear()
 	_rng.seed = 7
 
 
@@ -102,6 +114,35 @@ func scatter(pieces: Array, from: Transform2D, hit: Vector2, floor_at: float, fo
 		add_child(b.node)
 		_bits.append(b)
 	_place()
+
+
+## Lets a whole thing go. It stays under whichever layer it's in.
+func toss(thing: Tumble) -> void:
+	_things.append(thing)
+
+
+## Something wet, spreading where it fell.
+func spill(at: Vector2, tone: Paper.Tone, wide: float) -> void:
+	var p := Paper.new()
+	p.shape(Paper.curve([-1., .02, -.72, -.12, -.3, -.10, .1, -.17, .55, -.11, 1., 0., .7, .12, .3, .10, -.1, .17, -.6, .12], 3, true), tone)
+	var node := Sheet.new(p)
+	node.position = at
+	node.scale = Vector2.ZERO
+	add_child(node)
+	move_child(node, 0)
+	_spills.append({"node": node, "age": 0., "wide": wide})
+
+
+## Leaves of a palm, or anything else that takes its time and doesn't come back.
+func shed(shapes: Array, hit: Vector2, floor_at: float) -> void:
+	var first := _bits.size()
+	var pieces := []
+	for row in shapes:
+		pieces.append([row[0], row[1]])
+	flutter(pieces, Transform2D.IDENTITY, hit, floor_at)
+	for i in range(first, _bits.size()):
+		_bits[i].kept = false
+		_bits[i].v *= .35
 
 
 ## Small splinters in one paint.
@@ -168,6 +209,12 @@ func dust(at: Vector2, tone: Paper.Tone, count: int, wide: float, big := 12.) ->
 
 
 func advance(dt: float) -> void:
+	for t in _things:
+		if not t.still and t.advance(dt) > 130. and t.says and t.knocks < 4:
+			knocked.emit(t.says, t.at)
+	for s in _spills:
+		s.age += dt
+		s.node.scale = Vector2.ONE * s.wide * (1. - exp(-s.age * 3.4))
 	for i in range(_bits.size() - 1, -1, -1):
 		var b := _bits[i]
 		b.age += dt
@@ -238,6 +285,9 @@ func _place() -> void:
 
 
 func busy() -> bool:
+	for t in _things:
+		if not t.still:
+			return true
 	for b in _bits:
 		if not b.down:
 			return true

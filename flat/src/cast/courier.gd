@@ -23,7 +23,7 @@ static func wear() -> Array:
 	var teal := P.Ink.new("#47739a", "#2c5078", "#4f7586", "#355465")
 	var lining := P.Ink.new("#11183f", "#0b1030", "#12131f", "#0b0c16")
 	var red := P.Ink.new("#c22f45", "#5a1440", "#e4302f", "#74151f")
-	var cream := P.Ink.new("#c9c2e2", "#8d88c2", "#f8cb9f", "#b98a66")
+	var cream := hat_ink()
 	var core: P.Cut = c[P.Layer.CORE]
 	Costumes._legs(core, Costumes.skin())
 	P.garment(core, [P.NECK, P.SHOULDER, P.CHEST, P.WAIST, P.HIP, P.MID, P.HEM], teal)
@@ -67,6 +67,9 @@ static func _tail(into: P.Cut, at: int, red: P.Ink) -> void:
 	lit.lamp_off = red.lamp
 	P.strip(into, up, mid, lit)
 
+
+static func hat_ink() -> P.Ink:
+	return P.Ink.new("#c9c2e2", "#8d88c2", "#f8cb9f", "#b98a66")
 
 func _init() -> void:
 	super()

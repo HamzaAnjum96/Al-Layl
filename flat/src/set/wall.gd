@@ -6,6 +6,9 @@ const Paper := preload("res://src/paint/paper.gd")
 ## The parapet people pass behind on the rampart.
 const PARAPET := [-400, 230, 80, 238, 190, 242, 310, 244.5, 420, 247, 555, 240, 555, 216, 868, 193]
 
+## The bay's openings: middle, point and sill of each.
+const PANES := [Vector3(704., 279., 341.), Vector3(741.5, 273.5, 340.), Vector3(780.5, 272., 338.5)]
+
 
 static func paint() -> Paper:
 	var p := Paper.new()
@@ -89,28 +92,64 @@ static func _bay(p: Paper) -> void:
 	p.shape([740, 268, 850, 261, 850, 266, 740, 273], Paper.tone("#2a1746"))
 
 
-## The bay's lit openings, in their own sheet so the lamp behind can go out.
-static func windows() -> Paper:
+## The bay's openings: its three panes, lit or dark.
+static func panes(lit := true) -> Paper:
 	var p := Paper.new()
-	p.shift(-50.)
 	var hot := Paper.ramp(
 		Paper.tone("#33224f", "#f47b3f", Paper.CAFE), Paper.tone("#2b1c47", "#fb9d4d", Paper.CAFE), 0., 275., 0., 345.
 	)
-	for w in [[754., 279., 341.], [791.5, 273.5, 340.], [830.5, 272., 338.5]]:
-		var c: float = w[0]
-		var t: float = w[1]
-		var b: float = w[2]
-		var half := PackedVector2Array()
-		half.append(Vector2(c, t))
+	var cold := Paper.ramp(Paper.tone("#1b1546"), Paper.tone("#221a50"), 0., 275., 0., 345.)
+	for pane in openings():
+		p.shape(pane, hot if lit else cold)
+	return p
+
+
+## Their outlines on the stage, clockwise from the point at the top.
+static func openings() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for w: Vector3 in PANES:
+		var c := w.x
+		var t := w.y
+		var half := PackedVector2Array([Vector2(c, t)])
 		half.append_array(Paper.curve([c + 1.5, t + 4, c + 6, t + 10, c + 13.5, t + 17], 4))
 		half.append_array(Paper.curve([c + 13.5, t + 17, c + 10, t + 20, c + 8, t + 24.5], 3))
 		half.append(Vector2(c + 14.5, t + 28.))
-		half.append(Vector2(c + 14.5, b))
+		half.append(Vector2(c + 14.5, w.z))
 		var other := PackedVector2Array()
 		for i in range(half.size() - 1, 0, -1):
 			other.append(Vector2(2. * c - half[i].x, half[i].y + (.6 if half[i].y > t + 26. else 0.)))
-		p.shape(Paper.join([half, other]), hot)
+		out.append(Paper.join([half, other]))
+	return out
+
+
+## The front of the bay round those openings. Somebody can pass behind it.
+static func screen() -> Paper:
+	var p := Paper.new()
+	var front := Paper.ramp(Paper.tone("#3a2258"), Paper.tone("#2e1c4c"), 0., 240., 0., 400.)
+	var cuts := openings()
+	var edges := [688., 722.7, 761., 797.]
+	for i in 3:
+		var w: Vector3 = PANES[i]
+		var run := cuts[i]
+		# Over the top of an opening and down both its sides.
+		var half := run.size() / 2
+		var ring := PackedVector2Array([Vector2(edges[i], 262.), Vector2(edges[i + 1], 262.), Vector2(edges[i + 1], w.z)])
+		for k in range(half, -1, -1):
+			ring.append(run[k])
+		for k in range(run.size() - 1, half, -1):
+			ring.append(run[k])
+		ring.append(Vector2(edges[i], w.z + .6))
+		p.shape(ring, front)
+		p.shape([edges[i], w.z, edges[i + 1], w.z, edges[i + 1], 381., edges[i], 383.], front)
+	p.shape([690, 268, 800, 261, 800, 266, 690, 273], Paper.tone("#2a1746"))
+	return p
+
+
+## The pierced panel under them.
+static func lattice(lit := true) -> Paper:
+	var p := Paper.new()
+	for w: Vector3 in PANES:
 		for j in 3:
 			for i in 3:
-				p.diamond(Vector2(c - 10.6 + i * 10.6, b + 10.4 + j * 10.8), 4.1, 4.4, Paper.tone("#2b1c47", "#f59148", Paper.CAFE))
+				p.diamond(Vector2(w.x - 10.6 + i * 10.6, w.z + 10.4 + j * 10.8), 4.1, 4.4, Paper.tone("#2b1c47", "#f59148", Paper.CAFE) if lit else Paper.tone("#1d1749"))
 	return p

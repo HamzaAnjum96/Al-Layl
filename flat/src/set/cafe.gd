@@ -69,37 +69,62 @@ static func _shelves(p: Paper) -> void:
 	p.shape([289, 555, 383, 555, 383, 588, 289, 588], Paper.ramp(_t("#6d3750"), _t("#8c4350"), 0., 555., 0., 588.))
 	p.shape([289, 583.5, 363, 584, 363, 587.5, 289, 587], _t("#ec7443"))
 	p.shape([359, 558, 363, 558, 363, 584, 359, 584], _t("#8f4650"))
-	_ware(p)
 	# A low stool in the shade of the far wall.
 	p.shape([439, 700, 476, 700, 476, 734, 452, 734, 452, 713, 444, 713, 444, 734, 439, 734], _t("#b0505a"))
 
 
-static func _ware(p: Paper) -> void:
-	var brass := Paper.ramp(_t("#ffb45a"), _t("#f98d3e"), 262., 470., 305., 531.)
-	# The great coffee pot, the shelf's pride.
-	var c := 286.
-	var body := Paper.join([
-		Paper.curve([c - 7, 487, c - 6, 497, c - 12, 507, c - 13, 517, c - 7, 525], 3), [c - 10, 531, c + 12, 531],
-		Paper.curve([c + 8, 525, c + 14, 516, c + 13, 506, c + 7, 497, c + 8, 487], 3)
-	])
-	p.shape(body, brass)
-	p.shape(Paper.join([Paper.curve([c - 7.5, 485.5, c - 5, 479, c + .5, 477, c + 6, 479, c + 8.5, 485.5], 3)]), brass)
-	p.shape([c - 1.6, 478, c - 2.6, 473, c, 468.5, c + 2.8, 473, c + 1.8, 478], brass)
-	p.line(Paper.curve([c + 8, 490, c + 18, 484, c + 24, 489, c + 24, 498, c + 17, 509, c + 13, 515], 4), 3., brass)
-	p.shape(Paper.join([Paper.curve([c - 12, 516, c - 18, 506, c - 20, 499, c - 25, 495], 3), Paper.curve([c - 25, 493.4, c - 18, 494.5, c - 14, 501, c - 10, 508], 3)]), brass)
-	# A covered dish, a jar, and small things in the lower niche.
+## What stands on the shelf and in the niche under it: where its foot is, and
+## how wide and high it is.
+const WARE := {
+	"dish": [Vector2(181.5, 530.6), Vector2(27., 23.)],
+	"pot": [Vector2(236., 531.), Vector2(28., 63.)],
+	"jar": [Vector2(305.5, 532.), Vector2(19., 30.)],
+	"vase": [Vector2(263.5, 583.6), Vector2(22., 40.)],
+	"flask": [Vector2(285.5, 583.6), Vector2(12., 15.)],
+	"horn": [Vector2(298.4, 583.6), Vector2(7., 22.)],
+}
+
+
+static func ware(which: String) -> Paper:
+	var p := Paper.new()
+	var foot: Vector2 = WARE[which][0]
+	p.shift(-50. - foot.x, -foot.y)
 	var clay := _t("#e87342")
-	p.shape([218, 522, 225, 519, 238, 519, 245, 524, 239, 530.5, 222, 530.5], clay)
-	p.shape([224, 518, 231, 512, 238, 518], clay)
-	p.shape([229.6, 512, 231, 508, 232.6, 512], clay)
-	p.shape(Paper.join([[347, 512, 349, 508, 361, 508, 364, 512], Paper.curve([359, 513, 365, 520, 364, 528, 360, 532], 3), Paper.curve([350, 532, 346, 527, 346, 519, 351, 513], 3)]), clay)
-	p.shape([353, 508, 355, 502.5, 357, 508], clay)
 	var dim := _t("#c25a4c")
-	p.shape(Paper.join([[309, 549, 319, 549], Paper.curve([317, 551, 324, 560, 324, 570, 318, 580], 3), [319, 583.6, 308, 583.6], Paper.curve([309, 580, 302, 570, 302, 560, 310, 551], 3)]), dim)
-	p.shape([312.6, 549, 313.4, 544, 315, 549], dim)
-	p.shape(Paper.join([Paper.curve([334, 572, 341, 576, 340, 583.6], 3), [331, 583.6], Paper.curve([330, 576, 334, 572], 3)]), dim)
-	p.shape([334.6, 572, 335.6, 568.5, 337, 572], dim)
-	p.shape([345, 562, 352, 562, 350, 567, 349.4, 583.6, 347, 583.6, 347, 567], dim)
+	match which:
+		"pot":
+			# The great coffee pot, the shelf's pride.
+			var brass := Paper.ramp(_t("#ffb45a"), _t("#f98d3e"), 262., 470., 305., 531.)
+			var c := 286.
+			var body := Paper.join([
+				Paper.curve([c - 7, 487, c - 6, 497, c - 12, 507, c - 13, 517, c - 7, 525], 3), [c - 10, 531, c + 12, 531],
+				Paper.curve([c + 8, 525, c + 14, 516, c + 13, 506, c + 7, 497, c + 8, 487], 3)
+			])
+			p.shape(body, brass)
+			p.shape(Paper.join([Paper.curve([c - 7.5, 485.5, c - 5, 479, c + .5, 477, c + 6, 479, c + 8.5, 485.5], 3)]), brass)
+			p.shape([c - 1.6, 478, c - 2.6, 473, c, 468.5, c + 2.8, 473, c + 1.8, 478], brass)
+			p.line(Paper.curve([c + 8, 490, c + 18, 484, c + 24, 489, c + 24, 498, c + 17, 509, c + 13, 515], 4), 3., brass)
+			p.shape(Paper.join([Paper.curve([c - 12, 516, c - 18, 506, c - 20, 499, c - 25, 495], 3), Paper.curve([c - 25, 493.4, c - 18, 494.5, c - 14, 501, c - 10, 508], 3)]), brass)
+		"dish":
+			p.shape([218, 522, 225, 519, 238, 519, 245, 524, 239, 530.5, 222, 530.5], clay)
+			p.shape([224, 518, 231, 512, 238, 518], clay)
+			p.shape([229.6, 512, 231, 508, 232.6, 512], clay)
+		"jar":
+			p.shape(Paper.join([[347, 512, 349, 508, 361, 508, 364, 512], Paper.curve([359, 513, 365, 520, 364, 528, 360, 532], 3), Paper.curve([350, 532, 346, 527, 346, 519, 351, 513], 3)]), clay)
+			p.shape([353, 508, 355, 502.5, 357, 508], clay)
+		"vase":
+			p.shape(Paper.join([[309, 549, 319, 549], Paper.curve([317, 551, 324, 560, 324, 570, 318, 580], 3), [319, 583.6, 308, 583.6], Paper.curve([309, 580, 302, 570, 302, 560, 310, 551], 3)]), dim)
+			p.shape([312.6, 549, 313.4, 544, 315, 549], dim)
+		"flask":
+			p.shape(Paper.join([Paper.curve([334, 572, 341, 576, 340, 583.6], 3), [331, 583.6], Paper.curve([330, 576, 334, 572], 3)]), dim)
+			p.shape([334.6, 572, 335.6, 568.5, 337, 572], dim)
+		"horn":
+			p.shape([345, 562, 352, 562, 350, 567, 349.4, 583.6, 347, 583.6, 347, 567], dim)
+	return p
+
+
+## The awning's outline on the stage, for what goes through it.
+const CLOTH := [93, 303, 158, 290, 554, 300, 606, 360, 656, 414, 595, 407, 510, 404, 315, 402, 233, 389, 165, 383, 134, 352, 110, 326]
 
 
 ## Timber and cloth over the door, nearer than the people.

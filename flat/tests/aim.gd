@@ -26,6 +26,21 @@ static func at(stage, what) -> Vector2:
 		"courier", "buyer", "guard", "porter", "server", "patron":
 			var who = stage.get(what).who
 			return who.on_stage(who.shoulders.lerp(who.waist, .5))
+		"hall.chain": return stage.hall.position + Vector2(0., 9.)
+		"lantern.chain": return stage.lantern.position + Vector2(0., 13.)
+		"teapot": return stage.TEAPOT + Vector2(-5., -20.)
+		"cup": return stage.CUP + Vector2(0., -4.)
+		"box": return stage.BOX + Vector2(-9., -26.)
+		"window": return Vector2(741., 318.)
+		"spear": return stage.guard.spear.butt.lerp(stage.guard.spear.tip(), .82)
+	if String(what).ends_with(".hat"):
+		var them = stage.get(String(what).get_slice(".", 0)).who
+		var sum := Vector2.ZERO
+		for i in 12:
+			sum += them.pts[them.Parts.HAT + i] / 12.
+		return sum
+	if stage.Cafe.WARE.has(what):
+		return stage.Cafe.WARE[what][0] - Vector2(0., stage.Cafe.WARE[what][1].y * .4)
 	if String(what).begins_with("pot"):
 		var p = stage._pots[int(String(what).substr(3))]
 		return p.node.position + Vector2(0., -p.h * .5)

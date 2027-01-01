@@ -29,6 +29,10 @@ func lay(palm: Vector2, tilt: float, below: float) -> void:
 	_show()
 
 
+func tip() -> Vector2:
+	return butt + Vector2.UP.rotated(angle) * LONG
+
+
 func drop(way: float) -> void:
 	loose = true
 	rang = 0

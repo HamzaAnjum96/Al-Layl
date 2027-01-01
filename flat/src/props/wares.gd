@@ -69,11 +69,26 @@ static func table() -> Paper:
 	return p
 
 
+## The coffee cup on the table.
+static func cup() -> Paper:
+	var p := Paper.new()
+	p.shape([-5, -8, 5, -8, 3.6, 0, -3.6, 0], _t("#ffe0b0"))
+	p.shape([-5, -8, 5, -8, 4.7, -6.4, -4.7, -6.4], _t("#8a3f30"))
+	return p
+
+
+static func teapot_lid() -> Paper:
+	var p := Paper.new()
+	p.shift(-366., -640.)
+	var gold := Paper.ramp(_t("#ffd76e"), _t("#f3a640"), 0., 612., 0., 655.)
+	p.shape(Paper.join([[352, 640.4, 353, 639], Paper.curve([353, 639, 358, 630, 364, 626], 3), [365, 622, 363, 619, 367, 612, 371, 619, 369, 622, 370, 626], Paper.curve([370, 626, 376, 631, 381, 639], 3), [382, 640.4]]), gold)
+	return p
+
+
 static func teapot() -> Paper:
 	var p := Paper.new()
 	p.shift(-366., -655.)
 	var gold := Paper.ramp(_t("#ffd76e"), _t("#f3a640"), 0., 612., 0., 655.)
-	p.shape(Paper.join([[353, 639], Paper.curve([353, 639, 358, 630, 364, 626], 3), [365, 622, 363, 619, 367, 612, 371, 619, 369, 622, 370, 626], Paper.curve([370, 626, 376, 631, 381, 639], 3)]), gold)
 	p.shape(Paper.join([[352, 640], [382, 640], Paper.curve([382, 640, 382, 647, 377, 652, 373, 655], 3), [361, 655], Paper.curve([361, 655, 355, 651, 351, 646, 352, 640], 3)]), gold)
 	p.shape([354, 645, 380, 645, 377, 651, 357, 651], _t("#a8662c"))
 	p.shape(Paper.join([[354, 648], Paper.curve([354, 648, 349, 642, 347, 638, 341, 636], 3), Paper.curve([341, 633.4, 348, 634, 352, 638, 356, 642], 3)]), gold)
@@ -168,9 +183,8 @@ static func stack() -> Paper:
 	var plum := Paper.ramp(Paper.tone("#40336f"), Paper.tone("#372c68"), 0., 580., 0., 722.)
 	var dark := Paper.tone("#1f2670")
 	var mid := Paper.tone("#262d7e")
-	p.shape([733, 531, 760, 545, 760, 719, 733, 719], Paper.tone("#2b38a2"))
-	p.shape([677, 530, 719, 530, 719, 580, 677, 580], Paper.ramp(Paper.tone("#262d80"), Paper.tone("#1f2670"), 0., 530., 0., 580.))
-	p.shape([719, 530, 733, 531, 733, 581, 719, 580], Paper.tone("#191f5f"))
+	p.shape([740, 581, 760, 592, 760, 719, 740, 719], Paper.tone("#2b38a2"))
+	p.shape([676, 579, 723, 579, 740, 581, 736, 575, 690, 574], Paper.tone("#3a4090"))
 	p.shape([652, 580, 677, 580, 677, 617, 652, 617], mid)
 	p.shape([676, 579, 723, 579, 723, 720, 676, 720], plum)
 	p.shape([723, 579, 740, 581, 740, 719, 723, 720], Paper.tone("#191f5f"))
@@ -183,6 +197,16 @@ static func stack() -> Paper:
 	p.shape([654, 664, 692, 664, 692, 712, 654, 712], Paper.tone("#2b235c"))
 	p.shape([654, 712, 654, 700, 683, 666, 692, 666, 692, 673, 662, 712], Paper.tone("#4a3b7c"))
 	p.shape([632, 723, 709, 723, 760, 719, 760, 722, 712, 728, 632, 727], Paper.tone("#26349a"))
+	return p
+
+
+## The small box that stands on it, from the middle of its foot.
+static func stack_box() -> Paper:
+	var p := Paper.new()
+	p.shape([-28, -50, 14, -50, 14, 0, -28, 0], Paper.ramp(Paper.tone("#262d80"), Paper.tone("#1f2670"), 0., -50., 0., 0.))
+	p.shape([14, -50, 28, -49, 28, 1, 14, 0], Paper.tone("#191f5f"))
+	p.shape([-28, -50, 14, -50, 14, -47.6, -28, -47.6], Paper.tone("#3a4296"))
+	p.shape([-25, -44, -21, -44, 11, -6, 11, -2, 7, -2, -25, -40], Paper.tone("#2f3890"))
 	return p
 
 

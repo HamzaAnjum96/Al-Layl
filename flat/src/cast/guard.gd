@@ -18,7 +18,7 @@ static func wear() -> Array:
 	var c := Costumes._new()
 	var robe := P.Ink.new("#111a4c", "#0c1238", "#1f1a3f", "#120f28")
 	var indigo := P.Ink.new("#3340ac", "#222b80", "#4a43a0", "#2c2768")
-	var cloak := P.Ink.new("#242c86", "#181f62", "#3a3286", "#231d54")
+	var cloak := hat_ink()
 	var band := P.Ink.new("#d2743f", "#9a5038", "#f08a45", "#b45a32")
 	var ink := Costumes.skin()
 	var core: P.Cut = c[P.Layer.CORE]
@@ -43,6 +43,9 @@ static func wear() -> Array:
 	_cuts = c
 	return c
 
+
+static func hat_ink() -> P.Ink:
+	return P.Ink.new("#242c86", "#181f62", "#3a3286", "#231d54")
 
 func _init() -> void:
 	super()

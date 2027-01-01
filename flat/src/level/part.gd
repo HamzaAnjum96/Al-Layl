@@ -15,6 +15,7 @@ var quick := 6.5            # how fast they turn
 var down := false           # hurt: nothing they hear changes what they do
 var near := RIGHT           # the hand on the viewer's side when they were hit
 var jolt := 0.              # a start they get over without breaking off
+var feel := 0.              # a hand goes up to where the hat was
 var _steps := 0
 var _spin := 0.
 var _was := &""
@@ -46,6 +47,19 @@ func advance(dt: float) -> void:
 		who.act.hip.y -= 4.6 * j
 		who.act.chest.y -= .10 * j
 		who.act.head.y -= .42 * j
+	if feel > 0.:
+		feel = maxf(0., feel - dt)
+		var on := smooth(0., .5, feel) * (1. - smooth(1.5, 1.95, feel))
+		var pat := .8 * sin(feel * 15.) * smooth(.4, .6, feel)
+		var a := who.act
+		# Up in a curve, clear of the shoulder.
+		a.hands[RIGHT] = (a.hands[RIGHT] as Vector3).lerp(Vector3(2.5, 14.6 + pat, 4.5), on) + Vector3(5., 0., -10.) * sin(PI * on)
+		a.elbows.y = lerpf(a.elbows.y, 1.2, on)
+		a.palms.y = lerpf(a.palms.y, .5, on)
+		who.hold.y = maxf(who.hold.y, on)
+		who.pinned.y *= 1. - on
+		if on > .5:
+			a.grips[RIGHT] = Hands.PALM
 	# A turn starts and ends softly.
 	var g := who.gait
 	var pull := (facing - g.yaw) * quick * quick - _spin * 2. * quick
