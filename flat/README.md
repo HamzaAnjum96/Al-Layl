@@ -93,7 +93,12 @@ godot --resolution 1600x900 --script tests/scene.gd -- out=/tmp/view_ view=1290,
 
 # Any hand, foot, knee, head or hem that jumps. Prints only "done" when the movement is smooth.
 godot --headless --script tests/smooth.gd -- to=26 limit=13
+
+# The rules: every ending, every prop, a clean reset, random rounds, touch, screen shapes and saving
+godot --headless --script tests/check.gd
 ```
+
+The last one takes about a minute. Add `-- only=endings,props` to run part of it.
 
 `tests/aim.gd` lists the names you can aim at, such as `letter`, `rope`, `hall`, `hall.chain` and `guard.hat`.
 

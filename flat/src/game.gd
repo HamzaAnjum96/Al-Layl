@@ -24,7 +24,6 @@ const SCOPE := 617.
 const SHUT := .30           # seconds for the circle to close between rounds
 const OPEN := .80
 const BIG := ["letter", "rope", "lamp", "body"]
-const SAVE := "user://flat.cfg"
 ## Where the title's scope wanders: a place on the stage and a zoom.
 const TOUR := [
 	Vector3(318., 610., 1.75), Vector3(790., 640., 2.05), Vector3(1246., 590., 1.85), Vector3(1240., 205., 2.25), Vector3(980., 300., 1.7)
@@ -77,6 +76,7 @@ var muted := false
 var calm := false           # no full-screen flashes
 var found := {}
 var keeps := true           # tests leave no save behind
+var save_at := "user://flat.cfg"
 var drift := Vector2.ZERO
 var finish := 0.            # seconds since it was decided
 var time := 0.
@@ -619,7 +619,7 @@ func _notification(what: int) -> void:
 func _restore() -> void:
 	if not keeps:
 		return
-	var data := Save.restore(SAVE)
+	var data := Save.restore(save_at)
 	for id in data.get_section_keys("found") if data.has_section("found") else []:
 		found[id] = true
 	muted = data.get_value("set", "muted", false)
@@ -637,4 +637,4 @@ func _keep() -> void:
 	data.set_value("set", "muted", muted)
 	data.set_value("set", "calm", calm)
 	data.set_value("set", "buzz", haptics.enabled)
-	Save.save(SAVE, data)
+	Save.save(save_at, data)

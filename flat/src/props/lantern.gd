@@ -1,7 +1,7 @@
 extends Node2D
 ## A lantern on its chain. Wind and bullets swing it, and its light goes with
 ## it. With the chain cut it comes down, breaks, and burns out where it lies.
-signal smashed(at: Vector2)
+signal smashed(at: Vector2, whole: bool)    # whole: there was still glass in it
 
 const Sheet := preload("res://src/paint/sheet.gd")
 const Wares := preload("res://src/props/wares.gd")
@@ -160,13 +160,14 @@ func _lie() -> void:
 func _break() -> void:
 	_lie()
 	var lit: bool = lamp.alive
+	var whole := not broken
 	broken = true
 	_show_glass()
 	_spill = Vector2(_mid.x, floor_at)
 	if lit:
 		lamp.spill_out(OIL)
 		_fire.light(_spill - position, OIL, 30. * fit, 30. * fit)
-	smashed.emit(_spill)
+	smashed.emit(_spill, whole)
 
 
 ## The lamp's outline, for hits.

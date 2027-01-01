@@ -58,6 +58,7 @@ var _paper_bits: Array = []
 var _glass_bits: Array = []
 var _hall_bits: Array = []
 var _tea_bits: Array = []
+var _pane_bits: Array = []
 var _glass: Node2D
 var _scrap: Node2D          # a corner of the letter, for whoever picks it up
 var _dallah: Node2D
@@ -145,6 +146,7 @@ func _furnish() -> void:
 	_glass_bits = Bits.cut(func() -> Paper: return Wares.lantern(Paper.LANTERN, Vector4(0., .8, 0., 0.))[1], Vector2(0., 88.), 8, 2, 4)
 	_hall_bits = Bits.cut(func() -> Paper: return Wares.lantern(Paper.HALL, Vector4(0., 0., .8, 0.))[1], Vector2(0., 88.), 7, 2, 9)
 	_tea_bits = Bits.cut(Wares.glass, Vector2(0., -9.), 5, 1, 2)
+	_pane_bits = Bits.cut(Wares.pane, Vector2(1., -2.), 6, 1, 8)
 
 
 static func _put(into: Node2D, paper: Paper, at: Vector2) -> Sheet:
@@ -408,12 +410,14 @@ func _under_lanterns() -> void:
 				return
 
 
-func _smashed(at: Vector2, which: Lantern) -> void:
+func _smashed(at: Vector2, whole: bool, which: Lantern) -> void:
 	if which == hall:
-		_up_bits.scatter(_hall_bits, hall.glass_at(), at, 356., 150., 70.)
+		if whole:
+			_up_bits.scatter(_hall_bits, hall.glass_at(), at, 356., 150., 70.)
 		_up_bits.dust(at, Paper.tone("#b98cc4"), 4, 20., 7.)
 	else:
-		_bits.scatter(_glass_bits, lantern.glass_at(), at, 757., 170., 80.)
+		if whole:
+			_bits.scatter(_glass_bits, lantern.glass_at(), at, 757., 170., 80.)
 		_bits.dust(at, Paper.tone("#8b94e0"), 5, 30., 9.)
 	noise = at
 	impact.emit(at, "lamp")
@@ -584,7 +588,7 @@ func _find(at: Vector2) -> String:
 	if near != "":
 		return near
 	if town.neighbour.hit(at):
-		_bits.scatter(_tea_bits, Transform2D(0., at), at, 752., 60., 20.)
+		_bits.scatter(_pane_bits, Transform2D(0., at), at, 752., 90., 30.)
 		return "lamp"
 	if _set_down[_box] and Rect2(-28., -50., 56., 50.).has_point(at - BOX):
 		_knock(_bits, _box, Paper.pts([-28, -50, 28, -50, 28, 0, -28, 0]), 731., "box", Vector2(120. if at.x < BOX.x + 6. else -96., -110.), 2.6 if at.x < BOX.x + 6. else -2.4)

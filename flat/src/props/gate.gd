@@ -71,6 +71,7 @@ func begin_round() -> void:
 	_spin = 0.
 	_rest = 0.
 	_hop = 0.
+	_wheel.rotation = 0.
 	_rope.visible = true
 	for e in _ends:
 		e.visible = false

@@ -151,6 +151,10 @@ func light(lamp: Vector2, warmth: float, moon: float) -> void:
 
 func stand(x: float, facing: float) -> void:
 	gait.settle(x / size, facing)
+	clock = 0.
+	_last_v = 0.
+	_drop = 0.
+	_tread = 0.
 	_fresh = true
 
 

@@ -94,7 +94,24 @@ func settle(at: float, facing: float) -> void:
 	pace = 0.
 	walking = false
 	_rolling = false
+	# Every night starts on the same foot.
+	phase = 0.
+	haste = 0.
+	run = 0.
+	kneel = 0.
+	rear = -1.
+	climbing = false
+	landed = 0
+	landed_at = 0.
+	hip_drop = 0.
+	step_length = 42.
+	_cadence = 1.9
+	_duty = .6
+	_tread = -1
 	for foot in [left, right]:
+		foot.hop = 0.
+		foot.toes = 0.
+		foot.load = .5
 		var home := _home(foot)
 		foot.x = home.x
 		foot.z = home.z

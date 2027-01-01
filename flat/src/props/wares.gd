@@ -70,6 +70,14 @@ static func table() -> Paper:
 
 
 ## The coffee cup on the table.
+## Coloured glass out of a window.
+static func pane() -> Paper:
+	var p := Paper.new()
+	p.shape([-7, -12, 0, -18, 7, -12, 7, 12, -7, 12], _t("#ff9a3c"))
+	p.shape([-7, -12, 0, -18, 0, 12, -7, 12], _t("#ffc46a"))
+	return p
+
+
 static func cup() -> Paper:
 	var p := Paper.new()
 	p.shape([-5, -8, 5, -8, 3.6, 0, -3.6, 0], _t("#ffe0b0"))

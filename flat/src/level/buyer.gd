@@ -156,7 +156,8 @@ func rattle(_dt: float) -> void:
 	if absf(shake) > .3 and not _shaking:
 		level.cue.emit("rattle", Vector2(1503., 190.))
 	_shaking = absf(shake) > .02
-	if t > .75 and level.gate.shut:
+	# It only counts with the letter on him.
+	if t > .75 and level.gate.shut and pocketed:
 		level.publish("trapped")
 	if t > 4.2:
 		t = .4
