@@ -71,8 +71,8 @@ func advance(dt: float, clock: float) -> void:
 
 func show() -> void:
 	RenderingServer.global_shader_parameter_set("lamps", Vector4(cafe.level, lantern.level, hall.level, gate.level))
-	RenderingServer.global_shader_parameter_set("lantern_at", Vector4(lantern.at.x, lantern.at.y, 190., 0.))
-	RenderingServer.global_shader_parameter_set("hall_at", Vector4(hall.at.x, hall.at.y, 420., 0.))
+	RenderingServer.global_shader_parameter_set("lantern_at", Vector4(lantern.at.x, lantern.at.y, 156., 0.))
+	RenderingServer.global_shader_parameter_set("hall_at", Vector4(hall.at.x, hall.at.y, 620., 0.))
 
 
 ## Sums what reaches a person: which way it comes from and how strong it is.

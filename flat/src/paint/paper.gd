@@ -253,19 +253,64 @@ func wash(area: Rect2, corners: Array, nx := 8, ny := 6) -> void:
 
 ## A smooth ground colour from a function of place, for falloffs that no
 ## straight gradient can follow.
-func field(area: Rect2, nx: int, ny: int, paint: Callable, top := Callable()) -> void:
+func field(area: Rect2, nx: int, ny: int, paint: Callable, top := Callable(), foot := Callable()) -> void:
 	var first := _v.size()
 	for j in ny + 1:
 		for i in nx + 1:
 			var p := area.position + area.size * Vector2(float(i) / nx, float(j) / ny)
-			if top.is_valid():
-				# The upper edge may follow a line of its own.
-				p.y = lerpf(top.call(p.x), area.end.y, float(j) / ny)
+			if top.is_valid() or foot.is_valid():
+				# The upper and lower edges may follow lines of their own.
+				var from: float = top.call(p.x) if top.is_valid() else area.position.y
+				var to: float = foot.call(p.x) if foot.is_valid() else area.end.y
+				p.y = lerpf(from, to, float(j) / ny)
 			_corner(p, paint.call(p), Vector2.ZERO, 0., 1.)
 	for j in ny:
 		for i in nx:
 			var q := first + j * (nx + 1) + i
 			_ix.append_array([q, q + 1, q + nx + 1, q + 1, q + nx + 2, q + nx + 1])
+
+
+## Any outline, filled from a function of place: what a brush does inside a cut
+## edge. `grain` is how finely the colour is followed.
+func spread(outline, grain: float, paint: Callable) -> void:
+	var poly: PackedVector2Array = pts(outline) if outline is Array else outline
+	var box_ := Rect2(poly[0], Vector2.ZERO)
+	for q in poly:
+		box_ = box_.expand(q)
+	var nx := maxi(1, ceili(box_.size.x / grain))
+	var ny := maxi(1, ceili(box_.size.y / grain))
+	var step := box_.size / Vector2(nx, ny)
+	for j in ny:
+		for i in nx:
+			var a := box_.position + step * Vector2(i, j)
+			var tile := PackedVector2Array([a, a + Vector2(step.x, 0.), a + step, a + Vector2(0., step.y)])
+			for piece in Geometry2D.intersect_polygons(tile, poly):
+				var tris := Geometry2D.triangulate_polygon(piece)
+				if tris.is_empty():
+					continue
+				var first := _v.size()
+				for q in piece:
+					_corner(q, paint.call(q), Vector2.ZERO, 0., 1.)
+				for t in tris:
+					_ix.append(first + t)
+	# The cut edge is feathered like any other.
+	var run := PackedVector2Array()
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		var n := maxi(1, ceili(a.distance_to(b) / grain))
+		for k in n:
+			run.append(a.lerp(b, float(k) / n))
+	var miters := _miters(run)
+	var at := _v.size()
+	var n := run.size()
+	for i in n:
+		_corner(run[i], paint.call(run[i]), miters[i] * -.5, 0., 1.)
+	for i in n:
+		_corner(run[i], paint.call(run[i]), miters[i] * .5, 0., 0.)
+	for i in n:
+		var j := (i + 1) % n
+		_ix.append_array([at + i, at + j, at + n + i, at + j, at + n + j, at + n + i])
 
 
 ## A soft pool of light or dark. It is full in the middle and gone at the rim.

@@ -40,7 +40,7 @@ static func _moonlight(p: Paper) -> void:
 		var v := clampf((at.y - 260.) / 480., 0., 1.)
 		var u := smoothstep(-40., 110., at.x) * smoothstep(300., 520., at.y)
 		var c := Color("#626ed4").lerp(Color("#5766cb"), v).lerp(Color("#7a72cc"), u * .5)
-		return Paper.tone(c, "#ff9553", Vector4(.10 * u, 1., 0., 0.), 1.)
+		return Paper.tone(c, "#fb9164", Vector4(.10 * u, 1., 0., 0.), 1.)
 	p.field(Rect2(-400., 262., 520., 498.), 13, 10, left)
 	p.field(Rect2(120., 262., 298., 68.), 4, 2, left)
 	# The next length of wall stands back, so the block's corner shades it.
@@ -50,7 +50,7 @@ static func _moonlight(p: Paper) -> void:
 	# The balcony lets one band of moonlight through beneath it.
 	p.shape([822, 372, 905, 372, 905, 402, 1048, 527, 1012, 600, 994, 585, 806, 424, 822, 414], Paper.ramp(Paper.tone("#4c5cc6", null, Paper.DARK, 1.), Paper.tone("#5a6ad2", null, Paper.DARK, 1.), 820., 400., 1030., 580.))
 	# A cold corner at the foot of the wall, left of the pots.
-	p.shape([-400, 660, -60, 588, 34, 520, 34, 760, -400, 760], Paper.tone("#4c5fcb", "#ff9553", Vector4(.04, .8, 0., 0.), 1.))
+	p.shape([-400, 660, -60, 588, 34, 520, 34, 760, -400, 760], Paper.tone("#4c5fcb", "#ee8a70", Vector4(.04, .8, 0., 0.), 1.))
 	# Pale capping along the parapet.
 	var cap := Paper.tone("#b9bdf4")
 	p.shape([-400, 230, 80, 238, 190, 242, 310, 244.5, 420, 247, 420, 249.4, 310, 247.2, 190, 245, 80, 241, -400, 233], cap)

@@ -5,13 +5,13 @@ signal smashed(at: Vector2, whole: bool)    # whole: there was still glass in it
 
 const Sheet := preload("res://src/paint/sheet.gd")
 const Wares := preload("res://src/props/wares.gd")
-const Cord := preload("res://src/props/cord.gd")
 const Fire := preload("res://src/props/fire.gd")
-const FLAME := 92.
-const MIDDLE := 82.
-const LIE := 1.443          # on its side, down on its rim and its foot
+const FLAME := 94.
+const MIDDLE := 86.
+const LIE := 1.354          # on its side, down on its rim and its base
 const OIL := 2.5            # how long the spill burns
-const RIM: Array[Vector2] = [Vector2(31., 55.), Vector2(24., 109.), Vector2(14., 118.), Vector2(0., 144.)]
+const TOP := 24.            # where the chain takes hold
+const RIM: Array[Vector2] = [Vector2(31., 65.), Vector2(21., 111.), Vector2(6.6, 130.6), Vector2(0., 145.)]
 
 var lamp
 var chain := 20.
@@ -23,13 +23,19 @@ var loose := false          # the chain's cut
 var down := false           # and it has reached the ground
 var floor_at := 752.
 
-var _cord: Cord
+var _chain: Node2D
+var _tail: Node2D           # what's left of the chain on the lantern itself
+var _tail_at := 0.
+var _tail_v := 0.
+var _links := 1
+var _warm := Vector4.ZERO
+var _stretch := 1.
 var _body := Node2D.new()
 var _glass: Node2D
 var _teeth: Node2D          # what stays in the frame of it
 var _fire := Fire.new()
 var _length := 100.
-var _stub := 0.             # what's left of the chain, swinging by itself
+var _stub := 0.             # the length left on the hook, swinging by itself
 var _stub_v := 0.
 var _stub_at := 0.
 var _mid := Vector2.ZERO
@@ -46,9 +52,18 @@ func _init(lamp_, pivot: Vector2, chain_: float, fit_: float, give: Vector4, war
 	fit = fit_
 	floor_at = floor_
 	_length = chain + 86. * fit
-	_cord = Cord.new(3.4 * fit, 5.5 * fit, Color("#6a3b52"), Color("#22163f"))
-	add_child(_cord)
+	_warm = warm
+	# A whole number of links, drawn out to reach from the hook to the cap.
+	var run := chain / fit + TOP + 2.
+	_links = maxi(1, roundi((run - 2.6) / Wares.LINK))
+	_stretch = run / (_links * Wares.LINK + 2.6)
+	_chain = Sheet.new(Wares.links(_links, warm))
+	_chain.scale = Vector2(fit, fit * _stretch)
+	add_child(_chain)
 	add_child(_body)
+	_tail = Sheet.new(Wares.links(1, warm))
+	_tail.position = Vector2(0., TOP)
+	_body.add_child(_tail)
 	add_child(_fire)
 	_body.scale = Vector2.ONE * fit
 	var drawn := Wares.lantern(give, warm)
@@ -70,6 +85,9 @@ func begin_round() -> void:
 	down = false
 	_fire.out()
 	_show_glass()
+	(_chain as MeshInstance2D).mesh = Wares.links(_links, _warm).mesh()
+	_chain.visible = true
+	_tail.visible = false
 	_hang()
 
 
@@ -86,6 +104,9 @@ func simulate(dt: float, clock: float, wind: float) -> void:
 		if loose:
 			_stub_v += (-1700. / maxf(9., _stub) * sin(_stub_at) - 1.6 * _stub_v) * h
 			_stub_at += _stub_v * h
+			# It trails up behind the fall, then drops over when that stops.
+			_tail_v += ((-1500. / 14. * sin(_tail_at) if down else 0.) - 2.6 * _tail_v) * h
+			_tail_at += _tail_v * h
 			_drop(h)
 			continue
 		var pull := -1700. / _length * sin(angle) - .34 * spin
@@ -112,8 +133,7 @@ func _hang() -> void:
 	var way := Vector2(-sin(angle), cos(angle))
 	_body.position = way * chain
 	_body.rotation = angle * 1.06
-	var ring := _body.position + _body.transform.basis_xform(Vector2(0., 11.))
-	_cord.lay(PackedVector2Array([Vector2.ZERO, ring * .5, ring]))
+	_chain.rotation = (-(_body.transform * Vector2(0., TOP)).x) / maxf(1., (_body.transform * Vector2(0., TOP)).y)
 	lamp.at = position + _body.transform * Vector2(0., FLAME)
 
 
@@ -129,6 +149,7 @@ func _drop(h: float) -> void:
 	if not down:
 		down = true
 		_roll += (.9 + _v.y * .0022) * (1. if _turn + _v.x * .002 >= 0. else -1.)
+		_tail_v = 7. * signf(_roll)
 		_break()
 	_v.y = -_v.y * .17 if _v.y > 130. else 0.
 	_v.x *= exp(-4.5 * h)
@@ -149,8 +170,8 @@ func _reach(turn: float) -> float:
 func _lie() -> void:
 	_body.rotation = _turn
 	_body.position = _mid - position - Vector2(0., MIDDLE * fit).rotated(_turn)
-	var end := Vector2(-sin(_stub_at), cos(_stub_at)) * _stub
-	_cord.lay(PackedVector2Array([Vector2.ZERO, end * .5, end]))
+	_chain.rotation = _stub_at
+	_tail.rotation = _tail_at - _turn
 	if down and lamp.spill > 0.:
 		lamp.at = _spill + Vector2(0., -20.)
 	else:
@@ -173,17 +194,19 @@ func _break() -> void:
 ## The lamp's outline, for hits.
 func holds(at: Vector2) -> bool:
 	var q := _body.transform.affine_inverse() * (at - position)
-	if q.y < 24. or q.y > 122.:
+	if q.y < 34. or q.y > 128.:
 		return false
-	var half := lerpf(8., 31., smoothstep(28., 54., q.y)) if q.y < 56. else lerpf(29., 20., clampf((q.y - 56.) / 50., 0., 1.))
+	var half := lerpf(7., 31., smoothstep(36., 64., q.y)) if q.y < 66. else lerpf(29., 20., clampf((q.y - 66.) / 46., 0., 1.))
+	if q.y > 113.:
+		half = lerpf(20., 5., (q.y - 113.) / 12.)
 	return absf(q.x) < half + 1.5
 
 
 func on_chain(at: Vector2) -> bool:
 	if loose:
 		return false
-	var ring := _body.transform * Vector2(0., 22.)
-	return Geometry2D.get_closest_point_to_segment(at, position, position + ring).distance_to(at) < 5. * fit + 1.4
+	var cap := _body.transform * Vector2(0., TOP + 6.)
+	return Geometry2D.get_closest_point_to_segment(at, position, position + cap).distance_to(at) < 5. * fit + 1.4
 
 
 ## A round goes through the glass. If that's gone already it rings off the frame.
@@ -212,9 +235,21 @@ func covers(at: Vector2) -> bool:
 	return absf(q.x) < 30. and q.y > 50. and q.y < 140.
 
 
-## A round through the chain.
+## A round through the chain. One link goes; the rest stay where they hang, some
+## on the hook and some on the lantern.
 func sever(at: Vector2) -> void:
 	loose = true
+	var each := Wares.LINK * fit * _stretch
+	var above := clampi(floori(at.distance_to(position) / each), 0, _links - 1)
+	_chain.visible = above > 0
+	if above > 0:
+		(_chain as MeshInstance2D).mesh = Wares.links(above, _warm).mesh()
+	var below := _links - above - 1
+	_tail.visible = below > 0
+	if below > 0:
+		(_tail as MeshInstance2D).mesh = Wares.links(below, _warm).mesh()
+	_tail_at = PI + _body.rotation
+	_tail_v = 1.6 * signf(spin + .01)
 	_stub = clampf(at.distance_to(position), 5., chain + 8.)
 	_stub_at = angle
 	_stub_v = spin + 9.

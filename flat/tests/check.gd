@@ -329,11 +329,11 @@ func touches() -> void:
 	check("close up a touch alone moves nothing", game.aim == was)
 	drag(Vector2(780., 450.))
 	touch(Vector2(780., 450.), false)
-	check("close up a drag is a quarter as far", absf(game.aim.x - was.x - 20.) < 1.5, str(game.aim - was))
+	check("close up a drag goes less far, by as much as things have grown", absf(game.aim.x - was.x - 80. / game.GROW[4]) < 1.5, str(game.aim - was))
 	await pass_time(.3)
 	was = game.aim
 	tap(Vector2(900., 450.))
-	check("close up a tap moves the sight there", absf(game.aim.x - was.x - 25.) < 2., str(game.aim - was))
+	check("close up a tap moves the sight there", absf(game.aim.x - was.x - 100. / game.GROW[4]) < 2., str(game.aim - was))
 
 	# The system takes the touch away.
 	touch(Vector2(700., 450.), true)

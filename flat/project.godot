@@ -66,6 +66,10 @@ shade_px={
 "type": "float",
 "value": 2.0
 }
+shade_at={
+"type": "vec4",
+"value": Vector4(0, 0, 0.000625, 0.0011)
+}
 shade_mask={
 "type": "sampler2D",
 "value": ""

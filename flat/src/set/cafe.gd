@@ -34,21 +34,24 @@ static func room() -> Paper:
 static func _interior(p: Paper) -> void:
 	var left := Paper.curve([187, 746, 187, 556, 195, 515, 212, 480, 240, 446, 276, 418, 326, 399], 5)
 	var right := Paper.curve([355, 402, 396, 434, 425, 471, 447, 512, 462, 560, 478, 610, 478, 746], 5)
-	# Rose and shade under the crown, glowing low.
-	p.shape(Paper.join([left, right]), Paper.ramp(_t("#8f3d44"), _t("#ff9a4c"), 320., 392., 345., 745.))
-	# The side wall catches more of the lamp.
-	p.shape(
-		Paper.join([[383, 500], Paper.curve([383, 420, 396, 434, 425, 471, 447, 512, 462, 560, 478, 610, 478, 746], 4), [383, 746]]),
-		Paper.ramp(_t("#a8443b"), _t("#ff9244"), 0., 430., 0., 690.)
-	)
-	p.glow(Vector2(330., 600.), 190., _t("#ffa04a"), .8, .5)
+	# Rose and shade under the crown, glowing low. The side wall catches more of
+	# the lamp.
+	var back := func(at: Vector2) -> Paper.Tone:
+		var hot := Color("#8a3437").lerp(Color("#b9493f"), smoothstep(400., 500., at.y)).lerp(Color("#ee7a52"), smoothstep(490., 625., at.y))
+		hot = hot.lerp(Color("#fb9149"), .75 * (1. - smoothstep(30., 150., (at - Vector2(392., 628.)).length())))
+		return _t(hot.lerp(Color("#f68a4c"), smoothstep(660., 745., at.y) * .6))
+	p.spread(Paper.join([left, right]), 26., back)
+	var side := func(at: Vector2) -> Paper.Tone:
+		var hot := Color("#a8423a").lerp(Color("#dd6a3c"), smoothstep(395., 455., at.y)).lerp(Color("#fb8b42"), smoothstep(470., 590., at.y))
+		return _t(hot.lerp(Color("#ff9f55"), .6 * (1. - smoothstep(20., 120., (at - Vector2(405., 625.)).length()))))
+	p.spread(Paper.join([[383, 500], Paper.curve([383, 420, 396, 434, 425, 471, 447, 512, 462, 560, 478, 610, 478, 746], 4), [383, 746]]), 26., side)
 	# A floor strip lit from above.
 	p.shape([167, 733, 519, 733, 519, 747, 167, 747], Paper.ramp(_t("#ffbf5a"), _t("#ffa64e"), 167., 0., 519., 0.))
 
 
 static func _shelves(p: Paper) -> void:
 	# Three pointed niches with slim columns between.
-	var night := Paper.ramp(_t("#3a2450", .3), _t("#4e2a4e", .3), 0., 425., 0., 555.)
+	var night := Paper.ramp(_t("#392449", .3), _t("#562b50", .3), 0., 430., 0., 545.)
 	p.shape(Paper.join([[187, 556], Paper.curve([188, 545, 195, 515, 212, 480, 240, 453], 4), Paper.curve([240, 453, 246, 462, 248, 475], 2), [248, 531, 383, 531, 383, 556]]), night)
 	var mid := Paper.join([
 		[257, 531], Paper.curve([258, 474, 261, 459, 270, 444, 283, 433, 290.5, 424], 3), Paper.curve([290.5, 424, 299, 434, 312, 446, 322, 460, 327, 476], 3), [328, 531]
@@ -63,12 +66,12 @@ static func _shelves(p: Paper) -> void:
 		p.shape([x - 4, 485, x + 4, 485, x + 3.6, 531, x - 3.6, 531], c)
 		p.shape([x - 5.6, 479, x + 5.6, 479, x + 4.6, 485, x - 4.6, 485], _t("#e8794a"))
 	# The shelf and its shade.
-	p.shape([187, 536, 383, 536, 383, 556, 187, 556], _t("#5c2f4e", .25))
+	p.shape([187, 536, 383, 536, 383, 556, 187, 556], Paper.ramp(_t("#62304e", .25), _t("#7a374e", .25), 0., 536., 0., 556.))
 	p.shape([205, 530, 375, 532, 375, 537, 205, 535.5], _t("#f27a40"))
 	# A deep niche lower down.
-	p.shape([289, 555, 383, 555, 383, 588, 289, 588], Paper.ramp(_t("#6d3750"), _t("#8c4350"), 0., 555., 0., 588.))
+	p.shape([289, 555, 383, 555, 383, 588, 289, 588], Paper.ramp(_t("#98424a"), _t("#c9604a"), 0., 555., 0., 588.))
 	p.shape([289, 583.5, 363, 584, 363, 587.5, 289, 587], _t("#ec7443"))
-	p.shape([359, 558, 363, 558, 363, 584, 359, 584], _t("#8f4650"))
+	p.shape([359, 558, 363, 558, 363, 584, 359, 584], _t("#a84c4a"))
 	# A low stool in the shade of the far wall.
 	p.shape([439, 700, 476, 700, 476, 734, 452, 734, 452, 713, 444, 713, 444, 734, 439, 734], _t("#b0505a"))
 

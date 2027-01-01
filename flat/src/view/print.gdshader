@@ -4,15 +4,17 @@ render_mode unshaded, blend_disabled;
 // drift of tone are pinned to the scene but keep their size on the screen, so
 // the scope never blows them up. Outside the scope's circle it goes dark.
 uniform sampler2D scene : filter_linear, repeat_disable;
+uniform sampler2D wide : filter_linear, repeat_disable;     // the whole town, small
+uniform vec4 past = vec4(0., 0., 1., 1.);                   // the part of it that's behind the scope
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
 uniform vec4 view = vec4(0., 0., 1600., 900.);   // stage point at the top left, stage units across and down
-uniform float zoom = 1.;
+uniform vec3 level = vec3(1., 1., 0.);           // the paper's size for two stops of the scope, and how far it is between them
 uniform vec2 canvas = vec2(1600., 900.);
 uniform vec4 scope = vec4(800., 450., 4000., 0.); // centre and radius on the canvas, and how far the dark outside goes to plain night
 uniform vec3 plate = vec3(0.);                   // where a round struck, and whether to cut to flat inks
 uniform float rich = .06;
-uniform float tooth = .105;
-uniform float blot = .095;
+uniform float tooth = .0135;    // the creases: the same strength on every paint but the darkest
+uniform float blot = .085;
 
 // Two or three frames in three flat inks: red paper, black shapes, pale light,
 // and long wedges flying out from the hit.
@@ -31,14 +33,17 @@ vec3 inks(vec3 c, vec2 from) {
 
 void fragment() {
 	vec2 at = view.xy + UV * view.zw;
-	float octave = log2(max(zoom, .01));
-	float low = floor(octave + .001);
-	vec2 g = mix(texture(grain, at * exp2(low) / 1024.).rg, texture(grain, at * exp2(low + 1.) / 1024.).rg, smoothstep(.3, .7, octave - low)) * 2. - 1.;
+	// The washes are looked up at another size, so the sheet doesn't repeat.
+	vec2 g = vec2(texture(grain, at * level.x / 1024.).r, texture(grain, at * level.x / 1660.).g);
+	if (level.z > 0.) {
+		g = mix(g, vec2(texture(grain, at * level.y / 1024.).r, texture(grain, at * level.y / 1660.).g), smoothstep(.3, .7, level.z));
+	}
+	g = g * 2. - 1.;
 	vec3 c = texture(scene, UV).rgb;
+	float light = dot(c, vec3(.30, .59, .11));
 	// Near white there's no room left above the paint.
 	float full = smoothstep(.72, 1., max(c.r, max(c.g, c.b)));
-	float mark = g.x * tooth + g.y * blot;
-	mark *= mix(1., .55, full);
+	float mark = g.x * tooth / .31 / (light + .045) * smoothstep(.015, .12, light) + g.y * blot * mix(1., .5, full);
 	c *= 1. + mark;
 	// Through the scope the paint is richer, the way a good lens shows it.
 	float grey = dot(c, vec3(.30, .55, .15));
@@ -48,9 +53,15 @@ void fragment() {
 	}
 	float far = length(UV * canvas - scope.xy) - scope.z;
 	float edge = fwidth(far);
-	vec3 dim = c * vec3(.13, .13, .20) + vec3(.008, .010, .035);
-	dim = mix(dim, vec3(.040, .054, .175) * (1. + mark * .9), scope.w * .88);
-	c = mix(c, dim, smoothstep(-edge, edge, far));
+	if (far > -edge) {
+		// The eye isn't on it, so it's soft, and the lit windows are what's left.
+		vec2 p = past.xy + UV * past.zw;
+		vec2 t = .8 / vec2(textureSize(wide, 0));
+		vec3 off = (texture(wide, p + t).rgb + texture(wide, p - t).rgb + texture(wide, p + vec2(t.x, -t.y)).rgb + texture(wide, p + vec2(-t.x, t.y)).rgb) * .25;
+		vec3 dim = off * vec3(.125, .13, .19) + max(off.r - off.b, 0.) * vec3(.10, .045, 0.) + vec3(.008, .010, .035);
+		dim = mix(dim * (1. + mark), vec3(.040, .054, .175) * (1. + mark * .9), scope.w * .88);
+		c = mix(c, dim, smoothstep(-edge, edge, far));
+	}
 	// The rim itself.
 	c = mix(c, vec3(.012, .012, .035), 1. - smoothstep(0., edge * 1.5, abs(far - 3.5) - 3.5));
 	COLOR = vec4(c, 1.);

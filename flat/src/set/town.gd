@@ -9,6 +9,7 @@ const Balcony := preload("res://src/set/balcony.gd")
 const Court := preload("res://src/set/court.gd")
 const Front := preload("res://src/set/front.gd")
 const Neighbour := preload("res://src/props/neighbour.gd")
+const Sentry := preload("res://src/props/sentry.gd")
 
 const REST := Vector2(420., 858.)       # what the rifle lies and turns on
 
@@ -24,6 +25,7 @@ var shelf := Node2D.new()       # the coffee house's back wall
 var scars := Node2D.new()       # where rounds have struck
 var rents := Node2D.new()       # and where they went through the awning
 var neighbour := Neighbour.new()
+var sentry := Sentry.new()      # a long way off, through the balcony's arch
 var hanging := Node2D.new()     # rope and load, nearest of all
 var far := Node2D.new()         # the sky and the far town
 var tree := Node2D.new()        # the palm in front of it all
@@ -35,6 +37,7 @@ var rifle: Node2D
 func _init() -> void:
 	add_child(far)
 	far.add_child(Sheet.new(Backdrop.paint()))
+	add_child(sentry)
 	_lay(Balcony.room(), Sheet.GROUND)
 	_lay(Court.gate_back())
 	add_child(doorway)

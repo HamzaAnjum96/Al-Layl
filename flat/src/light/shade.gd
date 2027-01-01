@@ -45,6 +45,9 @@ func look(view: Transform2D, canvas: Vector2) -> void:
 	var k := Vector2(size) / canvas
 	canvas_transform = Transform2D(0., k, 0., Vector2.ZERO) * view
 	RenderingServer.global_shader_parameter_set("shade_px", 1. / (k.x * view.x.length()))
+	var from := view.affine_inverse() * Vector2.ZERO
+	var span := canvas / view.x.length()
+	RenderingServer.global_shader_parameter_set("shade_at", Vector4(from.x, from.y, 1. / span.x, 1. / span.y))
 
 
 ## Gives a person shadows the way a poster would cut them: head and body on the

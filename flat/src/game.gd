@@ -16,7 +16,9 @@ const Card := preload("res://src/ui/card.gd")
 enum { TITLE, PLAY, PAUSE, RESULT }
 const SIZE := Vector2(1600., 900.)
 const MID := SIZE * .5
-const STOPS := [1, 2, 4]
+const STOPS := [1, 2, 4]                            # what the scope's dial says
+const GROW := {1: 1., 2: 1.72, 4: 2.8}              # and how much larger things look: room for the setting round them
+const MOST := 2.8
 const RATE := 25.
 const PAINTED := Vector2(2340., 1230.)              # as much of the set as there is
 const REACH := Rect2(-380., -235., 2360., 1330.)    # as far as the lens can look
@@ -109,7 +111,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	assert(contract.validate().is_empty())
 	stage = contract.stage.instantiate()
-	frame = Print.new(stage)
+	frame = Print.new(stage, REACH)
 	add_child(frame)
 	add_child(sound)
 	var over := CanvasLayer.new()
@@ -328,7 +330,7 @@ func _play(dt: float) -> void:
 		return
 	hud.remind(dt if power == 1 and session.shots.is_empty() and found.is_empty() else 0.)
 	# Looking closely slows the world down a little.
-	var left := dt * lerpf(1., .62, clampf((zoom - 1.) / 3., 0., 1.))
+	var left := dt * lerpf(1., .62, clampf((zoom - 1.) / (MOST - 1.), 0., 1.))
 	var before := session.cooldown
 	while left > 0. and not session.outcome:
 		var h := minf(left, 1. / 30.)
@@ -370,18 +372,19 @@ func _move_lens(dt: float) -> void:
 		_pan_age += dt
 		if _pan_age >= _pan_long:
 			_pan_long = 0.
-	if state == PAUSE or (zoom == power and _speed == 0.):
+	var goal: float = GROW[power]
+	if state == PAUSE or (zoom == goal and _speed == 0.):
 		return
-	var error := log(zoom / power)
+	var error := log(zoom / goal)
 	var decay := exp(-RATE * dt)
 	var slope := _speed + RATE * error
 	error = (error + slope * dt) * decay
 	_speed = (_speed - RATE * slope * dt) * decay
 	if absf(error) < .00005 and absf(_speed) < .0015:
-		zoom = power
+		zoom = goal
 		_speed = 0.
 	else:
-		zoom = clampf(power * exp(error), 1., STOPS.back())
+		zoom = clampf(goal * exp(error), 1., MOST)
 
 
 ## The place in the middle of the picture.
@@ -426,9 +429,9 @@ func _round_pose() -> Pose:
 	p.anchor = canvas * .5
 	p.eye = p.anchor + (aim - p.focus) * zoom * cover
 	# The scope's rim sweeps in from beyond the furthest corner.
-	var up := smoothstep(1.02, 1.75, zoom)
+	var up := smoothstep(1.02, 1.62, zoom)
 	var far := (p.eye.abs().max((canvas - p.eye).abs())).length()
-	p.radius = exp(lerpf(log(far + 60.), log(lerpf(SCOPE, 572., smoothstep(2., 4., zoom)) * canvas.y / 900.), up))
+	p.radius = exp(lerpf(log(far + 60.), log(lerpf(SCOPE, 552., smoothstep(GROW[2], GROW[4], zoom)) * canvas.y / 900.), up))
 	return p
 
 
@@ -461,6 +464,17 @@ func _card_pose() -> Pose:
 	return p
 
 
+## Outside the scope the town is as far off as it ever was. What's under the
+## aim lies behind the middle of the lens.
+func _look_past(p: Pose) -> void:
+	var half := canvas * .5 / cover
+	var low := REACH.position + half
+	var at := aim if state != TITLE else p.focus
+	at = (at - (p.eye - canvas * .5) / cover).clamp(low, (REACH.end - half).max(low))
+	var far := (p.eye.abs().max((canvas - p.eye).abs())).length()
+	frame.past(MID.lerp(at, smoothstep(1., 1.5, p.zoom)), cover, p.radius < far)
+
+
 func _compose(dt: float) -> void:
 	var p := _round_pose()
 	if state != PLAY or _card > 0.:
@@ -479,6 +493,7 @@ func _compose(dt: float) -> void:
 	stage.raise = maxf(stage.raise, _card)
 	stage.present(drift)
 	frame.look(_view, p.zoom)
+	_look_past(p)
 	frame.scope(p.eye, p.radius, p.night)
 	frame.plate(screen(aim), float(_plate > 0.))
 	var word := smoothstep(.45, 1., _card) * (1. - smoothstep(0., .5, _wipe))

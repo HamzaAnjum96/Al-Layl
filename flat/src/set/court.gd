@@ -43,22 +43,18 @@ static func ground() -> Paper:
 	p.field(Rect2(-400., 765., 2400., 60.), 72, 5, tone)
 	p.field(Rect2(-400., 825., 2400., 325.), 36, 3, tone)
 	# The light itself leaves the arch as one long wedge with a cut edge. It
-	# goes from orange through rose to nothing.
-	var rungs := [
-		[-90., 735., 744.6, "#c987a0", .3], [40., 735., 751., "#f79d7c", .85], [180., 735., 764., "#ffb07a", 1.], [350., 735., 779., "#ffaf79", 1.],
-		[520., 735., 784., "#fda580", .97], [700., 735., 790., "#eb9a92", .85], [880., 741., 802., "#c88cae", .72], [1060., 744., 816., "#a47cc4", .58],
-		[1230., 752., 829., "#8a72cc", .40], [1450., 792., 838., "#7468cc", 0.]
-	]
-	var top := PackedVector2Array()
-	var low := PackedVector2Array()
-	var paint := []
-	for r in rungs:
-		var x: float = r[0]
-		top.append(Vector2(x, r[1]))
-		low.append(Vector2(x if x < 1300. else 1340., r[2]))
-		var base: Paper.Tone = tone.call(Vector2(x, lerpf(r[1], r[2], .5)))
-		paint.append(Paper.tone(base.cool, r[3], Vector4(r[4], 0., 0., 0.), 1.))
-	p.band(top, low, paint)
+	# goes from peach through rose to mauve, and it's paler up by the sill.
+	var upper := [-90, 735, 700, 735, 880, 741, 1060, 744, 1230, 752, 1450, 792]
+	var lower := [1340, 838, 1230, 829, 1060, 816, 880, 802, 700, 790, 520, 784, 350, 779, 180, 764, 40, 751, -90, 744.6]
+	p.spread(Paper.join([upper, lower]), 34., func(at: Vector2) -> Paper.Tone:
+		var base: Paper.Tone = tone.call(at)
+		var away := maxf(0., at.x - 480.)
+		var down := clampf((at.y - 748.) / (24. + away * .04), 0., 1.)
+		var hot := Color("#ffa672").lerp(Color("#ec9a86"), down * .75)
+		hot = hot.lerp(Color("#e88f92"), smoothstep(40., 330., away)).lerp(Color("#b583b4"), smoothstep(260., 560., away)).lerp(Color("#8d76cc"), smoothstep(520., 860., away))
+		hot = hot.lerp(Color("#b07fae"), 1. - smoothstep(20., 210., at.x))
+		var much := smoothstep(-80., 190., at.x) * (1. - .42 * smoothstep(60., 620., away)) * (1. - smoothstep(560., 900., away))
+		return Paper.tone(base.cool, hot, Vector4(much, 0., 0., 0.), 1.))
 	return p
 
 

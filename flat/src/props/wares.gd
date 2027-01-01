@@ -9,52 +9,90 @@ static func _t(warm, night := .13) -> Paper.Tone:
 	return Paper.room(warm, IN, night)
 
 
-## A six-sided lantern hung from its origin. `lamp` is the light it carries.
+## A six-sided lantern hung from its origin, seen a little from below. `lamp` is
+## the light it carries.
 static func lantern(lamp: Vector4, warm: Vector4) -> Array:
 	var p := Paper.new()
-	var iron := Paper.ramp(Paper.tone("#2a1a4a", "#5a2a3e", warm), Paper.tone("#1d1340", "#3a1b34", warm), 0., 20., 0., 128.)
-	var dark := Paper.tone("#140f33", "#2a1630", warm)
-	# Ring and neck.
-	p.shape(Paper.join([Paper.curve([-1.8, 10, -5.4, 13, -5.4, 18, -2.6, 22], 3), Paper.curve([2.6, 22, 5.4, 18, 5.4, 13, 1.8, 10], 3)]), iron)
-	p.shape([-2.4, 20, 2.4, 20, 4., 30, -4., 30], dark)
-	# Roof: a small cap flaring out to the rim.
-	p.shape(Paper.join([
-		[-9, 32, -5, 27, 5, 27, 9, 32], Paper.curve([12, 39, 18, 46, 31, 52], 4), [31, 56, -31, 56], Paper.curve([-31, 52, -18, 46, -12, 39], 4)
-	]), iron)
-	p.shape(Paper.join([[1, 27, 5, 27, 9, 32], Paper.curve([12, 39, 18, 46, 31, 52], 4), [31, 56, 7, 56], Paper.curve([7, 56, 5, 44, 1, 32], 3)]), dark)
-	# Slots in the roof that let the light up.
-	for s in [[-21., -10., -15.], [-5.5, 5.5, 0.], [10., 21., 15.]]:
-		p.shape([s[0], 52.4, s[1], 52.4, s[2] * .62 + 1.6, 42.4, s[2] * .62 - 1.6, 42.4], Paper.tone("#2b1c47", "#f28a3e", lamp))
+	# Iron in three values: the face that's turned to us, the one that catches
+	# something, and the one that turns away.
+	var iron := Paper.ramp(Paper.tone("#2f1d4c", "#5c2c3e", warm), Paper.tone("#1f1541", "#3d1d37", warm), 0., 24., 0., 140.)
+	var lit := Paper.ramp(Paper.tone("#3b2557", "#7d4044", warm), Paper.tone("#281a49", "#552a3d", warm), 0., 24., 0., 140.)
+	var dark := Paper.ramp(Paper.tone("#1a123a", "#35182f", warm), Paper.tone("#140f33", "#27132e", warm), 0., 24., 0., 140.)
+	# A cap drawn up to a point, on a collar.
+	p.shape(Paper.join([[0, 23, -1.5, 24], Paper.curve([-1.5, 24, -2.1, 30, -4.8, 36, -10.8, 41.6], 4), [-8.2, 48, 0, 49]]), iron)
+	p.shape(Paper.join([[0, 23, 1.5, 24], Paper.curve([1.5, 24, 2.1, 30, 5.2, 36, 11.2, 41.2], 4), [8.6, 47.6, 0, 49]]), dark)
+	p.shape([-3.6, 43.4, 6.2, 43.2, 4.8, 48.8, -2.8, 49], lit)
+	# Ribs run down to the rim with the light showing between them.
+	p.shape([-8.2, 47, 8.6, 46.6, 31, 64.8, -31, 64.4], iron)
+	var sky := Paper.ramp(Paper.tone("#2a1b48", "#d9702f", lamp), Paper.tone("#30204e", "#f79a44", lamp), 0., 50., 0., 63.)
+	p.shape([-9.2, 50.8, -5.4, 51.2, -13.2, 60.4, -25, 62.4], sky)
+	p.shape([-2.4, 51.6, 4.2, 51.5, 12, 60.8, -9.2, 60.5], sky)
+	p.shape([7.4, 50.8, 9.4, 50.6, 25.6, 62.8, 15.8, 61], sky)
+	p.shape([-31.5, 64.2, -12.6, 59.8, -11.6, 66.4, -29.2, 69], iron)
+	p.shape([-12.6, 59.8, 14.2, 60.6, 13.4, 66.8, -11.6, 66.4], lit)
+	p.shape([14.2, 60.6, 31.5, 64.8, 29.4, 69.4, 13.4, 66.8], dark)
 	var glass := Paper.new()
-	# Three panes, hottest at the flame.
-	var hot := Paper.ramp(Paper.tone("#2a2150", "#f3903a", lamp), Paper.tone("#241c4a", "#ffc25a", lamp), 0., 56., 0., 104.)
-	var side := Paper.ramp(Paper.tone("#231b48", "#e6782f", lamp), Paper.tone("#201843", "#f7a044", lamp), 0., 56., 0., 106.)
-	glass.shape([-27, 57, -11, 57, -8.4, 106, -20, 104.6], side)
-	glass.shape([-11, 57, 11, 57, 8.4, 106, -8.4, 106], hot)
-	glass.shape([11, 57, 27, 57, 20, 104.6, 8.4, 106], side)
-	var flame := Paper.join([Paper.curve([0, 72, 5.4, 82, 7.4, 92, 4.6, 101, 0, 104], 4), Paper.curve([0, 104, -4.6, 101, -7.4, 92, -5.4, 82, 0, 72], 4)])
-	glass.glow(Vector2(0., 90.), 17., Paper.tone("#2a2150", "#ffd982", lamp), 1.35, .85)
-	glass.shape(flame, Paper.tone("#2a2150", "#ffe9ac", lamp))
+	# Three panes, hottest round the flame, the last one turned away from us.
+	var wide := Paper.ramp(Paper.tone("#231b48", "#ee8232", lamp), Paper.tone("#201843", "#ffb85a", lamp), 0., 66., 0., 108.)
+	var mid := Paper.ramp(Paper.tone("#2a2150", "#f58f38", lamp), Paper.tone("#241c4a", "#ffc868", lamp), 0., 66., 0., 106.)
+	var slim := Paper.ramp(Paper.tone("#1d163f", "#d6622a", lamp), Paper.tone("#1b143c", "#f2913c", lamp), 0., 66., 0., 110.)
+	glass.shape([-27, 68, -10.8, 66, -6.8, 108.4, -18, 110], wide)
+	glass.shape([-10.8, 66, 13, 66.4, 9.2, 108.4, -6.8, 108.4], mid)
+	glass.shape([13, 66.4, 27, 68.8, 18.2, 110, 9.2, 108.4], slim)
+	glass.glow(Vector2(1.5, 92.), 16., Paper.tone("#2a2150", "#ffdf90", lamp), 1.4, .8)
+	# Its flame, and the same flame again in the glass beside it.
+	glass.shape(Paper.join([Paper.curve([-15.4, 84, -11.4, 90, -9.6, 97, -10.2, 104, -12.6, 107], 4), Paper.curve([-12.6, 107, -16.4, 105, -18.2, 99, -17.4, 91, -15.4, 84], 4)]), Paper.tone("#2a2150", "#ffd486", lamp))
+	glass.shape(Paper.join([Paper.curve([2.2, 76, 6.6, 84, 8.4, 92.6, 6.6, 101, 2.2, 105], 4), Paper.curve([2.2, 105, -3, 102, -5, 93.6, -2.4, 84.6, 2.2, 76], 4)]), Paper.tone("#2a2150", "#ffe9b4", lamp))
 	var bars := Paper.new()
-	for b in [[-27., -20., 2.4], [-11., -8.4, 2.2], [11., 8.4, 2.2], [27., 20., 2.4]]:
-		bars.shape([b[0] - b[2] * .5, 56, b[0] + b[2] * .5, 56, b[1] + b[2] * .5, 107, b[1] - b[2] * .5, 107], iron)
-	bars.shape([-24.4, 79, 24.4, 79, 24, 81.2, -24, 81.2], iron)
-	bars.shape([-31.5, 54, 31.5, 54, 30.5, 58, -30.5, 58], dark)
-	# Base and finial.
-	bars.shape([-23, 105.4, 23, 105.4, 24, 109, 14, 118, -14, 118, -24, 109], iron)
-	bars.shape([2, 105.4, 23, 105.4, 24, 109, 14, 118, 3, 118], dark)
-	bars.shape([-8, 118, 8, 118, 5, 123, 9, 127, 0, 144, -9, 127, -5, 123], iron)
-	bars.shape([0, 118, 8, 118, 5, 123, 9, 127, 0, 144], dark)
+	bars.shape([-29.2, 68.4, -25.6, 68, -16.6, 109.6, -19.8, 110.2], iron)
+	bars.shape([-12.8, 66, -9.2, 66, -5.4, 108.4, -8.6, 108.4], iron)
+	bars.shape([11.2, 66.4, 14.8, 66.6, 10.8, 108.6, 7.6, 108.4], iron)
+	bars.shape([25.8, 68.4, 28.8, 68.8, 19.8, 110.4, 17, 110], dark)
+	# The base: a band, a bowl under it, and the drop it ends in.
+	bars.shape([-20.2, 113.2, -8.6, 112.4, -2.4, 125.2, -4.8, 125], iron)
+	bars.shape([-8.6, 112.4, 10.2, 112.6, 3.2, 125.2, -2.4, 125.2], lit)
+	bars.shape([10.2, 112.6, 20.4, 113.6, 5, 125, 3.2, 125.2], dark)
+	bars.shape([-21.6, 109.4, -9.6, 107, -8.6, 112.8, -20.2, 113.8], iron)
+	bars.shape([-9.6, 107, 11, 107.2, 10.2, 113, -8.6, 112.8], lit)
+	bars.shape([11, 107.2, 21.8, 109.8, 20.4, 114.2, 10.2, 113], dark)
+	bars.shape([-4.8, 124.6, .6, 124.8, .4, 145, -2.6, 136.6, -6.6, 130.6], lit)
+	bars.shape([.6, 124.8, 5, 124.6, 6.8, 130.6, 3, 136.6, .4, 145], dark)
 	# Broken, it keeps a few teeth along the frame and the wick's little cup.
 	var teeth := Paper.new()
 	for q in [
-		[-27, 57, -11, 57, -13, 63, -17, 60, -20, 68, -24, 63, -25.4, 74], [-20.6, 104.6, -22.6, 92, -18, 98, -14.6, 95, -12, 103, -8.4, 106],
-		[-11, 57, 2, 57, -3, 62, -6, 60, -9.6, 72], [8.4, 106, 9.4, 88, 5, 97, 1, 101, -3, 106], [11, 57, 27, 57, 25, 70, 20, 62, 16, 66, 13, 60], [20, 104.6, 22.4, 86, 16, 99, 12, 102, 9, 106]
+		[-26.4, 68.2, -11, 66.6, -13, 72, -17, 69.5, -20, 77, -23, 72.5, -24.6, 80], [-18, 109.6, -20.2, 97, -16, 102, -13, 99, -10.4, 106, -6.8, 108],
+		[-10.6, 66.4, 3, 66.5, -2, 71.6, -5.4, 69.4, -9, 81], [9.2, 108, 10.6, 92, 6, 100, 2, 104, -2.4, 108], [13, 66.8, 26.6, 68.8, 24.6, 80, 20, 72, 16.6, 76, 14.4, 71],
+		[18.2, 109.6, 20.4, 96, 15.6, 103, 12.4, 104, 9.4, 108]
 	]:
 		teeth.shape(q, Paper.tone("#3a2f68", "#c98a4a", warm))
-	teeth.shape([-6, 106, -5, 99.5, 5, 99.5, 6, 106], iron)
-	teeth.shape([-.8, 99.5, -.8, 95.5, .8, 95.5, .8, 99.5], Paper.tone("#120d2c"))
+	teeth.shape([-5, 108.4, -4, 102.5, 6, 102.5, 7, 108.4], iron)
+	teeth.shape([.6, 102.5, .6, 98.5, 2.2, 98.5, 2.2, 102.5], Paper.tone("#120d2c"))
 	return [p, glass, bars, teeth]
+
+
+## Links of chain hanging from the origin: one face on, the next on its edge.
+const LINK := 10.4
+
+static func links(count: int, warm: Vector4) -> Paper:
+	var p := Paper.new()
+	var lit := Paper.tone("#33204f", "#6d3542", warm)
+	var dark := Paper.tone("#1d143c", "#3a1a32", warm)
+	for i in range(1, count, 2):
+		var y := i * LINK
+		p.shape([-1.5, y + .6, 1.5, y + .6, 1.7, y + 6.5, 1.5, y + 12.4, -1.5, y + 12.4, -1.7, y + 6.5], dark)
+	for i in range(0, count, 2):
+		var y := i * LINK
+		var out := PackedVector2Array()
+		var inner := PackedVector2Array()
+		for k in 13:
+			# Long and square in the shoulders, like a link that's been hammered.
+			var u := Vector2.RIGHT.rotated(TAU * k / 12.)
+			var w := Vector2(signf(u.x) * pow(absf(u.x), .62), signf(u.y) * pow(absf(u.y), .8))
+			out.append(Vector2(0., y + 6.5) + w * Vector2(4.3, 6.9))
+			inner.append(Vector2(0., y + 6.5) + w * Vector2(1.8, 4.1))
+		p.band(out, inner, lit)
+		p.shape([0., y - .4, 2.6, y + .2, 4.3, y + 3.4, 4.3, y + 9.6, 2.6, y + 12.8, 0., y + 13.4, 0., y + 10.6, 1.4, y + 10, 1.8, y + 8.6, 1.8, y + 4.4, 1.4, y + 3, 0., y + 2.4], dark)
+	return p
 
 
 ## The pedestal table, standing on its origin. The top is its own piece.
