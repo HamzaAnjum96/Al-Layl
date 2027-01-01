@@ -20,3 +20,11 @@ float pool(vec2 at, vec4 lamp) {
 	float f = max(0., 1. - dot(d, d));
 	return f * f;
 }
+
+// The same for a small lamp close to a wall: full for a way out from the flame,
+// and then quickly gone.
+float halo(vec2 at, vec4 lamp) {
+	vec2 d = (at - lamp.xy) / max(1., lamp.z);
+	float f = max(0., 1. - dot(d, d));
+	return f * f * f;
+}

@@ -11,10 +11,12 @@ uniform vec4 view = vec4(0., 0., 1600., 900.);   // stage point at the top left,
 uniform vec3 level = vec3(1., 1., 0.);           // the paper's size for two stops of the scope, and how far it is between them
 uniform vec2 canvas = vec2(1600., 900.);
 uniform vec4 scope = vec4(800., 450., 4000., 0.); // centre and radius on the canvas, and how far the dark outside goes to plain night
+uniform float lift = 0.;                         // at the lower power there's more of the town left round the scope
 uniform vec3 plate = vec3(0.);                   // where a round struck, and whether to cut to flat inks
 uniform float rich = .06;
 uniform float tooth = .0135;    // the creases: the same strength on every paint but the darkest
-uniform float blot = .085;
+uniform float raked = 0.;
+uniform float blot = .095;
 
 // Two or three frames in three flat inks: red paper, black shapes, pale light,
 // and long wedges flying out from the hit.
@@ -43,7 +45,11 @@ void fragment() {
 	float light = dot(c, vec3(.30, .59, .11));
 	// Near white there's no room left above the paint.
 	float full = smoothstep(.72, 1., max(c.r, max(c.g, c.b)));
-	float mark = g.x * tooth / .31 / (light + .045) * smoothstep(.015, .12, light) + g.y * blot * mix(1., .5, full);
+	// From far off only the moonlit faces show it well: the light rakes them.
+	float rake = 1. + raked * smoothstep(.33, .43, light) * smoothstep(.05, .25, c.b - c.r);
+	// Dark paint goes on thick and hides half of it.
+	rake *= mix(.5, 1., smoothstep(.13, .30, light));
+	float mark = g.x * tooth * rake / .31 / (light + .045) * smoothstep(.015, .12, light) + g.y * blot * mix(1., .5, full);
 	c *= 1. + mark;
 	// Through the scope the paint is richer, the way a good lens shows it.
 	float grey = dot(c, vec3(.30, .55, .15));
@@ -58,7 +64,7 @@ void fragment() {
 		vec2 p = past.xy + UV * past.zw;
 		vec2 t = .8 / vec2(textureSize(wide, 0));
 		vec3 off = (texture(wide, p + t).rgb + texture(wide, p - t).rgb + texture(wide, p + vec2(t.x, -t.y)).rgb + texture(wide, p + vec2(-t.x, t.y)).rgb) * .25;
-		vec3 dim = off * vec3(.125, .13, .19) + max(off.r - off.b, 0.) * vec3(.10, .045, 0.) + vec3(.008, .010, .035);
+		vec3 dim = off * mix(vec3(.125, .13, .19), vec3(.27, .25, .34), lift) + max(off.r - off.b, 0.) * vec3(.10, .045, 0.) * (1. + lift) + vec3(.008, .010, .035);
 		dim = mix(dim * (1. + mark), vec3(.040, .054, .175) * (1. + mark * .9), scope.w * .88);
 		c = mix(c, dim, smoothstep(-edge, edge, far));
 	}

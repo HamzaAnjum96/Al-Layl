@@ -300,7 +300,7 @@ func hear(at: Vector2, kind: String) -> void:
 		return
 	if kind == "lamp" and doing in [&"dismay", &"gather", &"rue"]:
 		return
-	if kind == "lamp" and at.y < 380. and at.x > 1000.:
+	if kind == "lamp" and level.in_gallery(at):
 		if letter:
 			_stow()
 		go(&"duck" if pocketed else &"hurry")

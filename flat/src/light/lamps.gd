@@ -53,7 +53,8 @@ var cafe := Lamp.new(Vector2(262., 566.), -90., 420., 0.)
 var lantern := Lamp.new(Vector2(78., 435.), 40., 300., 1.7)
 var hall := Lamp.new(Vector2(1165., 112.), 62., 460., 3.1)
 var gate := Lamp.new(Vector2(1540., 560.), -90., 250., 4.4)
-var all: Array[Lamp] = [cafe, lantern, hall, gate]
+var tower := Lamp.new(Vector2(1706., 222.), 30., 200., 5.3)     # paints with its own halo
+var all: Array[Lamp] = [cafe, lantern, hall, gate, tower]
 
 
 func reset() -> void:

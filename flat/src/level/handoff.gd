@@ -3,6 +3,7 @@ extends "res://src/runtime/stage.gd"
 ## until a round changes it.
 const Town := preload("res://src/set/town.gd")
 const Balcony := preload("res://src/set/balcony.gd")
+const Court := preload("res://src/set/court.gd")
 const Cafe := preload("res://src/set/cafe.gd")
 const Paper := preload("res://src/paint/paper.gd")
 const Sheet := preload("res://src/paint/sheet.gd")
@@ -42,6 +43,7 @@ var parts: Array[Part] = []
 var letter: Node2D
 var gate := Gate.new()
 var lantern: Lantern
+var tower: Lantern          # on the gate tower's far side
 var hall: Lantern
 var crate: Node2D
 var doves: Doves
@@ -57,6 +59,9 @@ var _bits := Bits.new()
 var _paper_bits: Array = []
 var _glass_bits: Array = []
 var _hall_bits: Array = []
+var _tower_bits: Array = []
+var _halo: Node2D           # the tower lantern's light on its wall
+var _rims: Node2D           # and along its bracket
 var _tea_bits: Array = []
 var _pane_bits: Array = []
 var _glass: Node2D
@@ -65,6 +70,7 @@ var _dallah: Node2D
 var _in_bits := Bits.new()  # against the coffee house's back wall
 var _leaves := Bits.new()   # off the palm
 var _box: Node2D            # the small one on top of the stack
+var _box_shade: Node2D      # and its shade on the wall
 var _teapot: Node2D
 var _lid: Node2D
 var _cup: Node2D
@@ -72,7 +78,8 @@ var _cup_bits: Array = []
 var _set_down := {}         # the table: which of its things still stand
 var _ware := {}
 var _moon_of := {}
-var _crate_shade: Node2D
+var _crate_shade: Node2D    # the crate's, by the moon
+var _crate_dark: Node2D     # and by the coffee house's lamp
 var _load_shade: Node2D
 var _rays: Node2D           # bars of the hall lamp's frame on the wall
 var _hood: Node2D           # and its hood
@@ -98,12 +105,20 @@ func _ready() -> void:
 func _furnish() -> void:
 	town.doorway.add_child(gate.grille)
 	town.hanging.add_child(gate)
-	lantern = Lantern.new(lamps.lantern, Vector2(78., 322.), 15., 1.02, Paper.LANTERN, Vector4(0., .8, 0., 0.), 757.)
+	lantern = Lantern.new(lamps.lantern, Vector2(78., 322.), 15., 1.02, Paper.LANTERN, Vector4(0., .8, 0., 0.), 757., true)
 	town.eaves.add_child(lantern)
 	lantern.smashed.connect(_smashed.bind(lantern))
 	hall = Lantern.new(lamps.hall, Vector2(1165., 38.), 17., .51, Paper.HALL, Vector4(0., 0., .8, 0.), 354.)
 	hall.smashed.connect(_smashed.bind(hall))
+	tower = Lantern.new(lamps.tower, Court.HOOK, 9., .40, Paper.GATE, Vector4(0., 0., 0., .8), 346.)
+	tower.smashed.connect(_smashed.bind(tower))
+	var halo := Court.halo()
+	_halo = _put(town.porch, halo[0], lamps.tower.at)
+	town.porch.add_child(Sheet.new(Court.bracket()))
+	_rims = _put(town.porch, halo[1], Vector2.ZERO)
+	town.porch.add_child(tower)
 	town.shade_side.add_child(Sheet.new(Wares.stack()))
+	_box_shade = _put(town.shade_side, Wares.stack_shade(), BOX)
 	_box = _put(town.shade_side, Wares.stack_box(), BOX)
 	for which: String in Cafe.WARE:
 		var draw: Callable = Cafe.ware.bind(which)
@@ -118,7 +133,7 @@ func _furnish() -> void:
 		bits.knocked.connect(func(what: String, at: Vector2) -> void: cue.emit(what, at))
 	doves = Doves.new([
 		Vector3(386., 22., 0.), Vector3(588., 24., .1), Vector3(622., 26., 1.), Vector3(712., 34., 0.), Vector3(742., 30., .55), Vector3(172., 22., .4),
-	], func(x: float) -> float: return _parapet(x) - 3.4)
+	], func(x: float) -> float: return _parapet(x) - .5)
 	town.perch.add_child(doves)
 	doves.went.connect(func(at: Vector2) -> void:
 		if clock - _flushed > 1.2:
@@ -135,8 +150,8 @@ func _furnish() -> void:
 	_glass = Sheet.new(Wares.glass())
 	letter = Sheet.new(Wares.letter())
 	crate = Sheet.new(Wares.crate())
-	for q in [[-20., 747., 90., 156., .54, 0], [54., 747., 66., 94., .54, 0], [1567., 741., 66., 91., .35, 1]]:
-		var draw: Callable = Cafe.pot.bind(q[2], q[3], q[4])
+	for q in [[24., 744., 92., 156., true, Vector4(.7, .5, 0., 0.)], [96., 743., 66., 91., false, Vector4(.7, .5, 0., 0.)], [1567., 741., 66., 91., false, Vector4(0., 0., 0., .7)]]:
+		var draw: Callable = Cafe.pot.bind(q[2], q[3], q[4], q[5])
 		var node := Sheet.new(draw.call())
 		node.position = Vector2(q[0], q[1])
 		town.yard.add_child(node)
@@ -145,7 +160,8 @@ func _furnish() -> void:
 			"bits": Bits.cut(draw, Vector2(0., -q[3] * .55), 7, 2, 5 + int(q[0]))
 		})
 	_paper_bits = Bits.cut(Wares.letter, Vector2(15., 0.), 6, 1, 11)
-	_glass_bits = Bits.cut(func() -> Paper: return Wares.lantern(Paper.LANTERN, Vector4(0., .8, 0., 0.))[1], Vector2(0., 88.), 8, 2, 4)
+	_glass_bits = Bits.cut(func() -> Paper: return Wares.lantern(Paper.LANTERN, Vector4(0., .8, 0., 0.), true)[1], Vector2(0., 88.), 8, 2, 4)
+	_tower_bits = Bits.cut(func() -> Paper: return Wares.lantern(Paper.GATE, Vector4(0., 0., 0., .8))[1], Vector2(0., 88.), 6, 1, 12)
 	_hall_bits = Bits.cut(func() -> Paper: return Wares.lantern(Paper.HALL, Vector4(0., 0., .8, 0.))[1], Vector2(0., 88.), 7, 2, 9)
 	_tea_bits = Bits.cut(Wares.glass, Vector2(0., -9.), 5, 1, 2)
 	_pane_bits = Bits.cut(Wares.pane, Vector2(1., -2.), 6, 1, 8)
@@ -206,24 +222,40 @@ func _shadows() -> void:
 	shade.lay(sun, Shade.MOON)
 	# The coffee house's lamp throws its doorpost out across the yard, and
 	# lays the furniture down short beside itself.
-	var lamp := Vector3(lamps.cafe.at.x, lamps.cafe.at.y, lamps.cafe.z)
+	var lamp := _deep_lamp()
 	shade.lay([
 		Shade.fall(Paper.pts([285, 655, 403, 655, 379, 748, 330, 748]), 748., lamp, 1.45),
 		Shade.fall(Paper.pts([443, 402, 468, 402, 468, 748, 443, 748]), 748., lamp),
+		# What comes past the stairs' foot leaves the ground along them dark.
+		Paper.pts([896, 751, 1210, 751, 1400, 759.5, 1570, 797, 1290, 779, 1120, 765, 985, 757.6]),
 	], Shade.ROOM)
 	var box := Paper.pts([0, 0, 0, -104, 31, -115, 132, -115, 132, -11, 101, 0])
 	var lit := []
 	lit.append(Shade.fall(box, 0.))
 	_crate_shade = shade.lay(lit, Shade.MOON)
+	# And by the coffee house's lamp, as it falls with the crate at 700.
+	var thrown := PackedVector2Array()
+	for q in box:
+		thrown.append(q + Vector2(700., 752.))
+	thrown = Shade.fall(thrown, 752., lamp)
+	for i in thrown.size():
+		thrown[i] -= Vector2(700., 752.)
+	_crate_dark = shade.lay([thrown], Shade.ROOM)
 	_load_shade = shade.lay([Paper.pts([-50, -6, 34, -10, 56, 2, -30, 8])], Shade.MOON)
 	# The hall lamp again, measured from its flame: the hood keeps the top of the
 	# wall dark, with one long edge down it, and the frame lays two broad bars
 	# across the rest. All of it swings when the lamp does.
-	_hood = shade.lay([Paper.pts([38, -128, -35.8, -54.2, -88.2, -1, -300, 214, -420, 214, -420, -128])], Shade.MOON)
+	_hood = shade.lay([Paper.pts([38, -128, -35.8, -54.2, -88.2, -1, -276, 189.6, -276, -128])], Shade.MOON)
 	_rays = shade.lay([
 		Paper.pts([144.8, -117.7, 162, -120, 63.4, -1.9, -2.4, 76.6, -185, 294.6, -201.8, 274, -96.3, 155.1, 54.4, -15.4]),
 		Paper.pts([193, -74, 300, -74, 300, 300, -138, 300, -20.5, 166.9, 50.8, 86.6]),
 	], Shade.HALL)
+
+
+## Where the coffee house's light comes from, for what it throws on the ground.
+## It hangs well inside, so shadows come towards us as they run.
+func _deep_lamp() -> Vector3:
+	return Vector3(lamps.cafe.at.x, lamps.cafe.at.y, -170.)
 
 
 # --- A round -----------------------------------------------------------------
@@ -234,13 +266,14 @@ func start() -> void:
 	facts = {}
 	lamps.reset()
 	lantern.begin_round()
+	tower.begin_round()
 	hall.begin_round()
 	gate.begin_round()
 	doves.begin_round()
 	_flushed = -9.
 	for bits in [_bits, _up_bits, _in_bits, _leaves]:
 		bits.clear()
-	for place in [town.scars, town.rents]:
+	for place in [town.scars, town.rents, town.notches]:
 		for mark in place.get_children():
 			mark.queue_free()
 	town.regrow()
@@ -340,6 +373,7 @@ func advance(dt: float) -> void:
 	wind = .55 + .30 * sin(now * .43) + .22 * sin(now * .91 + 1.3) + .13 * sin(now * 2.3)
 	lamps.advance(dt, now)
 	lantern.simulate(dt, now, wind * .9)
+	tower.simulate(dt, now, wind * .7)
 	hall.simulate(dt, now, wind * .30)
 	_under_lanterns()
 	gate.simulate(dt, now, wind * .16)
@@ -419,6 +453,10 @@ func _smashed(at: Vector2, whole: bool, which: Lantern) -> void:
 		if whole:
 			_up_bits.scatter(_hall_bits, hall.glass_at(), at, 356., 150., 70.)
 		_up_bits.dust(at, Paper.tone("#b98cc4"), 4, 20., 7.)
+	elif which == tower:
+		if whole:
+			_bits.scatter(_tower_bits, tower.glass_at(), at, 348., 140., 60.)
+		_bits.dust(at, Paper.tone("#7f8be0"), 4, 18., 7.)
 	else:
 		if whole:
 			_bits.scatter(_glass_bits, lantern.glass_at(), at, 757., 170., 80.)
@@ -429,6 +467,11 @@ func _smashed(at: Vector2, whole: bool, which: Lantern) -> void:
 	for part in parts:
 		if not part.down:
 			part.hear(at, "lamp")
+
+
+## Up where the two of them meet, and not on the tower beside it.
+func in_gallery(at: Vector2) -> bool:
+	return at.y < 380. and at.x > 1000. and at.x < 1500.
 
 
 ## The buyer has it now.
@@ -476,11 +519,20 @@ func present(drift: Vector2) -> void:
 			moon = 1.
 		w.light(Vector2(l.x, l.y), l.z, moon)
 		var line := w.on_stage(Vector3(0., w.gait.base, 0.)).y
-		shade.on_ground(w, line, Vector3(lamps.cafe.at.x, lamps.cafe.at.y, lamps.cafe.z), Shade.ROOM, 1.7 if part == patron else 6.2)
+		shade.on_ground(w, line, _deep_lamp(), Shade.ROOM, 1.7 if part == patron else 6.2)
+	_box_shade.visible = _set_down.get(_box, true)
 	_crate_shade.position = crate.position
+	# Further from the door the same height reaches further.
+	var lamp := _deep_lamp()
+	_crate_dark.transform = Transform2D(Vector2.RIGHT, Vector2((crate.position.x - 700.) / (-lamp.z * Shade.GROUND_TILT), 1.), crate.position)
 	var high := gate.height()
 	_load_shade.position = Vector2(gate.load_at.x + 8., 757.)
 	_load_shade.scale = Vector2.ONE * lerpf(1., .84, clampf(high / 420., 0., 1.))
+	_halo.position = lamps.tower.at
+	_halo.visible = lamps.tower.level > .004
+	_halo.modulate.a = lamps.tower.level
+	_rims.visible = _halo.visible and not tower.loose
+	_rims.modulate.a = lamps.tower.level
 	_rays.position = lamps.hall.at
 	_rays.rotation = hall.lean() * 1.3
 	_hood.position = lamps.hall.at
@@ -602,6 +654,22 @@ func _find(at: Vector2) -> String:
 		_knock(_bits, _box, Paper.pts([-28, -50, 28, -50, 28, 0, -28, 0]), 731., "box", Vector2(120. if at.x < BOX.x + 6. else -96., -110.), 2.6 if at.x < BOX.x + 6. else -2.4)
 		_bits.chip(at, Paper.tone("#4a56b4"), 5, 740.)
 		return "crate"
+	if tower.on_chain(at):
+		tower.sever(at)
+		_bits.chip(at, Paper.tone("#3a2450", "#8a4a48", Vector4(0., 0., 0., .8)), 3, 346., 110., 1.5)
+		return "metal"
+	if tower.holds(at):
+		var whole := not tower.broken
+		tower.strike(from_left)
+		if not whole:
+			return "metal"
+		_bits.scatter(_tower_bits, tower.glass_at(), at, 344., 90., 36.)
+		return "lamp"
+	for timber in Court.CRANE:
+		if Geometry2D.is_point_in_polygon(at, Paper.pts(timber)):
+			_bits.chip(at, Paper.tone("#7b4a83"), 7, 757.)
+			_mark(town.notches, "wood", at)
+			return "crate"
 	var up := _find_upstairs(at)
 	if up != "":
 		return up
@@ -829,7 +897,7 @@ func _find_wall(at: Vector2) -> String:
 
 ## The bay window's box and the timber round the awning.
 static func _is_wood(at: Vector2) -> bool:
-	return Rect2(674., 236., 156., 164.).has_point(at) or Rect2(110., 372., 23., 150.).has_point(at) or Rect2(443., 409., 25., 118.).has_point(at) or Rect2(562., 408., 23., 77.).has_point(at)
+	return Rect2(674., 236., 156., 164.).has_point(at) or Rect2(110., 372., 23., 150.).has_point(at) or Rect2(443., 409., 25., 118.).has_point(at) or Rect2(562., 408., 23., 77.).has_point(at) or Rect2(1690., 170., 68., 75.).has_point(at) and (at.x > 1748. or at.y < 186.)
 
 
 func _landed(what: String, at: Vector2) -> void:

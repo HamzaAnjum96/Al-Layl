@@ -27,12 +27,12 @@ void fragment() {
 	// take its light away, and what its bars and the people throw only turns red:
 	// the other walls fill it in. A trace of moon keeps a surface clear of that.
 	float hood = dark.r * max(0., -moon);
-	// Out of doors a shadow in lamplight keeps a third of the glow round it. That
-	// makes it purple, not night blue.
-	vec4 lit = lamps * give * vec4(1. - dark.g * .68, 1. - dark.b * .80, (1. - dark.b * .06) * (1. - hood), 1. - dark.g * .74);
-	lit.y *= pool(at, lantern_at);
+	// Out of doors a shadow in lamplight keeps a little of the glow round it. That
+	// makes it violet, not night blue.
+	vec4 lit = lamps * give * vec4(1. - dark.g * .91, 1. - dark.b * .80, (1. - dark.b * .06) * (1. - hood), 1. - dark.g * .74);
+	lit.y *= halo(at, lantern_at);
 	lit.z *= .55 + .45 * pool(at, hall_at);
 	vec3 hot = warm * mix(vec3(1.), vec3(.89, .765, 1.), dark.b * step(.01, give.z) * step(moon, 0.));
 	vec3 base = COLOR.rgb * mix(vec3(1.), vec3(.63, .66, .80), dark.r * max(0., moon));
-	COLOR.rgb = mix(base, hot, min(1., lit.x + lit.y + lit.z + lit.w)) * (1. - .17 * dark.g * max(give.x, give.w) - .10 * dark.b * give.y);
+	COLOR.rgb = mix(base, hot, min(1., lit.x + lit.y + lit.z + lit.w)) * (1. - .09 * dark.g * give.x - .17 * dark.g * give.w - .10 * dark.b * give.y);
 }

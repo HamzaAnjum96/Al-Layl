@@ -32,17 +32,22 @@ void vertex() {
 }
 
 void fragment() {
-	float edge = clamp((wide * .5 - abs(across)) / max(px, .001) + .5, 0., 1.);
 	float s = across / wide;
 	vec3 paint = light.rgb;
+	float half_ = wide * .5;
 	if (pitch > 0.) {
-		float f = fract(along / pitch + s * .8);
-		float soft = px / pitch * 1.2;
-		float strand = smoothstep(.5 - soft, .5 + soft, abs(f - .5) * 2. );
-		paint = mix(light.rgb, dark.rgb, smoothstep(.62, .62 + soft * 2., strand) * .9);
-		paint = mix(paint, dark.rgb, smoothstep(.12, .5, s) * .45);
+		float turns = along / pitch;
+		// Each strand lies across the rope and bulges where it meets the edge.
+		half_ *= .84 + .16 * sin(3.1416 * fract(turns + sign(s) * .46 + .5));
+		float f = fract(turns + s * .92);
+		float soft = px / pitch * 1.5;
+		paint = mix(light.rgb, mix(light.rgb, dark.rgb, .42), smoothstep(.30, .92, f));
+		paint = mix(paint, dark.rgb, smoothstep(.10, .52, s) * .5);
+		float seam = min(f, 1. - f);
+		paint = mix(dark.rgb, paint, smoothstep(.085 - soft, .085 + soft, seam));
 	} else {
 		paint = mix(light.rgb, dark.rgb, step(0., s));
 	}
+	float edge = clamp((half_ - abs(across)) / max(px, .001) + .5, 0., 1.);
 	COLOR = vec4(paint, edge * light.a);
 }

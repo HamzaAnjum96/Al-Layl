@@ -45,7 +45,7 @@ static func _arm(cuts: Array, side: int, skin_: P.Ink, sleeve: P.Ink) -> void:
 	for k in [[s, s + 2, s + 4, f + 1, f], [s + 1, f + 2, f + 3, s + 5, s + 3]]:
 		P.cut(
 			into, PackedInt32Array(k), dark, PackedInt32Array([0, 1, 4, 1, 2, 3, 1, 3, 4]), PackedInt32Array(),
-			PackedInt32Array([k[1], k[4], k[1], k[4], k[2], k[3], k[2], k[3], k[1], k[4]]), false, true
+			PackedInt32Array([k[1], k[4], k[1], k[4], k[2], k[3], k[2], k[3], k[1], k[4]]), true
 		)
 
 

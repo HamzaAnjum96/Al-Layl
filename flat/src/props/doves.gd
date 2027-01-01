@@ -56,8 +56,8 @@ func _init(places: Array, top: Callable) -> void:
 		add_child(d)
 		_all.append(d)
 	var p := Paper.new()
-	p.shape([-4.6, .6, -1., -1.5, 4.4, -.8, 1.6, 1.1, -2., 1.3], Paper.tone("#d8dbfa"))
-	p.shape([-4.6, .6, 4.4, -.8, -1., .5], Paper.tone("#9aa2e4"))
+	p.shape([-4.6, .6, -1., -1.5, 4.4, -.8, 1.6, 1.1, -2., 1.3], Paper.tone("#b6bdf2"))
+	p.shape([-4.6, .6, 4.4, -.8, -1., .5], Paper.tone("#838dda"))
 	for i in 9:
 		var feather := Sheet.new(p)
 		add_child(feather)
@@ -316,16 +316,17 @@ func _wings(d: Dove, on: bool) -> void:
 
 ## `tone` runs from a white dove, 0, to a slate one, 1.
 static func _make(tone: float) -> Dove:
-	var lit := Color("#d2d6fa").lerp(Color("#7d87d2"), tone)
-	var dim := Color("#949de2").lerp(Color("#535cae"), tone)
-	var deep := Color("#6d76c6").lerp(Color("#363d88"), tone)
+	# No paler than the wall they sit on: they're found by their shape.
+	var lit := Color("#aab2ef").lerp(Color("#6f7acb"), tone)
+	var dim := Color("#7883d6").lerp(Color("#4a54a8"), tone)
+	var deep := Color("#5560b4").lerp(Color("#323a84"), tone)
 	var d := Dove.new()
 	d.away = [_wing(Paper.tone(deep), Paper.tone(deep), false), _wing(Paper.tone(deep), Paper.tone(deep), true)]
 	for w in d.away:
 		d.add_child(w)
 	var p := Paper.new()
-	p.shape([-.5, -3.4, .5, -3.4, .3, 0., 1.6, .1, -.9, .1], Paper.tone("#7a3d6a"))
-	p.shape([2.0, -3.4, 3.0, -3.4, 2.9, 0., 4.2, .1, 1.7, .1], Paper.tone("#8a4a72"))
+	p.shape([-.5, -3.4, .5, -3.4, .3, 0., 1.6, .1, -.9, .1], Paper.tone("#3d4393"))
+	p.shape([2.0, -3.4, 3.0, -3.4, 2.9, 0., 4.2, .1, 1.7, .1], Paper.tone("#474e9f"))
 	d.legs = Sheet.new(p)
 	d.add_child(d.legs)
 	p = Paper.new()
@@ -346,9 +347,9 @@ static func _make(tone: float) -> Dove:
 	p = Paper.new()
 	# From the neck: its throat shows the colours a dove's does.
 	p.shape(Paper.join([[-2.6, 1.6], Paper.curve([-1.7, -2.6, -1.2, -5.6, .9, -7.5, 3.5, -7.1, 4.5, -5.0, 3.8, -2.6, 3.1, .2], 3), [2.6, 2.2]]), Paper.tone(lit))
-	p.shape([-2.6, 1.6, -1.9, -1.5, 1.0, -.6, 3.3, -.9, 2.6, 2.2], Paper.tone(Color("#7f8fe0").lerp(Color("#5b6cc6"), tone)))
-	p.shape([-1.9, -1.5, -1.6, -2.7, 1.2, -1.7, 3.5, -1.9, 3.3, -.9, 1.0, -.6], Paper.tone(Color("#b58ad6").lerp(Color("#8a68b8"), tone)))
-	p.shape([4.3, -5.7, 7.0, -4.3, 4.3, -3.9], Paper.tone("#3c3470"))
+	p.shape([-2.6, 1.6, -1.9, -1.5, 1.0, -.6, 3.3, -.9, 2.6, 2.2], Paper.tone(Color("#6d7cd4").lerp(Color("#4f5fb8"), tone)))
+	p.shape([-1.9, -1.5, -1.6, -2.7, 1.2, -1.7, 3.5, -1.9, 3.3, -.9, 1.0, -.6], Paper.tone(Color("#9180d0").lerp(Color("#6c60b2"), tone)))
+	p.shape([4.3, -5.7, 7.0, -4.3, 4.3, -3.9], Paper.tone("#34357c"))
 	p.shape([2.2, -5.6, 2.9, -6.0, 3.4, -5.4, 2.8, -4.9], Paper.tone("#1a1c4a"))
 	d.head = Sheet.new(p)
 	d.add_child(d.head)

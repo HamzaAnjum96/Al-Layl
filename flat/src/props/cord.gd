@@ -9,7 +9,7 @@ var _mat := ShaderMaterial.new()
 var _n := 0
 
 
-func _init(wide := 4., pitch := 9., light := Color("#c99a5c"), dark := Color("#6e4650")) -> void:
+func _init(wide := 4., pitch := 9., light := Color("#edb767"), dark := Color("#6a3b46")) -> void:
 	_mat.shader = SHADER
 	_mat.set_shader_parameter("wide", wide)
 	_mat.set_shader_parameter("pitch", pitch)

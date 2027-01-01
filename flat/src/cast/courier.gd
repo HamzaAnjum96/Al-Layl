@@ -67,8 +67,8 @@ static func _tail(into: P.Cut, at: int, red: P.Ink) -> void:
 	lit.moon_off = red.moon
 	lit.lamp = red.lamp
 	lit.lamp_off = red.lamp
-	P.strip(into, rows[0], rows[1], lit)
-	P.strip(into, rows[2], rows[3], red.off(), true)
+	P.strip(into, rows[1], rows[0], lit)
+	P.strip(into, rows[3], rows[2], red.off(), true, true)
 
 
 static func hat_ink() -> P.Ink:

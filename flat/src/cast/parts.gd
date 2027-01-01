@@ -76,10 +76,9 @@ static func pack(c: Color) -> float:
 
 ## A polygon over control points, in outline order. `tris` overrides the fan.
 ## `spans` names two points for each corner. As they close up the piece fades,
-## so a shadow with no width leaves no line behind. A `tip` is the first corner
-## of a sliver, which goes first: a point finer than a pixel can only sparkle.
-## A shaded side is cut `over` size, or the paint under it would edge it in light.
-static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt32Array(), inner := PackedInt32Array(), spans := PackedInt32Array(), tip := false, over := false) -> void:
+## so a shadow with no width leaves no line behind. A shaded side is cut `over`
+## size, or the paint under it would edge it in light.
+static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt32Array(), inner := PackedInt32Array(), spans := PackedInt32Array(), over := false) -> void:
 	var n := order.size()
 	var grow := .5 if over else 0.
 	var first := into.v.size()
@@ -89,7 +88,7 @@ static func cut(into: Cut, order: PackedInt32Array, ink: Ink, tris := PackedInt3
 			into.c.append(Color(ink.moon, 1. if side == 0 else 0.))
 			into.uv.append(Vector2(pack(ink.lamp), pack(ink.moon_off)))
 			into.k0.append_array([order[i], order[(i + n - 1) % n], order[(i + 1) % n], (-.5 if side == 0 else .5) + grow])
-			into.k1.append_array([pack(ink.lamp_off), spans[i * 2] if spans.size() else 0, spans[i * 2 + 1] if spans.size() else 0, 1. if tip and i == 0 else 0.])
+			into.k1.append_array([pack(ink.lamp_off), spans[i * 2] if spans.size() else 0, spans[i * 2 + 1] if spans.size() else 0, 0.])
 	for i in inner:
 		into.v.append(Vector2.ZERO)
 		into.c.append(ink.moon)
@@ -123,7 +122,7 @@ static func strip(into: Cut, a: PackedInt32Array, b: PackedInt32Array, ink: Ink,
 		for i in 2 * n:
 			var k := maxi(1, i if i < n else 2 * n - 1 - i)
 			spans.append_array([a[k], b[k]])
-	cut(into, order, ink, tris, PackedInt32Array(), spans, false, over)
+	cut(into, order, ink, tris, PackedInt32Array(), spans, over)
 
 
 ## A hand. It's the one shape that gets turned over, so its corners name three
@@ -137,12 +136,20 @@ static func hand(into: Cut, at: int, ink: Ink, size: int, tip: int, tris: Array[
 		into.k1[i * 4 + 3] = 1. - size
 
 
-## A sliver with its point first. The dark accents are all cut this way.
-static func dart(into: Cut, at: int, ink: Ink, count := 3) -> void:
-	var spans := PackedInt32Array()
-	for i in count:
-		spans.append_array([at + 1, at + count - 1])
-	cut(into, run(at, count), ink, PackedInt32Array(), PackedInt32Array(), spans, true)
+## A sliver. The dark accents are all cut this way. Much of one is finer than a
+## pixel, so it isn't cut out like the rest: it's laid a pixel wide of its edges
+## all round, and every pixel works out how much of it the sliver covers.
+static func dart(into: Cut, at: int, ink: Ink) -> void:
+	var first := into.v.size()
+	for i in 3:
+		for side in [-1., 1.]:
+			into.v.append(Vector2.ZERO)
+			into.c.append(ink.moon)
+			into.uv.append(Vector2(pack(ink.lamp), pack(ink.moon_off)))
+			into.k0.append_array([at + i, at + (i + 2) % 3, at + (i + 1) % 3, side])
+			into.k1.append_array([pack(ink.lamp_off), i, 0., 2.])
+	for i in range(1, 5):
+		into.ix.append_array([first, first + i, first + i + 1])
 
 
 static func run(from: int, count := COLS) -> PackedInt32Array:

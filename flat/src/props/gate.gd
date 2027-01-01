@@ -31,7 +31,8 @@ var _spin := 0.
 var _rest := 0.
 var _hop := 0.
 var _wheel: Sheet
-var _rope := Cord.new(4.4, 8.5)
+var _knot: Sheet
+var _rope := Cord.new(5.2, 8.)
 var _load := Node2D.new()
 var _slings: Array[Cord] = []
 var _ends: Array = []
@@ -39,22 +40,29 @@ var _ends: Array = []
 
 func _init() -> void:
 	grille = Sheet.new(Wares.grille())
-	_wheel = Sheet.new(Wares.wheel())
-	_wheel.position = WHEEL
 	for i in 2:
-		_ends.append(Strand.new(Cord.new(4.4, 8.5)))
+		_ends.append(Strand.new(Cord.new(5.2, 8.)))
 	add_child(_load)
 	for i in 2:
-		_slings.append(Cord.new(3.6, 7.))
+		_slings.append(Cord.new(3.8, 6.4))
 		_load.add_child(_slings[i])
 	_load.add_child(Sheet.new(Wares.load_box()))
 	for i in 2:
-		_slings.append(Cord.new(3.8, 7.))
+		_slings.append(Cord.new(4.4, 7.))
 		_load.add_child(_slings[i + 2])
-	add_child(_wheel)
-	add_child(_rope)
-	for e in _ends:
-		add_child(e)
+	# The rope runs in the groove, between the wheel's two cheeks.
+	var wheel := Wares.wheel()
+	for i in 3:
+		var sheet := Sheet.new(wheel[i])
+		sheet.position = WHEEL
+		if i == 1:
+			_wheel = sheet
+			add_child(_rope)
+			for e in _ends:
+				add_child(e)
+		add_child(sheet)
+	_knot = Sheet.new(Wares.knot())
+	_load.add_child(_knot)
 	begin_round()
 
 
@@ -157,13 +165,15 @@ func _place() -> void:
 	var slack := smoothstep(0., .22, _rest)
 	var knot := Vector2(0., 0.).lerp(Vector2(7., Wares.LOAD.position.y - 4.), slack)
 	var top := Wares.LOAD.position.y
-	var ends := [Vector2(-34., top - 3.), Vector2(34., top - 3.), Vector2(-17., top + 1.), Vector2(17., top + 1.)]
+	_knot.position = knot
+	_knot.rotation = slack * 1.25
+	var ends := [Vector2(-31., top + 1.), Vector2(37., top), Vector2(-18., top + 1.), Vector2(17., top + 1.)]
 	for i in 4:
 		var e: Vector2 = ends[i]
 		var sag := Vector2(e.x * .32, -5.) * slack
 		var run := PackedVector2Array([knot, knot.lerp(e, .5) + sag, e])
 		if i > 1:
-			run.append(Vector2(e.x, Wares.LOAD.end.y - 1.))
+			run.append(Vector2(e.x, Wares.LOAD.end.y + 1.6))
 		_slings[i].lay(run)
 
 

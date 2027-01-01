@@ -1,5 +1,7 @@
-Serif.ttf is Source Serif 4 SemiBold (Latin). Kufi.ttf is Reem Kufi Bold (Arabic).
-Both were unpacked from the Fontsource packages without changes to the letters.
+Serif.ttf is Layl Serif, a lighter cut of the variable Source Serif 4 (weight 520,
+optical size 26) with only its Latin letters. It has a name of its own because it
+was changed. Kufi.ttf is Reem Kufi Bold (Arabic), unpacked from the Fontsource
+package without changes to the letters.
 
 Copyright 2014 The Source Serif 4 Project Authors (https://github.com/adobe-fonts/source-serif)
 Copyright 2015-2022 The Reem Kufi Project Authors (https://github.com/aliftype/reem-kufi), with Reserved Font Name "Josefin Sans".

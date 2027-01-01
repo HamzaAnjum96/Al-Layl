@@ -42,8 +42,8 @@ func _draw() -> void:
 			var d := Vector2.UP.rotated(i * PI * .5)
 			var a := at + d * (9.5 + 12. * kick)
 			var b := at + d * (23. + 12. * kick)
-			draw_line(a, b, Color(.03, .04, .16, .45 * strength * (1. - near)), 5., true)
-			draw_line(a, b, Color(.95, .96, 1., strength * (1. - near)), 2.4, true)
+			draw_line(a, b, Color(.03, .04, .16, .28 * strength * (1. - near)), 3.6, true)
+			draw_line(a, b, Color(1., .96, .92, strength * (1. - near)), 1.7, true)
 	if near > 0.:
 		var ink := Color(INK, near * strength)
 		var gap := 13. + 26. * kick

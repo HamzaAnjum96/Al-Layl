@@ -280,6 +280,7 @@ func spread(outline, grain: float, paint: Callable) -> void:
 	var nx := maxi(1, ceili(box_.size.x / grain))
 	var ny := maxi(1, ceili(box_.size.y / grain))
 	var step := box_.size / Vector2(nx, ny)
+	var out := _miters(poly)
 	for j in ny:
 		for i in nx:
 			var a := box_.position + step * Vector2(i, j)
@@ -290,7 +291,7 @@ func spread(outline, grain: float, paint: Callable) -> void:
 					continue
 				var first := _v.size()
 				for q in piece:
-					_corner(q, paint.call(q), Vector2.ZERO, 0., 1.)
+					_corner(q, paint.call(q), _outward(poly, out, q) * -.5, 0., 1.)
 				for t in tris:
 					_ix.append(first + t)
 	# The cut edge is feathered like any other.
@@ -313,6 +314,23 @@ func spread(outline, grain: float, paint: Callable) -> void:
 		_ix.append_array([at + i, at + j, at + n + i, at + j, at + n + j, at + n + i])
 
 
+## The way out from a place on an outline, or nothing for one that's inside it.
+static func _outward(poly: PackedVector2Array, out: PackedVector2Array, at: Vector2) -> Vector2:
+	var n := poly.size()
+	for i in n:
+		if at.distance_squared_to(poly[i]) < .0004:
+			return out[i]
+	for i in n:
+		var a := poly[i]
+		var b := poly[(i + 1) % n]
+		var run := b - a
+		var t := (at - a).dot(run) / maxf(.000001, run.length_squared())
+		if t > 0. and t < 1. and at.distance_squared_to(a + run * t) < .0004:
+			var side := Vector2(run.y, -run.x).normalized()
+			return side if side.dot(out[i]) > 0. else -side
+	return Vector2.ZERO
+
+
 ## A soft pool of light or dark. It is full in the middle and gone at the rim.
 func glow(at: Vector2, radius: float, paint: Tone, ratio := 1., strength := 1., turn := 0.) -> void:
 	if not mask.is_empty():
@@ -333,6 +351,67 @@ func glow(at: Vector2, radius: float, paint: Tone, ratio := 1., strength := 1., 
 			var p := first + r * sides + i
 			var q := first + r * sides + j
 			_ix.append_array([p, q, p + sides, q, q + sides, p + sides])
+
+
+## One dry stroke of the brush. It's fullest a third of the way along and gone
+## at both ends and both sides.
+func stroke(a: Vector2, b: Vector2, wide: float, paint: Tone, much := .5) -> void:
+	if not mask.is_empty():
+		return
+	var side := (b - a).normalized().orthogonal() * wide * .5
+	var first := _v.size()
+	for t in [0., .14, .34, .7, 1.]:
+		var full: float = [0., .7, 1., .75, 0.][[0., .14, .34, .7, 1.].find(t)]
+		var at := a.lerp(b, t)
+		_corner(at + side * (.4 + .6 * full), paint, Vector2.ZERO, 0., 0.)
+		_corner(at, paint, Vector2.ZERO, 0., full * much)
+		_corner(at - side * (.4 + .6 * full), paint, Vector2.ZERO, 0., 0.)
+	for i in 4:
+		var q := first + i * 3
+		_ix.append_array([q, q + 3, q + 1, q + 3, q + 4, q + 1, q + 1, q + 4, q + 2, q + 4, q + 5, q + 2])
+
+
+## Dry strokes all over a shape, paler and darker than the paint they lie on. They
+## lean the way the arm swings and never cross the shape's edge.
+func brush(outline, paint: Callable, count: int, seed_: int, turn: float, wide := 22., much := .5, by := .09) -> void:
+	var poly: PackedVector2Array = pts(outline) if outline is Array else outline
+	var area := Rect2(poly[0], Vector2.ZERO)
+	for q in poly:
+		area = area.expand(q)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var left := count
+	for n in count * 6:
+		if left == 0:
+			break
+		var mid := area.position + area.size * Vector2(rng.randf(), rng.randf())
+		var w := wide * rng.randf_range(.45, 1.2)
+		var run := Vector2.from_angle(turn + rng.randf_range(-.16, .16)) * w * rng.randf_range(1.6, 3.6)
+		var side := run.normalized().orthogonal() * w * .5
+		var inside := true
+		for q in [mid - run, mid + run, mid - run * .5 + side, mid - run * .5 - side, mid + run * .4 + side, mid + run * .4 - side]:
+			inside = inside and Geometry2D.is_point_in_polygon(q, poly)
+		if not inside:
+			continue
+		left -= 1
+		var ink: Tone = paint.call(mid)
+		stroke(mid - run, mid + run, w, ink.dim(1. + by * (1. if rng.randf() < .58 else -1.) * rng.randf_range(.6, 1.3)), much * rng.randf_range(.5, 1.))
+
+
+## The run of the wood: strokes paler and darker than the paint they lie on.
+## They go from the quad's left side to its right one.
+func grain(quad, paint, count: int, seed_: int, much := .42, wide := 2.4) -> void:
+	var q: PackedVector2Array = pts(quad) if quad is Array else quad
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	for i in count:
+		var v := (i + rng.randf_range(.2, .8)) / count
+		var from := maxf(.01, rng.randf_range(-.12, .68))
+		var to := minf(.99, from + rng.randf_range(.22, .6))
+		var a := q[0].lerp(q[1], from).lerp(q[3].lerp(q[2], from), v)
+		var b := q[0].lerp(q[1], to).lerp(q[3].lerp(q[2], to), v + rng.randf_range(-.03, .03))
+		var ink: Tone = paint.at((a + b) * .5) if paint is Ramp else paint
+		stroke(a, b, wide * rng.randf_range(.6, 1.35), ink.dim(1.34 if rng.randf() < .55 else .66), much * rng.randf_range(.45, 1.))
 
 
 ## A panel with an opening in the middle of each cell, for screens. `hole`

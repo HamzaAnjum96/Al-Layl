@@ -76,11 +76,16 @@ static func star(at: Vector2, r: float, waist: float, turn := 0.) -> PackedVecto
 	return out
 
 
-## The night's emblem: a star inside a diamond.
+## The night's emblem: a small star held by four wires inside a diamond.
 func emblem(at: Vector2, r: float, tint: Color, turn := 0., full := 1.) -> void:
-	outline(diamond(at, r), tint, maxf(1.4, r * .11))
-	if full > 0.:
-		fill(star(at, r * .80 * full, r * .17 * full, turn), tint)
+	var wire := maxf(.7, r * .042)
+	outline(diamond(at, r), tint, wire * 1.4)
+	if full <= 0.:
+		return
+	for i in 4:
+		var d := Vector2.UP.rotated(turn + i * PI * .5)
+		draw_line(at, at + d * (r - wire) * full, Color(tint, tint.a * .85), wire, true)
+	fill(star(at, r * .40 * full, r * .15 * full, turn), tint)
 
 
 func write(text: String, at: Vector2, size: float, tint: Color, gap := 0, font: Font = null) -> void:

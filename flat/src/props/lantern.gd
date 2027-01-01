@@ -10,8 +10,8 @@ const FLAME := 94.
 const MIDDLE := 86.
 const LIE := 1.354          # on its side, down on its rim and its base
 const OIL := 2.5            # how long the spill burns
-const TOP := 24.            # where the chain takes hold
-const RIM: Array[Vector2] = [Vector2(31., 65.), Vector2(21., 111.), Vector2(6.6, 130.6), Vector2(0., 145.)]
+const TOP := 15.            # where the chain takes hold
+const RIM: Array[Vector2] = [Vector2(34., 64.), Vector2(23.6, 113.), Vector2(7.6, 135.), Vector2(0., 152.)]
 
 var lamp
 var chain := 20.
@@ -45,7 +45,7 @@ var _roll := 0.
 var _spill := Vector2.ZERO
 
 
-func _init(lamp_, pivot: Vector2, chain_: float, fit_: float, give: Vector4, warm: Vector4, floor_: float) -> void:
+func _init(lamp_, pivot: Vector2, chain_: float, fit_: float, give: Vector4, warm: Vector4, floor_: float, corner := false) -> void:
 	lamp = lamp_
 	position = pivot
 	chain = chain_
@@ -66,7 +66,7 @@ func _init(lamp_, pivot: Vector2, chain_: float, fit_: float, give: Vector4, war
 	_body.add_child(_tail)
 	add_child(_fire)
 	_body.scale = Vector2.ONE * fit
-	var drawn := Wares.lantern(give, warm)
+	var drawn := Wares.lantern(give, warm, corner)
 	for i in 3:
 		var sheet := Sheet.new(drawn[i])
 		_body.add_child(sheet)
@@ -194,11 +194,11 @@ func _break() -> void:
 ## The lamp's outline, for hits.
 func holds(at: Vector2) -> bool:
 	var q := _body.transform.affine_inverse() * (at - position)
-	if q.y < 34. or q.y > 128.:
+	if q.y < 30. or q.y > 134.:
 		return false
-	var half := lerpf(7., 31., smoothstep(36., 64., q.y)) if q.y < 66. else lerpf(29., 20., clampf((q.y - 66.) / 46., 0., 1.))
-	if q.y > 113.:
-		half = lerpf(20., 5., (q.y - 113.) / 12.)
+	var half := lerpf(7., 34., smoothstep(30., 64., q.y)) if q.y < 66. else lerpf(31., 21., clampf((q.y - 66.) / 46., 0., 1.))
+	if q.y > 114.:
+		half = lerpf(22., 5., clampf((q.y - 114.) / 15., 0., 1.))
 	return absf(q.x) < half + 1.5
 
 

@@ -28,6 +28,8 @@ static func at(stage, what) -> Vector2:
 			return who.on_stage(who.shoulders.lerp(who.waist, .5))
 		"hall.chain": return stage.hall.position + Vector2(0., 9.)
 		"lantern.chain": return stage.lantern.position + Vector2(0., 13.)
+		"tower": return stage.tower.glass_at() * Vector2(0., 92.)
+		"tower.chain": return stage.tower.position + Vector2(0., 6.)
 		"teapot": return stage.TEAPOT + Vector2(-5., -20.)
 		"cup": return stage.CUP + Vector2(0., -4.)
 		"box": return stage.BOX + Vector2(-9., -26.)

@@ -22,8 +22,10 @@ var yard := Node2D.new()        # everyone on the ground
 var steps := Node2D.new()       # whoever is on the stairs
 var perch := Node2D.new()       # along the top of the wall
 var shelf := Node2D.new()       # the coffee house's back wall
+var porch := Node2D.new()       # the lantern on the gate tower
 var scars := Node2D.new()       # where rounds have struck
 var rents := Node2D.new()       # and where they went through the awning
+var notches := Node2D.new()     # or into the crane
 var neighbour := Neighbour.new()
 var sentry := Sentry.new()      # a long way off, through the balcony's arch
 var hanging := Node2D.new()     # rope and load, nearest of all
@@ -53,6 +55,7 @@ func _init() -> void:
 	_lay(Court.ground(), Sheet.GROUND)
 	_lay(Court.stairs(), Sheet.GROUND)
 	_lay(Court.arch(), Sheet.GROUND)
+	add_child(porch)
 	add_child(scars)
 	add_child(shade_side)
 	_lay(Cafe.awning())
@@ -64,6 +67,7 @@ func _init() -> void:
 	_lay(Cafe.beams())
 	add_child(eaves)
 	_lay(Court.crane())
+	add_child(notches)
 	add_child(hanging)
 	add_child(tree)
 	tree.add_child(Sheet.new(Front.trunk()))

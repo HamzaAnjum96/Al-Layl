@@ -33,7 +33,7 @@ The endings and their order are in `src/level/handoff.tres`.
 
 ## How it is made
 
-Nothing in the scene is a picture file. Every wall, person and prop is a flat polygon drawn by code when the level opens. The only images in the app are its icon and the paper grain, and both come from scripts in `tools/`.
+Nothing in the scene is a picture file. Every wall, person and prop is a flat polygon drawn by code when the level opens. The only images in the app are its icon and the paper, and both come from scripts in `tools/`.
 
 | Folder | What is in it |
 | --- | --- |
@@ -57,15 +57,17 @@ p.shape([100, 100, 220, 92, 232, 260, 96, 268], wood)
 add_child(Sheet.new(p, SET))
 ```
 
+`p.brush` lays dry strokes over a wall and `p.grain` runs them along a piece of wood. Keep them quiet: a wall should never look busier than the things standing in front of it.
+
 Edges are feathered over one screen pixel in the shader, so they stay clean at every zoom. Use `Paper.ramp` for a slow change of tone across a large shape. Don't outline shapes, and don't use blurred shadows.
 
 ### Light
 
-The coffee house, the yard lantern, the balcony lantern and the gate each have a lamp in `src/light/lamps.gd`. Each lamp throws its own shadow of every person, as one bold shape, and a swinging lantern moves its shadows. When a lamp dies the people near it turn to moonlight colours at once.
+The coffee house, the yard lantern, the balcony lantern and the gate each have a lamp in `src/light/lamps.gd`. Each lamp throws its own shadow of every person, as one bold shape, and a swinging lantern moves its shadows. When a lamp dies the people near it turn to moonlight colours at once. The lantern on the gate tower only lights its own wall, so its light is painted as a halo that fades with the lamp.
 
 ### People
 
-A person is 308 points that the shader looks up, so a figure is one mesh and one draw. `gait.gd` places the feet on the ground and keeps them there. Cloth, arms and heads follow with springs. Some rules that kept the movement readable:
+A person is 335 points that the shader looks up, so a figure is one mesh and one draw. `gait.gd` places the feet on the ground and keeps them there. Cloth, arms and heads follow with springs. Some rules that kept the movement readable:
 
 - A gesture has to show outside the body's outline. Dark hands in front of a dark coat can't be seen.
 - People stay on one depth plane while they are in view. They never walk towards or away from the camera.
@@ -94,6 +96,9 @@ godot --resolution 1600x900 --script tests/scene.gd -- out=/tmp/view_ view=1290,
 # Any hand, foot, knee, head or hem that jumps. Prints only "done" when the movement is smooth.
 godot --headless --script tests/smooth.gd -- to=26 limit=13
 
+# Outlines of cloth and limbs that run the wrong way round, which makes their edge jagged
+godot --headless --script tests/edges.gd -- to=24
+
 # The rules: every ending, every prop, a clean reset, random rounds, touch, screen shapes and saving
 godot --headless --script tests/check.gd
 ```
@@ -109,4 +114,4 @@ The last one takes about a minute. Add `-- only=endings,props` to run part of it
 
 ## Licences
 
-The fonts are Source Serif 4 and Reem Kufi, under the SIL Open Font License (`art/OFL.txt`). Godot's licence and credits are in `art/`. The sounds come from the main game.
+The fonts are Layl Serif, a lighter cut of Source Serif 4, and Reem Kufi, both under the SIL Open Font License (`art/OFL.txt`). Godot's licence and credits are in `art/`. The sounds come from the main game.

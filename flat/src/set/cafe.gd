@@ -24,7 +24,7 @@ static func room() -> Paper:
 	)
 	# The arch's thickness, brightest on the left where it faces the lamp.
 	var out_l := Paper.curve([167, 746, 167, 577, 177, 530, 195, 488, 222, 451, 256, 424, 291, 406, 327, 397], 5)
-	p.shape(Paper.join([out_l, [340, 399, 300, 410, 187, 560, 187, 746]]), Paper.ramp(_t("#fb9a48"), _t("#ffb550"), 0., 400., 0., 740.))
+	p.shape(Paper.join([out_l, [340, 399, 300, 410, 187, 560, 187, 746]]), Paper.ramp(_t("#fb9040"), _t("#ffb24e"), 0., 420., 0., 740.))
 	p.shape([474, 560, 500, 600, 500, 746, 474, 746], Paper.ramp(_t("#fc9b45"), _t("#ffb24e"), 0., 560., 0., 740.))
 	_interior(p)
 	_shelves(p)
@@ -34,40 +34,47 @@ static func room() -> Paper:
 static func _interior(p: Paper) -> void:
 	var left := Paper.curve([187, 746, 187, 556, 195, 515, 212, 480, 240, 446, 276, 418, 326, 399], 5)
 	var right := Paper.curve([355, 402, 396, 434, 425, 471, 447, 512, 462, 560, 478, 610, 478, 746], 5)
-	# Rose and shade under the crown, glowing low. The side wall catches more of
-	# the lamp.
+	# Dark rose under the crown, glowing low. Some of the lamp's light finds its
+	# way up between the niches.
 	var back := func(at: Vector2) -> Paper.Tone:
-		var hot := Color("#8a3437").lerp(Color("#b9493f"), smoothstep(400., 500., at.y)).lerp(Color("#ee7a52"), smoothstep(490., 625., at.y))
+		var hot := Color("#8a3735").lerp(Color("#b94b3a"), smoothstep(410., 505., at.y)).lerp(Color("#ee7a52"), smoothstep(500., 625., at.y))
+		hot = hot.lerp(Color("#bd5039"), .8 * (1. - smoothstep(6., 62., ((at - Vector2(313., 428.)) * Vector2(1., 1.3)).length())))
 		hot = hot.lerp(Color("#fb9149"), .75 * (1. - smoothstep(30., 150., (at - Vector2(392., 628.)).length())))
 		return _t(hot.lerp(Color("#f68a4c"), smoothstep(660., 745., at.y) * .6))
 	p.spread(Paper.join([left, right]), 26., back)
+	# The side wall turns out of the back one. Up under the crown there's no
+	# telling where.
 	var side := func(at: Vector2) -> Paper.Tone:
-		var hot := Color("#a8423a").lerp(Color("#dd6a3c"), smoothstep(395., 455., at.y)).lerp(Color("#fb8b42"), smoothstep(470., 590., at.y))
+		var hot := Color("#8a3735").lerp(Color("#b94b3a"), smoothstep(410., 505., at.y))
+		hot = hot.lerp(Color("#e2622f"), smoothstep(428., 530., at.y + (at.x - 383.) * .25)).lerp(Color("#fb8b42"), smoothstep(515., 610., at.y))
 		return _t(hot.lerp(Color("#ff9f55"), .6 * (1. - smoothstep(20., 120., (at - Vector2(405., 625.)).length()))))
-	p.spread(Paper.join([[383, 500], Paper.curve([383, 420, 396, 434, 425, 471, 447, 512, 462, 560, 478, 610, 478, 746], 4), [383, 746]]), 26., side)
+	p.spread(Geometry2D.intersect_polygons(Paper.join([left, right]), Paper.pts([383, 300, 500, 300, 500, 800, 383, 800]))[0], 20., side)
 	# A floor strip lit from above.
 	p.shape([167, 733, 519, 733, 519, 747, 167, 747], Paper.ramp(_t("#ffbf5a"), _t("#ffa64e"), 167., 0., 519., 0.))
 
 
 static func _shelves(p: Paper) -> void:
-	# Three pointed niches with slim columns between.
-	var night := Paper.ramp(_t("#392449", .3), _t("#562b50", .3), 0., 430., 0., 545.)
-	p.shape(Paper.join([[187, 556], Paper.curve([188, 545, 195, 515, 212, 480, 240, 453], 4), Paper.curve([240, 453, 246, 462, 248, 475], 2), [248, 531, 383, 531, 383, 556]]), night)
-	var mid := Paper.join([
-		[257, 531], Paper.curve([258, 474, 261, 459, 270, 444, 283, 433, 290.5, 424], 3), Paper.curve([290.5, 424, 299, 434, 312, 446, 322, 460, 327, 476], 3), [328, 531]
-	])
-	p.shape(mid, night)
-	var last := Paper.join([
-		[338, 531], Paper.curve([338, 484, 341, 470, 349, 459, 356, 449], 3), Paper.curve([356, 449, 365, 461, 375, 477, 383, 503], 3), [383, 531]
-	])
-	p.shape(last, night)
-	for x in [252.5, 333.]:
-		var c := Paper.ramp(_t("#c9563a"), _t("#e27343"), 0., 470., 0., 531.)
-		p.shape([x - 4, 485, x + 4, 485, x + 3.6, 531, x - 3.6, 531], c)
-		p.shape([x - 5.6, 479, x + 5.6, 479, x + 4.6, 485, x - 4.6, 485], _t("#e8794a"))
+	# Three pointed niches with slim columns between. Night collects in them from
+	# the top.
+	var night := Paper.ramp(_t("#37295f", .34), _t("#5a2a50", .3), 0., 428., 0., 548.)
+	p.shape(Paper.join([[187, 556], Paper.curve([187, 548, 192, 524, 205, 498, 217, 480, 229, 466, 241, 454.5], 3), Paper.curve([241, 454.5, 246, 462, 248, 471, 248.5, 482], 3), [248.6, 531, 383, 531, 383, 556]]), night)
+	p.shape(Paper.join([
+		[258.6, 531], Paper.curve([258, 476, 259.4, 464, 264.4, 454, 273, 445, 282, 437, 287.6, 431], 3), [290.8, 423],
+		Paper.curve([293.8, 431, 301, 437, 313, 445.6, 322.6, 456, 327.4, 467, 329.4, 482], 3), [330, 531]
+	]), night)
+	p.shape(Paper.join([
+		[337, 532], Paper.curve([337.4, 482, 339, 471, 343, 463.4, 348.6, 458, 353.6, 453.6], 3), [356.2, 447],
+		Paper.curve([359, 453.6, 364.6, 460, 372, 468, 378, 478, 382, 490, 383.6, 503], 3), [383.6, 532]
+	]), night)
+	for x in [252.6, 333.4]:
+		p.shape([x - 3.6, 485, x + 3.6, 485, x + 3.4, 532, x - 3.4, 532], Paper.ramp(_t("#b74c35"), _t("#dd6a3c"), 0., 480., 0., 532.))
+		p.shape([x - 3.8, 484.4, x + 3.8, 484.4, x + 3.7, 487.2, x - 3.7, 487.2], _t("#7d3436"))
+		p.shape([x - 5.8, 480.4, x + 5.8, 480.4, x + 4.8, 485, x - 4.8, 485], _t("#d9653b"))
+		p.shape([x - 5.4, 479.2, x + 5.4, 479.2, x + 5.8, 480.6, x - 5.8, 480.6], _t("#7d3436"))
 	# The shelf and its shade.
 	p.shape([187, 536, 383, 536, 383, 556, 187, 556], Paper.ramp(_t("#62304e", .25), _t("#7a374e", .25), 0., 536., 0., 556.))
-	p.shape([205, 530, 375, 532, 375, 537, 205, 535.5], _t("#f27a40"))
+	p.shape([206, 530.4, 376, 532.8, 376, 537.8, 206, 535.8], _t("#dc6437"))
+	p.shape([206, 530.4, 376, 532.8, 376, 534.8, 206, 532.6], _t("#f58a48"))
 	# A deep niche lower down.
 	p.shape([289, 555, 383, 555, 383, 588, 289, 588], Paper.ramp(_t("#98424a"), _t("#c9604a"), 0., 555., 0., 588.))
 	p.shape([289, 583.5, 363, 584, 363, 587.5, 289, 587], _t("#ec7443"))
@@ -97,24 +104,22 @@ static func ware(which: String) -> Paper:
 	match which:
 		"pot":
 			# The great coffee pot, the shelf's pride.
-			var brass := Paper.ramp(_t("#ffb45a"), _t("#f98d3e"), 262., 470., 305., 531.)
-			var c := 286.
-			var body := Paper.join([
-				Paper.curve([c - 7, 487, c - 6, 497, c - 12, 507, c - 13, 517, c - 7, 525], 3), [c - 10, 531, c + 12, 531],
-				Paper.curve([c + 8, 525, c + 14, 516, c + 13, 506, c + 7, 497, c + 8, 487], 3)
-			])
-			p.shape(body, brass)
-			p.shape(Paper.join([Paper.curve([c - 7.5, 485.5, c - 5, 479, c + .5, 477, c + 6, 479, c + 8.5, 485.5], 3)]), brass)
-			p.shape([c - 1.6, 478, c - 2.6, 473, c, 468.5, c + 2.8, 473, c + 1.8, 478], brass)
-			p.line(Paper.curve([c + 8, 490, c + 18, 484, c + 24, 489, c + 24, 498, c + 17, 509, c + 13, 515], 4), 3., brass)
-			p.shape(Paper.join([Paper.curve([c - 12, 516, c - 18, 506, c - 20, 499, c - 25, 495], 3), Paper.curve([c - 25, 493.4, c - 18, 494.5, c - 14, 501, c - 10, 508], 3)]), brass)
+			var brass := Paper.ramp(_t("#ffb053"), _t("#fa9440"), 262., 470., 305., 531.)
+			p.shape(Paper.join([
+				Paper.curve([280.4, 488, 281.2, 498, 276.4, 508, 271, 517, 273.6, 522, 280.4, 526.6], 3), [276.4, 531, 298.2, 531],
+				Paper.curve([294, 526.6, 299.6, 521.6, 301, 515.6, 297.8, 507, 293.4, 498, 293.6, 488], 3)
+			]), brass)
+			p.shape(Paper.join([Paper.curve([277.8, 486.4, 279.4, 482, 282.8, 479.2, 286.6, 478, 290.6, 479.4, 293.8, 482.2, 295.6, 486.4], 2)]), brass)
+			p.shape([285, 479, 285.4, 474.4, 283.6, 472, 286.4, 468.6, 289.2, 472, 287.6, 474.4, 288, 479], brass)
+			p.line(Paper.curve([292, 490.6, 298, 490, 300.8, 486, 306, 483.6, 311, 485.8, 313, 491, 311, 499, 306, 506, 302, 513, 303, 516.4, 304.6, 517.6], 3), 2.7, brass)
+			p.shape(Paper.join([Paper.curve([260, 495.4, 263, 493.6, 268, 495.8, 270.8, 502, 273.4, 510, 277.6, 512], 3), Paper.curve([277, 520, 271.6, 516.8, 269, 510, 267.4, 503, 264.6, 497, 260, 496.6], 3)]), brass)
 		"dish":
-			p.shape([218, 522, 225, 519, 238, 519, 245, 524, 239, 530.5, 222, 530.5], clay)
-			p.shape([224, 518, 231, 512, 238, 518], clay)
-			p.shape([229.6, 512, 231, 508, 232.6, 512], clay)
+			p.shape(Paper.join([[218.4, 530.4], Paper.curve([215, 525.6, 218, 521.4, 223.6, 523.4, 228.4, 519.8], 2), [229.8, 517.8, 228.6, 514.9, 231, 512.3, 233.4, 514.9, 232.2, 517.8], Paper.curve([233.6, 519.8, 238.4, 523.4, 244, 521.4, 247, 525.6, 243.6, 530.4], 2)]), clay)
 		"jar":
-			p.shape(Paper.join([[347, 512, 349, 508, 361, 508, 364, 512], Paper.curve([359, 513, 365, 520, 364, 528, 360, 532], 3), Paper.curve([350, 532, 346, 527, 346, 519, 351, 513], 3)]), clay)
-			p.shape([353, 508, 355, 502.5, 357, 508], clay)
+			p.shape(Paper.join([
+				[355.4, 508, 354.5, 504.5, 356.5, 502.5, 358.5, 504.5, 357.6, 508, 362, 508.8, 365.8, 510.2], Paper.curve([361.2, 514.4, 362, 517.4, 366.2, 523, 366.4, 528, 363, 532.6], 3),
+				Paper.curve([349.6, 532.6, 345.8, 528, 345.8, 523, 350.8, 517.4, 351.6, 514.4], 3), [346.4, 510.4, 350.8, 508.8]
+			]), clay)
 		"vase":
 			p.shape(Paper.join([[309, 549, 319, 549], Paper.curve([317, 551, 324, 560, 324, 570, 318, 580], 3), [319, 583.6, 308, 583.6], Paper.curve([309, 580, 302, 570, 302, 560, 310, 551], 3)]), dim)
 			p.shape([312.6, 549, 313.4, 544, 315, 549], dim)
@@ -134,18 +139,25 @@ const CLOTH := [93, 303, 158, 290, 554, 300, 606, 360, 656, 414, 595, 407, 510, 
 static func awning() -> Paper:
 	var p := Paper.new()
 	p.shift(X)
-	var wood := Paper.ramp(Paper.tone("#5a2a4c", "#74333f", Vector4(.2, .8, 0., 0.)), Paper.tone("#43204a", "#6a2f3e", Vector4(.3, .8, 0., 0.)), 0., 270., 0., 400.)
-	var dark := Paper.tone("#1c1337", "#2c1732", Vector4(.7, .3, 0., 0.))
-	var post := Paper.ramp(Paper.tone("#1f1539", "#2a1734", IN), Paper.tone("#1d1438", "#3a1b34", IN), 0., 400., 0., 525.)
-	# Braces and posts that hold the front beam.
-	p.shape([143, 303, 215, 382, 215, 418, 224, 427, 283, 389, 283, 380], Paper.tone("#1a1236", "#22142f", IN))
-	p.shape([143, 303, 192, 374, 150, 387, 143, 380], dark)
-	p.shape([160, 428, 194, 373, 213, 379, 178, 431, 216, 416, 221, 424, 183, 446, 183, 522, 160, 522], post)
-	p.shape([404, 402, 645, 404, 640, 412, 440, 409, 446, 426], Paper.tone("#1a1236", "#22142f", IN))
-	p.shape([493, 409, 518, 409, 518, 527, 493, 527], post)
-	p.shape([516, 471, 558, 408, 580, 408, 518, 485], post)
-	p.shape([613, 408, 635, 408, 634, 485, 612, 484], Paper.tone("#1d1438", "#281736", Vector4(.5, 0., 0., 0.)))
-	p.shape([560, 470, 598, 407, 614, 409, 614, 420, 560, 483], Paper.tone("#1d1438", "#281736", Vector4(.6, 0., 0., 0.)))
+	# The lantern hangs close by on the left. It reddens that end of the timber,
+	# and the rest stands dark against the coffee house.
+	var near := Paper.tone("#241640", "#80402c", Vector4(0., .95, 0., 0.))
+	var board := Paper.tone("#1a1138", "#33192f", Vector4(0., .9, 0., 0.))
+	var back := Paper.tone("#1b1238", "#211333", IN)
+	# Boards that close its end, in under the cloth.
+	p.shape([143, 303, 154, 303, 172, 324, 196, 348, 226, 380, 213, 381, 193, 373.4, 149, 387, 143, 382], board)
+	p.shape([214, 378, 240, 372, 292, 374, 283, 389, 250, 409, 223, 429, 217, 419], back)
+	# A post with two arms.
+	var post := [193, 373.4, 214, 381, 179, 432, 217, 417.4, 217, 426.4, 183, 445, 182, 521.6, 160, 521.6, 160.4, 427.4]
+	p.shape(post, near)
+	p.grain([182, 440, 182, 520, 161, 520, 161, 430], near, 4, 7, .5, 3.)
+	p.shape([201.4, 389, 202, 398.4, 178.6, 432.4, 177.4, 430.4], Paper.tone("#2c1a44", "#c9562f", Vector4(.7, .5, 0., 0.)))
+	# The beam's underside, a post with one arm, and the far post.
+	p.shape([365, 400, 560, 401, 645, 405, 645, 408.6, 592, 410, 446, 411.4, 445, 428, 434, 418, 408, 403], back)
+	var far := Paper.ramp(Paper.tone("#1d1439", "#231640", IN), Paper.tone("#1d1439", "#451d42", IN), 0., 430., 0., 527.)
+	p.shape(Paper.join([[493.3, 408, 508.3, 408, 506.8, 472.5], Paper.curve([506.8, 472.5, 536, 443, 549, 427.5, 559, 408], 3), [593, 408], Paper.curve([593, 408, 570, 429, 546, 455, 518.8, 483], 3), [518.8, 526.8, 493.3, 526.8]]), far)
+	p.grain([518, 484, 518, 526, 494, 526, 494, 420], far, 4, 3, .45, 3.)
+	p.shape([613.3, 407, 635.6, 407, 634.4, 484.6, 612.8, 484], Paper.tone("#1c143a", "#1f143c", Vector4(.5, 0., 0., 0.)))
 	return p
 
 
@@ -154,15 +166,15 @@ static func cloth() -> Paper:
 	var p := Paper.new()
 	p.shift(X)
 	var hem := Paper.curve([143, 304, 168, 305, 235, 327, 325, 349, 440, 377, 560, 394, 645, 406, 706, 414], 6)
-	var top := Paper.join([[143, 303, 208, 290, 604, 300], Paper.curve([604, 300, 648, 346, 696, 388, 706, 414], 4)])
-	p.shape(Paper.join([top, Paper.flip(hem)]), Paper.ramp(Paper.tone("#2a1f7a"), Paper.tone("#211766"), 0., 290., 0., 410.))
+	var top := Paper.join([[143, 303, 208, 290, 600, 298], Paper.curve([600, 298, 618, 323, 637, 341.4, 666, 364, 695, 387.4], 3)])
+	p.shape(Paper.join([top, Paper.flip(hem)]), Paper.ramp(Paper.tone("#281c76"), Paper.tone("#20165f"), 0., 290., 0., 410.))
 	var belly := Paper.curve([143, 304, 160, 326, 184, 352, 215, 383], 5)
 	belly.append_array(Paper.pts([283, 389, 325, 397, 365, 402, 560, 404, 645, 407]))
 	var under := Paper.join([Paper.curve([143, 304, 168, 305, 235, 327, 325, 349, 440, 377, 560, 394, 645, 406], 6), Paper.flip(belly)])
 	p.shape(
-		under, Paper.ramp(Paper.tone("#3c2a8a", "#5a31a6", Vector4(.9, .1, 0., 0.)), Paper.tone("#3a2888", "#7040b0", Vector4(1., 0., 0., 0.)), 150., 300., 560., 410.)
+		under, Paper.ramp(Paper.tone("#33257c", "#5630a2", Vector4(.9, .1, 0., 0.)), Paper.tone("#332580", "#6a3ab2", Vector4(1., 0., 0., 0.)), 150., 300., 560., 410.)
 	)
-	p.line(Paper.curve([143, 304, 168, 305, 235, 327, 325, 349, 440, 377, 560, 394, 645, 406], 6), 1.4, Paper.tone("#4a3aa8", "#8a58c8", IN))
+	p.line(Paper.curve([143, 304, 168, 305, 235, 327, 325, 349, 440, 377, 560, 394, 645, 406], 6), 1.1, Paper.tone("#3a2c92", "#6c40b6", IN))
 	return p
 
 
@@ -170,38 +182,59 @@ static func cloth() -> Paper:
 static func beams() -> Paper:
 	var p := Paper.new()
 	p.shift(X)
-	var warm := Vector4(0., .9, 0., 0.)
-	p.shape([100, 267, 167, 269, 167, 295, 100, 297], Paper.ramp(Paper.tone("#5d2850", "#8a3a45", warm), Paper.tone("#4a2150", "#9a4344", warm), 0., 267., 0., 297.))
-	p.shape([167, 269, 208, 272, 208, 304, 143, 304, 143, 296, 167, 295], Paper.tone("#1d1338", "#2a1734", warm))
-	p.shape([128, 284, 167, 285, 167, 295, 128, 296], Paper.tone("#6a3050", "#a04845", warm))
-	# The bracket the lantern hangs from.
-	p.shape([76, 308, 89, 307, 89, 390, 76, 403], Paper.ramp(Paper.tone("#5a2a52", "#7d3444", warm), Paper.tone("#4a2250", "#b0503f", warm), 0., 307., 0., 400.))
-	p.shape([89, 307, 103, 312, 103, 381, 89, 391], Paper.tone("#1d1338", "#46202f", warm))
-	p.shape([89, 343, 122, 306, 131, 310, 131, 322, 103, 345, 103, 352, 89, 362], Paper.tone("#4a2248", "#7a3440", warm))
-	p.shape([122, 292, 131, 292, 131, 326, 122, 322], Paper.tone("#4e2450", "#8c3c42", warm))
-	p.shape([600, 285, 631, 285, 631, 307, 604, 309, 600, 304], Paper.tone("#5a2650"))
-	p.shape([631, 285, 651, 288, 651, 312, 637, 313, 637, 344, 604, 309, 631, 307], Paper.tone("#1d1338"))
+	var warm := Vector4(0., .95, 0., 0.)
+	# The near beam, its end grain in the lantern's light from below.
+	var end := Paper.ramp(Paper.tone("#4d2350", "#5c2850", warm), Paper.tone("#472050", "#8a4048", warm), 0., 267., 0., 297.)
+	p.shape([107, 290, 168, 290, 168, 303.8, 143.6, 304, 142.6, 307.6, 130, 303, 107, 297], Paper.tone("#1b1238", "#2c1634", warm))
+	p.shape([99.6, 267.4, 167.6, 268.2, 167.6, 293.6, 99.6, 297], end)
+	p.grain([101, 268, 167, 269, 167, 292, 101, 295], end, 7, 2, .5, 2.6)
+	p.shape([129.6, 285, 167.6, 284.6, 167.6, 293.6, 129.6, 295.4], Paper.tone("#542a56", "#8a444c", warm))
+	p.shape([167.6, 268.2, 208, 272, 208, 303.6, 167.6, 303.6], Paper.tone("#1c1339", "#221436", warm))
+	p.shape([99.6, 267.4, 167.6, 268.2, 208, 272, 208, 273.2, 167.6, 269.6, 99.6, 268.8], Paper.tone("#6a4a86", "#7a4668", warm))
+	# The bracket on the wall, and the arm that runs from it to the hook.
+	p.shape([90, 307.4, 116, 313, 104, 325, 104, 345.6, 103, 383, 89.6, 394], Paper.ramp(Paper.tone("#1b1238", "#241437", warm), Paper.tone("#1e1339", "#8a3a2c", warm), 0., 330., 0., 392.))
+	var face := Paper.ramp(Paper.tone("#4a2250", "#54264e", warm), Paper.tone("#462050", "#8a4038", warm), 0., 320., 0., 402.)
+	p.shape([75.6, 308, 90, 307.4, 90, 390, 75.6, 403], face)
+	p.grain([89, 309, 89, 390, 76.6, 400, 76.6, 309], face, 4, 9, .5, 2.6)
+	p.shape([90.4, 344.6, 124, 325, 131.6, 324, 130, 327, 103.8, 344.4, 103.4, 349, 90.4, 357], Paper.tone("#1d1339", "#3a1b36", warm))
+	p.shape([90.4, 338, 104, 320.6, 123, 307.6, 124.2, 321.4, 90.4, 344.6], Paper.tone("#4a2450", "#6c343f", warm))
+	p.shape([128.6, 294, 132.4, 294, 132.6, 321, 129, 326.4, 128.6, 324], Paper.tone("#1d1339", "#331832", warm))
+	p.shape([123.6, 294, 128.8, 294, 128.8, 325, 123.6, 323], Paper.tone("#4a2450", "#73363f", warm))
+	p.disc(Vector2(125.6, 325.2), 3.2, Paper.tone("#5a3458", "#b4603c", warm), 1., 12)
+	p.disc(Vector2(126., 325.6), 1.5, Paper.tone("#140e30", "#1a1030", warm), 1., 10)
+	# The far beam end.
+	var far := Paper.ramp(Paper.tone("#5a2650"), Paper.tone("#6a3150"), 0., 286., 0., 307.)
+	p.shape([630.6, 285.4, 651, 287.2, 651, 312, 637.4, 312.6, 637.4, 342, 603, 306.6, 630.6, 305], Paper.ramp(Paper.tone("#291843"), Paper.tone("#1a1237"), 0., 288., 0., 330.))
+	p.shape([599.6, 285.4, 630.8, 285.4, 630.8, 306, 605, 308, 599.6, 302.6], far)
+	p.grain([600, 287, 630, 287, 630, 305, 601, 305], far, 5, 11, .5, 2.4)
+	p.shape([599.6, 285.4, 630.8, 285.4, 651, 287.2, 651, 288.4, 630.8, 286.8, 599.6, 286.8], Paper.tone("#74507e"))
 	return p
 
 
-static func _pot(p: Paper, x: float, foot: float, w: float, h: float, lit_from := .54) -> void:
-	# Faceted clay: a lit plane, a dark plane, a flared mouth.
-	var t := foot - h
-	var neck := w * .33
-	var mouth := w * .52
-	var warm := Vector4(.55, .5, 0., 0.)
-	var dark := Paper.ramp(Paper.tone("#262058", "#3b2356", warm, 1.), Paper.tone("#201b50", "#2e1c4c", warm, 1.), 0., t, 0., foot)
-	var lit := Paper.ramp(Paper.tone("#41357e", "#7c4a86", warm, 1.), Paper.tone("#322a70", "#56305f", warm, 1.), 0., t, 0., foot)
-	var a := x - w * .5
-	var m := a + w * lit_from
-	p.shape([a + w * .07, t + h * .24, x - neck * .9, t + h * .11, x - mouth * .5, t + h * .02, x + mouth * .5, t + h * .02, x + neck * .9, t + h * .11, a + w * .98, t + h * .25, a + w, t + h * .28, a + w * .76, foot, a + w * .3, foot, a, t + h * .42], dark)
-	p.shape([m, t + h * .23, a + w * .66, t + h * .125, x + neck * .9, t + h * .11, a + w * .98, t + h * .25, a + w, t + h * .28, a + w * .76, foot, m - w * .06, foot], lit)
-	p.shape([a + w * .43, t + h * .235, a + w * .66, t + h * .125, a + w * .99, t + h * .245], Paper.tone("#6a5a9a", "#9a5a90", warm, 1.))
-	p.shape([x - mouth, t + h * .015, x - mouth * .8, t, x + mouth * .8, t, x + mouth, t + h * .015, x + neck, t + h * .115, x - neck, t + h * .115], Paper.tone("#2c2560", "#462a5c", warm, 1.))
-	p.shape([x - mouth, t + h * .015, x - mouth * .8, t, x + mouth * .8, t, x + mouth, t + h * .015, x + mouth * .7, t + h * .03, x - mouth * .7, t + h * .03], Paper.tone("#443a7c", "#6b4174", warm, 1.))
-
-
-static func pot(w: float, h: float, lit_from := .54) -> Paper:
+## A clay pot, cut in flat planes: a dark side, a side that catches some light,
+## a bright shoulder. Places are given across its width and down its height.
+static func pot(w: float, h: float, tall := false, lamp := Vector4(.7, .5, 0., 0.)) -> Paper:
 	var p := Paper.new()
-	_pot(p, 0., 0., w, h, lit_from)
+	var cut := func(q: Array) -> PackedVector2Array:
+		var out := Paper.pts(q)
+		for i in out.size():
+			out[i] = Vector2(out[i].x * w, (out[i].y - 1.) * h)
+		return out
+	var t := func(cool: String, warm: String) -> Paper.Tone: return Paper.tone(cool, warm, lamp, 1.)
+	if tall:
+		p.shape(cut.call([
+			-.141, .108, -.239, .186, -.413, .238, -.5, .40, -.228, 1., .239, 1., .489, .29, .5, .244, .283, .166, .2, .108
+		]), Paper.ramp(t.call("#1b1b54", "#281f5a"), t.call("#1c1950", "#2b1f57"), 0., -h, 0., 0.))
+		p.shape(cut.call([-.043, .224, .5, .244, .489, .29, .239, 1., -.076, 1.]), Paper.ramp(t.call("#30286c", "#593064"), t.call("#2c2566", "#61346f"), 0., -h * .8, 0., 0.))
+		p.shape(cut.call([-.076, .224, .022, .16, .2, .108, .283, .166, .5, .244]), t.call("#4b4290", "#8f5187"))
+		p.shape(cut.call([-.246, .010, .309, .012, .2, .11, -.141, .11]), Paper.ramp(t.call("#1a1949", "#241b46"), t.call("#1d1a4c", "#3b244f"), -w * .2, 0., w * .25, 0.))
+		p.shape(cut.call([-.246, .010, -.152, -.002, .26, -.002, .309, .012, .228, .022, -.152, .022]), Paper.ramp(t.call("#403c8a", "#574a92"), t.call("#332c70", "#653a6c"), -w * .2, 0., w * .28, 0.))
+		return p
+	p.shape(cut.call([
+		-.206, .155, -.47, .28, -.5, .425, -.288, 1., .258, 1., .498, .36, .506, .285, .197, .15
+	]), Paper.ramp(t.call("#201c58", "#382560"), t.call("#211b54", "#4a2c66"), 0., -h * .8, 0., 0.))
+	p.shape(cut.call([-.10, .28, .506, .285, .498, .36, .258, 1., -.12, 1.]), Paper.ramp(t.call("#28215e", "#442762"), t.call("#272059", "#4f2c68"), 0., -h * .8, 0., 0.))
+	p.shape(cut.call([-.47, .284, -.206, .155, .197, .15, .506, .288]), Paper.ramp(t.call("#37307a", "#553a76"), t.call("#4b4290", "#a0557f"), -w * .42, 0., w * .05, 0.))
+	p.shape(cut.call([-.30, .036, .31, .036, .197, .156, -.206, .16]), Paper.ramp(t.call("#1a1949", "#2c1f4c"), t.call("#1d1a4c", "#3f2650"), -w * .25, 0., w * .25, 0.))
+	p.shape(cut.call([-.30, .036, -.197, 0., .212, 0., .31, .036, .22, .054, -.2, .054]), t.call("#3a3480", "#8a4c80"))
 	return p

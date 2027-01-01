@@ -55,6 +55,8 @@ const WAYS := [
 	["the rope before they meet", "10.0:rope", "bolted"],
 	["the rope before he sets out", "1.0:rope", "gate"],
 	["the hall lamp before they meet", "6.0:hall", "bolted"],
+	["the tower's lamp before they meet", "10.0:tower", "bolted"],
+	["the tower's lamp once the letter's pocketed", "18.6:tower", "away"],
 	["the courier's hat on the way in", "9.0:courier.hat", "bolted"],
 	["a stray round by the balcony", "12.0:1180:330", "bolted"],
 	["the courier", "9.0:courier", "hit"],
@@ -94,6 +96,7 @@ func endings() -> void:
 ## When, what, what it says it is, and the sounds it must make.
 const THINGS := [
 	[4., "lantern", "lamp", []], [4., "lantern.chain", "metal", []], [4., "hall", "lamp", []], [4., "hall.chain", "metal", []],
+	[4., "tower", "lamp", []], [4., "tower.chain", "metal", []], [4., Vector2(1540., 28.), "crate", []], [4., Vector2(1613., 120.), "crate", []],
 	[4., "rope", "rope", []], [4., "load", "crate", []], [4., "crate", "crate", []], [4., "glass", "glass", []], [4., "dallah", "metal", ["brass"]],
 	[4., "teapot", "metal", ["brass"]], [4., "cup", "glass", []], [4., "box", "crate", ["box"]], [4., "window", "lamp", []], [4., "spear", "metal", []],
 	[4., "guard.hat", "hat", []], [4., "porter.hat", "hat", []], [4., "server.hat", "hat", []], [9., "courier.hat", "hat", []],
@@ -124,8 +127,8 @@ func props() -> void:
 
 
 const EVERYTHING := [
-	"4.0:lantern;4.1:hall;4.2:rope;4.3:load;4.4:crate;4.5:glass;4.6:dallah;4.7:teapot;4.8:box;4.9:window;5.0:spear;5.2:guard.hat;5.3:porter.hat;5.4:server.hat;5.5:dish;5.6:pot;5.7:jar;5.8:vase;5.9:flask;6.0:horn;6.1:pot0;6.2:pot1;6.3:pot2;6.4:300:350;6.5:1000:560;6.6:1000:320;6.7:300:130;6.9:lantern.chain;7.1:hall.chain",
-	"4.0:lantern.chain;4.2:hall.chain;5.0:cup;6.0:guard;6.2:porter;6.4:server;6.6:patron;7.0:courier;7.2:buyer",
+	"4.0:lantern;4.1:hall;4.2:rope;4.3:load;4.4:crate;4.5:glass;4.6:dallah;4.7:teapot;4.8:box;4.9:window;5.0:spear;5.2:guard.hat;5.3:porter.hat;5.4:server.hat;5.5:dish;5.6:pot;5.7:jar;5.8:vase;5.9:flask;6.0:horn;6.1:pot0;6.2:pot1;6.3:pot2;6.4:300:350;6.5:1000:560;6.6:1000:320;6.7:300:130;6.9:lantern.chain;7.1:hall.chain;7.3:tower;7.5:1540:28;7.7:tower.chain",
+	"4.0:lantern.chain;4.2:hall.chain;4.4:tower.chain;5.0:cup;6.0:guard;6.2:porter;6.4:server;6.6:patron;7.0:courier;7.2:buyer",
 	"13.9:hall.chain",
 	"12.9:letter",
 	"18.6:hall",
@@ -161,7 +164,7 @@ func chance() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(arg("seed", "5"))
 	var night := Night.new(root)
-	var names := ["letter", "rope", "hall", "hall.chain", "lantern", "lantern.chain", "load", "crate", "teapot", "box", "window", "spear", "guard.hat", "porter.hat", "server.hat", "pot1", "glass", "dallah"]
+	var names := ["letter", "rope", "hall", "hall.chain", "lantern", "lantern.chain", "tower", "tower.chain", "load", "crate", "teapot", "box", "window", "spear", "guard.hat", "porter.hat", "server.hat", "pot1", "glass", "dallah"]
 	var ends := {}
 	for n in int(arg("nights", "24")):
 		night.begin()

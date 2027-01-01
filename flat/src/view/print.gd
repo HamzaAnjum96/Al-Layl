@@ -72,7 +72,10 @@ func look(at: Transform2D, zoom_: float) -> void:
 	var across := back * _canvas - corner
 	_ink.set_shader_parameter("view", Vector4(corner.x, corner.y, across.x, across.y))
 	_ink.set_shader_parameter("level", _level(zoom_))
-	_ink.set_shader_parameter("tooth", lerpf(.0086, .0132, smoothstep(1., 2.5, zoom_)))
+	_ink.set_shader_parameter("tooth", lerpf(.0090, .0160, smoothstep(1., 2.5, zoom_)))
+	_ink.set_shader_parameter("blot", lerpf(.095, .125, smoothstep(1., 2.5, zoom_)))
+	_ink.set_shader_parameter("raked", .55 * (1. - smoothstep(1., 2.5, zoom_)))
+	_ink.set_shader_parameter("lift", 1. - smoothstep(1.8, 2.7, zoom_))
 	_ink.set_shader_parameter("rich", lerpf(.05, .20, smoothstep(1., 2.5, zoom_)))
 	RenderingServer.global_shader_parameter_set("px", 1. / (k.x * at.x.length()))
 

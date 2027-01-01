@@ -16,7 +16,7 @@ void vertex() {
 
 void fragment() {
 	vec4 lit = lamps * give;
-	lit.y *= pool(at, lantern_at);
+	lit.y *= halo(at, lantern_at);
 	lit.z *= .55 + .45 * pool(at, hall_at);
 	COLOR.rgb = mix(COLOR.rgb, warm, min(1., lit.x + lit.y + lit.z + lit.w));
 }
