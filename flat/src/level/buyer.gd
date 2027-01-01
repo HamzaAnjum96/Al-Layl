@@ -32,7 +32,9 @@ func _kill_time() -> void:
 	var out := smooth(4.6, 5.2, u) * (1. - smooth(6.8, 7.4, u))
 	who.act.head = Vector3(.25 * look - .75 * out, .46 * look, 0.)
 	who.act.chest.y = .06 * look
-	hand(RIGHT, Vector3(1., -25., 2.).lerp(Vector3(12.5, -9., -7.), look), .35 + .5 * look, .1, Hands.RELAX, maxf(look, .5))
+	# The wrist comes up across the chest and the sleeve slides back off it.
+	hand(RIGHT, Vector3(1., -25., 2.).lerp(Vector3(14.5, -6.5, 10.5), look), .35 * (1. - look), .1 - .35 * look, Hands.RELAX, maxf(look, .5))
+	who.act.poles[RIGHT] = Vector3(-.15, -1., -.75).normalized() * look
 
 
 func greet(_dt: float) -> void:
@@ -43,7 +45,8 @@ func greet(_dt: float) -> void:
 	who.act.head.y += .3 * nod
 	# The hand comes out before the letter does.
 	var out := smooth(2.0, 2.6, t)
-	hand(RIGHT, Vector3(1., -25., -2.).lerp(Vector3(20., -14., 0.), out), .1, -.15 * out, Hands.OPEN if t > 2.2 else Hands.RELAX, lerpf(.5, 1., out))
+	hand(RIGHT, Vector3(1., -25., -2.).lerp(Vector3(13.5, -14.6, 0.), out), .1, .06 * out, Hands.OPEN if t > 2.2 else Hands.RELAX, lerpf(.5, 1., out))
+	who.act.poles[RIGHT] = Vector3(-1., -.2, 0.) * out
 	if level.courier.doing == &"offer" and level.courier.t > .42:
 		go(&"take")
 
@@ -106,7 +109,7 @@ func linger(_dt: float) -> void:
 
 func stroll(_dt: float) -> void:
 	towards(DOOR, .30)
-	_pocket(LEFT, .9)
+	_pocket(RIGHT, smooth(.15, .7, t))
 	walk_to(DOOR, 50.)
 	if level.gate.shut and place() < 1524.:
 		go(&"start")
@@ -145,10 +148,11 @@ func rattle(_dt: float) -> void:
 	facing = .16
 	var on := smooth(.05, .3, t)
 	var shake := sin(t * 27.) * smooth(.4, .55, t) * (1. - smooth(1.5, 1.7, t)) + sin(t * 24.) * smooth(2.7, 2.8, t) * (1. - smooth(3.5, 3.7, t))
-	pin(LEFT, Vector2(1503. + shake * 2.2, 186.), -3., on)
-	pin(RIGHT, Vector2(1501. + shake * 2.2, 196.), 3., on)
-	hand(LEFT, Vector3(14., -4., 0.), .4, .5, Hands.GRIP)
-	hand(RIGHT, Vector3(14., -6., 0.), .4, .5, Hands.GRIP)
+	# One fist at his own height, one at his belt.
+	pin(LEFT, Vector2(1506. + shake * 2.2, 152.), -3., on)
+	pin(RIGHT, Vector2(1504. + shake * 2.2, 194.), 3., on)
+	hand(LEFT, Vector3(14., 4., 0.), .4, .5, Hands.GRIP)
+	hand(RIGHT, Vector3(14., -8., 0.), .4, .5, Hands.GRIP)
 	who.act.hip = Vector3(shake * .7 - 1.5, -2., 0.)
 	who.act.chest = Vector3(0., .14 + shake * .05, 0.)
 	level.gate.shake = shake
@@ -186,8 +190,10 @@ func dismay(_dt: float) -> void:
 func rue(_dt: float) -> void:
 	facing = 1.95
 	var up := smooth(0., .5, t)
-	hand(RIGHT, Vector3(15., -10., -9.).lerp(Vector3(1.5, 15., 3.), up), 1.5 * up, .4 * up, Hands.PALM)
-	hand(LEFT, Vector3(14., -11., 11.).lerp(Vector3(1., 13.5, -9.), up), 1.5 * up, .7 * up, Hands.PALM)
+	hand(RIGHT, Vector3(15., -10., -9.).lerp(Vector3(2.5, 13.6, 5.0), up), 0., -.45 * up, Hands.PALM)
+	hand(LEFT, Vector3(14., -11., 11.).lerp(Vector3(2.5, 12.8, -6.6), up), 0., .45 * up, Hands.PALM)
+	who.act.poles[RIGHT] = Vector3(.1, .25, -1.).normalized() * up
+	who.act.poles[LEFT] = Vector3(.1, .25, 1.).normalized() * up
 	who.act.head = Vector3(.30 + .14 * sin(t * 2.2) * smooth(.8, 1.2, t), .36 * up, 0.)
 	who.act.chest = Vector3(0., .08 * up, 0.)
 
@@ -225,8 +231,11 @@ func duck(_dt: float) -> void:
 	who.act.hip = Vector3(-2., -15., 0.) * d
 	who.act.chest = Vector3(0., .42, 0.) * d
 	who.act.head = Vector3(0., .22, 0.) * d
-	hand(LEFT, Vector3(9., 13., 5.), 1.2, .7, Hands.PALM, d)
-	hand(RIGHT, Vector3(9., 12., -5.), 1.2, .7, Hands.PALM, d)
+	# Arms over the head, elbows wide.
+	hand(LEFT, Vector3(4., 12.2, -6.0), 0., -.45, Hands.PALM, d)
+	hand(RIGHT, Vector3(4., 13.0, 6.0), 0., .45, Hands.PALM, d)
+	who.act.poles[LEFT] = Vector3(.25, .30, 1.).normalized() * d
+	who.act.poles[RIGHT] = Vector3(.25, .30, -1.).normalized() * d
 	if t > 1.8:
 		go(&"peer")
 
@@ -281,8 +290,9 @@ func _flinch(d: float) -> void:
 
 
 func _pocket(i: int, share := 1.) -> void:
-	# The fist goes into the coat and is lost from sight.
-	hand(i, Vector3(2.5, -22., 2.2 if i == LEFT else -2.2), 1.0, -.5, Hands.HIDDEN, share)
+	# The fist goes into the coat and is lost from sight. The elbow stands out.
+	akimbo(i, share, Hands.HIDDEN)
+	who.act.hands[i] += Vector3(5.2, -5.4, 0.)
 
 
 func hear(at: Vector2, kind: String) -> void:
@@ -302,7 +312,7 @@ func hear(at: Vector2, kind: String) -> void:
 	if doing in [&"dismay", &"gather"]:
 		return
 	if not pocketed and letter == null and not has_hold:
-		if level.courier.doing == &"bolt":
+		if level.courier.doing == &"bolt" or level.courier.down:
 			go(&"hurry")
 		return
 	if kind in ["rope", "metal"] and pocketed:

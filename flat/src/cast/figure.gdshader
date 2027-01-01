@@ -4,7 +4,7 @@ render_mode unshaded;
 // Every piece knows its paint by moonlight, by lamplight, and in the shade.
 #include "res://src/paint/light.gdshaderinc"
 
-uniform vec2 pts[308];
+uniform vec2 pts[335];
 uniform float moon = 1.;       // how much of the moon reaches them
 uniform float warmth = 0.;     // how much of a lamp does
 

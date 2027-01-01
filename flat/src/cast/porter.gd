@@ -40,7 +40,7 @@ func _init() -> void:
 		"open": 0.55, "neck": Vector2(3.6, 3.4), "shoulder": Vector2(10.6, 5.2), "chest": Vector2(9.6, 6.6), "waist": Vector2(7.2, 5.6),
 		"hip": Vector2(8.4, 6.8), "mid": Vector2(10.8, 10.0), "hem": Vector2(13.6, 12.8), "skirt": 27., "tail": 1.35, "slant": .10,
 		"arm": Vector3(2.5, 2.1, 1.5), "sleeve": Vector3(4.6, 5.2, 6.0), "cuff": .86, "thigh": 4.0, "knee": 2.7, "ankle": 1.7,
-		"head": Vector2(.92, .92),
+		"head": Vector2(.92, .92), "nape": .5, "crane": 2.8,
 		"hat": [
 			Vector2(1.2, 10.4), Vector2(3.7, 8.9), Vector2(6.2, 7.4), Vector2(5.6, 5), Vector2(5, 2.7), Vector2(2.2, 2.6),
 			Vector2(0, 2.55), Vector2(-2.4, 2.5), Vector2(-4.7, 2.4), Vector2(-6.2, 6.6), Vector2(-3.3, 7.5), Vector2(-3, 9.4)

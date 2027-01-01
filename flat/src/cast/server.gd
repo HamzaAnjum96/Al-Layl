@@ -2,6 +2,7 @@ extends "res://src/cast/figure.gd"
 ## The coffee house's server: a long cream robe with a plum sash.
 const P := Parts
 const E := P.EXTRA
+const MOUTH := E + 27
 
 static var _cuts: Array = []
 
@@ -25,6 +26,8 @@ static func wear() -> Array:
 	Costumes._head(top, ink)
 	Costumes._hat(top, cream)
 	for side in 2:
+		# Looking into the sleeve, under the hand.
+		P.cut(c[side], P.run(MOUTH + side * 4, 4), P.Ink.new("#1b1c4c", "#1b1c4c", "#2a1522", "#2a1522"))
 		Costumes._arm(c, side, ink, cream)
 	_cuts = c
 	return c
@@ -38,11 +41,11 @@ func _init() -> void:
 	size = 3.0
 	build.merge({
 		"open": 0.50, "neck": Vector2(3.6, 3.4), "shoulder": Vector2(10.2, 5.4), "chest": Vector2(9.4, 6.6), "waist": Vector2(7.4, 5.8),
-		"hip": Vector2(8.2, 6.8), "mid": Vector2(9.8, 8.6), "hem": Vector2(12.2, 11.0), "skirt": 44., "tail": 1.15,
-		"arm": Vector3(2.3, 1.9, 1.5), "sleeve": Vector3(4.2, 4.6, 4.9), "cuff": 1.52, "sash": P.WAIST, "bell": 7.5, "head": Vector2(.94, .94),
+		"hip": Vector2(8.2, 6.8), "mid": Vector2(9.8, 8.6), "hem": Vector2(12.2, 11.0), "skirt": 42.6, "tail": 1.15,
+		"arm": Vector3(2.3, 1.9, 1.5), "sleeve": Vector3(3.9, 3.8, 3.7), "cuff": 1.62, "sash": P.WAIST, "bell": 5.6, "nape": 2.2, "head": Vector2(.94, .94),
 		"hat": [
-			Vector2(0.6, 9.3), Vector2(3.2, 8), Vector2(5.9, 6.6), Vector2(5.7, 4.6), Vector2(4.9, 2.3), Vector2(2.4, 2.55),
-			Vector2(0, 2.8), Vector2(-2.6, 3.05), Vector2(-5.2, 3.3), Vector2(-4.9, 5.2), Vector2(-4.6, 7.2), Vector2(-2, 8.25)
+			Vector2(-1.5, 8.5), Vector2(1.5, 7.9), Vector2(4.2, 7.3), Vector2(6.3, 6.8), Vector2(5.9, 4.8), Vector2(5.5, 2.9),
+			Vector2(-.6, 2.95), Vector2(-7.1, 3.0), Vector2(-7.9, 4.3), Vector2(-8.5, 5.5), Vector2(-6.4, 7.3), Vector2(-4.1, 9.1)
 		],
 		"hat_front": [
 			Vector2(0, 9), Vector2(2.8, 8), Vector2(5.4, 6.6), Vector2(5.4, 4.4), Vector2(4.8, 2.5), Vector2(2.4, 2.5),
@@ -60,3 +63,9 @@ func _dress_extra(_dt: float) -> void:
 		fold(E + 12 + side * 6, s, 4.25, 1.70, .20)
 		fold(E + 15 + side * 6, s, 4.9, .95, .13)
 	patch(E + 24, 0., [Vector2(0., -.85), Vector2(0., .85), Vector2(1.75, .05)])
+	for i in 2:
+		var m := P.ARM + i * P.ARM_SIZE + P.SLEEVE + 3
+		var along := (on_stage(wrist[i]) - on_stage(elbow[i])).normalized() * size
+		var a := pts[m + 4]
+		var b := pts[m + 5]
+		lay(MOUTH + i * 4, PackedVector2Array([a, a.lerp(b, .22) + along * 2.3, a.lerp(b, .72) + along * 2.6, b]))

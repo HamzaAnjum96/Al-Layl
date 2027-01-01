@@ -73,9 +73,11 @@ func on_wall(figure, lamp: Vector3, behind: float) -> void:
 	var from := Vector2(lamp.x, lamp.y)
 	var grow := (lamp.z - behind) / lamp.z
 	var head := PackedVector2Array([figure.pts[Parts.NECK], figure.pts[Parts.NECK + Parts.COLS - 1]])
-	for i in Parts.HAT + 12 - Parts.HEAD:
-		if i < 16 or not (figure.bare_head or (figure.build.hat as Array).is_empty()):
-			head.append(figure.pts[Parts.HEAD + i])
+	for i in range(0, Parts.HEAD_SIZE, 2):
+		head.append(figure.pts[Parts.HEAD + i])
+	if not (figure.bare_head or (figure.build.hat as Array).is_empty()):
+		for i in Parts.HAT_SIZE:
+			head.append(figure.pts[Parts.HAT + i])
 	var body := PackedVector2Array()
 	for i in BODY:
 		body.append(figure.pts[i])
@@ -121,7 +123,7 @@ static func _outline() -> PackedInt32Array:
 			out.append(Parts.LEG + leg * Parts.LEG_SIZE + 6 + i)
 	for ring in [Parts.HEM, Parts.HIP, Parts.SHOULDER]:
 		out.append_array([ring, ring + Parts.COLS - 1])
-	for i in [0, 4, 12]:
+	for i in [0, 6, 17]:
 		out.append(Parts.HEAD + i)
 	return out
 

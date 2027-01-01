@@ -81,6 +81,8 @@ func ease_off() -> void:
 	a.head = Vector3.ZERO
 	a.elbows = Vector2.ZERO
 	a.palms = Vector2(.3, .3)
+	a.poles[0] = Vector3.ZERO
+	a.poles[1] = Vector3.ZERO
 	a.grips[0] = Hands.RELAX
 	a.grips[1] = Hands.RELAX
 	who.hold = Vector2.ZERO
@@ -135,6 +137,15 @@ func hand(i: int, at: Vector3, elbow := 0., palm := 0., grip := Hands.RELAX, sha
 		who.hold.y = share
 		who.act.elbows.y = elbow
 		who.act.palms.y = palm
+
+
+## A fist on the hip, with the elbow out where the outline shows it: behind
+## them from the side, and to the side from the front.
+func akimbo(i: int, share := 1., grip := Hands.GRIP) -> void:
+	var s := 1. if i == LEFT else -1.
+	var broad := absf(sin(who.gait.yaw))
+	hand(i, Vector3(-2.6 + 3.2 * broad, -20.8, s * 2.6 * broad), 0., -.75, grip, share)
+	who.act.poles[i] = Vector3(-1. + .8 * broad, .06, s * (.18 + .82 * broad)).normalized() * share
 
 
 ## Holds a wrist to a place on the stage.

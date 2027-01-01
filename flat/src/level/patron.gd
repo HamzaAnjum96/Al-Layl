@@ -10,7 +10,7 @@ func sit(_dt: float) -> void:
 	var sip := smooth(1.6, 2.4, u) * (1. - smooth(3.4, 4.2, u))
 	var talk := smooth(5.4, 6., u) * (1. - smooth(7.8, 8.4, u))
 	# The glass sits on an open palm, by the shoulder.
-	hand(LEFT, Vector3(12.6, 1.6 + .4 * sin(t * .9), -2.).lerp(Vector3(9.4, 7.6, -4.), sip), .2, -1.05 + .55 * sip, Hands.OPEN)
+	hand(LEFT, Vector3(12.6, 1.6 + .4 * sin(t * .9), -2.).lerp(Vector3(9.4, 7.6, -4.), sip), .2, -1.62 + .55 * sip, Hands.OPEN)
 	hand(RIGHT, Vector3(12.4, -19.6, -1.).lerp(Vector3(20., -11. + 1.8 * sin(t * 4.2), -3.), talk), .35, .1 + .3 * talk, Hands.OPEN if talk > .4 else Hands.RELAX)
 	who.act.head = Vector3(.10 * talk, -.16 * sip + .05 * sin(t * 4.2) * talk, 0.)
 	who.act.chest = Vector3(0., -.06 - .05 * sip, 0.)
@@ -54,7 +54,7 @@ func struck(_dt: float) -> void:
 
 func set_glass() -> void:
 	if glass:
-		glass.position = who.palm_at[LEFT] + Vector2(.5, -2.)
+		glass.position = who.palm_at[LEFT] + Vector2(1., -1.6)
 		glass.rotation = -.62 * smoothstep(3., 7.4, who.pose.hands[LEFT].y) if doing == &"sit" else 0.
 
 

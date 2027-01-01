@@ -22,8 +22,7 @@ const SLEEVE := 6           # within an arm: three round the shoulder, then pair
 const FOLD_IN := 15         # where the sleeve's shaded side begins, at the elbow and cuff
 const HAND := 19
 const THROAT := 130
-const HEAD := 134
-const HEAD_SIZE := 16
+const SPARE := 134          # sixteen nobody uses
 const HAT := 150
 const HAT_SIZE := 12
 const CREASE := 162         # four folds in the hat, two a side
@@ -31,7 +30,9 @@ const TERM := 174           # where the light ends on the body: seven to the rig
 const FOOT := 188           # the hem's own corners inside that shade, two a side
 const CAST := 192           # each arm's shadow across the body: three down one side, three down the other
 const EXTRA := 204
-const COUNT := 308          # the shader's list is this long too
+const HEAD := 308           # round enough to stay smooth through the scope
+const HEAD_SIZE := 27
+const COUNT := 335          # the shader's list is this long too
 
 enum Layer { ARM_LEFT, ARM_RIGHT, CORE, TOP }
 

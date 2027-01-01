@@ -754,6 +754,8 @@ func _wound(part: Part, at: Vector2) -> void:
 
 func _let_go(part: Part, at: Vector2) -> void:
 	if part == guard:
+		if guard.spear.loose:
+			return
 		guard.who.carry(Part.LEFT, null)
 		guard.who.get_parent().add_child(guard.spear)
 		guard.spear.drop(1. if cos(guard.who.gait.yaw) > 0. else -1.)

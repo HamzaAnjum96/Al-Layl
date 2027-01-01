@@ -56,7 +56,7 @@ func draw(_dt: float) -> void:
 	watch(Vector2(1160., 190.), .8)
 	# Into the coat and out again.
 	var out := smooth(DRAW, DRAW + .35, t)
-	hand(LEFT, Vector3(5., -13., -6.).lerp(Vector3(17., -14., -2.), out), .15, 0., Hands.PINCH)
+	hand(LEFT, Vector3(5., -13., -6.).lerp(Vector3(16.5, -14.5, -1.), out), .15, 0., Hands.PINCH)
 	who.act.chest = Vector3(-.12, .04, 0.)
 	if t > DRAW and letter == null and who.held[LEFT] == null:
 		letter = level.letter
@@ -127,13 +127,18 @@ func freeze(_dt: float) -> void:
 func _hold_out() -> void:
 	facing = .30
 	_akimbo(1.)
-	watch(Vector2(1214., 160.), .9)
-	who.act.chest = Vector3(-.16, .05, 0.)
-	hand(LEFT, Vector3(23., -13.5, 0.), .05, 0., Hands.PINCH)
+	watch(level.buyer.who.on_stage(level.buyer.who.skull), .9)
+	who.act.head.y -= .05
+	who.act.pelvis = Vector3(0., .04, 0.)
+	who.act.chest = Vector3(-.16, .15, 0.)
+	# Held close, then put into their hand once it's there to take it.
+	var give_ := smooth(.45, .95, t) if doing == &"offer" else 1.
+	hand(LEFT, Vector3(16.5, -14.5, 0.).lerp(Vector3(23., -13.5, 0.), give_), .05, .12, Hands.PINCH)
+	who.act.poles[LEFT] = Vector3(-.5, -1., 0.).normalized() * (1. - give_)
 
 
 func _akimbo(share: float) -> void:
-	hand(RIGHT, Vector3(-3.5, -19.5, -6.5), 1.25, -.7, Hands.GRIP, share)
+	akimbo(RIGHT, share, Hands.HIDDEN)
 
 
 func hear(at: Vector2, kind: String) -> void:

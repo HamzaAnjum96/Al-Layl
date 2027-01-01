@@ -25,7 +25,7 @@ static func wear() -> Array:
 	Costumes._legs(core, ink)
 	P.garment(core, [P.NECK, P.SHOULDER, P.CHEST, P.WAIST, P.HIP, P.MID, P.HEM], robe)
 	P.panel(core, [BORDER, P.HEM], indigo)
-	for i in 8:
+	for i in 6:
 		P.cut(core, P.run(TEETH + i * 4, 4), indigo)
 	for i in 2:
 		P.cut(core, P.run(STRIPE + i * 4, 4), indigo)
@@ -53,8 +53,9 @@ func _init() -> void:
 	cloth_hz = 1.7
 	build.merge({
 		"open": 0.72, "neck": Vector2(3.4, 3.2), "shoulder": Vector2(11.6, 5.0), "chest": Vector2(9.6, 5.8), "waist": Vector2(6.8, 4.8),
-		"hip": Vector2(8.0, 6.4), "mid": Vector2(10.6, 9.4), "hem": Vector2(14.0, 13.0), "skirt": 35., "tail": 1.9, "slant": .12,
-		"sweep": 2.5, "arm": Vector3(2.8, 2.4, 1.7), "sleeve": Vector3(3.3, 3.2, 2.9), "cuff": 1.72, "bell": .8, "head": Vector2(.82, .82),
+		"hip": Vector2(8.0, 6.4), "mid": Vector2(10.6, 9.4), "hem": Vector2(14.0, 13.0), "skirt": 35., "tail": 1.9, "slant": .26,
+		"sweep": 5., "arm": Vector3(2.5, 2.1, 1.5), "sleeve": Vector3(3.0, 2.7, 2.6), "cuff": 1.66, "bell": 2.0, "head": Vector2(.82, .82),
+		"nape": 1.4, "peak": .8, "hand": .98,
 		"hat": [
 			Vector2(0.15, 8.4), Vector2(2.6, 9.1), Vector2(5, 9.8), Vector2(5.3, 6.7), Vector2(5.6, 3.7), Vector2(2.85, 2.95),
 			Vector2(0.1, 2.2), Vector2(-2.65, 1.45), Vector2(-5.4, 0.7), Vector2(-7.5, 3.1), Vector2(-9.6, 5.5), Vector2(-4.7, 6.95)
@@ -85,18 +86,19 @@ func _dress_extra(_dt: float) -> void:
 		var out := 0 if (pts[m] - pts[m + 1]).x * s * chest_l.x > 0. else 1
 		var collar := _on_cloth(0, .1 * s, 0.)
 		var breast := _on_cloth(1, .5 * s, 0.)
+		var point := pts[m - 2 + out] + (pts[m + out] - pts[m + 1 - out]).normalized() * 1.5 * size
 		lay(CAPE + side * 6, PackedVector2Array([
-			Vector2(collar.x, collar.y), pts[m - 2 + out], pts[m + out].lerp(pts[m + 2 + out], .34),
-			pts[m].lerp(pts[m + 1], .5).lerp(pts[m + 2].lerp(pts[m + 3], .5), .62), pts[m + 1 - out].lerp(pts[m + 3 - out], .1),
+			Vector2(collar.x, collar.y), pts[m - 2 + out], point.lerp(pts[m + 2 + out], .06),
+			pts[m].lerp(pts[m + 1], .5).lerp(pts[m + 2].lerp(pts[m + 3], .5), .26), pts[m + 1 - out].lerp(pts[m + 3 - out], .1),
 			Vector2(breast.x, breast.y)
 		]))
 	var n := 0
 	for side in 2:
 		var s := -1. if side == 0 else 1.
-		for a in [.72, 1.22, 1.72, 2.25]:
+		for a in [.95, 1.62, 2.30]:
 			var at: float = a * s
-			var w := .13
-			patch(TEETH + n * 4, at, [Vector2(5.46, at - w), Vector2(5.46, at + w), Vector2(5.78, at + w * 1.1), Vector2(5.78, at - w * 1.1)])
+			var w := .17
+			patch(TEETH + n * 4, at, [Vector2(5.34, at - w), Vector2(5.34, at + w), Vector2(5.78, at + w * 1.05), Vector2(5.78, at - w * 1.05)])
 			n += 1
 		# A straight band down the front opening.
 		patch(STRIPE + side * 4, .3 * s, [Vector2(3.7, minf(.12 * s, .30 * s)), Vector2(3.7, maxf(.12 * s, .30 * s)), Vector2(6., maxf(.20 * s, .50 * s)), Vector2(6., minf(.20 * s, .50 * s))])

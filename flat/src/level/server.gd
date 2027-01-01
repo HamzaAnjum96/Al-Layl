@@ -61,7 +61,7 @@ func set_pot() -> void:
 	var on := pot != null and tip > .55
 	stream.visible = on
 	if on:
-		var spout := pot.transform * Vector2(-46., 6.5)
+		var spout := pot.transform * Vector2(-46.4, 11.2)
 		var cup := CUP + Vector2(0., -1.)
 		var mid := Vector2(lerpf(spout.x, cup.x, .55), lerpf(spout.y, cup.y, .32))
 		stream.lay(PackedVector2Array([spout, spout.lerp(mid, .5) + Vector2(-1.2, -.8), mid, mid.lerp(cup, .5) + Vector2(-.4, 0.), cup]))

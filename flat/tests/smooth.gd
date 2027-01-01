@@ -7,7 +7,7 @@ const Aim := preload("res://tests/aim.gd")
 const P := preload("res://src/cast/parts.gd")
 const WATCH := {
 	"palm0": -1, "palm1": -2, "elbow0": -3, "elbow1": -4, "knee0": -5, "knee1": -6, "foot0": -7, "foot1": -8,
-	"head": P.HEAD + 4, "hem0": P.HEM, "hem1": P.HEM + P.COLS - 1, "chest": P.CHEST + 2, "waist": P.WAIST + 2
+	"head": -9, "hem0": P.HEM, "hem1": P.HEM + P.COLS - 1, "chest": P.CHEST + 2, "waist": P.WAIST + 2
 }
 
 
@@ -22,6 +22,7 @@ func place(who, i: int) -> Vector2:
 		-6: return who.on_stage(who.knee[1])
 		-7: return who.on_stage(who.gait.left.ankle)
 		-8: return who.on_stage(who.gait.right.ankle)
+		-9: return who.pts[P.HEAD + (11 if cos(who.head_turn) >= 0. else P.HEAD_SIZE - 11)]    # the chin
 	return who.pts[i]
 
 

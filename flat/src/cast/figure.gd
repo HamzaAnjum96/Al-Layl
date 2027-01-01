@@ -19,14 +19,16 @@ const TILT := .15           # how much depth lowers a point on the screen
 # A head thirteen units tall in profile, clockwise from the crown, and from
 # the front. The chin leads and the skull trails, like a seed.
 const PROFILE: Array[Vector2] = [
-	Vector2(-.6, 6.0), Vector2(1.7, 5.6), Vector2(3.5, 4.1), Vector2(4.4, 1.8), Vector2(4.6, -.6), Vector2(4.4, -3.0),
-	Vector2(3.9, -5.4), Vector2(3.2, -7.0), Vector2(2.3, -6.9), Vector2(-.2, -5.3), Vector2(-1.9, -3.9), Vector2(-3.4, -2.2),
-	Vector2(-4.4, .1), Vector2(-4.6, 2.3), Vector2(-3.9, 4.3), Vector2(-2.5, 5.5)
+	Vector2(-0.50, 6.10), Vector2(0.95, 5.93), Vector2(2.16, 5.48), Vector2(3.14, 4.75), Vector2(3.88, 3.74), Vector2(4.38, 2.46), Vector2(4.65, 0.90),
+	Vector2(4.63, -0.73), Vector2(4.49, -2.33), Vector2(4.23, -3.91), Vector2(3.85, -5.47), Vector2(3.35, -7.00), Vector2(2.45, -7.00), Vector2(0.50, -5.85),
+	Vector2(-1.50, -4.50), Vector2(-3.10, -2.70), Vector2(-3.82, -1.75), Vector2(-4.34, -0.70), Vector2(-4.65, 0.45), Vector2(-4.75, 1.70), Vector2(-4.67, 2.73),
+	Vector2(-4.47, 3.62), Vector2(-4.13, 4.38), Vector2(-3.66, 5.00), Vector2(-3.07, 5.48), Vector2(-2.34, 5.82), Vector2(-1.49, 6.03)
 ]
 const FRONT: Array[Vector2] = [
-	Vector2(.7, 6.0), Vector2(2.4, 5.4), Vector2(3.7, 3.9), Vector2(4.2, 1.8), Vector2(4.1, -.6), Vector2(3.5, -3.0),
-	Vector2(2.3, -5.3), Vector2(.8, -6.8), Vector2(-.8, -6.8), Vector2(-2.3, -5.3), Vector2(-3.5, -3.0), Vector2(-4.1, -.6),
-	Vector2(-4.2, 1.8), Vector2(-3.7, 3.9), Vector2(-2.4, 5.4), Vector2(-.7, 6.0)
+	Vector2(0.00, 6.10), Vector2(1.14, 5.85), Vector2(2.20, 5.13), Vector2(3.11, 3.99), Vector2(3.79, 2.53), Vector2(4.18, 0.87), Vector2(4.14, -0.98),
+	Vector2(3.59, -2.87), Vector2(2.79, -4.52), Vector2(1.86, -5.80), Vector2(0.93, -6.62), Vector2(0.00, -6.90), Vector2(-0.64, -6.77), Vector2(-1.28, -6.37),
+	Vector2(-1.92, -5.74), Vector2(-2.56, -4.88), Vector2(-3.16, -3.83), Vector2(-3.68, -2.64), Vector2(-4.07, -1.35), Vector2(-4.25, 0.00), Vector2(-4.13, 1.19),
+	Vector2(-3.85, 2.33), Vector2(-3.44, 3.39), Vector2(-2.90, 4.31), Vector2(-2.26, 5.07), Vector2(-1.55, 5.64), Vector2(-0.79, 5.98)
 ]
 # Where the neck meets the head: nape and throat.
 const NAPE := Vector2(-2.7, -2.6)
@@ -41,6 +43,14 @@ var build := {
 	"hip": Vector2(7.8, 6.2), "mid": Vector2(9.2, 8.0), "hem": Vector2(11.5, 9.5), "skirt": 40., "tail": 1.,
 	"thigh": 4.0, "knee": 2.8, "ankle": 1.8, "arm": Vector3(2.4, 2.0, 1.5), "sleeve": Vector3(3.8, 3.4, 3.0), "cuff": 1.72,
 	"head": Vector2(1., 1.), "sweep": 0., "slant": 0., "open": .5, "square": 1.,
+	"crane": 3.2,           # how far the head is carried in front of the shoulders
+	"yoke": 4.0,            # how far the shoulders slope down from the neck
+	"peak": 0.,             # 1 cuts the shoulder to a sharp corner
+	"inset": .6,            # how far inside the shoulder's corner the arm is hung
+	"drape": 0.,            # how far a coat's front hangs clear of the waist
+	"nape": 1.6,            # how much neck shows
+	"hand": 1.1,
+	"bell": 0.,             # how far a wide cuff hangs below the arm
 	# The hat in profile and from the front: twelve corners each, clockwise from
 	# the top. Its folds lie round it: angle from the front, height from the
 	# side and height from the front.
@@ -55,6 +65,8 @@ var act := Pose.new()       # what the performance asks for, on top of the walk
 var hold := Vector2.ZERO    # how far each hand leaves the arm's swing for `act`
 var pin: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]   # hands held to places on the stage
 var pinned := Vector2.ZERO
+var tuck := PackedFloat32Array([0., 0.])   # 1 when a hand is out of sight in a pocket
+var under: Array[bool] = [false, false]   # a hand slipped under a coat takes its arm behind it
 var clock := 0.
 var phase_offset := 0.      # keeps two people from breathing together
 var energy := 1.            # size of idle motion
@@ -99,6 +111,7 @@ var _head := Spring.new(2.9, .72, .3)
 var _hand: Array = [Spring.new(3.1, .8, .35), Spring.new(3.1, .8, .35)]
 var _elbows := Spring.new(2.4, .9)
 var _palms := Spring.new(3.2, .6)
+var _pole: Array = [Spring.new(2.6, 1.), Spring.new(2.6, 1.)]
 var _bend := Spring.new(1.6, .85)
 var _hold := Spring.new(2.6, 1.)
 var _pinned := Spring.new(3.4, 1.)
@@ -253,6 +266,7 @@ func _carry(dt: float) -> void:
 		_pinned.snap(Vector3(pinned.x, pinned.y, 0.))
 		for i in 2:
 			_hand[i].snap(act.hands[i])
+			_pole[i].snap(act.poles[i])
 	pose.hip = hip + _hip.step(act.hip, dt)
 	pose.pelvis = pelvis + _pelvis.step(act.pelvis, dt)
 	pose.chest = chest + _chest.step(act.chest, dt)
@@ -267,12 +281,14 @@ func _carry(dt: float) -> void:
 		pose.hands[i] = (swing[i] as Vector3).lerp(asked, share)
 		pose.elbows[i] = lerpf(0., el.x if i == 0 else el.y, share)
 		pose.palms[i] = lerpf(bend[i], pa.x if i == 0 else pa.y, share)
+		pose.poles[i] = _pole[i].step(act.poles[i], dt)
 		var want: PackedVector2Array = Hands.shape(act.grips[i])
 		var fingers := _fingers[i]
 		var k := 1. - exp(-16. * dt) if not _fresh else 1.
 		for j in Hands.SIZE:
 			fingers[j] = fingers[j].lerp(want[j], k)
 		_fingers[i] = fingers
+		tuck[i] = lerpf(tuck[i], share if act.grips[i] == Hands.HIDDEN else 0., 1. - exp(-11. * dt) if not _fresh else 1.)
 
 
 # --- Bones ----------------------------------------------------------------
@@ -338,16 +354,16 @@ func _solve(dt: float) -> void:
 	chest_f = chest[0]
 	chest_u = chest[1]
 	chest_l = chest[2]
-	shoulders = waist + chest_u * 18.4
+	shoulders = waist + chest_u * (22.4 - float(build.yoke))
 	neck = waist + chest_u * 22.4
 	head_turn = g.yaw + pose.head.x
 	var face := _frame(head_turn, pose.head.y + pose.chest.y * .35, pose.head.z)
 	var small: float = build.head.y
-	skull = neck + chest_u * .6 + face[1] * (2.3 + 6.6 * small) + face[0] * 2.4
+	skull = neck + chest_u * float(build.nape) + face[1] * (2.3 + 6.6 * small) + face[0] * float(build.crane)
 	var wide: float = build.shoulder.x
 	for i in 2:
 		var s := 1. if i == 0 else -1.
-		var joint := shoulders + chest_l * (s * (wide - .6)) - chest_u * .4
+		var joint := shoulders + chest_l * (s * (wide - float(build.inset))) - chest_u * .4
 		var goal := joint + f0 * pose.hands[i].x + Vector3.UP * pose.hands[i].y + l0 * pose.hands[i].z
 		# A hand let go of something leaves from where it was.
 		if (pinned.x if i == 0 else pinned.y) > 0.:
@@ -359,6 +375,10 @@ func _solve(dt: float) -> void:
 		var out: float = pose.elbows[i]
 		var back := lerpf(.62, -.12, smoothstep(-10., 6., goal.y - joint.y))
 		var pole := (-f0 * back - Vector3.UP * .62) * cos(out) + l0 * (s * (.36 + sin(out))) + Vector3.UP * maxf(0., out - 1.) * .7
+		var own: Vector3 = pose.poles[i]
+		var sure := own.length()
+		if sure > .01:
+			pole = pole.normalized().lerp((f0 * own.x + Vector3.UP * own.y + l0 * own.z) / sure, minf(1., sure))
 		var arm := _bend_at(joint, goal, UPPER, FORE, pole)
 		elbow[i] = arm[0]
 		wrist[i] = arm[1]
@@ -406,8 +426,9 @@ func _draw_points(dt: float) -> void:
 	_ring(Parts.NECK, on_stage(neck), chest_l, chest_f, build.neck.x, build.neck.y)
 	_ring(Parts.SHOULDER, on_stage(shoulders), chest_l, chest_f, build.shoulder.x, build.shoulder.y)
 	_ring(Parts.CHEST, on_stage(waist + chest_u * 10.8 + chest_f * .5), chest_l, chest_f, build.chest.x, build.chest.y)
-	_ring(Parts.WAIST, on_stage(waist), (chest_l + pl) * .5, (chest_f + pf) * .5, build.waist.x, build.waist.y)
-	_ring(Parts.HIP, on_stage(hips + pelvis[1] * 1.5), pl, pf, build.hip.x, build.hip.y)
+	var drape: float = build.drape
+	_ring(Parts.WAIST, on_stage(waist + chest_f * drape), (chest_l + pl) * .5, (chest_f + pf) * .5, build.waist.x, build.waist.y)
+	_ring(Parts.HIP, on_stage(hips + pelvis[1] * 1.5 + pf * drape * .5), pl, pf, build.hip.x, build.hip.y)
 	# Legs. Whichever is nearer goes over the other.
 	var near_left := pl.z * Gait.HIP_HALF > 0. if absf(pl.z) > .12 else g.left.z >= g.right.z
 	for i in 2:
@@ -471,8 +492,8 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 		reach[3] = maxf(reach[3], m.x)
 		if long > Gait.THIGH and long < Gait.THIGH * 1.3:
 			# This hem hangs at the knee, so the knee itself has to stay in.
-			reach[0] = minf(reach[0], knee[i].x - 1.6)
-			reach[1] = maxf(reach[1], knee[i].x + 1.6)
+			reach[0] = minf(reach[0], knee[i].x - 3.0)
+			reach[1] = maxf(reach[1], knee[i].x + 3.0)
 		if long > Gait.THIGH * .8:
 			# A lifted knee carries the cloth out and up with it.
 			var kx := knee[i].x
@@ -603,7 +624,9 @@ func _skirt(dt: float, pf: Vector3, pl: Vector3) -> void:
 func _face() -> void:
 	var yaw := head_turn
 	var c := cos(yaw)
-	var side := absf(c)
+	# A flat head is either a profile or a full face, and goes from one to the
+	# other quickly.
+	var side := smoothstep(.06, .74, absf(c))
 	var pitch := pose.head.y + pose.chest.y * .35
 	var turn := (pitch * c) + pose.head.z * -sin(yaw)
 	var mid := on_stage(skull) + Vector2(0., pitch * sin(yaw) * 2.) * size
@@ -611,8 +634,9 @@ func _face() -> void:
 	var way := 1. if c >= 0. else -1.
 	var lay := func(p: Vector2) -> Vector2: return mid + Vector2(p.x * k.x, -p.y * k.y).rotated(turn)
 	for i in Parts.HEAD_SIZE:
-		var p := PROFILE[i] if way > 0. else PROFILE[(Parts.HEAD_SIZE - i) % Parts.HEAD_SIZE] * Vector2(-1., 1.)
-		pts[Parts.HEAD + i] = lay.call(FRONT[i].lerp(p, side))
+		# Facing left, the same outline runs the other way round.
+		var k_ := i if way > 0. else (Parts.HEAD_SIZE - i) % Parts.HEAD_SIZE
+		pts[Parts.HEAD + i] = lay.call(FRONT[k_].lerp(PROFILE[k_], side) * Vector2(way, 1.))
 	# The neck runs from under the jaw into the collar.
 	var n0 := on_stage(neck - chest_u * 1.5)
 	var left := Vector2(-2.0, -3.6).lerp(NAPE if way > 0. else GULLET * Vector2(-1., 1.), side)
@@ -675,14 +699,14 @@ func _arm(i: int) -> void:
 	var s := 1. if i == 0 else -1.
 	var wide: float = build.shoulder.x
 	var sleeve: Vector3 = build.sleeve
-	var joint := on_stage(shoulders + chest_l * (s * (wide - sleeve.x * .62)) - chest_u * (sleeve.x * .80))
+	var joint := on_stage(shoulders + chest_l * (s * (wide - maxf(sleeve.x * .62, float(build.inset)))) - chest_u * (sleeve.x * .80))
 	var e := on_stage(elbow[i])
 	var w := on_stage(wrist[i])
 	var arm: Vector3 = build.arm
 	_limb(at, joint, e, w, arm.x, arm.y, arm.z)
 	# The sleeve, as far as it goes. Its top is round, so a shoulder never
 	# shows a corner however the arm hangs.
-	var cuff: float = build.cuff
+	var cuff := lerpf(build.cuff, maxf(build.cuff, 2.), tuck[i])
 	var m := at + Parts.SLEEVE + 3
 	var bend := e
 	var end := e.lerp(w, cuff - 1.)
@@ -703,16 +727,26 @@ func _arm(i: int) -> void:
 		way = -s * chest_l.z * cos(gait.yaw)
 	var corner := pts[Parts.SHOULDER + (Parts.COLS - 1 if way > 0. else 0)]
 	var trap := on_stage(neck + chest_l * (s * build.neck.x) - chest_u * 1.6).lerp(on_stage(shoulders + chest_l * (s * wide) - chest_u * 1.4), .5)
+	var peak: float = build.peak
+	var outer := 0 if out.x * way > 0. else 1
+	if peak > 0.:
+		# Padded: the shoulder's line runs on until it meets the sleeve's edge.
+		var run := corner - trap
+		var meet := run.cross(dir)
+		var sure := smoothstep(.45, .8, absf(meet) / maxf(1., run.length()))
+		if sure > 0.:
+			corner = corner.lerp(trap + run * clampf((pts[m + outer] - trap).cross(dir) / meet, .8, 1.7), peak * sure)
 	pts[m - 3] = corner.lerp(trap, smoothstep(.25, .8, absf(chest_l.x)))
-	pts[m - 2 if out.x * way > 0. else m - 1] = corner
-	var bell: float = build.get("bell", 0.)
+	pts[m - 2 + outer] = corner
+	var bell: float = build.bell
 	var last := (end - bend).normalized()
 	if bell > 0.:
-		# A wide cuff hangs from the underside of the arm.
+		# A wide cuff hangs from the underside of the arm, and along it when the
+		# arm points down.
 		var low := smoothstep(-1., 1., (pts[m + 4].y - pts[m + 5].y) / (sleeve.z * size * 1.4))
-		var back := (e - w).normalized() * bell * .35
-		pts[m + 4] += (Vector2(0., bell) + back) * size * low
-		pts[m + 5] += (Vector2(0., bell) + back) * size * (1. - low)
+		var drop := (Vector2(0., 1.) - last * .35) * bell * smoothstep(.30, .92, absf(last.x)) * size
+		pts[m + 4] += drop * low
+		pts[m + 5] += drop * (1. - low)
 	# The side of it the light misses opens from nothing at the shoulder.
 	var key := Vector2(_shade_from, .62).normalized()
 	var n1 := (out + Vector2(last.y, -last.x)).normalized()
@@ -731,9 +765,10 @@ func _arm(i: int) -> void:
 	dir = dir.rotated(-pose.palms[i] * flip)
 	var up := Vector2(dir.y, -dir.x) * flip
 	var fingers := _fingers[i]
+	var large: float = float(build.hand) * size
 	for j in Hands.SIZE:
-		pts[at + Parts.HAND + j] = w + (dir * fingers[j].x + up * fingers[j].y) * size
-	palm_at[i] = w + dir * 5.2 * size + up * .2 * size
+		pts[at + Parts.HAND + j] = w + (dir * fingers[j].x + up * fingers[j].y) * large
+	palm_at[i] = w + dir * 5.0 * large + up * .2 * large
 	palm_turn[i] = dir.angle()
 
 
@@ -858,17 +893,16 @@ func carry(i: int, thing: Node2D) -> void:
 	_order = -1
 
 
-## The arm further from the viewer goes behind the body.
+## The arm further from the viewer goes behind the body. It's the elbow that
+## tells, and one that has gone behind takes a little more to come back.
 func _depth() -> void:
 	if layers.is_empty():
 		return
-	var l := elbow[0].z + wrist[0].z
-	var r := elbow[1].z + wrist[1].z
 	var order := 0
-	if l - hips.z * 2. < -3.:
-		order |= 1
-	if r - hips.z * 2. < -3.:
-		order |= 2
+	for i in 2:
+		var off := (elbow[i].z - hips.z) * 1.4 + (wrist[i].z - hips.z) * .6
+		if off < (-1.5 if _order >= 0 and _order & (1 << i) else -4.) or under[i]:
+			order |= 1 << i
 	if order == _order:
 		return
 	_order = order

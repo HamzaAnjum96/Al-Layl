@@ -4,6 +4,8 @@ const NEAR := 1180.
 const FAR := 1462.
 const FOOT := 842.
 const POST := 1704.         # where he turns, beyond the door
+const LONG_STAY := 3.0       # at the foot of the balcony
+const SHORT_STAY := 1.9      # below the crane: he's gone again while the letter changes hands
 const Court := preload("res://src/set/court.gd")
 
 var spear: Node2D
@@ -27,14 +29,18 @@ func patrol(_dt: float) -> void:
 		go(&"stand")
 
 
+## Feet apart, a fist on the belt, the spear upright in front of him. He looks
+## along the yard, then back over his shoulder.
 func stand(_dt: float) -> void:
-	facing = 1.02 if goal > 1300. else 1.75
+	var stay := SHORT_STAY if goal > 1300. else LONG_STAY
+	facing = .30
 	_plant()
-	_akimbo(smooth(.2, .8, t))
-	var a := smooth(.5, 1., t) * (1. - smooth(1.5, 2., t))
-	var b := smooth(1.6, 2.1, t) * (1. - smooth(2.6, 3., t))
-	who.act.head = Vector3(-.75 * a + .7 * b, -.05 * a, 0.)
-	if t > 2.7:
+	_akimbo(smooth(.2, .75, t))
+	who.gait.stagger = lerpf(2.6, 8.6, smooth(.1, .45, t) * (1. - smooth(stay - .4, stay - .1, t)))
+	who.act.chest = Vector3(.18, -.03, 0.)
+	var b := smooth(stay - 1.5, stay - 1.1, t) * (1. - smooth(stay - .5, stay - .1, t))
+	who.act.head = Vector3(-.15 + 2.5 * b, -.04, 0.)
+	if t > stay:
 		# The load can land in his way.
 		goal = NEAR if goal > 1300. else (FAR if not level.gate.cut else 1345.)
 		go(&"patrol")
@@ -182,8 +188,9 @@ func hear(at: Vector2, kind: String) -> void:
 
 
 func _plant() -> void:
-	hand(LEFT, _clear(12., -10.5, 11.), .15, .5, Hands.GRIP)
-	tilt = lerpf(tilt, .07, .06)
+	hand(LEFT, _clear(14.6, -8.2, 1.), .15, .45, Hands.GRIP)
+	who.act.poles[LEFT] = Vector3(-.15, -1., 0.).normalized()
+	tilt = lerpf(tilt, .08, .06)
 	raised = move_toward(raised, 0., .05)
 	grip = -1.
 
@@ -201,7 +208,8 @@ func _carry_spear(lean: float, high: float) -> void:
 
 
 func _akimbo(share: float) -> void:
-	hand(RIGHT, Vector3(1.5, -21., -7.), 1.25, -.9, Hands.GRIP, share)
+	akimbo(RIGHT, share)
+	who.act.hands[RIGHT] += Vector3(6.4, .6, 0.)
 
 
 func begin() -> void:

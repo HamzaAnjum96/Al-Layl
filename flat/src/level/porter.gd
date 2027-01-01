@@ -86,10 +86,10 @@ func _brace(on: float, push: float) -> void:
 	pin(LEFT, top + Vector2(27., -9.), -4., on)
 	hand(LEFT, Vector3(20., -14., 3.), .1, .9, Hands.PALM, on)
 	hand(RIGHT, Vector3(18., -16., -3.), .1, .9, Hands.PALM, on)
-	who.act.hip = Vector3(1.5 + 3.4 * push, -9. + 1.4 * push, 0.) * on
-	who.act.pelvis = Vector3(0., .50 + .08 * push, 0.) * on
-	who.act.chest = Vector3(0., .72 + .12 * push, 0.) * on
-	who.act.head = Vector3(0., -.20 + .22 * push, 0.) * on
+	who.act.hip = Vector3(-3.6 + 3.8 * push, -9.4 + 1.2 * push, 0.) * on
+	who.act.pelvis = Vector3(0., .62 + .08 * push, 0.) * on
+	who.act.chest = Vector3(-.28, .96 + .10 * push, 0.) * on
+	who.act.head = Vector3(-.1, -.04 + .16 * push, 0.) * on
 
 
 func hear(at: Vector2, kind: String) -> void:
